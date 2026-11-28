@@ -48,7 +48,7 @@ export const MOMENT_MOOD: Record<ArchiMoment, ArchieMood> = {
 }
 
 // 1-based day of the year, from a YYYY-MM-DD string in UTC (independent of the machine's timezone).
-function dayOfYear(date: string): number {
+export function dayOfYear(date: string): number {
   const [y = 1970, m = 1, d = 1] = date.split('-').map(Number)
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86_400_000) + 1
 }
