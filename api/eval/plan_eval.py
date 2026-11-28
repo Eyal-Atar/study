@@ -191,15 +191,24 @@ class Stats:
     baseline_stretch: int = 0
 
 
-def load_runs() -> list[Run]:
-    """The valid analysis runs, codes and numbers only: titles and reasons are dropped here."""
+def load_runs(results_dir: Path = RESULTS_DIR) -> list[Run]:
+    """The valid analysis runs, codes and numbers only: titles and reasons are dropped here.
+
+    Files that are not analysis runs (other JSON shapes, or files that are not JSON) are skipped.
+    """
     budgets = {
         case["id"]: int(case["budget_minutes"]) for case in json.loads(CASES_FILE.read_text())
     }
     runs: list[Run] = []
-    for path in sorted(RESULTS_DIR.glob("*.json")):
-        for result in json.loads(path.read_text())["results"]:
-            if not result.get("ok") or not result.get("tasks"):
+    for path in sorted(results_dir.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:  # includes JSONDecodeError and UnicodeDecodeError
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+            continue
+        for result in data["results"]:
+            if not isinstance(result, dict) or not result.get("ok") or not result.get("tasks"):
                 continue
             runs.append(
                 Run(
@@ -883,14 +892,15 @@ def report(stats: Stats, seconds: float) -> None:
         )
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--boards", type=int, default=600)
-    args = parser.parse_args()
-    runs = load_runs()
+    parser.add_argument("--results-dir", type=Path, default=RESULTS_DIR)
+    args = parser.parse_args(argv)
+    runs = load_runs(args.results_dir)
     if not runs:
-        print(f"no valid runs in {RESULTS_DIR}", file=sys.stderr)
+        print(f"no valid runs in {args.results_dir}", file=sys.stderr)
         return 1
     rng = random.Random(args.seed)  # noqa: S311
     stats = Stats()
