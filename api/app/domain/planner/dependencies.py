@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from uuid import UUID
 
-from app.domain.planner.model import Task, TaskStatus
+from app.domain.planner.model import Task, TaskKind, TaskStatus
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +34,21 @@ def resolve_dependencies(tasks: Sequence[Task]) -> Dependencies:
         prerequisite=MappingProxyType(prerequisite),
         in_cycle=_cycle_members(prerequisite),
     )
+
+
+def wait_days(task: Task, prerequisite: Task) -> int:
+    """The calendar days the task waits after its prerequisite's last day: its own
+    gap_days, and at least one when either of the two is a simulation.
+
+    0 lets the task go on the prerequisite's last day, after it. Calendar days, not
+    study days: what counts for memory is the time that passed. A simulation pair
+    never shares a day: packing puts a simulation at the start of the smallest
+    window that holds it, which may come after every window its dependent could use
+    that day, and a simulation goes first in its day, before a prerequisite that
+    finishes that day. This is the one place the rule lives.
+    """
+    simulation = TaskKind.SIMULATION in (task.kind, prerequisite.kind)
+    return max(task.gap_days, 1 if simulation else 0)
 
 
 def _cycle_members(prerequisite: Mapping[UUID, UUID]) -> frozenset[UUID]:

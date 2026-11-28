@@ -105,6 +105,8 @@ MAX_TASKS: Final = 20
 TASK_MINUTES: Final = (5, 15, 30, 45, 60, 90, 120, 180, 240, 300, 600)
 # Most tasks are still to do. sampled_from shrinks towards the first entry.
 TASK_STATUSES: Final = (TaskStatus.TODO,) * 6 + (TaskStatus.DONE, TaskStatus.SKIPPED)
+# A task with a prerequisite waits 0 calendar days after it, or now and then 1 to this.
+MAX_GAP_DAYS: Final = 3
 
 # The dense input: one or two exams soon after today, many tasks of about an hour,
 # and a small daily budget.
@@ -384,9 +386,17 @@ def tasks_for(
             focus=draw(st.integers(1, 10)),
             depends_on=prerequisite,
             status=draw(st.sampled_from(TASK_STATUSES)),
+            gap_days=0 if prerequisite is None else draw(_gap_days()),
         )
         for task_id, kind, prerequisite in zip(ids, kinds, prerequisites, strict=True)
     )
+
+
+@st.composite
+def _gap_days(draw: st.DrawFn) -> int:
+    """The calendar days a task with a prerequisite waits after it: usually none,
+    otherwise 1 to MAX_GAP_DAYS. It shrinks to none."""
+    return draw(st.integers(1, MAX_GAP_DAYS)) if _rarely(draw) else 0
 
 
 @st.composite

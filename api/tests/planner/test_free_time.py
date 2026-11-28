@@ -319,6 +319,25 @@ def test_a_prerequisite_with_no_blocks_holds_back() -> None:
     assert result.failure is FreeTimeFailure.NOTHING_TO_PLACE
 
 
+@pytest.mark.parametrize(
+    ("learned", "placed"),
+    [
+        pytest.param(Z(9), False, id="learned-today"),
+        pytest.param(datetime(2026, 10, 31, 9, tzinfo=UTC), False, id="learned-yesterday"),
+        pytest.param(datetime(2026, 10, 30, 9, tzinfo=UTC), True, id="learned-two-days-ago"),
+    ],
+)
+@pytest.mark.parametrize("status", [TaskStatus.TODO, TaskStatus.DONE], ids=["todo", "done"])
+def test_a_task_waits_for_its_gap(learned: datetime, placed: bool, status: TaskStatus) -> None:
+    profile = make_profile()
+    exam = make_exam(EXAM_DATE)
+    learn = make_task(exam, 60, status=status)
+    recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=2)
+    done = make_block(learn, learned, learned + timedelta(hours=1), status=BlockStatus.DONE)
+    result = run(profile, [exam], [learn, recall], [done], 30)
+    assert result.placed == ((recall.id,) if placed else ())
+
+
 def test_a_simulation_is_never_split() -> None:
     profile = make_profile()
     exam = make_exam(EXAM_DATE)

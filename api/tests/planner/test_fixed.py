@@ -130,3 +130,50 @@ def test_a_simulation_pair_counts_the_prerequisites_past_blocks(
     assert state.tasks == (t,)
     assert dict(state.after) == ({t.id: nov(1)} if after else {})
     assert state.busy == ()
+
+
+@pytest.mark.parametrize(
+    ("status", "block_day", "block_hours", "gap", "after"),
+    [
+        # A done block that ended before the start counts too.
+        pytest.param(TaskStatus.TODO, 1, (6, 7), 2, nov(2), id="todo-past-block"),
+        pytest.param(TaskStatus.TODO, 2, (7, 8), 2, nov(3), id="todo-later-block"),
+        pytest.param(TaskStatus.TODO, 2, (7, 8), 3, nov(4), id="todo-gap-3"),
+        pytest.param(TaskStatus.DONE, 1, (6, 7), 2, nov(2), id="done"),
+        pytest.param(TaskStatus.DONE, 2, (7, 8), 2, nov(3), id="done-later-block"),
+        pytest.param(TaskStatus.SKIPPED, 1, (6, 7), 2, None, id="skipped"),
+        pytest.param(TaskStatus.DONE, None, (6, 7), 2, None, id="done-no-blocks"),
+        pytest.param(TaskStatus.TODO, None, (6, 7), 2, None, id="todo-no-blocks"),
+        # Without a gap nothing changes: a plain pair counts only blocks that end
+        # after the start, and a done prerequisite holds nothing back.
+        pytest.param(TaskStatus.TODO, 1, (6, 7), 0, None, id="todo-past-block-no-gap"),
+        pytest.param(TaskStatus.TODO, 2, (7, 8), 0, nov(2), id="todo-later-block-no-gap"),
+        pytest.param(TaskStatus.DONE, 1, (6, 7), 0, None, id="done-no-gap"),
+    ],
+)
+def test_a_gap_counts_calendar_days_from_the_prerequisites_last_fixed_block(
+    status: TaskStatus,
+    block_day: int | None,
+    block_hours: tuple[int, int],
+    gap: int,
+    after: date | None,
+) -> None:
+    profile = make_profile()
+    exam = make_exam(nov(10))
+    p = make_task(exam, 120, status=status)  # 60 minutes left when todo
+    t = make_task(exam, 20, TaskKind.RECALL, depends_on=p.id, gap_days=gap)
+    start, end = block_hours
+    blocks = (
+        []
+        if block_day is None
+        else [
+            make_block(
+                p,
+                Z(2026, 11, block_day, start),
+                Z(2026, 11, block_day, end),
+                status=BlockStatus.DONE,
+            )
+        ]
+    )
+    state = fixed_state(profile, [p, t], blocks, START)
+    assert dict(state.after) == ({} if after is None else {t.id: after})

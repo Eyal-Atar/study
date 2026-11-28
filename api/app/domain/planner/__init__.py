@@ -24,7 +24,7 @@ from app.domain.planner.capacity import (
     simulation_window,
 )
 from app.domain.planner.clear import ClearResult, clear_interval
-from app.domain.planner.dependencies import Dependencies, resolve_dependencies
+from app.domain.planner.dependencies import Dependencies, resolve_dependencies, wait_days
 from app.domain.planner.fixed import BlockRole, FixedState, block_role, fixed_state
 from app.domain.planner.free_time import (
     MAX_FREE_TIME_MINUTES,
@@ -151,4 +151,5 @@ __all__ = [
     "sunday_weekday",
     "undo",
     "valid_blocks",
+    "wait_days",
 ]

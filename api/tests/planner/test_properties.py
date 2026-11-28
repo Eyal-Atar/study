@@ -62,10 +62,12 @@ def _goes_in_whole(plan: DayPlan, minutes: int, tasks: Mapping[UUID, Task], dail
     return used + minutes <= daily and day_fits(windows, [*regular, minutes], simulation)
 
 
-def _needs_a_later_day(task: Task, prerequisite: Task) -> bool:
-    """Whether the task may go only on a day after its prerequisite's last day: a
-    dependent of a simulation, and a simulation that has a prerequisite."""
-    return prerequisite.kind is TaskKind.SIMULATION or task.kind is TaskKind.SIMULATION
+def _wait(task: Task, prerequisite: Task) -> int:
+    """The calendar days the task waits after its prerequisite's last day: its
+    gap_days, and at least one for a dependent of a simulation and for a simulation
+    that has a prerequisite (spec N1)."""
+    simulation = TaskKind.SIMULATION in (task.kind, prerequisite.kind)
+    return max(task.gap_days, 1 if simulation else 0)
 
 
 def _places(result: DayAssignment) -> dict[UUID, list[tuple[dt.date, int, int]]]:
@@ -193,10 +195,8 @@ def test_dependencies_hold(inputs: PlannerInputs) -> None:
         assert prerequisite in places
         last_date, last_position, _ = max(places[prerequisite])
         first_date, first_position, _ = min(parts)
-        if _needs_a_later_day(tasks[task_id], tasks[prerequisite]):
-            assert last_date < first_date
-        else:
-            assert (last_date, last_position) < (first_date, first_position)
+        assert (last_date, last_position) < (first_date, first_position)
+        assert (first_date - last_date).days >= _wait(tasks[task_id], tasks[prerequisite])
 
 
 @PROPERTY_SETTINGS
@@ -205,8 +205,8 @@ def test_reported_tasks_did_not_fit(inputs: PlannerInputs) -> None:
     """A task reported for lack of time went whole into none of the days it was
     ready on. Only for a task that an empty day of its exam holds whole (a longer
     one spans days), and not a simulation or a review, which have their own steps.
-    Readiness comes from the board: from the prerequisite's last day, or from the
-    day after it when the task needs a later day."""
+    Readiness comes from the board: from the prerequisite's last day, plus the
+    calendar days the task waits after it."""
     profile = inputs.profile
     result = assign_days(*inputs)
     tasks = _tasks_by_id(inputs)
@@ -236,8 +236,7 @@ def test_reported_tasks_did_not_fit(inputs: PlannerInputs) -> None:
         if prerequisite is not None:
             assert prerequisite in places  # else the reason is dependency_not_scheduled
             ready_from = max(date for date, _, _ in places[prerequisite])
-            if _needs_a_later_day(task, tasks[prerequisite]):
-                ready_from += dt.timedelta(days=1)
+            ready_from += dt.timedelta(days=_wait(task, tasks[prerequisite]))
         for plan in eligible:
             if plan.day.date >= ready_from:
                 assert not _goes_in_whole(plan, minutes, tasks, daily)

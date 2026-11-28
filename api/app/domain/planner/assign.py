@@ -11,6 +11,10 @@ simulation reviews first, then its started multi-day tasks, then its other
 tasks. So on every day, a later exam takes time only after an earlier exam's
 ready work had its turn.
 
+A task with a prerequisite goes only on a day whose date is at least wait_days
+calendar days after the prerequisite's last day (0: that day, after it). The
+prerequisite's fixed blocks hold the task back through after.
+
 A split task (Task.bite_minutes = B, S44) is multi-day once it holds at least
 B + MIN_PART_MINUTES, so it gets one part a day like any multi-day task, and
 that part aims at B. The bites so land on different days: a bite, not the same
@@ -39,7 +43,7 @@ from uuid import UUID
 
 from app.domain.planner.availability import day_windows, last_study_day, study_days
 from app.domain.planner.capacity import MIN_PART_MINUTES, day_fits, room, simulation_window
-from app.domain.planner.dependencies import Dependencies, resolve_dependencies
+from app.domain.planner.dependencies import Dependencies, resolve_dependencies, wait_days
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import (
     DayAssignment,
@@ -155,8 +159,10 @@ class _Context:
     # Split task -> the index of the last day it may use, where its part is not
     # bounded by its bite (see the module docstring).
     last_usable: Mapping[UUID, int]
-    # Ready only on a day after the prerequisite's last day (see _waits_a_day).
-    day_after: frozenset[UUID]
+    # Task -> the calendar days it waits after its prerequisite's last day (wait_days);
+    # a task that waits none is not in it.
+    wait: Mapping[UUID, int]
+    dates: tuple[dt.date, ...]  # day index -> its date
     # Simulations that no eligible day can hold: within the budget and in one window.
     no_window: frozenset[UUID]
     # Simulations longer than the daily budget: no day can ever hold them.
@@ -334,7 +340,6 @@ def _prepare(
         task.id for task in todo if _is_multi_day(task, [days[index] for index in usable(task)])
     )
     simulations = [task for task in todo if task.kind is TaskKind.SIMULATION]
-    simulation_ids = frozenset(task.id for task in simulations)
     reserved = _reserve_simulations(ranked, todo, days, eligible, dependencies, usable)
     return _Context(
         todo=todo,
@@ -352,9 +357,8 @@ def _prepare(
         multi_day=multi_day,
         held=MappingProxyType(held_days),
         last_usable=MappingProxyType(last_usable),
-        day_after=frozenset(
-            task.id for task in todo if _waits_a_day(task, dependencies, simulation_ids)
-        ),
+        wait=MappingProxyType(_waits(todo, dependencies)),
+        dates=tuple(day.date for day in days),
         no_window=frozenset(
             task.id
             for task in simulations
@@ -383,18 +387,18 @@ def _exam_tasks(exam_id: UUID, todo: Sequence[Task]) -> _ExamTasks:
     )
 
 
-def _waits_a_day(task: Task, dependencies: Dependencies, simulations: frozenset[UUID]) -> bool:
-    """Whether the task is ready only on a day after its prerequisite's last day.
-
-    So is a task that waits for a simulation: packing puts the simulation at the
-    start of the smallest window that holds it, which may come after every window
-    the task could use that day. And so is a simulation that waits for a task: it
-    goes first in its day, before a prerequisite that finishes that day.
-    """
-    prerequisite = dependencies.prerequisite.get(task.id)
-    if prerequisite is None:
-        return False
-    return prerequisite in simulations or task.kind is TaskKind.SIMULATION
+def _waits(todo: Sequence[Task], dependencies: Dependencies) -> dict[UUID, int]:
+    """Task -> the calendar days it waits after its prerequisite's last day, for each
+    task that waits at least one (wait_days)."""
+    by_id = {task.id: task for task in todo}
+    waits: dict[UUID, int] = {}
+    for task in todo:
+        prerequisite = dependencies.prerequisite.get(task.id)
+        if prerequisite is not None:
+            days = wait_days(task, by_id[prerequisite])
+            if days:
+                waits[task.id] = days
+    return waits
 
 
 def _reserve_simulations(
@@ -596,15 +600,17 @@ def _fitting_minutes(context: _Context, day: _Day, task: Task) -> int:
 
 
 def _is_ready(context: _Context, progress: _Progress, task: Task, index: int) -> bool:
-    """Whether the task's prerequisite, if it has one, was completed by day index,
-    or before it for a task that waits a day."""
+    """Whether the task's prerequisite, if it has one, was completed at least as many
+    calendar days before day index as the task waits: by that day for a task that
+    waits none, on an earlier day for one that waits one."""
     prerequisite = context.dependencies.prerequisite.get(task.id)
     if prerequisite is None:
         return True
     finished = progress.finished.get(prerequisite)
     if finished is None:
         return False
-    return finished < index if task.id in context.day_after else finished <= index
+    waited = (context.dates[index] - context.dates[finished]).days
+    return waited >= context.wait.get(task.id, 0)
 
 
 def _place(progress: _Progress, day: _Day, task: Task, minutes: int) -> None:

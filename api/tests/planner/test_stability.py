@@ -209,6 +209,27 @@ def test_a_simulation_dependent_needs_a_later_day() -> None:
     assert ids(valid_blocks(make_profile(), [exam], [p, review], blocks, NOW)) == [blocks[0].id]
 
 
+@pytest.mark.parametrize(
+    ("recall_day", "stays"),
+    [pytest.param(2, False, id="one-day-after"), pytest.param(3, True, id="two-days-after")],
+)
+@pytest.mark.parametrize("learn_status", [TaskStatus.TODO, TaskStatus.DONE], ids=["todo", "done"])
+def test_a_dependent_keeps_its_gap(recall_day: int, stays: bool, learn_status: TaskStatus) -> None:
+    exam = make_exam(nov(6))  # study days November 1-4
+    learn = make_task(exam, 60, status=learn_status)
+    recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=2)
+    if learn_status is TaskStatus.DONE:
+        learned = make_block(learn, Z(2026, 11, 1, 7), Z(2026, 11, 1, 8), status=BlockStatus.DONE)
+    else:
+        learned = block(learn, 1, 7, 8)
+    recalled = make_block(recall, Z(2026, 11, recall_day, 7), Z(2026, 11, recall_day, 7, 20))
+    kept = valid_blocks(make_profile(), [exam], [learn, recall], [learned, recalled], NOW)
+    expected = [recalled.id] if stays else []
+    if learn_status is TaskStatus.TODO:
+        expected = [learned.id, *expected]
+    assert ids(kept) == expected
+
+
 def test_a_dependent_waits_for_the_short_remainder_rule() -> None:
     exam = make_exam(nov(5))
     p = make_task(exam, 70)

@@ -237,6 +237,13 @@ def _new_id(block: PlannedBlock, generation: str) -> UUID:
     return uuid5(NAMESPACE_OID, f"{generation}:{block.task_id}:{block.interval.start.isoformat()}")
 
 
+def _wait(task: Task, prerequisite: Task) -> int:
+    """The calendar days the task waits after its todo prerequisite's last day: its
+    gap_days, and at least one when either of the two is a simulation."""
+    simulation = TaskKind.SIMULATION in (task.kind, prerequisite.kind)
+    return max(task.gap_days, 1 if simulation else 0)
+
+
 def _check_invariants(scenario: ReplanScenario, result: PlanResult) -> None:
     """Rules 1-11 of the brief, with rule 7 as the user decided it: a simulation
     that has a fixed or kept block is covered by it, whatever its length."""
@@ -391,7 +398,9 @@ def _check_invariants(scenario: ReplanScenario, result: PlanResult) -> None:
         elif len(own_new) > 1:
             assert all(block.interval.minutes >= MIN_PART_MINUTES for block in own_new)
 
-    # 10. A task with new or kept blocks starts them after all of its prerequisite.
+    # 10. A task with new or kept blocks starts them after all of its prerequisite,
+    # and its wait in calendar days after the prerequisite's last day (N1). A done
+    # prerequisite holds the task back only by its gap, from its fixed blocks.
     prerequisites = resolve_dependencies(tasks).prerequisite
     moving: dict[UUID, list[Interval]] = defaultdict(list)
     for block in new:
@@ -399,16 +408,23 @@ def _check_invariants(scenario: ReplanScenario, result: PlanResult) -> None:
     for existing in kept:
         moving[existing.task_id].append(existing.interval)
     for task_id, intervals in moving.items():
+        task = tasks_by_id[task_id]
+        first = min(intervals, key=lambda interval: interval.start)
         prerequisite = prerequisites.get(task_id)
         if prerequisite is None:
+            done = tasks_by_id.get(task.depends_on) if task.depends_on is not None else None
+            if done is not None and done.status is TaskStatus.DONE and task.gap_days:
+                for existing in roles.fixed:
+                    if existing.task_id == done.id:
+                        apart = (date_of(first) - date_of(existing.interval)).days
+                        assert apart >= task.gap_days, f"{task_id} is {apart} days after {done.id}"
             continue
         assert prerequisite not in reported
-        first = min(intervals, key=lambda interval: interval.start)
-        simulation = is_simulation(task_id) or is_simulation(prerequisite)
+        wait = _wait(task, tasks_by_id[prerequisite])
         for block in by_task.get(prerequisite, []):
             assert block.interval.end <= first.start, f"{task_id} starts before {prerequisite}"
-            if simulation:
-                assert date_of(block.interval) < date_of(first)
+            apart = (date_of(first) - date_of(block.interval)).days
+            assert apart >= wait, f"{task_id} is {apart} days after {prerequisite}, waits {wait}"
 
     # 11. Each new block ends by its exam's cutoff, on a day the exam may use.
     for block in new:
@@ -572,13 +588,22 @@ def test_placing_one_task_touches_nothing_else(
     assert all(date_of(block.interval) <= last_study_day(exam, profile) for block in new)
     # The prerequisite's live blocks all end before the first new block, and the new
     # blocks all end before the first live block of a task that waits for this one.
+    # They also keep the task's wait after its prerequisite's last day (N1), and its
+    # gap after a done prerequisite's live blocks.
     prerequisites = resolve_dependencies(tasks).prerequisite
     prerequisite = prerequisites.get(task.id)
+    first = new[0].interval
     if prerequisite is not None:
-        first = new[0].interval
+        wait = _wait(task, tasks_by_id[prerequisite])
         for existing in live:
             if existing.task_id == prerequisite:
                 assert existing.interval.end <= first.start
+                assert (date_of(first) - date_of(existing.interval)).days >= wait
+    done = tasks_by_id.get(task.depends_on) if task.depends_on is not None else None
+    if done is not None and done.status is TaskStatus.DONE and task.gap_days:
+        for existing in live:
+            if existing.task_id == done.id:
+                assert (date_of(first) - date_of(existing.interval)).days >= task.gap_days
     last_end = max(block.interval.end for block in new)
     for existing in live:
         if prerequisites.get(existing.task_id) == task.id:

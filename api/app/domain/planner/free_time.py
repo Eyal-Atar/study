@@ -34,7 +34,14 @@ from app.domain.planner.availability import (
 from app.domain.planner.busy import busy_intervals
 from app.domain.planner.capacity import BREAK_MINUTES, MIN_PART_MINUTES
 from app.domain.planner.clear import is_live, new_block, overlaps
-from app.domain.planner.fixed import BlockRole, block_role, check_blocks, fixed_state
+from app.domain.planner.dependencies import wait_days
+from app.domain.planner.fixed import (
+    BlockRole,
+    after_done,
+    block_role,
+    check_blocks,
+    fixed_state,
+)
 from app.domain.planner.intervals import Interval, clip, subtract
 from app.domain.planner.model import (
     Exam,
@@ -134,12 +141,14 @@ class _Filler:
         self.synthetic: set[UUID] = set()  # ids of blocks made here; only for membership
         fixed = [b for b in existing_blocks if block_role(b, self.start) is BlockRole.FIXED]
         self.fixed = fixed
+        state = fixed_state(profile, tasks, fixed, self.start)
         # What is left of each todo task once its fixed blocks are done.
         self.remaining = {
             task.id: task.estimated_minutes
-            for task in fixed_state(profile, tasks, fixed, self.start).tasks
+            for task in state.tasks
             if task.status is TaskStatus.TODO
         }
+        self.after_done = after_done(tasks, state)
         self.blocks: list[PlannedBlock] = []
         self.removed: list[UUID] = []
         self.placed: list[UUID] = []
@@ -223,7 +232,9 @@ class _Filler:
 
     def _may_take(self, task: Task, block: Interval, *, whole: bool) -> bool:
         """Whether the task's dependencies and the one-simulation-a-day rule allow the
-        block. For a part, place_task checks the dependents with the remainder."""
+        block: after its prerequisite's live blocks and its wait (wait_days) after
+        their days, or its gap after a done prerequisite. For a part, place_task
+        checks the dependents with the remainder."""
         day = study_date(self.profile, block.start)
         prerequisite = self.todo.get(task.depends_on) if task.depends_on is not None else None
         if prerequisite is not None:
@@ -233,9 +244,14 @@ class _Filler:
                 return False
             if any(b.interval.end > block.start for b in required):
                 return False
-            pair = TaskKind.SIMULATION in (task.kind, prerequisite.kind)
-            if pair and any(study_date(self.profile, b.interval.start) >= day for b in required):
+            wait = wait_days(task, prerequisite)
+            if wait > 0 and any(
+                (day - study_date(self.profile, b.interval.start)).days < wait for b in required
+            ):
                 return False
+        last = self.after_done.get(task.id)
+        if last is not None and day <= last:
+            return False
         if whole:
             for dependent in self.todo.values():
                 if dependent.depends_on != task.id:

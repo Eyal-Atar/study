@@ -10,7 +10,9 @@ only drops candidates:
    task within its estimate, its day within the budget and its day to one
    simulation.
 3. In dependency order: a dependent keeps its candidates only after a complete
-   prerequisite, and no task is left with a remainder too short to plan.
+   prerequisite, and its wait in calendar days after the prerequisite's last
+   live block (wait_days), or its gap after a done prerequisite's last fixed
+   block; and no task is left with a remainder too short to plan.
 
 Validity is legal, not comfortable: the 10-minute break around a fixed block is
 not required of a block that is already there.
@@ -22,10 +24,11 @@ from uuid import UUID
 
 from app.domain.planner.availability import last_study_day, open_windows, start_minute, study_date
 from app.domain.planner.capacity import MIN_PART_MINUTES
-from app.domain.planner.dependencies import Dependencies, resolve_dependencies
+from app.domain.planner.dependencies import Dependencies, resolve_dependencies, wait_days
 from app.domain.planner.fixed import (
     MIN_REMAINDER_MINUTES,
     BlockRole,
+    after_done,
     block_role,
     check_blocks,
     fixed_state,
@@ -67,12 +70,15 @@ def valid_blocks(
         (block for block, role in roles if role is BlockRole.CANDIDATE),
         key=lambda block: (block.interval.start, block.id),
     )
+    state = fixed_state(profile, tasks, fixed, start)
     # Cycles are found among what the fixed blocks leave, as plan finds them: a
     # covered member no longer holds the other members of its cycle back.
-    in_cycle = resolve_dependencies(fixed_state(profile, tasks, fixed, start).tasks).in_cycle
+    in_cycle = resolve_dependencies(state.tasks).in_cycle
     alone = _valid_alone(profile, exams, tasks, fixed, candidates, now, in_cycle)
     in_time = _valid_in_time(profile, tasks, fixed, alone, start)
-    return _valid_in_order(profile, tasks, fixed, in_time, resolve_dependencies(tasks))
+    return _valid_in_order(
+        profile, tasks, fixed, in_time, resolve_dependencies(tasks), after_done(tasks, state)
+    )
 
 
 def _overlaps(a: Interval, b: Interval) -> bool:
@@ -197,9 +203,11 @@ def _valid_in_order(
     fixed: Sequence[ExistingBlock],
     candidates: Sequence[ExistingBlock],
     dependencies: Dependencies,
+    gap_after_done: Mapping[UUID, dt.date],
 ) -> tuple[ExistingBlock, ...]:
     """Pass 3: prerequisites before their dependents, each task's candidates judged
-    against its prerequisite's live blocks, then trimmed of a short remainder."""
+    against its prerequisite's live blocks (or, after a done prerequisite, against
+    gap_after_done), then trimmed of a short remainder."""
     live: dict[UUID, list[ExistingBlock]] = {}
     for block in fixed:
         live.setdefault(block.task_id, []).append(block)
@@ -226,12 +234,15 @@ def _valid_in_order(
             if not is_complete(required, minutes, has_live_block=bool(required_live)):
                 own = []
             else:
-                simulation = TaskKind.SIMULATION in (task.kind, required.kind)
+                wait = wait_days(task, required)
                 own = [
                     block
                     for block in own
-                    if not _too_early(profile, block, required_live, simulation=simulation)
+                    if not _too_early(profile, block, required_live, wait=wait)
                 ]
+        elif own and task.id in gap_after_done:
+            last = gap_after_done[task.id]
+            own = [block for block in own if study_date(profile, block.interval.start) > last]
         # A remainder shorter than a part cannot be planned: free the latest kept block.
         fixed_minutes = sum(block.interval.minutes for block in live.get(task.id, []))
         while own:
@@ -250,13 +261,14 @@ def _too_early(
     block: ExistingBlock,
     required_live: Sequence[ExistingBlock],
     *,
-    simulation: bool,
+    wait: int,
 ) -> bool:
-    """Whether a dependent's block starts before its prerequisite's live blocks allow."""
+    """Whether a dependent's block starts before its prerequisite's live blocks allow:
+    before one of them ends, or fewer than wait calendar days after one's day."""
     start = block.interval.start
     day = study_date(profile, start)
     return any(
         other.interval.end > start
-        or (simulation and study_date(profile, other.interval.start) >= day)
+        or (wait > 0 and (day - study_date(profile, other.interval.start)).days < wait)
         for other in required_live
     )

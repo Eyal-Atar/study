@@ -7,6 +7,7 @@ import pytest
 from app.domain.planner import (
     DayAssignment,
     Exam,
+    Interval,
     PlannerInputError,
     PlanWarning,
     Profile,
@@ -19,6 +20,7 @@ from app.domain.planner import (
     WarningCode,
     assign_days,
     resolve_dependencies,
+    wait_days,
 )
 from tests.planner.factories import NOW, NY, by_day, make_exam, make_profile, make_task
 
@@ -269,6 +271,54 @@ def test_prerequisite_finished_too_late() -> None:
     assert result.unscheduled == (
         unscheduled(t, UnscheduledReason.DEPENDENCY_TOO_LATE, blocked_by=p),
     )
+
+
+def test_a_gap_waits_calendar_days_after_the_prerequisite() -> None:
+    exam = make_exam(nov(5))  # study days November 1-3
+    learn = make_task(exam, 60)
+    recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=2)
+    result = assign([exam], [recall, learn])
+    assert by_day(result) == {nov(1): [(learn.id, 60)], nov(3): [(recall.id, 20)]}
+    assert result.unscheduled == ()
+
+
+def test_a_gap_goes_on_the_first_study_day_far_enough() -> None:
+    exam = make_exam(nov(6))  # study days November 1-4
+    learn = make_task(exam, 60)
+    recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=2)
+    # Busy all of November 3 (local, UTC+2): it keeps no window.
+    busy = [Interval(Z(2026, 11, 2, 22), Z(2026, 11, 3, 22))]
+    result = assign_days(make_profile(), [exam], [recall, learn], NOW, busy)
+    assert by_day(result) == {nov(1): [(learn.id, 60)], nov(4): [(recall.id, 20)]}
+    assert result.unscheduled == ()
+
+
+def test_a_gap_past_the_last_study_day_is_too_late() -> None:
+    exam = make_exam(nov(4))  # study days November 1-2
+    learn = make_task(exam, 60)
+    recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=2)
+    result = assign([exam], [recall, learn])
+    assert by_day(result) == {nov(1): [(learn.id, 60)]}
+    assert result.unscheduled == (
+        unscheduled(recall, UnscheduledReason.DEPENDENCY_TOO_LATE, blocked_by=learn),
+    )
+
+
+@pytest.mark.parametrize(
+    ("p_kind", "t_kind", "gap", "wait"),
+    [
+        pytest.param(TaskKind.LEARN, TaskKind.PRACTICE, 0, 0, id="plain"),
+        pytest.param(TaskKind.LEARN, TaskKind.RECALL, 2, 2, id="gap"),
+        pytest.param(TaskKind.SIMULATION, TaskKind.SIMULATION_REVIEW, 0, 1, id="simulation"),
+        pytest.param(TaskKind.LEARN, TaskKind.SIMULATION, 0, 1, id="simulation-dependent"),
+        pytest.param(TaskKind.SIMULATION, TaskKind.RECALL, 3, 3, id="gap-over-simulation"),
+    ],
+)
+def test_wait_days(p_kind: TaskKind, t_kind: TaskKind, gap: int, wait: int) -> None:
+    exam = make_exam(nov(5))
+    prerequisite = make_task(exam, 60, p_kind)
+    task = make_task(exam, 20, t_kind, depends_on=prerequisite.id, gap_days=gap)
+    assert wait_days(task, prerequisite) == wait
 
 
 def test_used_minutes_shrink_a_days_budget() -> None:

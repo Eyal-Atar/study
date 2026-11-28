@@ -118,6 +118,32 @@ def test_a_task_goes_after_its_prerequisite() -> None:
     assert result.unscheduled == ()
 
 
+def test_a_task_goes_only_after_its_gap() -> None:
+    profile = make_profile()
+    exam = make_exam(nov(5))
+    learn = make_task(exam, 60)
+    recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=2)
+    block = make_block(learn, Z(2026, 11, 1, 7), Z(2026, 11, 1, 8))
+    result = place_task(profile, [exam], [learn, recall], [block], recall.id, NOW)
+    assert intervals(result, recall) == [(1, 1, at(7, 0, 7, 20, 3))]
+    assert result.unscheduled == ()
+
+
+def test_placing_a_prerequisite_close_to_its_gapped_dependent_succeeds() -> None:
+    # Decision 3: the dependent's gap does not fail the placement; it stays where it
+    # is, and the next replan moves it.
+    profile = make_profile()
+    exam = make_exam(nov(5))
+    learn = make_task(exam, 60)
+    recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=2)
+    later = make_block(recall, Z(2026, 11, 2, 7), Z(2026, 11, 2, 7, 20))
+    result = place_task(profile, [exam], [learn, recall], [later], learn.id, NOW)
+    assert result.unscheduled == ()
+    assert result.removed == ()
+    assert intervals(result, learn) == [(1, 1, span(7, 8))]
+    assert [blk.task_id for blk in result.blocks] == [learn.id]
+
+
 SIMULATION_PAIRS = [
     pytest.param(TaskKind.SIMULATION, TaskKind.REVIEW, id="simulation-prerequisite"),
     pytest.param(TaskKind.LEARN, TaskKind.SIMULATION, id="simulation-dependent"),

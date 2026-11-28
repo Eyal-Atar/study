@@ -16,6 +16,7 @@ from uuid import UUID
 
 from app.domain.planner.availability import study_date
 from app.domain.planner.capacity import BREAK_MINUTES
+from app.domain.planner.dependencies import wait_days
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import (
     BlockStatus,
@@ -75,10 +76,12 @@ class FixedState:
     used: Mapping[dt.date, int]
     # The study days that hold a fixed simulation, so they take no other.
     simulation_days: frozenset[dt.date]
-    # Task -> the last study day of its prerequisite's fixed blocks: it goes on a later
-    # day. Only blocks that end after the start count, unless the task or its
-    # prerequisite is a simulation: then every fixed block of the prerequisite counts,
-    # since a simulation pair never shares a study day.
+    # Task -> the last day it may not use: it goes on a later day. For a todo
+    # prerequisite that is the last study day of its fixed blocks plus the task's wait
+    # (wait_days) less one. With no wait only blocks that end after the start count;
+    # with one, every fixed block of the prerequisite counts, also a past one. A done
+    # prerequisite counts only for a task with gap_days: its last fixed block's day
+    # plus gap_days less one. A skipped one never counts.
     after: Mapping[UUID, dt.date]
 
 
@@ -111,20 +114,29 @@ def fixed_state(
 
     left = [_remainder(task, minutes.get(task.id)) for task in tasks]
     remaining = tuple(task for task in left if task is not None)
-    todo = {task.id: task for task in tasks if task.status is TaskStatus.TODO}
     after: dict[UUID, dt.date] = {}
     for task in remaining:
         if task.status is not TaskStatus.TODO or task.depends_on is None:
             continue
-        prerequisite = todo.get(task.depends_on)
+        prerequisite = tasks_by_id.get(task.depends_on)
         if prerequisite is None:
             continue
-        # A simulation pair needs a later study day than any fixed block of the
-        # prerequisite, also one that ended before the start.
-        simulation = TaskKind.SIMULATION in (task.kind, prerequisite.kind)
-        days = last_day_ever if simulation else last_day
-        if prerequisite.id in days:
-            after[task.id] = days[prerequisite.id]
+        if prerequisite.status is TaskStatus.TODO:
+            # A task that waits a day or more (wait_days) waits for every fixed block
+            # of the prerequisite, also one that ended before the start; after is
+            # the last day it may not use.
+            wait = wait_days(task, prerequisite)
+            days = last_day_ever if wait > 0 else last_day
+            if prerequisite.id in days:
+                after[task.id] = days[prerequisite.id] + dt.timedelta(days=max(0, wait - 1))
+        elif (
+            prerequisite.status is TaskStatus.DONE
+            and task.gap_days > 0
+            and prerequisite.id in last_day_ever
+        ):
+            # A done prerequisite holds the task back only by its gap, counted from
+            # its last fixed block (S47 decision 4).
+            after[task.id] = last_day_ever[prerequisite.id] + dt.timedelta(days=task.gap_days - 1)
     return FixedState(
         tasks=remaining,
         busy=tuple(busy),
@@ -132,6 +144,18 @@ def fixed_state(
         simulation_days=frozenset(simulation_days),
         after=MappingProxyType(after),
     )
+
+
+def after_done(tasks: Sequence[Task], state: FixedState) -> dict[UUID, dt.date]:
+    """The part of state.after that a done prerequisite gives: task -> the last day it
+    may not use, for a task with gap_days whose prerequisite is done. Validity and
+    free time check a todo prerequisite against its live blocks, and this one here."""
+    done = {task.id for task in tasks if task.status is TaskStatus.DONE}
+    return {
+        task.id: state.after[task.id]
+        for task in tasks
+        if task.depends_on in done and task.id in state.after
+    }
 
 
 def _remainder(task: Task, fixed_minutes: int | None) -> Task | None:
