@@ -166,38 +166,64 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(violates(archie)).toBe(false)
   })
 
-  // The animations that already stood in archie.css before S41, with a duration written out as
-  // a literal. Each is left as it was; a new animation may not join this list.
-  const LEGACY_RAW_DURATION: [string, string][] = [
-    ['archie-breathe', 'the breath of the first drawing, 7s, before the token --duration-breath'],
-    ['archie-sprout', 'the sprout of the flow mood, 5.2s'],
-    ['archie-turn', 'the slow turn of the wisdom mood, 40s'],
-    ['archie-glow-stone', 'the glow of the stone, 2.6s'],
-    ['archie-glow-hand', 'the glow of the hand, 2.4s'],
-    ['archie-ink', 'the ink of the flow mood, 6s'],
-    ['archie-hop', 'the hop, 400ms, before the token --duration-gesture'],
+  // The animations that already stood in archie.css before S41, each with the one duration
+  // literal it has today and why. A declaration is exempt only when it names the animation as a
+  // whole token and its literal is exactly the pinned one; a new animation may not join this list.
+  const LEGACY_RAW_DURATION: [string, string, string][] = [
+    ['archie-breathe', '7s', 'the breath of the first drawing, before the token --duration-breath'],
+    ['archie-sprout', '5.2s', 'the sprout of the flow mood'],
+    ['archie-turn', '40s', 'the slow turn of the wisdom mood'],
+    ['archie-glow-stone', '2.6s', 'the glow of the stone'],
+    ['archie-glow-hand', '2.4s', 'the glow of the hand'],
+    ['archie-ink', '6s', 'the ink of the flow mood'],
+    ['archie-hop', '400ms', 'the hop, before the token --duration-gesture'],
   ]
+  // A whole name: not part of a longer one (archie-breathe is not inside archie-breathe-bust).
+  const token = (word: string) => new RegExp(`(?<![\\w-])${word}(?![\\w-])`)
+  const RAW_TIME_G = new RegExp(RAW_TIME.source, 'g')
+
+  // archie.css has no no-preference block today (its animations stand outside, and the global
+  // reduce rule shortens them), so the whole file is scanned, not only the safe blocks: new code
+  // inside a safe block and the pinned old code outside it both fall under the rule.
+  // Every animation declaration, a whole one even when it spans lines, that holds a raw literal.
+  const rawDeclarations = (css: string, pinned: [string, string, string][] = []) =>
+    (css.match(/animation(?:-duration|-delay)?\s*:[^;{}]*/g) ?? []).filter((decl) => {
+      const literals = decl.match(RAW_TIME_G) ?? []
+      if (literals.length === 0) return false
+      return !pinned.some(([n, time]) => token(n).test(decl) && literals.length === 1 && literals[0] === time)
+    })
 
   it('a new animation takes its duration from a token, not from a literal', () => {
-    const rawLines = (css: string, legacy: string[] = []) =>
-      linesWith(insideSafe(css), /animation(-duration|-delay)?\s*:/).filter(
-        (line) => RAW_TIME.test(line) && !legacy.some((n) => line.includes(n)),
-      )
-    expect(rawLines(`${SAFE} { .a { animation: archie-wave 400ms ease-in-out } }`)).toHaveLength(1)
-    expect(rawLines(`${SAFE} { .a { animation-delay: 240ms } }`)).toHaveLength(1)
-    expect(rawLines(`${SAFE} { .a { animation: archie-wave 1.5s } }`)).toHaveLength(1)
-    expect(rawLines(`${SAFE} { .a { animation: archie-wave var(--duration-gesture) ease-in-out } }`)).toHaveLength(0)
-    expect(rawLines(`${SAFE} { .a { animation-delay: calc(var(--duration-breath) * 0.1) } }`)).toHaveLength(0)
+    const inside = (rule: string) => `${SAFE} { .a { ${rule} } }`
+    expect(rawDeclarations(inside('animation: archie-wave 400ms ease-in-out'))).toHaveLength(1)
+    expect(rawDeclarations(inside('animation-delay: 240ms'))).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-wave 1.5s'))).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-wave var(--duration-gesture) ease-in-out'))).toHaveLength(0)
+    expect(rawDeclarations(inside('animation-delay: calc(var(--duration-breath) * 0.1)'))).toHaveLength(0)
+    // a declaration over several lines, and a last one with no semicolon
+    expect(rawDeclarations(inside('animation:\n    archie-wave\n    400ms\n    ease-in-out;'))).toHaveLength(1)
+    expect(rawDeclarations(`${SAFE} { .a { animation: archie-wave 400ms } }`)).toHaveLength(1)
 
-    const legacy = LEGACY_RAW_DURATION.map(([n]) => n)
+    // the pinned exceptions: exact name token and exact literal, nothing else
+    const pinned = LEGACY_RAW_DURATION
+    expect(rawDeclarations(inside('animation: archie-hop 400ms var(--ease-standard) 1'), pinned)).toHaveLength(0)
+    expect(rawDeclarations(inside('animation: archie-hop 900ms'), pinned)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-breathe-bust 7s'), pinned)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-breathe 7s ease-in-out infinite'), pinned)).toHaveLength(0)
+    expect(rawDeclarations(inside('animation: archie-hop 400ms, archie-wave 400ms'), pinned)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation:\n    archie-hop\n    900ms;'), pinned)).toHaveLength(1)
+
     const files = CSS.filter((file) => ['archie/archie.css', 'ui/motion.css'].includes(file.name))
     expect(files.map((file) => file.name)).toContain('archie/archie.css')
-    for (const file of files) expect(rawLines(file.css, legacy)).toEqual([])
+    for (const file of files) expect(rawDeclarations(file.css, pinned)).toEqual([])
   })
 
   it('every exception to the duration rule still exists, so the list does not outlive the code', () => {
     const archie = CSS.find((file) => file.name === 'archie/archie.css')?.css ?? ''
-    for (const [animation] of LEGACY_RAW_DURATION) expect(archie).toContain(animation)
+    const declarations = archie.match(/animation(?:-duration|-delay)?\s*:[^;{}]*/g) ?? []
+    for (const [animation, time] of LEGACY_RAW_DURATION) {
+      expect(declarations.some((decl) => token(animation).test(decl) && decl.includes(time))).toBe(true)
+    }
   })
 
   it('Element.animate stays in the two files that already use it', () => {
