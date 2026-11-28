@@ -148,6 +148,10 @@ export function CalendarPage() {
   // for again).
   const [bannerRequest, setBannerRequest] = useState<BannerRequest | null>(null)
   const requestCount = useRef(0)
+  // The banner took it: cleared here, its one owner, so a banner that mounts again finds none.
+  const bannerRequestTaken = useCallback((id: number) => {
+    setBannerRequest((current) => (current?.id === id ? null : current))
+  }, [])
   const [ghosts, setGhosts] = useState<Ghost[]>([])
   const [bannerGhosts, setBannerGhosts] = useState<Ghost[]>([])
   // The heading above the banner: where the focus goes when the split row leaves from under it.
@@ -449,6 +453,7 @@ export function CalendarPage() {
     <CalendarBanner
       unplacedCount={unplacedCount}
       request={bannerRequest}
+      onRequestTaken={bannerRequestTaken}
       {...(location.hash === REPORT_HASH ? { expandTo: 'report' as const } : {})}
       onPreview={setBannerGhosts}
       onOpenClosure={(examId) => {

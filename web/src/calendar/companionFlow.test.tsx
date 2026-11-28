@@ -199,6 +199,39 @@ describe('the banner’s rows', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('a request is taken once: the row closed after it stays closed when the banner comes back with the network', async () => {
+    openCalendar('/calendar', { blocks: [LATER], review: REVIEW })
+    await settled()
+    await screen.findByText(en.review.title)
+    await pressCard(en.review.title)
+    await waitFor(() => {
+      expect(bannerToggle('review')).toHaveFocus()
+    })
+    await userEvent.click(bannerToggle('review'))
+    expect(bannerToggle('review')).toHaveAttribute('aria-expanded', 'false')
+
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    // Read only, the banner leaves the tree.
+    await waitFor(() => {
+      expect(document.querySelector('[data-banner-row]')).toBeNull()
+    })
+    act(() => {
+      onlineManager.setOnline(true)
+    })
+    // The banner is back, a new mount.
+    await waitFor(() => {
+      expect(document.querySelector('[data-banner-row="review"]')).not.toBeNull()
+    })
+    // The frame in which a request would move the focus has passed.
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    })
+    expect(bannerToggle('review')).toHaveAttribute('aria-expanded', 'false')
+    expect(bannerToggle('review')).not.toHaveFocus()
+  })
+
   it('"What didn’t fit" opens the report row and moves the focus to its button', async () => {
     openCalendar('/calendar', { blocks: [LATER], unplaced: UNPLACED })
     await settled()

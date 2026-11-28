@@ -85,6 +85,10 @@ export interface CalendarBannerProps {
   // Opens that row, scrolls to it and moves the focus to its button; a row that is not shown is
   // left alone.
   request?: BannerRequest | null
+  // Said once the banner took the request (opened its row, or found it not shown): the page owns the
+  // request and clears it, so a banner that mounts again (after the network came back) never takes
+  // it a second time.
+  onRequestTaken?: (id: number) => void
   onPreview: (ghosts: Ghost[]) => void
   // The closure row's "Tell me": opens the closure sheet of that exam.
   onOpenClosure: (examId: string) => void
@@ -100,7 +104,7 @@ export interface CalendarBannerProps {
   focusAfter: RefObject<HTMLElement | null>
 }
 
-export function CalendarBanner({ unplacedCount, expandTo, request = null, onPreview, onOpenClosure, blocks, exams, me, tz, now, today, focusAfter }: CalendarBannerProps) {
+export function CalendarBanner({ unplacedCount, expandTo, request = null, onRequestTaken, onPreview, onOpenClosure, blocks, exams, me, tz, now, today, focusAfter }: CalendarBannerProps) {
   const review = useReview()
   // While the closures load, or if they fail, there is no row and no message (as the split offer).
   const closures = useClosures()
@@ -161,6 +165,11 @@ export function CalendarBanner({ unplacedCount, expandTo, request = null, onPrev
       setFocusRow(request)
     }
   }
+  // After the commit that opened the row, so the request is never cleared before it acted. Twice in
+  // StrictMode: the page clears only the request of this id, so the second call changes nothing.
+  useEffect(() => {
+    if (handled !== null) onRequestTaken?.(handled)
+  }, [handled, onRequestTaken])
   // The focus moves to the row's button in a frame: React Aria gives the focus back to the anchor in a
   // frame it asks for as Archi's sheet unmounts, a commit before this one, so this frame comes after
   // it (as CalendarSheets does for the closure).
