@@ -27,6 +27,7 @@ export {
   GripVertical,
   Inbox,
   Info,
+  Lightbulb,
   ListChecks,
   LoaderCircle,
   Lock,

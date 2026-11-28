@@ -12,13 +12,15 @@ export interface ActionCardProps {
   isDisabled?: boolean | undefined
   // The action is running: the card stays, does not react, and says so to a screen reader.
   isPending?: boolean | undefined
+  // Takes the focus as it mounts: for the card a sheet returns to after one of its views.
+  autoFocus?: boolean | undefined
 }
 
 // One choice of a sheet, a row that starts an action (the .opt of the prototype): an icon tile, a
 // semibold title, an optional line under it, and a chevron at the end. aria-labelledby (the title) overrides
 // the content as the name, so while pending it also lists the sr-only loading span: that is what makes a
 // screen reader say it is loading.
-export function ActionCard({ icon: Icon, title, description, onPress, isDisabled, isPending }: ActionCardProps) {
+export function ActionCard({ icon: Icon, title, description, onPress, isDisabled, isPending, autoFocus }: ActionCardProps) {
   const titleId = useId()
   const descriptionId = useId()
   const loadingId = useId()
@@ -27,6 +29,7 @@ export function ActionCard({ icon: Icon, title, description, onPress, isDisabled
       onPress={onPress}
       isDisabled={isDisabled ?? false}
       isPending={isPending ?? false}
+      autoFocus={autoFocus ?? false}
       aria-labelledby={isPending ? `${titleId} ${loadingId}` : titleId}
       aria-describedby={description === undefined ? undefined : descriptionId}
       className={cx(

@@ -122,4 +122,12 @@ describe('ActionCard', () => {
     expect(screen.getByText(en.common.loading)).toHaveClass('sr-only')
     expect(button).toHaveAccessibleName(`Find a time ${en.common.loading}`)
   })
+
+  it('takes the focus as it mounts only when asked to (autoFocus)', () => {
+    const { unmount } = render(<ActionCard icon={CheckMarkIcon} title="Find a time" onPress={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Find a time' })).not.toHaveFocus()
+    unmount()
+    render(<ActionCard icon={CheckMarkIcon} title="Find a time" onPress={vi.fn()} autoFocus />)
+    expect(screen.getByRole('button', { name: 'Find a time' })).toHaveFocus()
+  })
 })
