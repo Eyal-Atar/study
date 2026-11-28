@@ -509,3 +509,17 @@ def test_a_plan_spreads_and_drops_the_least_important_core_work() -> None:
         (task.id, UnscheduledReason.NOT_ENOUGH_TIME)
         for task in (light_practice, light_recall, heavy_recall)
     ]
+
+
+def test_a_plan_reports_no_core_work_where_the_plain_fill_reports_none() -> None:
+    """The board of the Task 5 review through plan(): exam A's practice falls, and still
+    goes on A's day, before exam B's work."""
+    profile = make_profile(wake_time=time(8), sleep_time=time(14), daily_study_minutes=300)
+    a, b = make_exam(nov(3)), make_exam(nov(5))
+    learn = make_task(a, 140)
+    practice = make_task(a, 130, TaskKind.PRACTICE, depends_on=learn.id)
+    b_learn = make_task(b, 120)
+    result = plan(profile, [a, b], [learn, practice, b_learn], [], NOW)
+    assert result.unscheduled == ()
+    days = {block.task_id: block.interval.start.date() for block in result.blocks}
+    assert days == {learn.id: nov(1), practice.id: nov(1), b_learn.id: nov(2)}

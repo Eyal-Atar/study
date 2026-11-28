@@ -333,3 +333,33 @@ def test_every_window_belongs_to_its_study_day(inputs: PlannerInputs) -> None:
         for window in windows:
             assert study_date(profile, window.start) == date
             assert study_date(profile, window.end - one_minute) == date
+
+
+@PROPERTY_SETTINGS
+@given(planner_inputs())
+def test_spreading_reports_no_core_work_the_plain_fill_places(inputs: PlannerInputs) -> None:
+    """N5: where the fill without spread reports no core work, the fill with spread
+    reports none either; and it never reports more minutes of the kinds that never
+    fall. Core is every task but the optional layer of the input."""
+    core = _core_tasks(inputs.tasks)
+    never_fall = {
+        TaskKind.REVIEW,
+        TaskKind.LEARN,
+        TaskKind.SIMULATION,
+        TaskKind.SIMULATION_REVIEW,
+        TaskKind.CUSTOM,
+    }
+    tasks = _tasks_by_id(inputs)
+
+    def reported(result: DayAssignment) -> tuple[int, int]:
+        entries = [entry for entry in result.unscheduled if entry.task_id in core]
+        return (
+            sum(entry.minutes for entry in entries),
+            sum(entry.minutes for entry in entries if tasks[entry.task_id].kind in never_fall),
+        )
+
+    spread_core, spread_fixed = reported(assign_days(*inputs, spread=True))
+    base_core, base_fixed = reported(assign_days(*inputs))
+    if base_core == 0:
+        assert spread_core == 0
+    assert spread_fixed <= base_fixed

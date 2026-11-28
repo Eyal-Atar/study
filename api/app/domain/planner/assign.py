@@ -34,12 +34,13 @@ budget and room allow. Otherwise a task with fewer days than bites would never
 finish, and a multi-day task that never finishes is placed whole or not at all.
 
 Optional tasks (Task.optional, S47) are the student's buffer. The day loop runs
-once per tier, each time over all the days from the first: the kept core work, the
-core work that lost its turn (with spread, see _demote), then the optional layer
-(see `optional_layer` in dependencies: an optional task that a core task waits for
-is core). Each pass also offers what is left of the tiers before it. So an optional
-task never takes room that core work could use, and one that finds no room is
-reported as optional_no_time, not as a shortage.
+two passes, each over all the days from the first: the core pass, then the optional
+pass (see `optional_layer` in dependencies: an optional task that a core task waits
+for is core). In the core pass, the core work that lost its turn (with spread, see
+_demote) comes right after its own exam's kept work, before any later exam. The
+optional pass also offers what is left of the core work first. So an optional task
+never takes room that core work could use, and one that finds no room is reported
+as optional_no_time, not as a shortage.
 """
 
 import datetime as dt
@@ -88,12 +89,33 @@ _OWN_STEPS: Final = (TaskKind.SIMULATION, TaskKind.SIMULATION_REVIEW)
 _FALL_ORDER: Final = (TaskKind.RECALL, TaskKind.PRACTICE, TaskKind.FINAL_REVIEW)
 
 
+# The kinds that never fall: the guard of assign_days (_prefer_base) compares the
+# minutes of these that each fill reports.
+_NEVER_FALL: Final = frozenset(
+    (
+        TaskKind.REVIEW,
+        TaskKind.LEARN,
+        TaskKind.SIMULATION,
+        TaskKind.SIMULATION_REVIEW,
+        TaskKind.CUSTOM,
+    )
+)
+
+
 class _Tier(IntEnum):
-    """The layers the day loop fills one after the other, each over all the days."""
+    """The layers of the todo tasks, in the order a pass offers them."""
 
     KEPT = 0  # core work
-    DEMOTED = 1  # core work that lost its turn (see _demote): it goes after the rest
+    DEMOTED = 1  # core work that lost its turn (see _demote): after its exam's kept work
     OPTIONAL = 2
+
+
+# The passes of the day loop, each over all the days from the first, each by the last
+# tier it offers (a pass offers that tier and what is left of the tiers before it):
+# the core pass (each exam's kept work, then right after it the exam's work that fell,
+# then the next exam), and the optional pass (what is left of each exam's core work,
+# then its optional work).
+_PASSES: Final = (_Tier.DEMOTED, _Tier.OPTIONAL)
 
 
 @dataclass(slots=True)
@@ -254,8 +276,10 @@ def assign_days(
 
     spread is for a whole plan (plan() passes it): when an exam's core work is more
     than its days hold, the less important core tasks lose their turn before the fill
-    (see _demote). Without it, as for a single task (place_task), the work goes in the
-    next free place, in its order.
+    (see _demote). When that leaves core work in the report, the fill without spread
+    is returned instead if it reports none, or less of the kinds that never fall
+    (_prefer_base). Without spread, as for a single task (place_task), the work goes
+    in the next free place, in its order.
     """
     _check_input(exams, tasks)
     # study_days rejects a naive now, even when there is nothing to plan.
@@ -286,6 +310,35 @@ def assign_days(
     # goes before it.) The others may have failed only because of it. Every rerun
     # excludes one more task, so this ends. A simulation is never multi-day, and
     # keeps the day it was given in every run.
+    result = _fill(context, profile, study, limits)
+    if not spread:
+        return result
+    # The guard (step 15a of S47): spreading changes which task is reported when one
+    # must be, never makes a report. Greedy filling is not monotonic, so when the
+    # spread fill reports core work, the fill without spread runs too, and wins when
+    # it reports no core work or less of the kinds that never fall.
+    spread_core, spread_fixed = _reported(context, result)
+    if not spread_core:
+        return result
+    base_context = _prepare(
+        profile,
+        exams,
+        tasks,
+        _new_days(study, limits),
+        dict(after or {}),
+        held or {},
+        optional_layer,
+    )
+    base = _fill(base_context, profile, study, limits)
+    if _prefer_base(spread_core, spread_fixed, *_reported(base_context, base)):
+        return base
+    return result
+
+
+def _fill(
+    context: _Context, profile: Profile, study: Sequence[StudyDay], limits: _Limits
+) -> DayAssignment:
+    """The day loop with its reruns: see the comment in assign_days."""
     excluded: frozenset[UUID] = frozenset()
     while True:
         days, progress = _run_days(context, study, limits, excluded)
@@ -303,6 +356,28 @@ def assign_days(
         ),
         warnings=_warnings(profile, study),
     )
+
+
+def _reported(context: _Context, assignment: DayAssignment) -> tuple[int, int]:
+    """The core minutes in the report (every tier but the optional layer), and of
+    those the minutes of the kinds that never fall."""
+    kinds = {task.id: task.kind for task in context.todo}
+    core = [
+        entry
+        for entry in assignment.unscheduled
+        if context.tier[entry.task_id] is not _Tier.OPTIONAL
+    ]
+    return (
+        sum(entry.minutes for entry in core),
+        sum(entry.minutes for entry in core if kinds[entry.task_id] in _NEVER_FALL),
+    )
+
+
+def _prefer_base(spread_core: int, spread_fixed: int, base_core: int, base_fixed: int) -> bool:
+    """Whether the fill without spread replaces the spread one, which reports core work:
+    when it reports none, or fewer minutes of the kinds that never fall (fixed). One
+    task that may fall reported for another is the trade spreading makes, and stays."""
+    return base_core == 0 or base_fixed < spread_fixed
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,12 +405,12 @@ def _new_days(study: Sequence[StudyDay], limits: _Limits) -> list[_Day]:
 def _run_days(
     context: _Context, study: Sequence[StudyDay], limits: _Limits, excluded: frozenset[UUID]
 ) -> tuple[list[_Day], _Progress]:
-    """One run of the day loop, never placing the excluded tasks: a pass over all the
-    days, from the first, for each tier in turn."""
+    """One run of the day loop, never placing the excluded tasks: each pass of _PASSES
+    over all the days, from the first."""
     days = _new_days(study, limits)
     progress = _Progress(excluded=excluded)
     active = [day for day in days if day.windows]
-    for tier in _Tier:
+    for tier in _PASSES:
         for day in active:
             _fill_day(context, progress, day, tier)
     return days, progress
@@ -513,8 +588,9 @@ def _demote(
     every task that waits for it fell or is optional, so kept work never waits for work
     that lost its turn. When nothing of the exam is left to fall, the next exam goes on.
 
-    A task that falls is not dropped: it goes after the rest, and is reported only if no
-    room is left for it. The capacity is an estimate, so it may still go in.
+    A task that falls is not dropped: it goes right after its exam's kept work, and is
+    reported only if no room is left for it. The capacity is an estimate, so it may
+    still go in.
     """
     capacity = {day.index: planning_capacity(day.windows, day.limit) for day in days}
     position = {task.id: index for index, task in enumerate(todo)}

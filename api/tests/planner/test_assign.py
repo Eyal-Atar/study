@@ -873,3 +873,64 @@ def test_a_later_pass_offers_what_is_left_of_the_tiers_before_it(spread: bool) -
         nov(3): [(dependent.id, 60)],
     }
     assert result.unscheduled == ()
+
+
+def _review_board(
+    b_kind: TaskKind = TaskKind.LEARN,
+) -> tuple[Profile, list[Exam], list[Task]]:
+    """The board of the Task 5 review: one window of 300 a day (capacity 240). Exam A
+    has 270 of work for its one day, so its practice falls; exam B has two days."""
+    profile = make_profile(wake_time=time(8), sleep_time=time(14), daily_study_minutes=300)
+    a, b = make_exam(nov(3)), make_exam(nov(5))  # A: November 1; B: November 1-3
+    learn = make_task(a, 140)
+    practice = make_task(a, 130, TaskKind.PRACTICE, depends_on=learn.id)
+    b_learn = make_task(b, 120, b_kind)
+    return profile, [a, b], [learn, practice, b_learn]
+
+
+@pytest.mark.parametrize("b_kind", [TaskKind.LEARN, TaskKind.PRACTICE])
+def test_a_task_that_fell_goes_before_a_later_exams_work(b_kind: TaskKind) -> None:
+    """A task that fell is offered right after the kept work of its own exam, before
+    any later exam: the later exam's work does not take the earlier exam's last day."""
+    profile, exams, tasks = _review_board(b_kind)
+    learn, practice, b_learn = tasks
+    assert _context(exams, tasks, profile).demoted == (practice.id,)
+    for spread in (False, True):
+        result = assign_days(profile, exams, tasks, NOW, spread=spread)
+        assert by_day(result) == {
+            nov(1): [(learn.id, 140), (practice.id, 130)],
+            nov(2): [(b_learn.id, 120)],
+        }
+        assert result.unscheduled == ()
+
+
+@pytest.mark.parametrize(
+    ("spread_core", "spread_fixed", "base_core", "base_fixed", "expected"),
+    [
+        (45, 0, 0, 0, True),  # the fill of today reports no core work
+        (160, 60, 100, 0, True),  # it reports less of the kinds that never fall
+        (90, 0, 30, 0, False),  # a task that may fall for one that may: the trade
+    ],
+)
+def test_prefer_base(
+    spread_core: int, spread_fixed: int, base_core: int, base_fixed: int, expected: bool
+) -> None:
+    assert assign_module._prefer_base(spread_core, spread_fixed, base_core, base_fixed) is expected
+
+
+def test_the_guard_runs_only_when_core_work_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[int, ...]] = []
+    real = assign_module._prefer_base
+
+    def counted(*args: int) -> bool:
+        calls.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(assign_module, "_prefer_base", counted)
+    exam = make_exam(nov(5))
+    assign_days(make_profile(), [exam], [make_task(exam, 60)], NOW, spread=True)
+    assert calls == []  # nothing in the report: no second fill
+    exam = make_exam(nov(3))  # one study day of 240
+    tasks = [make_task(exam, 200), make_task(exam, 60, TaskKind.PRACTICE)]
+    assign_days(make_profile(), [exam], tasks, NOW, spread=True)
+    assert calls == [(60, 0, 60, 0)]
