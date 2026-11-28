@@ -11,6 +11,8 @@
   Rules of this file: English and LTR; sample user content stays Hebrew inside dir="auto";
   no emoji and no character used as an icon (every icon is an inline SVG from web/src/ui/icons);
   Archi speaks in the first person and stands on the page with no background of his own.
+  S40 (28 November 2026): Archi's anchor on every screen that has the navigation, the tasks bar
+  that ends before him, the toast above him, and the band of his sheet (the last one).
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -67,7 +69,7 @@ svg.i{flex:none;display:block}
 
 /* ---------- frames ---------- */
 .ph{width:390px;height:844px;border-radius:46px;overflow:hidden;position:relative;background:var(--bg);box-shadow:0 0 0 10px #2b2119,0 28px 54px rgba(59,42,30,.24);display:flex;flex-direction:column;font-size:14px;line-height:1.4}
-.dk{width:1280px;height:832px;border-radius:14px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 1px #c9c8b6,0 28px 60px rgba(59,42,30,.2);display:grid;grid-template-columns:300px 1fr;grid-template-rows:60px 1fr;font-size:14px;line-height:1.4;margin-left:-10px}
+.dk{width:1280px;height:832px;border-radius:14px;overflow:hidden;position:relative;background:var(--bg);box-shadow:0 0 0 1px #c9c8b6,0 28px 60px rgba(59,42,30,.2);display:grid;grid-template-columns:300px 1fr;grid-template-rows:60px 1fr;font-size:14px;line-height:1.4;margin-left:-10px}
 .status{height:44px;flex:none;display:flex;align-items:flex-end;padding:0 30px 6px;font-weight:600;font-size:14px}
 .sc{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
 .pad{padding-left:18px;padding-right:18px}
@@ -155,7 +157,8 @@ svg.i{flex:none;display:block}
 .check.on{background:var(--brand);border-color:var(--brand)}
 .toggle{width:44px;height:26px;border-radius:999px;background:var(--brand);position:relative;flex:none}
 .toggle::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff}
-.toast{position:absolute;left:14px;right:14px;bottom:86px;background:var(--inverse);color:var(--on-inverse);border-radius:18px;padding:12px 16px;display:flex;gap:10px;align-items:center;font-size:14px;z-index:30;box-shadow:0 18px 40px -10px rgba(59,42,30,.45)}
+/* Above Archi's anchor (S40): the bar's 72px, his 56px on it, and 7px of air. */
+.toast{position:absolute;left:14px;right:14px;bottom:135px;background:var(--inverse);color:var(--on-inverse);border-radius:18px;padding:12px 16px;display:flex;gap:10px;align-items:center;font-size:14px;z-index:30;box-shadow:0 18px 40px -10px rgba(59,42,30,.45)}
 .toast svg{color:#c5dea0}
 .toast b{color:var(--inverse-action);margin-left:auto;font-weight:600}
 .pbar{height:6px;border-radius:6px;background:var(--soft);overflow:hidden}
@@ -205,9 +208,17 @@ svg.i{flex:none;display:block}
 .strip .mk{display:flex;gap:3px;justify-content:center;align-items:center;height:12px;margin-top:2px;color:var(--brand-ink)}
 .strip .on .mk{color:#cfe3b4}
 .strip .mk i{width:5px;height:5px;border-radius:50%}
-.peek{position:absolute;left:8px;right:8px;bottom:6px;background:var(--surface);border-radius:20px;box-shadow:0 -6px 24px rgba(59,42,30,.16);padding:8px 16px 13px;z-index:7}
+/* The tasks bar ends 70px before the end edge (S40): 8px of margin, Archi's 56px, 6px of air. */
+.peek{position:absolute;left:8px;right:70px;bottom:6px;background:var(--surface);border-radius:20px;box-shadow:0 -6px 24px rgba(59,42,30,.16);padding:8px 16px 13px;z-index:7}
 .peek .grab{width:36px;height:4px;border-radius:4px;background:var(--line);margin:0 auto 8px}
-.peek > div:last-child{display:flex;justify-content:space-between;align-items:baseline;font-weight:600}
+.peek > div:last-child{display:flex;flex-wrap:wrap;column-gap:12px;justify-content:space-between;align-items:baseline;font-weight:600}
+/* Archi's anchor (S40): his head and shoulders in the end corner of every screen that has the
+   navigation, standing on its top edge (on the bottom edge of the window on desktop, lifted 4px
+   for the focus ring). Nothing is drawn around him: no circle, no card, no shadow. The mask is the
+   avatar's own (archie.css): the bust fades out below and at the sides, so no edge of a square shows. */
+.anchor{position:absolute;right:8px;bottom:calc(100% + 1px);width:56px;height:56px;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 62%,transparent 98%),linear-gradient(to right,transparent,#000 12%,#000 88%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to bottom,#000 62%,transparent 98%),linear-gradient(to right,transparent,#000 12%,#000 88%,transparent);mask-composite:intersect}
+.anchor .archi{position:absolute;max-width:none;width:246.31%;left:-77.09%;top:-4.59%}
+.dk > .anchor{right:24px;bottom:4px;width:72px;height:72px}
 
 /* desktop shell */
 .topbar{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 18px;background:var(--surface);border-bottom:1px solid var(--line)}
@@ -349,6 +360,9 @@ const I={
   flag:`<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>`,
   download:`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>`,
   more:`<circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>`,
+  info:`<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>`,
+  lightbulb:`<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>`,
+  listchecks:`<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>`,
 };
 const icon=(n,s=18,style='')=>`<svg class="i" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"${style?` style="${style}"`:''}>${I[n]}</svg>`;
 
@@ -395,7 +409,11 @@ const dayView=(d,scroll=40,o={})=>`<div class="grow" style="overflow:hidden;posi
 
 /* ============ shell pieces ============ */
 const gam=`<div class="gam"><span class="chip leaf num">${icon('leaf',15)}12</span><div class="lvl num"><b>4</b></div></div>`;
-const tabbar=on=>`<div class="tabbar">${[['caldays','Calendar'],['file','Exams'],['sprout','Progress']].map(([k,l],i)=>`<span class="${i===on?'on':''}">${icon(k,22)}${l}</span>`).join('')}</div>`;
+// Archi's anchor (S40): the joy bust, cropped as the product's avatar. It is part of the bottom
+// navigation here and of the desktop frame, so a screen without the navigation (the onboarding,
+// the focus screen, a screen outside the shell) has no anchor.
+const anchor=`<div class="anchor">${archi('joy','height:auto')}</div>`;
+const tabbar=on=>`<div class="tabbar">${[['caldays','Calendar'],['file','Exams'],['sprout','Progress']].map(([k,l],i)=>`<span class="${i===on?'on':''}">${icon(k,22)}${l}</span>`).join('')}${anchor}</div>`;
 const ph=(inner,cap,sub='',clock='11:25')=>`<div class="shot"><div class="ph"><div class="status num">${clock}</div><div class="sc">${inner}</div></div><div class="cap">${cap}<small>${sub}</small></div></div>`;
 const phHead=(title,sub,right='')=>`<div class="phh"><div><div class="h1">${title}</div>${sub?`<div class="mut">${sub}</div>`:''}</div>${right}</div>`;
 const todayHead=(right=gam)=>phHead('Today','Tue, 24 Nov',right);
@@ -428,8 +446,18 @@ function desktop(){
     <div style="display:flex;align-items:flex-end;gap:10px;margin:0 14px;padding:0 6px;border-bottom:1px solid var(--sand)">${archi('intentions','height:50px')}<div style="padding:12px 0;flex:1"><b class="b6">Morning review.</b> 1 block went by without a mark. What happened with it?</div><span class="btn quiet s" style="margin-bottom:6px">Review${icon('right',16)}</span></div>
     <div class="wkh"><div></div>${WD.map((n,i)=>`<div class="${i===TODAY?'on':''}">${n}<b>${22+i}</b><div class="lf">${i<TODAY?icon('leaf',13):''}</div></div>`).join('')}</div>
     <div class="grow" style="overflow:hidden"><div class="cal" style="grid-template-columns:52px repeat(7,1fr);margin-top:-22px">${hours(H,true)}${[0,1,2,3,4,5,6].map(d=>dayCol(d,H)).join('')}</div></div>
-  </main></div>
-  <div class="cap">Calendar, desktop (1280), week<small>The top bar carries the date controls, the streak chip and the level ring; the profile button is the user's initial. In the sidebar Archi opens the day in his own words, standing on the card of the next block, which is filled with the exam's colour. Each block starts with the icon of its kind (open book: Learning, pencil: Practice, returning arrow: Review, sheet with a clock: Simulation). Hebrew and English titles share the same left edge, and a long one ends in an ellipsis. Busy time is hatched and carries its own icon. A leaf marks each day that kept the streak. A done block turns quiet and keeps the green check.</small></div></div>`}
+  </main>${anchor}</div>
+  <div class="cap">Calendar, desktop (1280), week<small>The top bar carries the date controls, the streak chip and the level ring; the profile button is the user's initial. In the sidebar Archi opens the day in his own words, standing on the card of the next block, which is filled with the exam's colour. Each block starts with the icon of its kind (open book: Learning, pencil: Practice, returning arrow: Review, sheet with a clock: Simulation). Hebrew and English titles share the same left edge, and a long one ends in an ellipsis. Busy time is hatched and carries its own icon. A leaf marks each day that kept the streak. A done block turns quiet and keeps the green check. Archi's anchor stands in the bottom end corner, on this screen and on every other screen that has the navigation; one click opens his sheet (the last band).</small></div></div>`}
+
+/* ============ Archi's sheet (S40): what his anchor opens ============ */
+// One frame of the sheet: the calendar behind the scrim, Archi on the top edge in the mood of the
+// view (about 110px tall, so the width follows the cut-out), his sentence as the title with the X
+// at its end, and under it only what answers him. The texts are en.companion (enCompanion.ts).
+const askSheet=(mood,width,title,body)=>`${todayHead()}${strip(TODAY)}${dayView(TODAY,44)}<div class="scrim"></div><div class="sheet"><div class="on-edge">${archi(mood,`width:${width}px`)}</div><div class="grab"></div>
+   <div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:14px"><h3 style="flex:1">${title}</h3>${icon('x',20,'color:var(--muted);margin-top:3px')}</div>${body}</div>`;
+const askCard=([i,b,s])=>`<div class="opt"><span class="tile">${icon(i,20)}</span><div><b>${b}</b><small>${s}</small></div>${icon('right',18,'margin-left:auto;color:var(--muted)')}</div>`;
+const askFoot=(pri,quiet)=>`<div style="display:flex;gap:8px;margin-top:16px"><span class="btn pri" style="flex:1">${pri}</span><span class="btn quiet">${quiet}</span></div>`;
+const ASK_CARDS=[['info','What’s on this screen','I’ll walk you through it.'],['lightbulb','A study tip','One small thing to try today.'],['freetime','I have free time now','I’ll see what I can bring forward to now.']];
 
 /* ============ the sections ============ */
 const diffs=['Very easy','Easy','Medium','Hard','Very hard'];
@@ -502,7 +530,7 @@ const sections=[
 
 ['s2','Calendar','The home screen: a week on desktop, a day on the phone. The "now" line, hatched busy time, the check inside the block, and the kind of each task as an icon at the start of its block.',[desktop(),
  ph(`${todayHead()}${strip(TODAY)}${dayView(TODAY,44,{over:`<div class="peek"><div class="grab"></div><div><span>Today's blocks</span><span class="mut sm num" style="font-weight:400">3 left, 3 hours 15 min</span></div></div>`})}${tabbar(0)}`,
-   'Calendar, phone (390), day','The header holds the streak chip and the level ring. The day strip starts on Sunday; a leaf marks a day that kept the streak, dots carry the colours of that day\'s exams. Each block reads: kind icon, title, check, and under it the kind and the time.'),
+   'Calendar, phone (390), day','The header holds the streak chip and the level ring. The day strip starts on Sunday; a leaf marks a day that kept the streak, dots carry the colours of that day\'s exams. Each block reads: kind icon, title, check, and under it the kind and the time. The bar of today\'s blocks ends before Archi\'s anchor, who stands on the navigation at the end side, so he never covers the checks of the blocks.'),
  ph(`${todayHead()}<div class="review" style="margin-top:16px"><div class="lead" style="gap:10px">${archi('intentions','height:92px','margin-top:-20px')}<div class="say" style="padding-bottom:10px"><h2 class="q sm">1 block went by without a mark. What happened with it?</h2></div></div>
      <div class="inner"><div style="display:flex;gap:7px;align-items:center">${icon('practice',16,'color:var(--e1)')}${ut('תרגול: נורמלית','font-weight:600;flex:1')}</div><div class="mut sm num" style="margin-top:2px">Yesterday, 14:00–15:30. ${u(EX[1])}</div>
      <div style="display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:6px;margin-top:10px"><span class="btn pri s">${icon('check',16,'stroke-width:2.25')}Done</span><span class="btn sec s">Move to today</span><span class="btn sec s">Skip</span></div></div></div>
@@ -634,6 +662,23 @@ const sections=[
 
  ph(`${todayHead('')}${strip(TODAY,0)}<div class="pad" style="flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:60px;border-top:1px solid var(--line);background:var(--surface)"><div style="border-bottom:1px solid var(--line);display:flex;justify-content:flex-start;padding-left:8px">${archi('rest','width:270px')}</div><h2 class="h1" style="font-size:22px;margin-top:18px">Your calendar is empty</h2><p class="mut" style="margin:4px 0 18px">I build it from your exams and their materials.</p><div class="btn sec" style="align-self:flex-start">Go to exams${icon('right',17)}</div></div>${tabbar(0)}`,
    'Empty: calendar','The same pattern on the home screen, before any plan exists.'),
+]],
+
+['s8','Ask Archi','The sheet that Archi\'s anchor opens (S40), from any screen that has the navigation. It is always one of four views: home, the screen, a tip, and the conversation. The title of a view is his sentence; under it there is only what answers him. Nothing here asks the server: what he brings up first is read from what the calendar already loaded.',[
+ ph(askSheet('joy',118,'How can I help?',ASK_CARDS.map(askCard).join('')),
+   'Home','The sheet as it opens when he has nothing to bring up: he asks, and three cards answer. The first card is there only on a screen he can explain (calendar, exams, an exam, progress, settings), and not while that screen is empty. Read only, the free-time card is disabled and says: I can do this once you’re back online.'),
+
+ ph(askSheet('intentions',112,'1 block went by without a mark. What happened with it?',[['listchecks','Morning review','I’ll open it on your calendar.'],...ASK_CARDS].map(askCard).join('')),
+   'Home, when he has something to bring up','His sentence becomes the title, in the mood that goes with it, and its card comes first. Three leads, in this order: the morning review, the tasks that did not fit (What didn’t fit), and a finished day (Today’s summary). The card closes the sheet and opens that thing on the calendar.'),
+
+ ph(askSheet('joy',118,'This is your calendar',`<div style="display:flex;flex-direction:column;gap:8px">${['Each block is one stretch of study. Tap a block to mark it done, defer it, move it or skip it.','The strip at the top is your week. Tap a day to open it.','Swipe a block to the left to defer or skip it.','The hatched areas are your busy time. Tap an empty spot to mark more.'].map(t=>`<p>${t}</p>`).join('')}</div>${askFoot('Close','Back')}`),
+   'What’s on this screen','Three or four sentences about the screen behind the sheet, each one true of it. The calendar has one set for the phone and one for the desktop. Back returns to Home, to the card it was opened from.'),
+
+ ph(askSheet('wisdom',156,'Here’s something to try',`<p>Found a gap in your day? Tell me you have free time, and I’ll bring your next block forward.</p>${askFoot('Another tip','Back')}`),
+   'A study tip','One tip a day out of nine, the same all day and another one tomorrow. Another tip steps to the next and comes round again.'),
+
+ ph(askSheet('joy',118,'What would you like to ask me?',`<p>This is where we’ll talk. It isn’t ready yet.</p>${askFoot('Close','Other things I can do')}`),
+   'The conversation (Pro)','Where the conversation of the Pro tier will be (S20). Until then a marked placeholder: the sheet opens on it only for Pro, no one on the free tier reaches it, and Home has no card for it. Other things I can do goes to Home.'),
 ]],
 ];
 document.getElementById('nav').innerHTML=sections.map(([id,t])=>`<a href="#${id}">${t}</a>`).join('');

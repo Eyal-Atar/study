@@ -500,7 +500,7 @@ const c = examColor(block.exam_color_index)
 | `CollapsibleSection` | קטע משני של מסך עמוס, סגור עד שמבקשים. קטע שדורש את המשתמש נפתח לבד | הערה בתוך שורה |
 | `BlockCheck` | הסימון של בלוק על לוח השנה: ריבוע 16px בצבע הטקסט של הבלוק, ירוק עם וי כשבוצע, ו-44px רוחב ללחיצה. ‏`dataId` מסמן אותו ל-`XpBurst`. לחיצה עליו לא גוררת ולא פותחת את הבלוק | משימה ברשימה (`CheckButton`) |
 | `ProgressRing` | התקדמות היום בטבעת (דקות הלימוד של היום, `role="meter"`), עם `valueText` במילים. במרכז האחוז או `children` | התקדמות בשורה (`ProgressBar`) |
-| `ActionCard` | בחירה בגיליון שמתחילה פעולה: אריח אייקון, כותרת, תיאור וחץ. ‏`isPending` לא מגיב ואומר שהוא נטען | בחירה אחת מכמה בטופס (`RadioCards`) |
+| `ActionCard` | בחירה בגיליון שמתחילה פעולה: אריח אייקון, כותרת, תיאור וחץ. ‏`isPending` לא מגיב ואומר שהוא נטען. ‏`autoFocus` (S40): הכרטיס שגיליון חוזר אליו אחרי מבט אחר | בחירה אחת מכמה בטופס (`RadioCards`) |
 | `Dialog` עם `figure` | (S32) דמות שעומדת על הקצה העליון של הגיליון, בצד ההתחלה, מחוץ לקופסה שנגללת ולכן לא נחתכת (Archi של "I have free time now"). ‏`aria-hidden`. בלי `figure` הדיאלוג זהה לקודם | Archi בתוך התוכן של הגיליון |
 | `OptionGrid` עם `columns={4}` | (S32) בדיוק ארבע אפשרויות קצרות שצריכות שורה אחת (משכי הזמן הפנוי): ארבע עמודות בכל רוחב, והסימון של הנבחרת (12px) בפינה. ברירת המחדל `3`: שלוש עמודות, וארבע מ-`sm` | רשימה ארוכה (ברירת המחדל) |
 | `Dialog` | שאלה או טופס קצר שעוצרים בשבילו. ‏`onSubmit` עוטף בטופס | הודעה (toast); "בטוח?" לפני מחיקה ("בטל" ל-10 שניות במקום) |
@@ -521,7 +521,7 @@ const c = examColor(block.exam_color_index)
 | `WeekdayPicker` | בחירת ימים בשבוע: שבע תיבות בשורה, שם קצר גלוי ("Sun") ושם מלא לקורא מסך. נכנס ב-360px | בחירה מקבוצה שאינה ימים (`CheckboxCards`) |
 | `WeekPainter` (`web/src/commitments/`) | סימון שעות תפוסות בשבוע קטן: שעות שלמות משעת הקימה עד השינה, ראשון ראשון, בגרירה, בהקשה ובמקלדת (`role="grid"`, ‏roving tabindex, חצים, Space ו-Enter). תא מסומן בקווים של זמן תפוס (2.9). מה שכבר נשמר מוצג ולא משתנה בגרירה | שעות מדויקות (הדיאלוג, "Add exact hours"); זמן תפוס ביומן |
 
-**ה-toast הכהה.** כל toast הוא `bg-inverse text-on-inverse rounded-button shadow-overlay` (14px, כמו `.toast` של ההדמיה), בלי גבול, כמו באב-הטיפוס. המצב באייקון: `CircleCheck` ב-`inverse-success`, ‏`CircleAlert` ב-`inverse-danger`; ל-`info` אין אייקון. הפעולה היא `Button variant="inverse"`, והסגירה `IconButton variant="inverse"`. מתחת ל-`lg` הוא יושב מעל הסרגל התחתון (6rem ועוד ה-safe-area), ומ-`lg` במרחק 1rem מהתחתית. ‏`z-[60]`, שכבה מעל הרקע של דיאלוג, כדי ש"בטל" יישאר לחיץ. בלי `action`: ‏6 שניות. עם `action`: ‏10 שניות.
+**ה-toast הכהה.** כל toast הוא `bg-inverse text-on-inverse rounded-button shadow-overlay` (14px, כמו `.toast` של ההדמיה), בלי גבול, כמו באב-הטיפוס. המצב באייקון: `CircleCheck` ב-`inverse-success`, ‏`CircleAlert` ב-`inverse-danger`; ל-`info` אין אייקון. הפעולה היא `Button variant="inverse"`, והסגירה `IconButton variant="inverse"`. מתחת ל-`lg` הוא יושב מעל הסרגל התחתון (6rem ועוד ה-safe-area), ומ-`lg` במרחק 1rem מהתחתית. במסכים שיש בהם העוגן של Archi הוא יושב גם מעליו: `ToastRegion lifted`, ‏7.5rem (S40, סעיף 6ד). ‏`z-[60]`, שכבה מעל הרקע של דיאלוג, כדי ש"בטל" יישאר לחיץ. בלי `action`: ‏6 שניות. עם `action`: ‏10 שניות.
 
 **דיאלוג בטלפון הוא גיליון.** מתחת ל-`md` (768px) הדיאלוג מוצמד לתחתית: `rounded-t-sheet`, בלי גבול, `shadow-sheet`, ידית 38×5px ב-`bg-line` (`aria-hidden`, היא לא נגררת), וה-safe-area מתחתיו. מ-`md` הוא חלון במרכז: `rounded-card border border-line shadow-overlay`. הגובה עד 85% מה-visual viewport, כך שהוא נשאר מעל המקלדת. הרקע `bg-scrim/(--scrim-opacity)`. הדיאלוג נשאר על `md` ולא על `lg`, כי הוא תלוי ברוחב החלון ולא בשלד.
 
@@ -627,15 +627,16 @@ toast.show({ text: 'המבחן נמחק', action: { label: 'בטל', onAction: u
 - **`ShellToolbar`:** מקום ריק בסרגל. היומן ממלא אותו ב-`CalendarToolbar` (S32): "Today", שני חצים, הטווח שעל המסך (live region) ו-`SegmentedControl` של Day / Week. מסך מרנדר `<ShellToolbar>…</ShellToolbar>`, והילדים עוברים לסרגל ב-portal, עם ה-state וה-context של המסך, ונעלמים כשהמסך יורד. המקום מוצג רק מ-`lg`; מתחת לו המסך שומר את הפקדים בתוכן שלו.
 - **`ProgressChip`:** קישור אחד ל-`/progress` בגובה 44px, בשני חלקים כמו `gam` של ההדמיה: גלולה `bg-brand-soft text-brand-strong` עם `Leaf` ומספר ימי הרצף (600), וטבעת רמה של 34px: מסילה `gold-track` ברוחב 4px, קשת `gold` לפי ההתקדמות לרמה הבאה, מרכז `surface`, והרמה במרכז ב-700. ‏hover: מילוי `surface-muted` מאחורי שניהם. שם נגיש אחד: "רצף של 5 ימים, רמה 3". ה-SVG `aria-hidden`. בטעינה ובשגיאה של `GET /progress` הוא פשוט לא מוצג, בלי שגיאה. הוא קורא את `useProgress()`, ולכן מתרענן אחרי כל פעולה על בלוק. ‏`ProgressChipView` מקבל נתונים ביד (לדף הרכיבים).
 - **`ProfileMenu`:** ‏`IconButton` בשם "פרופיל", ובו עיגול 36px `bg-brand-soft text-brand-strong font-semibold` עם האות הראשונה של השם מ-Google, אחרת של המייל, אחרת `User`. התפריט: "הגדרות" ו"יציאה". יציאה מבטלת קודם את המנוי של ה-push במכשיר (עד 3 שניות).
-- **באונבורדינג** בסרגל יש רק הלוגו: אין ניווט, צ'יפ ופרופיל.
+- **העוגן של Archi (S40):** `<ArchiCompanion />` הוא הילד האחרון של ה-`header`, אחרי `ProfileMenu`. על המסך הוא `fixed` בפינת ה-end התחתונה, אבל ב-DOM הוא שייך ל-`banner`, ולכן סדר ה-Tab הוא פרופיל, Archi, ‏`main`. לחיצה פותחת את הגיליון שלו. הפירוט בסעיף 6ד.
+- **באונבורדינג** בסרגל יש רק הלוגו: אין ניווט, צ'יפ ופרופיל, וגם לא העוגן של Archi.
 
-**הסרגל התחתון** (מתחת ל-`lg`): אותו `nav`, ‏`fixed` בתחתית, `bg-surface/97` עם `backdrop-blur-sm` עם `border-t border-line`, ‏`px-safe` וה-safe-area התחתון. כל יעד הוא עמודה ברוחב שווה ובגובה `bottombar`: אייקון 22px ותווית `text-caption`. הנוכחי `text-brand-strong font-semibold`, השאר `text-ink-muted`. המשקל הוא הסימן שאינו צבע. טבעת הפוקוס `ring-inset`, כי הסרגל נוגע בקצוות. ה-`main` מקבל ריפוד תחתון של `7rem` ועוד ה-safe-area, כדי שהשורה האחרונה לא תוסתר. מ-`lg` ‏`3rem`.
+**הסרגל התחתון** (מתחת ל-`lg`): אותו `nav`, ‏`fixed` בתחתית, `bg-surface/97` עם `backdrop-blur-sm` עם `border-t border-line`, ‏`px-safe` וה-safe-area התחתון. כל יעד הוא עמודה ברוחב שווה ובגובה `bottombar`: אייקון 22px ותווית `text-caption`. הנוכחי `text-brand-strong font-semibold`, השאר `text-ink-muted`. המשקל הוא הסימן שאינו צבע. טבעת הפוקוס `ring-inset`, כי הסרגל נוגע בקצוות. ה-`main` מקבל ריפוד תחתון של `7rem` ועוד ה-safe-area, כדי שהשורה האחרונה לא תוסתר. מ-`lg` ‏`3rem`. **מ-S40** העוגן של Archi עומד על הקצה העליון של הסרגל, בפינת ה-end, 57px מעל התחתית (56 של הסרגל ו-1px של הגבול שלו). ה-toast במסכים האלה עולה מעליו: `<ToastRegion lifted={!onboarding && !bare} />`, כלומר `7.5rem` במקום `6rem`. ביומן, הבר של `TasksSheet` נגמר 70px לפני קצה ה-end (`start-2 end-[4.375rem]` במקום `inset-x-2`), כדי ש-Archi יעמוד לידו ולא מעל תיבות הסימון. המידות והסיבות בסעיף 6ד.
 
 **רוחב:** ‏`main` הוא `mx-auto max-w-3xl px-page py-section` לכל המסכים. מסך לא מוסיף רוחב או שוליים משלו.
 
 **`useShellFrame` (S32, `web/src/app/shellFrame.ts`).** מסך מבקש מהשלד מסגרת אחרת רק דרך `useShellFrame({ fullBleed, ownPhoneHeader })`, כל עוד הוא במסך; כשהוא יורד חוזרת `PLAIN_FRAME`. ‏`fullBleed`: ל-`main` אין `max-w-3xl` ואין ריפוד, והמסך משתמש בכל הרוחב והגובה. ‏`ownPhoneHeader`: מתחת ל-`lg` הכותרת של השלד (לוגו, צ'יפ, פרופיל) מתקפלת, כי המסך מצייר כותרת אחת משלו עם `ProgressChip` ו-`ProfileMenu`; הסרגל התחתון נשאר, ומ-`lg` הסרגל העליון של השלד כרגיל. רק היומן מבקש מסגרת (`{ fullBleed: true, ownPhoneHeader: true }`). תחת `fullBleed` רמז ההתקנה (`InstallHint`) עטוף ב-`px-page pt-3 empty:hidden`, באותו מקום בעץ, כדי שלא יעלה מחדש כשהמסגרת משתנה.
 
-**`bare` (S42):** בקשה שלישית, למסך שעומד לבד: בלי הסרגל העליון, בלי הניווט ובלי `InstallHint`, ו-`main` בלי ריפוד ובלי `max-w-3xl`; קישור הדילוג ו-`ToastRegion` נשארים, והמסך מביא כפתור יציאה משלו. רק מסך המיקוד (`/focus/:blockId`) מבקש אותה, והשלד מחליט אותה גם לפי הנתיב כבר בציור הראשון. הפירוט בסעיף 6ב.
+**`bare` (S42):** בקשה שלישית, למסך שעומד לבד: בלי הסרגל העליון, בלי הניווט ובלי `InstallHint`, ו-`main` בלי ריפוד ובלי `max-w-3xl`; קישור הדילוג ו-`ToastRegion` נשארים, והמסך מביא כפתור יציאה משלו. רק מסך המיקוד (`/focus/:blockId`) מבקש אותה, והשלד מחליט אותה גם לפי הנתיב כבר בציור הראשון. הפירוט בסעיף 6ב. מ-S40: במסך `bare` אין גם העוגן של Archi, וה-`ToastRegion` שלו בלי `lifted` (6ד).
 
 **הנתיבים** (`routes.tsx`, ‏`legacyRedirects.tsx`):
 
@@ -693,7 +694,7 @@ toast.show({ text: 'המבחן נמחק', action: { label: 'בטל', onAction: u
 - `DeferSheet`: "Where should I move this block?" ושלוש `ActionCard`: ‏Next free spot, ‏Tomorrow, ‏Pick a time (`DatePicker` ו-`OptionGrid` של השעות). בתחתית Skip, עם "The task leaves your plan." כל בחירה נגמרת ב-toast עם Undo. ‏`placement_failed` → ‏`offerReplan`; ‏`slot_taken`, ‏`slot_busy`, ‏`outside_day` → הודעה בתוך הגיליון, שנשאר פתוח. **דילוג:** בלוק שעבר ב-`POST /blocks/{id}/skip`, כל בלוק אחר ב-`PATCH /tasks/{id} {status: 'skipped'}`; ה-Undo של שניהם `POST /plan/undo`.
 - `FreeTimeSheet`: ‏Archi (`joy`) עומד על הקצה העליון (`Dialog figure`), ו-`OptionGrid columns={4}`: ‏30 min, ‏1 hour, ‏1.5 hours, ‏Other (ואז `Select` של 2–8 שעות). ה-toast אומר כמה הוקדמו, עם Undo.
 - `BusySheet` (חדש ועריכה) ו-`CommitmentSheet`.
-- `TasksSheet` (טלפון): הבר מעל הסרגל התחתון ("Today's blocks" ומה שנשאר), והגיליון: הבלוקים של היום, "Mark busy time" ו-"I have free time now". ביומן ריק הבר לא מוצג. הפתוח-סגור שלו מוחזק ב-`CalendarPage` (S45), כדי שהסגירה לא תיפתח מעליו; כשהבר יורד (היום התרוקן, או מעבר לרוחב מחשב) המצב מתאפס.
+- `TasksSheet` (טלפון): הבר מעל הסרגל התחתון ("Today's blocks" ומה שנשאר), והגיליון: הבלוקים של היום, "Mark busy time" ו-"I have free time now". ביומן ריק הבר לא מוצג. מ-S40 הבר נגמר 70px לפני קצה ה-end (`start-2 end-[4.375rem]`), והעוגן של Archi עומד לידו (6ד). הפתוח-סגור שלו מוחזק ב-`CalendarPage` (S45), כדי שהסגירה לא תיפתח מעליו; כשהבר יורד (היום התרוקן, או מעבר לרוחב מחשב) המצב מתאפס.
 - `ClosureSheet` (S45, `closure/`; הנחיה 16 של הביקורת): בערב של יום המבחן Archi שואל "You made it through <exam>. What should I do with it now?" (S45b; היה "How did it feel?"), ומתחת שורת הסיכום ("You studied 21 hours and finished 86% of the plan."; בלי דקות: רק האחוז; בלי שום דבר: אין שורה). Archi עומד על הקצה העליון (`Dialog figure`, כמו ב-`FreeTimeSheet`). שלושה כפתורים זה מתחת לזה ברוחב מלא (S45b): ראשי "Keep it as a memory" (`done`; היה "Nailed it"), משני "Keep it open for a retake" (רק כש-`moed_b` ב-`options`, כלומר במועד א'; היה "Keep open for Moed B") ו-`danger` ‏"Delete it". ב-retake עצמו (`sitting === 2`) רק שניים: זיכרון ומחיקה. בטקסט למשתמש המונח הוא retake; המזהים (`moed_b`, ‏`MoedBSheet`, ‏`MoedBForm`) נשארו. הגיליון הוא מכונת מצבים: **שאלה** (`eureka`) → **אחרי** (`delete` (S45b): ‏`rest`, הכותרת "I’ve deleted <exam>.", הכפתור הראשי של הבא בתור (או "Close") ו-Undo (`quiet`), בלי "I have the date", בלי `data-slot="bloom"` ובלי פריחה; המחיקה בלי אישור ועם Undo, והיא לא קוראת ל-`emitBloom`. `done`: ‏`eureka` עם `data-slot="bloom"` ו-"<exam> is in full bloom. I’ve moved it to your archive."; ‏`moed_b`: ‏`rest`, המשפט של "safe and quiet" ומשני "I have the date") → **טופס מועד ב'** (`wisdom`, ‏"When is the retake?") → **אחרי מועד ב'** (`intentions`). הכותרת היא תמיד המשפט של Archi ושם הדיאלוג; במעבר היא מתחלפת, נאמרת ב-`<p role="status">` אחד, והפוקוס עובר לכפתור הראשי של המצב החדש. **הבא בתור:** במצב "אחרי", כשעוד מבחן `pending`, הכפתור הראשי הוא "Tell me about <next>" והגיליון עובר אליו בלי להיסגר; אחרת "Close". **Undo** (`quiet`) בכל מצב "אחרי" כל עוד הגיליון פתוח, דרך `undoOnce`: הצלחה מחזירה לשאלה של אותו מבחן ("I put <exam> back as it was."); ‏`stale_plan` / ‏`nothing_to_undo` → ‏`Note` והכפתור נעלם; Undo של מועד ב' אחרי שהתחילו ללמוד בו → "The retake is already under way, so I can’t undo this." **לא אופטימי:** בזמן בקשה הכפתור שנלחץ ממתין, השני מנוטרל, והגיליון לא נסגר (גם לא ברענון של `GET /closures` שמגיע באמצע). ‏409 ‏`invalid_state` או 404 → ‏toast מידע "That exam changed in the meantime, so I looked again." והגיליון נסגר; שגיאה אחרת → ‏`Note` בגיליון, והשאלה נשארת. **טופס מועד ב'** (`MoedBForm` ב-`closure/MoedBSheet.tsx`): ‏`DatePicker` (ממחר עד 730 יום), ציון אופציונלי 0–100, ‏"What felt hard?" כ-`CheckboxCards` מנושאי המבחן, ושדה חופשי של שורה אחת עד 1,000 תווים (רק כשיש נושאים, עם הרמז שנושא שנכתב בשמו המלא נכנס גם הוא). הבדיקות בדפדפן (`moedBForm.ts`) והשגיאות של השרת מגיעות לשדה עצמו. הכפתור "Plan my retake" דבוק לתחתית הגיליון כשהטופס נגלל (`sticky`, על `bg-surface`). התוכנית נבנית באותה בקשה, בלי מסך בנייה; המשפט אחרי ("I’ve put the practice exams first, then <weak topics>.") סופר את הסימולציות בדפדפן לפי הכלל של השרת (`min(2, max(1, n))`, ‏n משימות `simulation` של מועד א', לפני השליחה), ו-"Not everything fits before the retake. Your calendar shows what didn’t fit." רק כשיש ב-`shortfalls` של התשובה חוסר של המבחן הזה.
 
 **הפס (`CalendarBanner`).** מעל הרשת, שורה לכל נושא, לפי `BANNER_ROWS` (`closure`, ‏`review`, ‏`report`, ‏`split`). כל השורות הן אותו רכיב `Row` (`BannerRow.tsx`). סגורה: Archi קטן, משפט וכפתור (`aria-expanded`, ו-`aria-controls` רק כשפתוחה). פתוחה: התוכן של `ReviewCard` או `PlanReport` (`bare`), או הפאנל של הפיצול. ‏`#report` פותח את הדוח וגולל אליו. רק שורה אחת פתוחה.
@@ -901,6 +902,8 @@ toast.show({ text: 'המבחן נמחק', action: { label: 'בטל', onAction: u
 
 כל עוד `Dialog` כלשהו פתוח, ערימת ה-toasts יושבת בראש המסך (`top-[calc(env(safe-area-inset-top)+1rem)]`, ‏`data-placement="top"`) במקום בתחתית. ‏`ui/modalOpen.ts` הוא מונה ש-`Dialog` מחזיק כל עוד הוא פתוח, ו-`ToastRegion` קורא אותו. שום דבר אחר ב-toast לא השתנה, ו-Undo נשאר לחיץ. *למה:* בטלפון ה-toast של Done עם Undo כיסה את הגוף והצ'יפים של גיליון החגיגה; אותה חפיפה קיימת גם ב-modal ממורכז, ולכן הכלל חל על כל `Dialog`.
 
+**`lifted` (S40).** כשהערימה בתחתית, במסכים שיש בהם העוגן של Archi היא יושבת מעליו: `ToastRegion` מקבל `lifted`, ומתחת ל-`lg` המיקום הוא `7.5rem` ועוד ה-safe-area במקום `6rem` (סעיף 6ד). המיקום בראש המסך, כש-`Dialog` פתוח, זהה בשני המקרים, ומ-`lg` שום דבר לא משתנה.
+
 ### סטיות מודעות מההדמיה (Task 11, מול הצילומים)
 
 - **הכותרת של גיליון החגיגה** משמאל, ב-40px, עם X, כמו כל `Dialog`. בהדמיה היא ממורכזת וב-50px. *למה:* הגיליון הוא ה-`Dialog` המשותף, ו-40px נותן למשפט ארוך להיכנס ב-390px.
@@ -921,6 +924,220 @@ toast.show({ text: 'המבחן נמחק', action: { label: 'בטל', onAction: u
 - **S29:** גיוון בניסוחים של החגיגות (שלושה לכל רגע, כמו `calendar/archi.ts`); ‏`Popover` ב-`ui/`, ואז הסיפור של פריט בגן יכול לצאת לבועה ליד הפריט; ‏axe על הגן.
 - **S41:** נשימה, מצמוץ, נפנוף, כתיבה ולגימה של Archi, בקוד, באותה דרך של `entrance="hop"`; הוא הראשון שישתמש ב-`--duration-ceremony`.
 - **שרת, רק אם יוחלט:** ימי מנוחה שלא שוברים את הרצף ומסומנים ב-`days`, ואז ספל תה ב-14 הימים; "סיפור" אמיתי לכל צמח (הרגע שבו מבחן עבר 50% ו-100%).
+
+## 6ד. Archi הקבוע: העוגן והגיליון (S40, 28.11.2026)
+
+`web/src/companion/`. Archi עומד באותה פינה בכל מסך שיש בו ניווט, ולחיצה אחת עליו פותחת גיליון שבו הוא מוביל: מה שיש לו לומר עכשיו, הסבר על המסך, טיפ ללמידה ו-"I have free time now" (מסמך הביקורת, הנחיות 3, 4 ו-8). הטקסטים ב-`i18n/enCompanion.ts` (`en.companion`), בקול של Archi. התוכנית, עם 15 ההחלטות: `docs/archive/plans/2026-11-28-s40-archi-presence.md`. רק `web/`: בלי שינוי בשרת, בלי מיגרציה ובלי בקשת רשת חדשה.
+
+**שם הקוד הוא `companion`.** *למה:* כך קוראת הביקורת להנחיה 4 (Persistent Companion), ו-`archie/` שמור לדמות עצמה.
+
+### איך החלקים מתחברים
+
+| קובץ | מה הוא עושה |
+| --- | --- |
+| `ArchiAnchor.tsx` | הכפתור הקבוע, ורק הוא |
+| `ArchiCompanion.tsx` | המקום שבו הכול נפגש: המנוי, הרשת, הנתיב, המטמון ומחסן ה-intent. מחזיק "פתוח או סגור" |
+| `ArchiSheet.tsx` | הגיליון. לא יודע על router, על רשת או על המטמון: הכול מגיע ב-props |
+| `tier.ts`, ‏`screenOf.ts`, ‏`lead.ts`, ‏`intent.ts`, ‏`tips.ts` | כלל אחד בכל קובץ, בלי UI |
+
+*למה כך:* כל כלל נבדק בבדיקת יחידה בלי דפדפן, וכל מבט של הגיליון נבדק לבד. ‏`ArchiCompanion` לא מרכיב `useToday`, ‏`useReview`, ‏`usePlan` או `useQuery` כלשהו, ולכן Archi בכל מסך לא מוסיף בקשת רשת לאף מסך.
+
+### העוגן (`ArchiAnchor.tsx`)
+
+- **כפתור אחד:** `Button` של `react-aria-components` עם `aria-label={en.companion.anchor}` ("Ask Archi"), ‏`aria-haspopup="dialog"` ו-`data-archi-anchor=""`. זה המקום היחיד שבו השם נאמר, וכמושא: "Archi" אף פעם אינו נושא של משפט.
+- **בתוכו:** `<Archie mood="joy" size="avatar" decorative eager className="size-14 lg:size-[72px]" />`. ראש וכתפיים, 56px בטלפון ו-72px במחשב, בלי שום תנועה. *למה `avatar`:* ב-56px איור מלא נותן פנים של כ-18px; ה-`avatar` נותן פנים של כ-35px, והמסכה שלו כבר מצוירת כ"חזה שעולה מהמשטח". *למה `joy`:* זה המצב של "Archi מקבל אותך", כמו בלוגו. *למה בלי תנועה:* האנימציה של ההמתנה שייכת ל-S41, והיא תיכנס ל-`Archie.tsx`; הקובץ הזה לא ישתנה בשבילה.
+- **בלי רקע, בלי עיגול, בלי גבול, בלי צל ובלי תג.** הדבר היחיד שהכפתור מצייר הוא טבעת הפוקוס המשותפת (`FOCUS_RING`), למקלדת. *למה:* הנחיה 3 של הביקורת; עיגול או כרטיס מאחוריו היו הופכים אותו לעוד פקד של הסרגל, והמסכה של ה-`avatar` כבר ממיסה את הכתפיים במה שמאחוריו בשתי הערכות.
+
+**המחלקות, בדיוק כמו בקוד** (ועוד `FOCUS_RING`):
+
+```
+fixed z-30 data-[focus-visible]:z-50 end-[max(0.5rem,env(safe-area-inset-right))] bottom-[calc(var(--spacing-bottombar)+1px+env(safe-area-inset-bottom))] size-14 cursor-pointer rounded-full lg:end-6 lg:bottom-1 lg:size-[72px]
+```
+
+| מחלקה | מה היא נותנת | למה |
+| --- | --- | --- |
+| `fixed z-30` | מתחת לניווט (`z-40`), מתחת ל-scrim של גיליון (`z-50`) ומתחת ל-toast (`z-[60]`) | גיליון מכסה אותו, ו-toast אף פעם לא מאחוריו |
+| `data-[focus-visible]:z-50` | רק עם פוקוס מקלדת הוא עולה מעל הניווט | אחרת הקשת התחתונה של הטבעת נחבאת מתחת לניווט (כ-5px). באותו רגע אין גיליון פתוח (גיליון מחזיק את הפוקוס), וה-toast נשאר מעליו |
+| `end-[max(0.5rem,env(safe-area-inset-right))]` | 8px מקצה ה-end | בטלפון שוכב ה-safe-area דוחף אותו פנימה, ולא מתחת למגרעת |
+| `bottom-[calc(var(--spacing-bottombar)+1px+env(safe-area-inset-bottom))]` | עומד על הקצה העליון של הניווט התחתון | גובה הניווט הוא 57px: ‏56 ועוד 1px של הגבול העליון שלו. בלי ה-1px הוא ישב פיקסל אחד בתוך הניווט |
+| `size-14 cursor-pointer rounded-full` | 56px, מעל יעד המגע של 44px | `rounded-full` נותן צורה רק לטבעת הפוקוס |
+| `lg:end-6 lg:bottom-1 lg:size-[72px]` | במחשב: בפינת ה-end התחתונה של החלון, 24px מהצד ו-4px מעל הקצה, 72px | מ-`lg` אין סרגל תחתון. 4px הם הטבעת (רווח של 2px וקו של 2px), כדי שכולה תהיה בתוך החלון |
+
+**המקום ב-DOM:** `<ArchiCompanion />` בתוך ה-`header` של `AppShell` (ה-`banner`), אחרי ה-`div` של `ProgressChip` ו-`ProfileMenu` ומחוצה לו. *למה שם:* סדר ה-Tab הוא "פרופיל, ואז Archi, ואז `main`"; היומן מקפל את ה-`div` ההוא בטלפון (`max-lg:hidden`) ו-Archi נשאר; והכלל "איפה שיש ניווט יש Archi" יוצא מהמבנה, בלי תנאי נוסף.
+
+**שלושה שומרים** (`presenceGuards.test.ts`, קורא את קובצי המקור): ב-`ArchiAnchor.tsx` אין `bg-`, ‏`border`, ‏`shadow-`, ‏`ring-`, ‏`outline-` או `style=` (זו השמירה על "בלי מסגרת"); מחלקה או משתנה של `sky` מופיעים רק ב-`garden/GardenScene.tsx`, ב-`dev/paletteSections.tsx` וב-`index.css` ("בלי רקע כחול"); ובקובצי המוצר של `companion/` אין `@keyframes`, ‏`animate-`, ‏`transition` או `.animate(`, ואין קובץ CSS (התנועה שייכת ל-S41).
+
+### איפה אין עוגן, ולמה
+
+- **באונבורדינג ובמסך המיקוד** (`/onboarding/*`, ‏`/focus/:blockId`). *למה:* בשניהם Archi כבר עומד בגדול ומוביל; באונבורדינג יש בתחתית סרגל פעולות קבוע, ומסך המיקוד נבנה כמסך שקט בלי שום דבר מסביב. זו סטייה מודעת מהמילים "בכל מסך" של השער, לפי פסיקה זמנית של המנהל בהחלטה 3 של בעל המוצר (למטה).
+- **במסכים שמחוץ לשלד:** not-found, ‏`/terms`, ‏`/privacy`, מסך הקריסה וה-callback של הכניסה. *למה:* אין בהם ניווט, והכלל הוא "איפה שיש ניווט יש Archi". גם זו פסיקה של המנהל, שהוצגה לאייל יחד עם החלטה 3.
+- **ב-`/settings/delete-account` יש עוגן** (המסך בתוך השלד), אבל אין לו כרטיס הסבר.
+
+### היחסים שנמדדו
+
+הצילומים: `~/studyflow-manager/screens/s40-screens/` (109 קבצים, יום וערב); המספרים: `s40-shots-harness/results.json`, אחרי הסבב הסופי.
+
+**ב-390×844:**
+
+- **הבר "Today’s blocks" מתקצר, ו-Archi עומד לידו:** `start-2 end-[4.375rem]` במקום `inset-x-2` (70px: ‏8 שוליים, 56 עוגן, 6 רווח). נמדד: 6px בין הבר לעוגן. בשורת התוויות `flex-wrap` ו-`gap-x-3`, ולכן ב-360px הספירה יורדת לשורה שנייה ולא נחתכת. *למה לידו ולא מעליו:* מעל הבר הוא היה מכסה את העמודה של `BlockCheck`, הפעולה הראשית של היומן.
+- **ה-toast עולה מעליו:** `ToastRegion` מקבל `lifted`, ואז הוא ב-`bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]` במקום `6rem` (24px גבוה יותר). נמדד: 7px בין ה-toast לראש של Archi. לפני הסבב הסופי נמדדו 8px; ה-1px של גבול הניווט העלה את העוגן. *למה:* ב-`6rem` ה-toast כיסה את הראש שלו ב-16px, וגם את ראש הבר.
+- **אין חפיפה עם הפקד האחרון בסוף הגלילה** באף מסך (מבחנים, מסך מבחן, התקדמות, הגדרות). ה-`main` כבר מקבל ריפוד תחתון של `7rem`.
+- **Escape בגיליון של Archi** מחזיר את הפוקוס לעוגן (36 מתוך 36 מצבים).
+
+**ב-1280×800:** העוגן בפינת ה-end התחתונה (1184–1256 לרוחב, 724–796 לגובה). ביומן, ה-`div` של `data-calendar-scroller` קיבל `pb-20`, כדי שהשעה האחרונה תיגלל מעליו. ה-toast במחשב לא השתנה (`lg:bottom-4`, במרכז), כי Archi בפינה.
+
+### הגיליון (`ArchiSheet.tsx`)
+
+ה-`Dialog` המשותף, עם Archi על הקצה העליון (`figure`), כמו ב-`FreeTimeSheet`. *למה `Dialog` ולא `Menu`:* הסבר על מסך וטיפ הם פסקאות, לא פריטי תפריט; ו-`Dialog` כבר נותן מלכודת פוקוס, Escape, ‏scrim, ו-toast שעולה לראש המסך (6ג).
+
+הגיליון הוא תמיד אחד מארבעה מבטים. הכותרת של מבט היא משפט של Archi והיא שם הדיאלוג; מתחתיה רק מה שעונה לו (הנחיה 8, והדפוס של `ClosureSheet`).
+
+| מבט | הכותרת | Archi על הקצה | התוכן | ה-footer |
+| --- | --- | --- | --- | --- |
+| `home`, בלי lead | "How can I help?" | `joy` | הכרטיסים | אין; סוגרים ב-X |
+| `home`, עם lead | המשפט של ה-lead (למטה) | לפי ה-lead | הכרטיסים, והראשון של ה-lead | אין |
+| `screen` | כותרת המסך, למשל "This is your calendar" | `joy` | רשימה (`List`) של 3 או 4 משפטים | ראשי "Close", שקט "Back" |
+| `tip` | "Here’s something to try" | `wisdom` | פסקה אחת עם הטיפ | ראשי "Another tip", שקט "Back" |
+| `coach` | "What would you like to ask me?" | `joy` | "This is where we’ll talk. It isn’t ready yet." | ראשי "Close", שקט "Other things I can do" (עובר ל-`home`) |
+
+**הכרטיסים של `home`** (`ActionCard`, בעמודה עם `gap-2`), לפי הסדר:
+
+| # | מתי | אייקון | הכותרת | השורה מתחת | לחיצה |
+| --- | --- | --- | --- | --- | --- |
+| 1 | יש lead | לפי ה-lead | לפי ה-lead | לפי ה-lead | שולח intent ליומן |
+| 2 | למסך יש הסבר | `Info` | "What’s on this screen" | "I’ll walk you through it." | המבט `screen` |
+| 3 | תמיד | `Lightbulb` | "A study tip" | "One small thing to try today." | המבט `tip` |
+| 4 | תמיד | `FreeTimeIcon` | "I have free time now" (`en.calendar.side.freeTime`) | "I’ll see what I can bring forward to now." | intent ‏`freeTime` |
+
+- **Archi על הקצה** בגובה של כ-110px, ולכן הרוחב לפי המצב: `joy` ‏118px, ‏`intentions` ‏112px, ‏`flow` ‏138px, ‏`wisdom` ‏156px, ‏`eureka` ‏118px. ‏`entrance="hop"` רק ל-Archi שהגיליון נפתח איתו; מצב חדש הוא Archi חדש שעומד בשקט (`key={mood}`), ומעבר בין שני מבטים באותו מצב משאיר אותו כמו שהוא. *למה:* הקפיצה היא "הוא הגיע", לא "עברת עמוד".
+- **הטיפ:** `en.companion.tips[tipIndex(today, step, 9)]`. תשעה טיפים קבועים בקוד, לפי היום בשנה: יציב במשך היום ושונה ממחר, כמו `archiLine`. "Another tip" עובר לבא בתור וחוזר לראשון אחרי תשעה. *למה בלי AI:* זה המנוי החינמי.
+- **פוקוס:** בפתיחה הדיאלוג עצמו מקבל פוקוס. במעבר ל-`screen`, ל-`tip` או ל-`coach` הכפתור הראשי של המבט מקבל `autoFocus`. בחזרה ל-`home` הפוקוס נוחת על הכרטיס שממנו יצאו (`ActionCard` קיבל prop ‏`autoFocus`); בחזרה מ-`coach`, שאין לו כרטיס, על הראשון.
+- **קורא מסך:** `<p role="status" className="sr-only">` אחד. הוא ריק בפתיחה, ומהמעבר הראשון הוא אומר את הכותרת של המבט. *למה ריק בפתיחה:* שם הדיאלוג כבר נאמר אז, והכותרת הייתה נקראת פעמיים (הכלל של `ClosureSheet`).
+- **הגיליון בעץ רק כשהוא פתוח** (`open ? <ArchiSheet /> : null`), בלי אנימציית יציאה. *למה:* `Dialog` שנסגר ב-`isOpen={false}` נשאר בעץ 240ms, והפוקוס היה חוזר לעוגן אחרי שהיומן כבר העביר אותו למה שנפתח.
+- **מעבר לנתיב אחר סוגר את הגיליון** ("אחורה", קישור). ההשוואה נעשית בזמן הרינדור, כך שאין פריים שבו הגיליון מעל המסך החדש. *למה:* מה ש-Archi החליט בלחיצה היה על המסך שנעזב.
+
+### "What’s on this screen": לאיזה מסך, ומתי אין כרטיס
+
+`screenOf(pathname, desktop)` מחזיר את מפתח ההסבר, או `null`:
+
+| נתיב | המפתח ב-`en.companion.screens` |
+| --- | --- |
+| `/calendar` | `calendarDesktop` מ-`lg`, אחרת `calendarPhone` |
+| `/exams` | `exams` |
+| `/exams/<id>` | `exam` |
+| `/progress` | `progress` |
+| `/settings` | `settings` |
+| כל השאר, גם `/settings/delete-account` | `null`: אין כרטיס |
+
+- **למסך בלי הסבר אין כרטיס.** *למה:* כל משפט של Archi צריך להיות נכון, והסבר כללי אינו הסבר.
+- **למסך במצב ריק אין כרטיס** (כלל שהמנהל הוסיף): כשלמשתמש אין מבחנים (היומן הריק ורשימת המבחנים הריקה), וכשהמבחן שעל המסך אינו `active` או לא נמצא ברשימה. *למה:* המשפטים מתארים בלוקים, שורות של מבחנים וציר; במסך ריק אין אף אחד מהם, ואין ניסוח שנכון לשני המצבים. ההחלטה נקראת בלחיצה ממטמון המבחנים (`['exams', userId]`, אותה שאילתה שהמסך עצמו מציג), בלי בקשה. כשהמטמון עוד לא יודע (אין תשובה, או שנכשלה), הכרטיס נשאר. ההתקדמות וההגדרות שלמות גם בלי מבחן.
+- **`calendarPhone` נבחר לפי רוחב, לא לפי מגע.** המבנה של הטלפון הוא המבנה של הרוחב; המחיר: משפט אחד על החלקה בחלון צר במחשב.
+
+### ה-lead: מה שיש לו לומר עכשיו
+
+ה-lead נקרא **פעם אחת, בלחיצה על העוגן**, מהמטמון של TanStack Query (`readLead`: ‏`getQueryState` של `reviewKey(userId)`, ‏`planKey(userId)` בלי טווח, ו-`todayKey(userId)`), ורק מנתון שהתעדכן ב-5 הדקות האחרונות (`LEAD_FRESH_MS = 300_000`; בדיוק 5 דקות עוד נחשב טרי). הוא לא שולח בקשה ולא נרשם למטמון, והוא לא משתנה כל עוד הגיליון פתוח.
+
+*למה מהמטמון:* `useToday`, ‏`useReview` ו-`usePlan` שואלים את השרת כל דקה. אילו העוגן היה מרכיב אותם, כל מסך באפליקציה היה שולח שלוש בקשות בדקה; היומן (מסך הבית) כבר ממלא את המטמון. *למה פעם אחת:* כותרת שמתחלפת מתחת לאצבע מבלבלת.
+
+| lead | מתי (לפי הסדר) | הכותרת | Archi | הכרטיס הראשון | השורה מתחת |
+| --- | --- | --- | --- | --- | --- |
+| `review` | יש בלוקים `planned` בסקירה | `en.review.lead(count)`: "1 block went by without a mark. What happened with it?" | `intentions` | `ListChecks`, "Morning review" | "I’ll open it on your calendar." |
+| `report` | `plan.unplaced` לא ריק | `en.calendar.side.banner.report(count)`: "One task didn’t fit before the exam." | `flow` | `CircleAlert`, "What didn’t fit" | "I’ll open it on your calendar." |
+| `day` | כל הבלוקים של היום שנספרים בוצעו | `en.garden.celebrate.dayTitle`: "That’s every block for today" | `eureka` | `CalendarCheck`, "Today’s summary" | "What you got done today." |
+
+- הסדר והכלל של "היום הושלם" הם של `archiMoment` (`calendar/archi.ts`), כדי שלא יהיו שני סדרים. המשפטים והשמות הם אלה שהיומן כבר משתמש בהם, כך ש-Archi אומר כל דבר בדרך אחת.
+- **תוצאה ידועה:** במסך שאינו היומן, אחרי יותר מ-5 דקות (או לפני שהיומן נפתח פעם אחת), הגיליון אומר "How can I help?" גם כשסקירה מחכה.
+
+### ה-intent: איך הגיליון מבקש משהו מהיומן
+
+`intent.ts` הוא מחסן קטן מחוץ ל-React, בדפוס של `celebrate/inbox.ts`: בקשה אחת שמחכה (`'review' | 'report' | 'day' | 'freeTime'`). ‏`sendIntent` מחליף את מה שמחכה; ‏`takeIntent(now)` מחזיר אותה פעם אחת ומרוקן; בקשה בת יותר מ-30 שניות (`INTENT_TTL_MS = 30_000`) נקראת כ"אין". *למה לא hash ב-URL:* ‏hash נשאר בכתובת, ורענון או "אחורה" היו פותחים את הגיליון שוב.
+
+**הסדר, מלחיצה על כרטיס:**
+
+1. ‏`onAct` שומר את ה-intent ב-ref וסוגר את הגיליון.
+2. **פריים אחד אחרי שהגיליון ירד** (effect על `open`, עם `requestAnimationFrame`): `sendIntent`, ואם הנתיב אינו `/calendar`, ניווט אליו. *למה פריים:* React Aria מחזיר את הפוקוס לעוגן בפריים שהוא מבקש כשהגיליון יורד, והפריים של ה-intent מתבקש אחריו באותו commit. כך הגיליון שהיומן פותח מוצא את הפוקוס על העוגן, רושם אותו כמי שפתח אותו, ובסגירה שלו הפוקוס חוזר לעוגן. לפני התיקון הפוקוס נפל ל-`<body>`.
+3. ה-ref מבטיח שליחה אחת גם ב-StrictMode; ‏X ו-Escape לא שולחים דבר.
+
+**היומן לוקח את הבקשה** (`CalendarPage`, ב-effect שלפני ה-effect של הסגירה) רק כשהוא מוכן: אין `Dialog` פתוח (`useModalOpen`), אין גיליון של היומן, גיליון המשימות סגור, ו-`GET /today` ו-`GET /plan` ענו. ההמתנה ל-`GET /plan` חלה על כל ארבע הבקשות (סטייה מהתוכנית שהתקבלה): המחסן נותן את ה-intent רק בלקיחה, ולכן אי אפשר להציץ בסוג שלו קודם.
+
+| intent | מה נפתח |
+| --- | --- |
+| `freeTime` | `FreeTimeSheet` |
+| `day` | `CelebrationSheet` עם `dayCelebration(today)` (`celebrate/rules.ts`). זו לא חגיגה: לא נכתב דבר ל-`celebrate/seen.ts`, ו-`noteArchiInterrupt` לא נקרא, כי הסטודנט ביקש |
+| `review`, ‏`report` | השורה בפס: `bannerRequest` (`{ row, id }`) עובר ל-`CalendarBanner` |
+
+- **בקשה לשורה נלקחת פעם אחת.** הפס פותח את השורה רק אם היא מוצגת, ומודיע `onRequestTaken(id)`; ‏`CalendarPage` מנקה רק את הבקשה עם אותו `id`. *למה:* פס שעולה מחדש (אחרי שהרשת חזרה) היה פותח שוב שורה שנסגרה ולוקח את הפוקוס. בקשה ל-`review` מחכה עד ש-`GET /review` ענה.
+- **אחרי שהשורה נפתחה,** בפריים: `scrollMarginTop` בגובה של `[data-calendar-sticky]`, ‏`scrollIntoView({ block: 'nearest' })`, ופוקוס על הכפתור של השורה עם `preventScroll`. *למה:* בטלפון השורה נחתה מתחת לכותרת הדביקה, ש-`scrollIntoView` ו-`focus()` לא מכירים.
+- **בקשה נזרקת:** כשהיא בת יותר מ-30 שניות; כשהשורה לא מוצגת; במצב קריאה בלבד, אם אינה `day`; וכש-`GET /plan` נכשל (`data.plan.isError` בלי נתון). *למה האחרון:* בקשה שלא נלקחת הייתה מחזיקה את הסגירה ואת החגיגה לכל הביקור.
+- **בקשה של הסטודנט קודמת למה שנפתח לבד.** גיליון הסגירה והחגיגה מחכים כל עוד `modalOpen || intentWaiting`. *למה `modalOpen`:* הגיליון של Archi אינו אחד מ-`CalendarSheets`, ולכן `sheet === null` גם כשהוא פתוח; בלי התנאי, סגירה או חגיגה היו נפתחות מעליו.
+
+### המנוי (`tier.ts`)
+
+- `useTier()` מחזיר `'free'`. הערך `'pro'` אפשרי רק ב-build של פיתוח (`import.meta.env.DEV`) עם `localStorage['archi.tier'] = 'pro'` (`DEV_TIER_KEY`); אחסון שזורק: `'free'`. ב-build אמיתי Vite מחליף את `import.meta.env.DEV` ב-`false`, והענף נמחק. *למה המפתח:* כדי שאייל והצילומים יראו את `coach`.
+- **Pro נפתח ישר על `coach`,** שהוא placeholder מסומן; "Other things I can do" מוביל לאותו `home`. **ל-Free אין כרטיס של Pro.** *למה:* הנחיה 4 נותנת ל-Free הסברים, טיפים ופעולות ול-Pro שיחה, ואין עדיין מחיר ושיחה להבטיח.
+- **מה נשאר ל-S20:** מקור המנוי (שדה ב-`GET /me`) והשיחה עצמה. ‏`useTier()` הוא נקודת ההחלפה היחידה, והמבט `coach` הוא המקום שהשיחה נכנסת אליו.
+
+### קריאה בלבד (S38, בלי רשת)
+
+`useReadOnly()` עובר לגיליון ול-`readLead`.
+
+- **הכרטיס "I have free time now" מנוטרל ואומר למה:** "I can do this once you’re back online." הוא נשאר במקומו. הסיבה היא טקסט גלוי שקשור לכרטיס ב-`aria-describedby`, כי Tab מדלג על כפתור מנוטרל.
+- **ה-leads `review` ו-`report` לא מוצעים.** *למה:* בלי רשת היומן מציג את ההודעה של offline במקום הפס, ואין לאן להוביל.
+- **סיכום היום, הסבר המסך, הטיפ ו-`coach` עובדים כרגיל.** intent שאינו `day` שהגיע בכל זאת נזרק ביומן.
+
+### הטקסטים שתוקנו מול הטיוטה של התוכנית
+
+כל משפט נבדק מול המסך שהוא מתאר, ושישה שונו כדי שיהיו נכונים. המקור הוא `enCompanion.ts`.
+
+| מפתח | בתוכנית | במוצר | למה |
+| --- | --- | --- | --- |
+| `home.freeTimeHint` | "I’ll bring your next block forward to now." | "I’ll see what I can bring forward to now." | הלחיצה פותחת גיליון ששואל קודם, ולפעמים אין מה להקדים |
+| `tips[1]` | "A block that keeps slipping… After you defer a task three times…" | "A long block that keeps slipping… After you defer the same task three times in a row…" | ההצעה לפצל באה אחרי שלוש דחיות ברצף, ורק לבלוק של 60 דקות ומעלה |
+| `tips[5]` | "…with a clock and without notes." | "…with a clock and only what you’re allowed to bring." | לא כל מבחן הוא בלי חומר |
+| `screens.exam.points[0]` | "…shows every day that’s left…" | "…shows the days ahead, one by one…" | הציר מציג 62 ימים לכל היותר |
+| `screens.exam.points[1]` | "…is what I built…" | "…is what I build…" | למבחן חדש הקטע קיים וריק |
+| `screens.progress.points[0]` | "Every 100 XP adds a leaf…" | "Every 100 XP of a level adds a leaf, up to nine…" | הכלל של הגן (6ג) |
+
+### סטיות שהתקבלו בצילומים
+
+- **הבר המקוצר** במקום ה-`.peek` לכל הרוחב של ההדמיה, ו-**ה-toast המורם**. ההדמיה עודכנה לפי מה שנבנה.
+- **עוגן אחד צף גם במחשב, גם ביומן,** שם Archi כבר עומד בראש סרגל הצד ובפס.
+- **אין קצה של ריבוע ואין הילה סביבו,** ביום ובערב. ההיסט של האיור בתוך הכפתור נמדד ב-0.3px בטלפון וב-0.4px במחשב (נחזו 3px), ולכן לא שונה דבר.
+- **Archi עומד מעל תוכן שנגלל מתחתיו** (בלוק ביומן, שורה ברשימה). בסוף הגלילה שום פקד לא נשאר מתחתיו.
+
+### ידוע ונרשם, לא תוקן
+
+- **ב-200% טקסט** הבר "Today’s blocks" נעשה כרטיס גבוה (234×273px) והעוגן 112px. נרשם ל-S29 עם שאר הפריטים של 200%; הדף כבר גולש ב-200% ב-`main`.
+- **כמה Archi במסך אחד:** ביומן במחשב שלושה מלבד הלוגו (סרגל הצד, שורה בפס, העוגן), וארבעה כשבפס שתי שורות; בטלפון Archi של הגיליון עומד מעל Archi של הפס. החלטה פתוחה של בעל המוצר (7, למטה).
+- **סגירה או חגיגה יכולות להיפתח לבד מעל שורה ש-Archi פתח עכשיו,** בכניסה ראשונה עם מבחן `pending`: אחרי שהשורה נפתחה כבר אין `Dialog` ואין בקשה שמחכה. החלטת מוצר.
+- **שום דבר לא אומר לסטודנט ב-Free ש-Pro קיים,** ובשם "Ask Archi" אין ב-Free מה לשאול.
+- **בלי רשת, ההסבר על היומן עדיין מתאר לחיצה, החלקה וסימון,** ש-S38 מנטרל.
+- **הכרטיס נקרא "Morning review" גם בערב** (`en.review.title`).
+- **"Today’s summary" בלי רשת, כשבמכשיר אין שבוע שמור, לא עושה דבר:** היומן לא מוכן לקחת את הבקשה.
+- **חגיגה של Done שמחכה בתיבה ו-"Today’s summary" באותו רגע:** הסיכום נפתח, ואחריו החגיגה עם אותה כותרת.
+- **Archi `joy` עומד ליד הטופס של מחיקת החשבון,** והעוגן לא נבדק מול המקלדת של הטלפון (בדיקה במכשיר, S29).
+- **שני exports בשם `examsKey`** (`onboarding/api` ו-`board/api.ts`). נרשם בטבלת הבאגים.
+
+### החלטות פתוחות של בעל המוצר
+
+המנהל קיבל את ההמלצה של המתכנן בשש מתוך שבע, באופן זמני, והשאיר אחת בלי בנייה. כולן מחכות לאייל, מול הצילומים.
+
+| # | ההחלטה | מה נבנה (זמני) | החלופה, ומה היא עולה |
+| --- | --- | --- | --- |
+| 1 | כרטיס Pro בתפריט החינמי | אין כרטיס; Pro נפתח ישר על השיחה | כרטיס "Talk to me" מסומן Pro: כרטיס אחד |
+| 2 | מאיפה בא המנוי | `tier` ב-`GET /me`, ב-S20; עד אז כולם Free | ספק תשלומים ב-scope נפרד: מחליפים hook אחד |
+| 3 | איפה אין עוגן | באונבורדינג, במסך המיקוד ובמסכים שמחוץ לשלד | עוגן גם שם: מרכיבים אותו בעוד מסגרת |
+| 4 | הבר "Today’s blocks" | מתקצר ב-70px, ו-Archi לידו | Archi מעל הבר, מעל תיבות הסימון: מחלקה אחת |
+| 5 | סקירת הבוקר נפתחת לבד בטלפון, פעם ביום, כמו בהדמיה ("Archi opens the day") | **לא נבנה.** היא שורה סגורה עם כפתור, ו-Archi מוביל אליה מהגיליון | פתיחה לבד בכניסה הראשונה של היום: כשעה, מעל ה-`request` של הפס |
+| 6 | ה-toast בטלפון | עולה ב-24px כשיש עוגן (`lifted`) | Archi נעלם בזמן toast: מחלקה אחת |
+| 7 | העוגן במחשב | עוגן אחד צף באותה פינה בכל מסך, גם ביומן | ביומן במחשב Archi של סרגל הצד הוא העוגן: מסתירים את העוגן ב-`lg` שם |
+
+### מה נרשם ל-scopes אחרים
+
+- **S41 (תנועה):** שלוש נקודות חיבור, בלי קוד חדש ב-`companion/`. העוגן מרנדר `<Archie size="avatar">`, ולכן נשימה ומצמוץ נכנסים ל-`Archie.tsx`; הגיליון משתמש ב-`entrance="hop"`, ונפנוף יחליף אותו ב-prop אחד; והמצב לכל מבט נקבע במקום אחד ב-`ArchiSheet.tsx` (`wisdom` של הטיפ עומד במקום `archi-thinking`).
+- **S20 (שיחת Pro):** `useTier()`, המבט `coach`, ושדה המנוי ב-`GET /me`.
+- **S29 (ליטוש):** axe על הגיליון; שלושה ניסוחים ל-`home.title`; הסבר ל-`/settings/delete-account`; העוגן מעל המקלדת של הטלפון; הבר ב-200% טקסט.
+- **לא נבנה כאן, בכוונה:** תג "יש לי מה לומר" על העוגן (דורש נתונים בכל מסך, כלומר בקשות בכל מסך); ‏`Raise to … a day` ככפתור ראשי עם "Not now" ב-`PlanReport`, כמו בהדמיה; פתיחה עצמית של סקירת הבוקר (החלטה 5).
 
 ## 7. Archi (הדמות)
 
@@ -953,7 +1170,7 @@ Archi הוא דמות בגזירות נייר בגוונים חמים, מהאי�
 | `wisdom` | עשן מהקטורת, קו דיו בקצה המכחול | בניית התוכנית, התחלה של בלוק ארוך, הסיכום השבועי | "I'm building your plan." |
 | `flow` | אדוות בחול סביב המגרפה, עלה נופל | משימה שנדחתה שוב, "לא נכנס", רצף שנשבר | "This one didn't fit. Here's what I can do." |
 | `rest` | אדים משני הספלים, עלי פריחה | הפסקה אחרי 90 דקות, סוף היום, יום מנוחה | "You've studied for 90 minutes. Time for tea." |
-| `joy` | זוהר וניצוצות באבן שביד | הלוגו, מסך הכניסה והפרידה, היכרות | "Hi, I'm Archi. What exams are we preparing for?" |
+| `joy` | זוהר וניצוצות באבן שביד | הלוגו, העוגן הקבוע (6ד), מסך הכניסה והפרידה, היכרות | "Hi, I'm Archi. What exams are we preparing for?" |
 
 **הגדלים:**
 
@@ -969,9 +1186,9 @@ Archi הוא דמות בגזירות נייר בגוונים חמים, מהאי�
 - היא רצה רק כשהדמות במסך או 80px ממנו (`IntersectionObserver`). בלשונית מוסתרת לא נולדים חלקיקים, ויש תקרה של 60.
 - עם `prefers-reduced-motion` היא לא רצה בכלל, וההעדפה נקראת חיה.
 - השכבה `aria-hidden`. רק האיור נושא שם.
-- הקפיצה (`entrance="hop"`) נבנתה ב-S33 כ-prop של `Archie` ולא כעטיפה, כי `Archie.tsx` הוא נקודת ההחלפה היחידה: כשיגיע קובץ אנימציה, רק הוא משתנה. אנימציות חדשות אחרות (נשימה ומצמוץ, נפנוף, כתיבה, לגימה) שייכות ל-S41, באותה דרך. העוגן הקבוע בתחתית והתפריט שייכים ל-S40.
+- הקפיצה (`entrance="hop"`) נבנתה ב-S33 כ-prop של `Archie` ולא כעטיפה, כי `Archie.tsx` הוא נקודת ההחלפה היחידה: כשיגיע קובץ אנימציה, רק הוא משתנה. אנימציות חדשות אחרות (נשימה ומצמוץ, נפנוף, כתיבה, לגימה) שייכות ל-S41, באותה דרך. העוגן הקבוע בתחתית והגיליון שהוא פותח נבנו ב-S40: סעיף 6ד. העוגן הוא `avatar` בלי תנועה, והנשימה שלו תיכנס כאן, ב-`Archie.tsx`.
 
-**כמה Archi:** בכל רגע פעם אחת לכל היותר. הודעה שלו נסגרת לבד או בהחלקה, ולא חוסמת פעולה. בלי צלילים כברירת מחדל.
+**כמה Archi:** בכל רגע פעם אחת לכל היותר. הודעה שלו נסגרת לבד או בהחלקה, ולא חוסמת פעולה. בלי צלילים כברירת מחדל. הכלל חל על מה ש-Archi **אומר**, לא על הנוכחות שלו: העוגן הקבוע (S40, ‏6ד) אינו הודעה. הוא לא אומר דבר עד שלוחצים עליו, ולכן הוא לא נספר, כמו הלוגו. כמה ציורים של Archi במסך אחד היא שאלה אחרת, והיא החלטה פתוחה של בעל המוצר (6ד).
 
 **הנכסים:** ‏`web/src/assets/archie/<mood>-450.webp` והקובץ הרחב `<mood>-900.webp` (שקופים, ‏`cwebp -q 82`; הרוחב האמיתי של כל קובץ ב-`moods.ts`, יחד עם ריבוע החיתוך של ה-`avatar`, ‏`bust`). המקור השקוף ברזולוציה מלאה, שגם ההדמיה משתמשת בו: `docs/design/prototype/archie/cut/<mood>.png`. הרקע הוסר בהשוואה בין שלוש גרסאות השמיים של כל איור (מה שלא משתנה ביניהן הוא הדמות), עם מסכת AI ל-`eureka` ול-`flow`. מה שהוסר מהאיורים: השמיים, ההילה המצוירת של `eureka`, ענפי הדובדבן של `rest`, והענף, הסלעים והגבעות של `flow`. פגמים ידועים עד שיגיעו הקבצים הסופיים: קצוות השיער מעט רכים ב-`flow`, ידית הקומקום ב-`rest` צוירה מחדש כקו נקי, וב-`avatar` של `flow` נשארת רצועה דהויה של גלימה.
 
@@ -1088,6 +1305,15 @@ S31 בנה את השפה, את הצבע לכל מבחן, את השלד, את ה�
 - **מסך ההתקדמות:** אחרי התגים `h2` ‏"Archive" ו-`List` על `Card` מ-`progress.archive` (`progress/ArchiveList.tsx`): האות, השם (`UserText`), "Closed on 16 November 2026" לפי אזור הזמן של הפרופיל, ו-"21 hours studied, 86% of the plan". בלי ארכיון אין קטע. בגן של S33 כל שורה כזו היא צמח פורח (6ג).
 - **מסך המבחן לפי מצב** (`exam/ExamPage.tsx`, ‏`ClosureCard.tsx`): מבחן סגור לא מציג אף פקד שהשרת מסרב לו. ‏`active` כמו קודם (ביום המבחן לפני ההחלטה של השרת אין שינוי), ובמועד ב' שורה נוספת בכותרת: "You first sat it on 16 November 2026 and got 55." (בלי ציון: "You first sat it on 16 November 2026."; S45b, היה "Moed A was on …, grade …") ‏`pending`: כפתור העריכה נשאר (תאריך שתוקן לעתיד מחזיר ל-`active`), ובמקום הציר, המשימות, החומרים והניתוח כרטיס עם Archi `eureka`, השאלה, שורת הסיכום ו-"Choose" (היה "Tell me") שפותח את `ClosureSheet` עם שלוש האפשרויות (S45b). ‏`waiting_moed_b`: בלי עריכה; Archi `rest`, "<exam> is waiting for its retake.", "I’m keeping its 3 files and 17 tasks for the retake." (שניהם 0: "I’ll keep this exam ready for the retake."), שלושה כפתורים (S45b): ראשי "Plan the retake" (פותח `MoedBSheet`, מנוטרל בזמן סגירה או מחיקה של אותו מבחן), משני "Keep it as a memory" (היה "I’m done with it"; ‏toast עם Undo) ו-`danger` ‏"Delete it". **מחיקה מהכרטיס:** בלי אישור; המסך עובר ל-`/exams` (`replace: true`, כדי ש-Back לא יחזיר למסך של מבחן שנמחק) ו-toast "I’ve deleted <exam>." עם Undo ל-`UNDO_TIMEOUT_MS` (ה-toast יושב על ה-mutation ונשאר אחרי שהמסך ירד). מחיקה מהגיליון במסך המבחן משאירה את מצב "אחרי" ואת ה-Undo עד הסגירה, ואז המסך עובר ל-`/exams`. מבחן `done` בארכיון בלי מחיקה (החלטה לבעל המוצר). ‏`done`: בלי עריכה ובלי פקדים; Archi `eureka` ב-`data-slot="bloom"`, "<exam> is in full bloom.", שורת הסיכום מ-`progress.archive` ו-"You closed it on 16 November 2026."; אחרי "Keep it as a memory" הפוקוס עובר לכרטיס. הגיליונות יושבים ב-`ExamPage` ולא בכרטיס, כדי שמצב "אחרי" של מועד ב' וה-Undo שלו יישארו כשהמבחן חוזר ל-`active`. הכרטיסים אינם `region`, כדי שהמשפט לא ייאמר פעמיים.
 - **נשאר פתוח** (הפריחה בגן נבנתה ב-S33, 6ג): ‏`archi-eureka` המונפש (S33 הוסיף רק את הקפיצה, `entrance="hop"`); ‏`TextArea` ב-`ui/` לשדה החופשי (S29); ‏`StatusLine` ו-`SheetFigure` לקובץ חלקים משלהם (שם שלא מתנגש עם `sheetParts.ts` בדיסק לא רגיש לרישיות); ‏`ClosureCard` קורא `closures.isSuccess` ונתונים ישנים עם רענון שנכשל מציגים טעינה (S29/S36); בדיקה במכשיר של הכפתור הדבוק מעל פס הבית ב-iPhone.
+
+**S40, הנוכחות של Archi (נבנה, 28.11.2026; מסמך הביקורת, הנחיות 3, 4 ו-8; הפירוט בסעיף 6ד):** עוגן קבוע בכל מסך שיש בו ניווט, וגיליון של ארבעה מבטים שבו Archi מוביל. רק `web/`, בלי בקשת רשת חדשה.
+
+- **העוגן** הוא `avatar` של `joy`, 56px על הניווט התחתון בטלפון ו-72px בפינת החלון במחשב, בלי רקע, מסגרת או תנועה. אין עוגן באונבורדינג, במסך המיקוד ובמסכים שמחוץ לשלד.
+- **הגיליון** (`home`, ‏`screen`, ‏`tip`, ‏`coach`): הכותרת היא משפט של Archi, ומתחתיה רק מה שעונה לו. מה שיש לו לומר ראשון (ה-lead) נקרא מהמטמון בלחיצה.
+- **היומן עונה לגיליון** דרך מחסן ה-intent: גיליון הזמן הפנוי, סיכום היום, או שורה בפס עם פוקוס על הכפתור שלה. הסגירה והחגיגה מחכות לו.
+- **ב-`ui/`:** `ActionCard autoFocus`, ‏`ToastRegion lifted`, והגליף `Lightbulb` ב-`ui/icons/glyphs.ts`. ב-`calendar/`: הבר המקוצר של `TasksSheet`, ו-`request` / `onRequestTaken` של `CalendarBanner`.
+- **המנוי:** `useTier()` מחזיר `'free'`; מקור המנוי והשיחה הם של S20.
+- **נשאר פתוח:** שבע ההחלטות של בעל המוצר, "ידוע ונרשם" ו"מה נרשם ל-scopes אחרים" ב-6ד.
 
 **S29, ליטוש:** גיוון בטקסטים של ארצ׳י (קובץ אחד, כמה ניסוחים לכל רגע; היום יש רק `en.archie.alt`), קורא מסך על כל הרגעים, axe לכל מסך ולדף הרכיבים, הגדלה ל-200%, ומעבר על הניסוחים. גם מה שנשאר ברכיבים מ-S27 ו-S28 (לא נבדק מחדש ב-S31): `ref` ל-`Card`, ‏`ListRow`, ‏`Button` ו-`IconButton`; שם נגיש ו-`id` ל-`ListRow`; ‏`footer` של `Dialog` מתוך תוכן עם state; ‏`aria-labelledby` ל-`List`; ‏`meter` במקום `progressbar`; מחלקה לאייקון ב-`MenuItem`; ‏`CompactSelect` מתאחד עם `Select`; הכותרת של `Dialog` היא `h3`; היישור של `TimeField`; והציר של מסך המבחן בלי פוקוס מקלדת.
 
