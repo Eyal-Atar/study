@@ -196,6 +196,13 @@ const TOKENS = [
   '--duration-fast',
   '--duration-base',
   '--duration-slow',
+  '--duration-theme',
+  '--duration-celebrate',
+  '--duration-ceremony',
+  '--duration-gesture',
+  '--duration-spring',
+  '--duration-breath',
+  '--ease-spring',
 ]
 
 // The values aligned to the all-screens mockup (S31 decisions 25-27): the exam shades, the quiet
@@ -478,6 +485,20 @@ describe('dusk: the block', () => {
   it('the day scrim and the theme duration are set outside the block', () => {
     expect(outsideDusk).toMatch(/--scrim-opacity:\s*35%;/)
     expect(outsideDusk).toMatch(/--duration-theme:\s*400ms;/)
+  })
+
+  it('the motion tokens of S41', () => {
+    expect(outsideDusk).toMatch(/--duration-gesture:\s*400ms;/)
+    expect(outsideDusk).toMatch(/--duration-spring:\s*480ms;/)
+    expect(outsideDusk).toMatch(/--duration-breath:\s*7000ms;/)
+    expect(outsideDusk).toMatch(/--duration-ceremony:\s*1500ms;/)
+    expect(outsideDusk).toMatch(/--ease-spring:\s*linear\(0, [^;]*, 1\);/)
+  })
+
+  it('the stale comments are gone', () => {
+    expect(css).not.toContain('S33 decides whether the sky tokens stay')
+    expect(css).not.toContain('the long ceremony of a level-up')
+    expect(css).not.toContain('The sky behind Archie')
   })
 
   it('the day scrim is the day ink, so the dialog backdrop matches the old bg-ink/35', () => {

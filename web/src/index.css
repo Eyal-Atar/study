@@ -4,7 +4,7 @@
   The design language of the app, as Tailwind theme variables. S25 set it ("paper"); S31 redesigned
   it around a calendar, after the approved prototype docs/archive/design/calendar-prototype.html
   (Rubik, soft corners, a palette of eight exam colours), in the colours of Archie: bark browns, a
-  leaf green brand on a linen page, and a dawn sky for the garden and the celebration sheet.
+  leaf green brand on a linen page, and a dawn sky for the garden scene alone.
   Every variable here is also a class: --color-surface gives bg-surface, --radius-card gives
   rounded-card, --text-title gives text-title, --spacing-touch gives min-h-touch, --color-exam-3
   gives bg-exam-3 and fill-exam-3. Components use only these names, so a change of look is a change
@@ -60,7 +60,7 @@
 @theme {
   /* ---- Colour ---- */
   /* Archie's palette (docs/spec/2026-11-18-archie-look-and-gamification.md, section 2):
-     bark browns for text, a leaf green for the brand, and a dawn sky for the garden and the celebration sheet. */
+     bark browns for text, a leaf green for the brand, and a dawn sky for the garden scene. */
   /* The page itself: a greenish linen. Only <body> and bars that sit on the page use it. */
   --color-canvas: #eef0e4;
   /* Cards, fields, menus, the top bar: anything that sits on the page. */
@@ -111,9 +111,9 @@
      By day it is gold-soft, and the gold-ink line of a stone carries its shape on the sand; in the
      evening it is light enough to stand 3:1 on sand by itself. Decoration, never text. */
   --color-pebble: #f6e7c6;
-  /* The dawn sky of the celebration sheet and the garden (Archi has no background; S33 decides whether
-     the sky tokens stay): a gradient from sky-from to
-     sky-to. Text on it is ink, measured on both ends and on sky, the tone between them. */
+  /* The dawn sky of the garden scene, and of nothing else (S33; presenceGuards.test.ts keeps it to
+     garden/GardenScene.tsx): a gradient from sky-from to sky-to. Archi has no background (S39).
+     No text sits on it; ink is still measured on both ends and on sky, the tone between them. */
   --color-sky-from: #96c6e8;
   --color-sky-to: #d6ecf8;
   --color-sky: #a9d3ee;
@@ -268,8 +268,19 @@
   --duration-theme: 400ms;
   /* S33 (decision 21): a celebration that answers an achievement (the ring filling, a badge). */
   --duration-celebrate: 600ms;
-  /* S33 (decision 21): the long ceremony of a level-up. */
+  /* The limit of motion in a celebration sheet (S33), and the length of Archi's long gestures:
+     the wave, the sip and the thought (S41). */
   --duration-ceremony: 1500ms;
+  /* S41: one short gesture of Archi (the hop). */
+  --duration-gesture: 400ms;
+  /* S41: a sheet rising from the bottom of a phone, on --ease-spring. */
+  --duration-spring: 480ms;
+  /* S41: one breath of Archi while he waits, in a loop. */
+  --duration-breath: 7000ms;
+  /* S41: a spring with a damping of 0.78: at the target at half the time, 2% past it at 63%,
+     then settled. A browser without linear() falls back to its own ease, with no overshoot.
+     Here and not in @theme: in a class it is ease-(--ease-spring). */
+  --ease-spring: linear(0, 0.064 5%, 0.207 10%, 0.377 15%, 0.54 20%, 0.681 25%, 0.794 30%, 0.879 35%, 0.939 40%, 0.978 45%, 1.002 50%, 1.014 55%, 1.019 60%, 1.02 65%, 1.018 70%, 1.011 80%, 1.005 90%, 1);
   /* The opacity of the scrim behind a dialog: lighter by day, heavier in the evening. */
   --scrim-opacity: 35%;
 }
@@ -318,7 +329,7 @@
   /* Pebble: a pale gold stone, 3:1 on the evening sand (the dark gold-soft was a hole in it). */
   --color-pebble: #ecdcb4;
 
-  /* The sky behind Archie, now a dusk sky. */
+  /* The sky of the garden scene, at dusk. */
   --color-sky-from: #1d2a3a;
   --color-sky-to: #33465a;
   --color-sky: #26364a;
