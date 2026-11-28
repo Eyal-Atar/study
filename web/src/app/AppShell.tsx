@@ -2,6 +2,7 @@ import { CalendarDays, FileText, SproutIcon, type IconType } from '../ui/icons'
 import { useRef, useState, type MouseEvent } from 'react'
 import { NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { useCelebrationInbox } from '../celebrate/inbox'
+import { ArchiCompanion } from '../companion/ArchiCompanion'
 import { useBloomListener } from '../garden/bloomPlay'
 import { en } from '../i18n/en'
 import { InstallHint } from '../notifications/InstallHint'
@@ -65,6 +66,8 @@ function destinationClass({ isActive }: { isActive: boolean }) {
 // subscription again (S16), and InstallHint explains, once, how iOS gets reminders.
 // Without a network (S38) the shell says so above every ordinary screen (OfflineNotice), and tells a
 // screen reader once (OfflineAnnouncer).
+// Archi stands in the corner of every screen that has the bar (S40, ArchiCompanion): one press opens
+// his sheet.
 export function AppShell() {
   const onboarding = useLocation().pathname.startsWith('/onboarding')
   const main = useRef<HTMLElement>(null)
@@ -151,6 +154,11 @@ export function AppShell() {
                         <ProgressChip />
                         <ProfileMenu />
                       </div>
+                      {/* Archi's anchor (S40): fixed to the corner of the screen, but here in the DOM,
+                          so it belongs to the banner and the Tab order is the profile, then him, then
+                          <main>. Outside the div above: the calendar folds that one away on a phone,
+                          and he stays. No anchor in the onboarding or on a bare screen. */}
+                      <ArchiCompanion />
                     </>
                   )}
                 </div>
@@ -185,7 +193,8 @@ export function AppShell() {
               )}
               <Outlet />
             </main>
-            <ToastRegion />
+            {/* Lifted above Archi's anchor on the screens that have it (S40). */}
+            <ToastRegion lifted={!onboarding && !bare} />
             {/* S38: one live region for the life of the shell, on every screen, the bare one too. */}
             <OfflineAnnouncer />
           </div>

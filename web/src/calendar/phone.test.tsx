@@ -182,6 +182,18 @@ describe('TasksSheet', () => {
     expect(bar).toHaveTextContent(en.calendar.side.peekLeft(3, durationText(195)))
   })
 
+  // S40: Archi's anchor stands at the end of the bar's row (8px margin, 56px of him, 6px gap).
+  it('the bar starts at the edge and ends before Archi\'s anchor', () => {
+    setup()
+    const bar = screen.getByRole('button', { name: new RegExp(en.today.blocks) }).parentElement
+    expect(bar).toHaveClass('fixed', 'start-2', 'end-[4.375rem]')
+    expect(bar).not.toHaveClass('inset-x-2')
+    // On a narrow phone the count drops to its own line instead of being cut.
+    const labels = screen.getByText(en.today.blocks).parentElement
+    expect(labels).toHaveClass('flex', 'flex-wrap', 'items-baseline', 'justify-between', 'gap-x-3')
+    expect(labels).not.toHaveClass('gap-3')
+  })
+
   it('opens a dialog with the blocks, without skipped ones, and the two buttons', async () => {
     setup()
     await userEvent.click(screen.getByRole('button', { name: new RegExp(en.today.blocks) }))

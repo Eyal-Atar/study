@@ -1,0 +1,307 @@
+import { onlineManager, QueryClient } from '@tanstack/react-query'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { afterEach, describe, expect, it } from 'vitest'
+import { reviewKey } from '../board/api'
+import { en } from '../i18n/en'
+import { examsKey, type Exam } from '../onboarding/api'
+import { makeBlock } from '../test/boardFixtures'
+import { createFakeApi } from '../test/fakeApi'
+import { createFakeAuth, fakeSession } from '../test/fakeAuth'
+import { COMPLETED_AT, examFixture, meFixture } from '../test/onboardingFixtures'
+import { renderRoute } from '../test/renderRoute'
+import { FOCUS_RING } from '../ui/styles'
+import { clearIntent, takeIntent } from './intent'
+import { DEV_TIER_KEY } from './tier'
+
+// Archi's anchor and what it opens (S40, Task 4), inside the real routes and the real shell. The
+// cache is the test's own QueryClient: the anchor reads it and never asks the server.
+
+const c = en.companion
+const USER = 'user-a'
+
+// The exact look of the anchor (the plan's Global Constraints), plus the shared focus ring.
+const ANCHOR = [
+  'fixed',
+  'z-30',
+  'end-[max(0.5rem,env(safe-area-inset-right))]',
+  'bottom-[calc(var(--spacing-bottombar)+env(safe-area-inset-bottom))]',
+  'size-14',
+  'cursor-pointer',
+  'rounded-full',
+  'lg:end-6',
+  'lg:bottom-0',
+  'lg:size-[72px]',
+]
+
+// A signed-in student with a plan, on `path`. Without `exams` GET /exams fails, so the cache never
+// learns whether there are any.
+function open(path: string, { exams }: { exams?: Exam[] } = {}) {
+  const auth = createFakeAuth(fakeSession())
+  const fake = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT }))
+  if (exams !== undefined) fake.on('GET /exams', exams)
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { fake, queryClient, user: userEvent.setup(), ...renderRoute(path, { auth, api: fake.api, queryClient }) }
+}
+
+const anchor = () => screen.findByRole('button', { name: c.anchor })
+const sheet = () => screen.getByRole('dialog')
+const card = (name: string) => within(sheet()).queryByRole('button', { name })
+// Every button of the sheet after the X of its heading.
+const cards = () => within(sheet()).getAllByRole('button').slice(1)
+
+async function press(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await anchor())
+  return screen.findByRole('dialog')
+}
+
+// Yesterday's blocks that still wait for an answer: what the morning review is about.
+const twoPlanned = () => ({ blocks: [makeBlock({ id: 'r1' }), makeBlock({ id: 'r2' })] })
+
+async function examsCached(queryClient: QueryClient, count: number) {
+  await waitFor(() => {
+    expect(queryClient.getQueryData<Exam[]>(examsKey(USER))).toHaveLength(count)
+  })
+}
+
+afterEach(() => {
+  onlineManager.setOnline(true)
+  localStorage.removeItem(DEV_TIER_KEY)
+  clearIntent()
+})
+
+describe('the anchor', () => {
+  it('is Archi alone: the exact place and size, no frame, no badge, no motion', async () => {
+    open('/exams')
+    const button = await anchor()
+    expect(button.className.split(/\s+/).sort()).toEqual([...ANCHOR, ...FOCUS_RING.split(' ')].sort())
+    expect(button).toHaveAttribute('data-archi-anchor', '')
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+    // His name is the label; inside there is only the picture.
+    expect(button).toHaveTextContent('')
+    expect(button.children).toHaveLength(1)
+    const avatar = button.querySelector('[data-size="avatar"][data-mood="joy"]')
+    expect(avatar).toHaveClass('size-14', 'lg:size-[72px]')
+    const image = avatar?.querySelector('img')
+    expect(image).toHaveAttribute('alt', '')
+    // On every screen from the first paint: not a lazy image.
+    expect(image).toHaveAttribute('loading', 'eager')
+    expect(button.querySelector('.archie-fx')).toBeNull()
+    expect(button.querySelector('.archie-breathe')).toBeNull()
+    expect(button.querySelector('.archie-hop')).toBeNull()
+  })
+
+  it('is not mounted as a closed dialog: the sheet is in the tree only while it is open', async () => {
+    const { user } = open('/exams')
+    await anchor()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(document.querySelector('.archie-frame')).toBeNull()
+
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(c.home.title)
+    await user.click(within(sheet()).getByRole('button', { name: en.common.close }))
+    // No exit animation to wait for (decision 9): gone at once, and the focus is back on him.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(async () => {
+      expect(await anchor()).toHaveFocus()
+    })
+  })
+
+  it('opens with Space too', async () => {
+    const { user } = open('/exams')
+    ;(await anchor()).focus()
+    await user.keyboard(' ')
+    expect(await screen.findByRole('dialog', { name: c.home.title })).toBeInTheDocument()
+  })
+})
+
+describe('what he says about the screen', () => {
+  it('on the exams screen, "What’s on this screen" explains the exams', async () => {
+    const { user } = open('/exams')
+    await press(user)
+    const about = card(c.home.screen)
+    expect(about).toBeInTheDocument()
+    await user.click(about as HTMLElement)
+    expect(sheet()).toHaveAccessibleName(c.screens.exams.title)
+    expect(sheet()).toHaveTextContent(c.screens.exams.points[0])
+  })
+
+  it('on the phone’s calendar he explains the phone’s calendar', async () => {
+    // jsdom has no matchMedia, so the width is a phone's.
+    const { user } = open('/calendar')
+    await press(user)
+    await user.click(card(c.home.screen) as HTMLElement)
+    expect(sheet()).toHaveAccessibleName(c.screens.calendarPhone.title)
+    expect(sheet()).toHaveTextContent(c.screens.calendarPhone.points[1])
+  })
+
+  it('a screen he has nothing to say about has no such card', async () => {
+    const { user } = open('/settings/delete-account')
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(c.home.title)
+    expect(card(c.home.screen)).not.toBeInTheDocument()
+    expect(cards().map((button) => button.getAttribute('aria-label') ?? button.textContent)).toHaveLength(2)
+  })
+
+  // A decision of the manager: an empty screen has none of the things the points describe.
+  it.each(['/calendar', '/exams'])('with no exam in the cache, %s has no such card', async (path) => {
+    const { user, queryClient } = open(path, { exams: [] })
+    await examsCached(queryClient, 0)
+    await press(user)
+    expect(card(c.home.screen)).not.toBeInTheDocument()
+    // The rest of the sheet is as always.
+    expect(card(c.home.tip)).toBeInTheDocument()
+    expect(card(en.calendar.side.freeTime)).toBeInTheDocument()
+  })
+
+  it.each(['/calendar', '/exams'])('with an exam in the cache, %s has the card', async (path) => {
+    const { user, queryClient } = open(path, { exams: [examFixture()] })
+    await examsCached(queryClient, 1)
+    await press(user)
+    expect(card(c.home.screen)).toBeInTheDocument()
+  })
+
+  it('no exam says nothing about the settings: the card stays there', async () => {
+    const { user, queryClient } = open('/settings')
+    queryClient.setQueryData(examsKey(USER), [])
+    await press(user)
+    await user.click(card(c.home.screen) as HTMLElement)
+    expect(sheet()).toHaveAccessibleName(c.screens.settings.title)
+  })
+
+  it('an active exam’s screen has the card', async () => {
+    const { user, queryClient } = open('/exams/e1', { exams: [examFixture()] })
+    await examsCached(queryClient, 1)
+    await press(user)
+    await user.click(card(c.home.screen) as HTMLElement)
+    expect(sheet()).toHaveAccessibleName(c.screens.exam.title)
+  })
+
+  it.each(['pending', 'waiting_moed_b', 'done'] as const)('a %s exam’s screen has no such card', async (state) => {
+    const { user, queryClient } = open('/exams/e1', { exams: [examFixture({ state })] })
+    await examsCached(queryClient, 1)
+    await press(user)
+    expect(card(c.home.screen)).not.toBeInTheDocument()
+  })
+
+  it('an exam that is not in the list has no such card', async () => {
+    const { user, queryClient } = open('/exams/gone', { exams: [examFixture()] })
+    await examsCached(queryClient, 1)
+    await press(user)
+    expect(card(c.home.screen)).not.toBeInTheDocument()
+  })
+
+  it('while the cache does not know the exam, the card stays', async () => {
+    const { user, queryClient } = open('/exams/e1')
+    await anchor()
+    expect(queryClient.getQueryData(examsKey(USER))).toBeUndefined()
+    await press(user)
+    expect(card(c.home.screen)).toBeInTheDocument()
+  })
+})
+
+describe('what he brings up first', () => {
+  it('a fresh review in the cache is his sentence, and its card comes first', async () => {
+    const { user, queryClient } = open('/exams')
+    await anchor()
+    queryClient.setQueryData(reviewKey(USER), twoPlanned())
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(en.review.lead(2))
+    expect(cards()[0]).toHaveAccessibleName(en.review.title)
+  })
+
+  it('the same answer from six minutes ago is not trusted: he asks how to help', async () => {
+    const { user, queryClient } = open('/exams')
+    await anchor()
+    queryClient.setQueryData(reviewKey(USER), twoPlanned(), { updatedAt: Date.now() - 6 * 60_000 })
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(c.home.title)
+    expect(card(en.review.title)).not.toBeInTheDocument()
+  })
+
+  it('is read on the press, and does not change while the sheet is open', async () => {
+    const { user, queryClient } = open('/exams')
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(c.home.title)
+    act(() => {
+      queryClient.setQueryData(reviewKey(USER), twoPlanned())
+    })
+    expect(sheet()).toHaveAccessibleName(c.home.title)
+    expect(card(en.review.title)).not.toBeInTheDocument()
+
+    // The next press reads again.
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(en.review.lead(2))
+  })
+
+  it('opening the sheet asks the server nothing', async () => {
+    const { user, fake, queryClient } = open('/exams', { exams: [examFixture()] })
+    await examsCached(queryClient, 1)
+    // The screen's own requests have gone out and come back.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const before = fake.calls().length
+    expect(before).toBeGreaterThan(0)
+
+    await press(user)
+    await user.click(card(c.home.screen) as HTMLElement)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(fake.calls()).toHaveLength(before)
+  })
+})
+
+describe('free time', () => {
+  it('from another screen: the calendar opens, the sheet is gone, and the intent waits for the calendar', async () => {
+    const { user, router } = open('/exams')
+    await press(user)
+    await user.click(card(en.calendar.side.freeTime) as HTMLElement)
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/calendar')
+    })
+    expect(screen.queryByRole('dialog', { name: c.home.title })).not.toBeInTheDocument()
+    expect(takeIntent(Date.now())).toBe('freeTime')
+  })
+
+  it('on the calendar itself there is no navigation: the sheet closes and the intent waits', async () => {
+    const { user, router } = open('/calendar?view=week')
+    await press(user)
+    await user.click(card(en.calendar.side.freeTime) as HTMLElement)
+
+    expect(screen.queryByRole('dialog', { name: c.home.title })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/calendar')
+    expect(router.state.location.search).toBe('?view=week')
+    expect(takeIntent(Date.now())).toBe('freeTime')
+  })
+})
+
+describe('without a network (S38)', () => {
+  it('free time is disabled and says why, and a fresh review is not offered', async () => {
+    const { user, queryClient } = open('/exams')
+    await anchor()
+    queryClient.setQueryData(reviewKey(USER), twoPlanned())
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(c.home.title)
+    expect(card(en.review.title)).not.toBeInTheDocument()
+    const freeTime = card(en.calendar.side.freeTime)
+    expect(freeTime).toBeDisabled()
+    expect(freeTime).toHaveAccessibleDescription(c.home.freeTimeOffline)
+    expect(takeIntent(Date.now())).toBeNull()
+  })
+})
+
+describe('the Pro tier, as a developer tries it', () => {
+  it('opens on the conversation', async () => {
+    localStorage.setItem(DEV_TIER_KEY, 'pro')
+    const { user } = open('/exams')
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(c.coach.title)
+  })
+})

@@ -54,6 +54,10 @@ const TONES: Record<NonNullable<Content['options']['tone']>, { icon: IconType | 
 // the shell (and, on a phone, the onboarding action bar) is fixed at the bottom, so there the
 // toasts sit above it (6rem plus the safe area the bars also add); from lg up, where the navigation
 // is in the top bar and nothing is fixed at the bottom, 1rem.
+// lifted (S40): on the screens with Archi's anchor, who stands 56px tall on the bottom bar, the
+// stack sits above him too: 7.5rem, the 3.5rem of the bar, his 3.5rem and half a rem of air. From
+// lg he is in the corner and the stack is in the middle, so nothing changes there. The onboarding
+// and the focus screen have no anchor and keep the 6rem.
 // z-[60], one layer above the scrim of a Dialog (z-50): an undo toast that is on the screen when a
 // dialog opens stays visible and pressable instead of ending under the scrim. The scale has no
 // step for it, hence the arbitrary value.
@@ -63,9 +67,10 @@ const TONES: Record<NonNullable<Content['options']['tone']>, { icon: IconType | 
 // A toast floats, so it is one of the few things with the shadow. It has no border: the dark is
 // its edge on any background. React Aria's toast (1.22) has no
 // data-entering state, so it appears without an enter animation rather than with a hand-made one.
-export function ToastRegion() {
+export function ToastRegion({ lifted = false }: { lifted?: boolean }) {
   const { queue } = useToastContext()
   const top = useModalOpen()
+  const bottom = lifted ? 'bottom-[calc(env(safe-area-inset-bottom)+7.5rem)] lg:bottom-4' : 'bottom-[calc(env(safe-area-inset-bottom)+6rem)] lg:bottom-4'
   return (
     <AriaToastRegion
       queue={queue}
@@ -73,7 +78,7 @@ export function ToastRegion() {
       data-placement={top ? 'top' : 'bottom'}
       className={cx(
         'fixed inset-x-4 z-[60] mx-auto flex max-w-md flex-col gap-2 outline-none',
-        top ? 'top-[calc(env(safe-area-inset-top)+1rem)]' : 'bottom-[calc(env(safe-area-inset-bottom)+6rem)] lg:bottom-4',
+        top ? 'top-[calc(env(safe-area-inset-top)+1rem)]' : bottom,
       )}
     >
       {({ toast }) => {

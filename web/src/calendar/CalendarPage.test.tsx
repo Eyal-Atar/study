@@ -194,6 +194,8 @@ describe('the calendar on a computer', () => {
       expect(document.querySelector('[data-calendar-scroller]')).not.toBeNull()
     })
     const box = document.querySelector('[data-calendar-scroller]')
+    // S40: Archi's anchor stands on the corner of the grid; the padding lets the last hour scroll clear of him.
+    expect(box).toHaveClass('overflow-y-auto', 'pb-20')
     await waitFor(() => {
       expect(scrollTo.mock.contexts.filter((el) => el === box)).toHaveLength(1)
     })

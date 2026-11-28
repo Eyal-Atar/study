@@ -476,7 +476,7 @@ export function CalendarPage() {
               </div>
             ) : null}
             {staleNote}
-            <div ref={scroller} data-calendar-scroller="" className="min-h-0 flex-1 overflow-y-auto">
+            <div ref={scroller} data-calendar-scroller="" className="min-h-0 flex-1 overflow-y-auto pb-20">
               {body(HOUR_PX.desktop)}
             </div>
             {breakNotice}

@@ -2,7 +2,8 @@ import type { Session } from '@supabase/auth-js'
 import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { useEffect } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { todayKey } from '../board/api'
 import { en } from '../i18n/en'
 import { focusPath } from '../session/focusSession'
@@ -13,6 +14,23 @@ import { SproutIcon } from '../ui/icons'
 import { createFakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
+import type * as ToastModule from '../ui/toast'
+import { useToast, type ToastApi } from '../ui/useToast'
+
+// The shell's own ToastRegion, untouched, with one addition: the test gets the toast API of the
+// app, so it can show a toast and look at where the real region stands (S40).
+const toasts = vi.hoisted(() => ({ api: undefined as ToastApi | undefined }))
+vi.mock('../ui/toast', async (importOriginal) => {
+  const actual = await importOriginal<typeof ToastModule>()
+  function ToastRegion(props: Parameters<typeof actual.ToastRegion>[0]) {
+    const api = useToast()
+    useEffect(() => {
+      toasts.api = api
+    }, [api])
+    return <actual.ToastRegion {...props} />
+  }
+  return { ...actual, ToastRegion }
+})
 
 // Emoji are written as code points, so this file holds no emoji character.
 const FACE = String.fromCodePoint(0x1f642)
@@ -40,7 +58,15 @@ async function profileButton() {
 
 beforeEach(() => {
   sessionStorage.clear()
+  toasts.api = undefined
 })
+
+// The shell of this test is on the screen (a loading screen before it has a <main> of its own).
+async function shellMounted() {
+  await waitFor(() => {
+    expect(toasts.api).toBeDefined()
+  })
+}
 
 describe('AppShell', () => {
   it('the first Tab stop is "skip to content", and Enter on it moves the focus to main', async () => {
@@ -208,6 +234,113 @@ describe('AppShell', () => {
     expect(screen.queryByRole('button', { name: en.shell.profile })).not.toBeInTheDocument()
     // The skip link is part of every screen.
     expect(screen.getByRole('link', { name: en.shell.skipToContent })).toBeInTheDocument()
+  })
+})
+
+describe('Archi’s anchor (S40)', () => {
+  const anchorName = { name: en.companion.anchor }
+
+  function onboardingApi() {
+    return createFakeApi()
+      .on('GET /me', meFixture({ onboarding_completed_at: null }))
+      .on('GET /exams', [examFixture()])
+      .on('GET /exams/e1/materials', [])
+      .on('GET /progress', makeProgress()).api
+  }
+
+  it.each(['/exams', '/calendar', '/progress', '/settings'])('%s has the one anchor, in the banner, and it opens a dialog', async (path) => {
+    open(path)
+
+    const anchor = await screen.findByRole('button', anchorName)
+    expect(screen.getAllByRole('button', anchorName)).toHaveLength(1)
+    expect(screen.getByRole('banner')).toContainElement(anchor)
+    expect(anchor).toHaveAttribute('aria-haspopup', 'dialog')
+    // Not inside the part of the bar that the calendar folds away on a phone.
+    expect(anchor.closest('[class*="max-lg:hidden"]')).toBeNull()
+    // He adds no heading and no landmark: the screen keeps its one h1.
+    expect(await screen.findAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('the onboarding has no anchor', async () => {
+    renderRoute('/onboarding/exams', { auth: createFakeAuth(fakeSession()), api: onboardingApi() })
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
+    expect(document.querySelector('[data-archi-anchor]')).toBeNull()
+  })
+
+  it('the bare focus screen has no anchor', async () => {
+    open(focusPath('block-1'))
+    await shellMounted()
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
+    expect(document.querySelector('[data-archi-anchor]')).toBeNull()
+  })
+
+  it('Tab goes from the profile button to him and then into main; Enter opens his sheet; Escape closes it and the focus is back on him', async () => {
+    const user = userEvent.setup()
+    open('/settings')
+    await screen.findByRole('heading', { level: 1, name: en.settings.title })
+
+    ;(await profileButton()).focus()
+    await user.tab()
+    const anchor = screen.getByRole('button', anchorName)
+    expect(anchor).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog', { name: en.companion.home.title })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    // React Aria restores the focus on the next frame.
+    await waitFor(() => {
+      expect(anchor).toHaveFocus()
+    })
+
+    await user.tab()
+    expect(screen.getByRole('main')).toContainElement(document.activeElement as HTMLElement)
+  })
+
+  it('on a screen that has him, the toasts stand above him', async () => {
+    open('/exams')
+    await screen.findByRole('button', anchorName)
+    await shellMounted()
+    act(() => {
+      toasts.api?.show({ text: 'Saved' })
+    })
+
+    const region = screen.getByRole('region', { name: en.common.notifications })
+    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]', 'lg:bottom-4')
+    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]')
+  })
+
+  it('in the onboarding, without him, the toasts stay where they were', async () => {
+    renderRoute('/onboarding/exams', { auth: createFakeAuth(fakeSession()), api: onboardingApi() })
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    await shellMounted()
+    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
+    act(() => {
+      toasts.api?.show({ text: 'Saved' })
+    })
+
+    const region = screen.getByRole('region', { name: en.common.notifications })
+    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
+    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]')
+  })
+
+  it('on the bare focus screen, without him, the toasts stay where they were', async () => {
+    open(focusPath('block-1'))
+    await shellMounted()
+    act(() => {
+      toasts.api?.show({ text: 'Saved' })
+    })
+
+    const region = screen.getByRole('region', { name: en.common.notifications })
+    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
   })
 })
 

@@ -27,6 +27,9 @@ const counts = (block: Block) => block.state !== 'missed' && block.state !== 'sk
 // The bar above the bottom navigation on a phone (the .peek of the prototype), and the sheet it
 // opens: today's blocks, then the two ways to change the day. The bar says what is left; the sheet
 // is the same list as the side panel's.
+// The bar ends 70px before the edge (S40): Archi's anchor stands in that corner of the same row,
+// 8px from the edge and 56px wide, and 6px of air separate the two. On a phone narrower than 390px
+// the count no longer fits beside the title, so it wraps under it instead of being cut.
 export function TasksSheet({
   todayData,
   tz,
@@ -46,7 +49,7 @@ export function TasksSheet({
   }
   return (
     <>
-      <div className="fixed inset-x-2 bottom-[calc(var(--spacing-bottombar)+env(safe-area-inset-bottom)+6px)] z-30 rounded-sheet bg-surface shadow-sheet">
+      <div className="fixed start-2 end-[4.375rem] bottom-[calc(var(--spacing-bottombar)+env(safe-area-inset-bottom)+6px)] z-30 rounded-sheet bg-surface shadow-sheet">
         <AriaButton
           onPress={() => {
             setOpen(true)
@@ -54,7 +57,7 @@ export function TasksSheet({
           className={cx('flex min-h-touch w-full cursor-pointer flex-col items-stretch rounded-sheet px-4 pt-2 pb-2.5 text-start', FOCUS_RING)}
         >
           <span aria-hidden="true" className="mx-auto mb-2 h-1 w-9 rounded-full bg-line" />
-          <span className="flex items-baseline justify-between gap-3">
+          <span className="flex flex-wrap items-baseline justify-between gap-x-3">
             <span className="font-semibold">{en.today.blocks}</span>
             {/* A day with no block is not "all done": the end of the bar says nothing then. */}
             {counted.length === 0 ? null : (

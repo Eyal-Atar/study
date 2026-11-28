@@ -7,7 +7,7 @@ import { Dialog } from './Dialog'
 import { ToastProvider, ToastRegion } from './toast'
 import { useToast, type ToastApi } from './useToast'
 
-function setup(withSheet: ReactNode = null) {
+function setup(withSheet: ReactNode = null, lifted?: boolean) {
   const holder: { api?: ToastApi } = {}
   function Grab() {
     const api = useToast()
@@ -20,7 +20,7 @@ function setup(withSheet: ReactNode = null) {
     <ToastProvider>
       <Grab />
       {withSheet}
-      <ToastRegion />
+      {lifted === undefined ? <ToastRegion /> : <ToastRegion lifted={lifted} />}
     </ToastProvider>,
   )
   if (holder.api === undefined) throw new Error('no toast api')
@@ -28,6 +28,8 @@ function setup(withSheet: ReactNode = null) {
 }
 
 const BOTTOM = ['bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4']
+// S40: on the screens with Archi's anchor the stack sits above him, 1.5rem higher.
+const LIFTED = ['bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]', 'lg:bottom-4']
 const TOP = 'top-[calc(env(safe-area-inset-top)+1rem)]'
 
 const sheet: { close?: () => void } = {}
@@ -203,5 +205,49 @@ describe('toast', () => {
     })
     expect(region).toHaveAttribute('data-placement', 'bottom')
     expect(region).toHaveClass(...BOTTOM)
+  })
+
+  // S40: Archi's anchor stands on the bottom bar of a phone, so the shell lifts the stack over him.
+  it('lifted, the stack sits above the anchor on a phone, and where it always was from lg', () => {
+    const toast = setup(null, true)
+    act(() => {
+      toast.show({ text: 'Saved' })
+    })
+    const region = screen.getByRole('region', { name: en.common.notifications })
+    expect(region).toHaveAttribute('data-placement', 'bottom')
+    expect(region).toHaveClass(...LIFTED)
+    expect(region).not.toHaveClass(BOTTOM[0] as string)
+    expect(region).not.toHaveClass(TOP)
+  })
+
+  it('not lifted (the onboarding, the focus screen), the stack keeps its 6rem', () => {
+    const toast = setup(null, false)
+    act(() => {
+      toast.show({ text: 'Saved' })
+    })
+    const region = screen.getByRole('region', { name: en.common.notifications })
+    expect(region).toHaveClass(...BOTTOM)
+    expect(region).not.toHaveClass(LIFTED[0] as string)
+  })
+
+  it.each([
+    ['lifted', true, LIFTED],
+    ['not lifted', false, BOTTOM],
+  ])('%s, the stack still moves to the top while a sheet is open, and comes back to its own bottom', (_, lifted, bottom) => {
+    const toast = setup(<Sheet />, lifted)
+    act(() => {
+      toast.show({ text: 'Saved', timeoutMs: 60_000 })
+    })
+    const region = screen.getByRole('region', { name: en.common.notifications, hidden: true })
+    expect(region).toHaveAttribute('data-placement', 'top')
+    expect(region).toHaveClass(TOP)
+    expect(region).not.toHaveClass(LIFTED[0] as string)
+    expect(region).not.toHaveClass(BOTTOM[0] as string)
+
+    act(() => {
+      sheet.close?.()
+    })
+    expect(region).toHaveAttribute('data-placement', 'bottom')
+    expect(region).toHaveClass(...bottom)
   })
 })
