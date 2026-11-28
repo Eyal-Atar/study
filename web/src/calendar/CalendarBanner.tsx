@@ -12,6 +12,7 @@ import { ClosureRow } from './ClosureRow'
 import type { Ghost } from './ghost'
 import { useSplitOffers } from './splitOffers'
 import { SplitRow } from './SplitRow'
+import { STICKY_ATTRIBUTE } from './useAutoScroll'
 
 // The strip of rows above the calendar: what Archi asks before the day starts. Each row is a
 // closed line (Archi, a sentence, a button) that opens in place (Row, BannerRow.tsx); only one is
@@ -173,13 +174,20 @@ export function CalendarBanner({ unplacedCount, expandTo, request = null, onRequ
   // The focus moves to the row's button in a frame: React Aria gives the focus back to the anchor in a
   // frame it asks for as Archi's sheet unmounts, a commit before this one, so this frame comes after
   // it (as CalendarSheets does for the closure).
+  // On a phone the window scrolls under the sticky header and day strip, which scrollIntoView and
+  // focus() know nothing of: the row keeps the header's height as its scroll margin (the measure
+  // useAutoScroll takes), and the focus moves without a scroll of its own. On a computer there is no
+  // sticky block, and the margin is 0.
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focusRow === null) return
     const frame = requestAnimationFrame(() => {
       const row = root.current?.querySelector<HTMLElement>(`[data-banner-row="${focusRow.row}"]`)
-      row?.scrollIntoView({ block: 'nearest' })
-      row?.querySelector<HTMLElement>('button[aria-expanded]')?.focus()
+      if (row === null || row === undefined) return
+      const sticky = document.querySelector(`[${STICKY_ATTRIBUTE}]`)?.getBoundingClientRect().height ?? 0
+      row.style.scrollMarginTop = `${String(sticky)}px`
+      row.scrollIntoView({ block: 'nearest' })
+      row.querySelector<HTMLElement>('button[aria-expanded]')?.focus({ preventScroll: true })
     })
     return () => {
       cancelAnimationFrame(frame)

@@ -183,9 +183,17 @@ export function CalendarPage() {
   // It waits for GET /plan as well as GET /today, whatever the intent: the store gives the intent only
   // by taking it, and the banner (the review and the report) is drawn only with both. The grid waits
   // for both too, so the free-time sheet and the summary do not open over a loading calendar.
+  // GET /plan failed: the calendar cannot answer, and an intent left waiting would hold the closure
+  // and the celebration back for the whole visit. It is taken and dropped.
   const planKnown = planData !== undefined
+  const planFailed = !planKnown && data.plan.isError
   useEffect(() => {
-    if (!intentWaiting || modalOpen || sheet !== null || tasksOpen || today === undefined || !planKnown) return
+    if (!intentWaiting) return
+    if (planFailed) {
+      takeIntent(Date.now())
+      return
+    }
+    if (modalOpen || sheet !== null || tasksOpen || today === undefined || !planKnown) return
     const intent = takeIntent(Date.now())
     if (intent === null) return
     if (readOnly && intent !== 'day') return
@@ -206,7 +214,7 @@ export function CalendarPage() {
         requestCount.current += 1
         setBannerRequest({ row: intent, id: requestCount.current })
     }
-  }, [intentWaiting, modalOpen, sheet, tasksOpen, today, planKnown, readOnly])
+  }, [intentWaiting, planFailed, modalOpen, sheet, tasksOpen, today, planKnown, readOnly])
 
   // The closure sheet opens by itself (plan decisions 1–2): the first pending exam whose sheet this
   // device has not shown yet, once the calendar has its day and no other sheet is open, the phone's

@@ -15,7 +15,7 @@ const EXPECTED = {
     screenHint: 'I’ll walk you through it.',
     tip: 'A study tip',
     tipHint: 'One small thing to try today.',
-    freeTimeHint: 'I’ll bring your next block forward to now.',
+    freeTimeHint: 'I’ll see what I can bring forward to now.',
     freeTimeOffline: 'I can do this once you’re back online.',
   },
   lead: {

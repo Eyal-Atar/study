@@ -39,12 +39,19 @@ describe('the guards of Archi’s presence (S40)', () => {
     expect(users.sort()).toEqual(['dev/paletteSections.tsx', 'garden/GardenScene.tsx', 'index.css'])
   })
 
-  it('the anchor has no background, border, shadow or ring of its own', () => {
+  it('the anchor has no background, border, shadow, ring or outline of its own', () => {
+    // A frame by a class, or by an inline style.
+    const FRAME = /bg-|border|shadow-|ring-|outline-|style=/
+    // The guard itself: each way to draw a frame fails it, and the shared ring's name does not.
+    for (const frame of ['bg-surface', 'border-line', 'shadow-card', 'ring-2', 'outline-2 outline-brand', 'style={{ outline: 0 }}']) {
+      expect(frame).toMatch(FRAME)
+    }
+    expect('className={cx(FOCUS_RING)}').not.toMatch(FRAME)
     const anchor = COMPANION.find((file) => file.name === 'companion/ArchiAnchor.tsx')
     expect(anchor).toBeDefined()
     // The focus ring is the shared FOCUS_RING, imported: the file itself names no ring.
     expect(anchor?.code).toContain('FOCUS_RING')
-    expect(anchor?.code).not.toMatch(/bg-|border|shadow-|ring-/)
+    expect(anchor?.code).not.toMatch(FRAME)
   })
 
   it('companion/ holds no motion and no stylesheet', () => {

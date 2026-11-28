@@ -274,9 +274,10 @@ export function ArchiSheet({ tier, screen, lead, readOnly, today, onAct, onClose
       }
       footer={footer}
     >
-      {/* The name of the dialog is read once, as it opens; this says each view that follows. */}
+      {/* The name of the dialog is read once, as it opens; this says each view that follows. Empty
+          at opening, so the title is not said twice (the rule of ClosureSheet). */}
       <p role="status" className="sr-only">
-        {title}
+        {arrived ? title : ''}
       </p>
       {body}
     </Dialog>

@@ -298,11 +298,21 @@ describe('ArchiSheet: the Pro tier', () => {
 })
 
 describe('ArchiSheet: the screen reader hears each view', () => {
+  it('the status is empty as the sheet opens, and says the title after the first move', async () => {
+    const { user } = open({ lead: { kind: 'review', count: 3 } })
+    // The dialog's name says the title as it opens; the status would say it a second time.
+    expect(sheet()).toHaveAccessibleName(en.review.lead(3))
+    expect(status()).toBeEmptyDOMElement()
+    await user.click(card(c.home.tip))
+    expect(status()).toHaveTextContent(c.tip.title)
+  })
+
   it('one hidden status holds the title of the view on screen', async () => {
     const { user } = open({ lead: { kind: 'review', count: 3 } })
     expect(within(sheet()).getAllByRole('status')).toHaveLength(1)
     expect(status()).toHaveClass('sr-only')
-    expect(status()).toHaveTextContent(en.review.lead(3))
+    // Empty as it opens (the dialog's name says it); from the first move on, the view's title.
+    expect(status()).toBeEmptyDOMElement()
     await user.click(card(c.home.screen))
     expect(status()).toHaveTextContent(c.screens.exams.title)
     await user.click(card(en.common.back))
@@ -315,7 +325,8 @@ describe('ArchiSheet: the screen reader hears each view', () => {
 
   it('on the Pro tier too', async () => {
     const { user } = open({ tier: 'pro' })
-    expect(status()).toHaveTextContent(c.coach.title)
+    expect(sheet()).toHaveAccessibleName(c.coach.title)
+    expect(status()).toBeEmptyDOMElement()
     await user.click(card(c.coach.more))
     expect(status()).toHaveTextContent(c.home.title)
   })

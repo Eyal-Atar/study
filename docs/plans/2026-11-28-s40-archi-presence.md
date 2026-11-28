@@ -97,7 +97,7 @@ S40 לא נוגע ב-`web/src/auth/`, ב-`web/src/offline/`, ב-`CalendarSheets.
 - **`web/src/archie/Archie.tsx` ו-`archie.css` לא משתנים.**
 - **העוגן, הערכים המדויקים:**
   - הרכיב: `Button` של `react-aria-components`, עם `aria-label={en.companion.anchor}`, ‏`aria-haspopup="dialog"` ו-`data-archi-anchor=""`.
-  - המחלקות: `fixed z-30 end-[max(0.5rem,env(safe-area-inset-right))] bottom-[calc(var(--spacing-bottombar)+env(safe-area-inset-bottom))] size-14 cursor-pointer rounded-full lg:end-6 lg:bottom-0 lg:size-[72px]`, ועוד `FOCUS_RING` מ-`ui/styles`.
+  - המחלקות: `fixed z-30 data-[focus-visible]:z-50 end-[max(0.5rem,env(safe-area-inset-right))] bottom-[calc(var(--spacing-bottombar)+1px+env(safe-area-inset-bottom))] size-14 cursor-pointer rounded-full lg:end-6 lg:bottom-1 lg:size-[72px]`, ועוד `FOCUS_RING` מ-`ui/styles` (עודכן בסבב הסופי: 1px של הגבול העליון של הניווט, וטבעת הפוקוס גלויה במלואה).
   - בתוכו: `<Archie mood="joy" size="avatar" decorative eager className="size-14 lg:size-[72px]" />`.
   - ‏`z-30`: מתחת לניווט (`z-40`), מתחת ל-scrim של `Dialog` (`z-50`) ומתחת ל-toast (`z-[60]`).
 - **הבר של `TasksSheet`:** `start-2 end-[4.375rem]` במקום `inset-x-2` (‏70px: ‏8 שוליים, 56 עוגן, 6 רווח).

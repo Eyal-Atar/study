@@ -261,6 +261,31 @@ describe('CalendarBanner: Archi asks for a row (S40)', () => {
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
   })
 
+  it('on a phone the row clears the sticky header: its scroll margin is the header’s height, and the focus does not scroll', async () => {
+    // The phone's header and day strip (CalendarPage), 120px tall.
+    const sticky = document.createElement('div')
+    sticky.setAttribute('data-calendar-sticky', '')
+    sticky.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 120 })
+    document.body.append(sticky)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    try {
+      const { container } = setupRequest('review')
+      await screen.findByText(en.review.title)
+      await userEvent.click(screen.getByRole('button', { name: 'test: request' }))
+      await waitFor(() => {
+        expect(rowToggle(container, 'review')).toHaveFocus()
+      })
+      const row = container.querySelector<HTMLElement>('[data-banner-row="review"]')
+      expect(row?.style.scrollMarginTop).toBe('120px')
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+      const call = focus.mock.calls.at(-1)
+      expect(focus.mock.contexts.at(-1)).toBe(rowToggle(container, 'review'))
+      expect(call).toEqual([{ preventScroll: true }])
+    } finally {
+      sticky.remove()
+    }
+  })
+
   it('a request opens the report row', async () => {
     const { container } = setupRequest('report', { unplacedCount: 1, review: [] })
     await screen.findByText(en.calendar.side.banner.report(1))

@@ -3,11 +3,14 @@ import { onlineManager } from '@tanstack/react-query'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Block } from '../board/types'
+import { emitCompleted } from '../board/xpEvents'
+import { clearInbox, useInboxSize } from '../celebrate/inbox'
 import type { Closures } from '../closure/types'
 import { clearIntent, sendIntent, useIntentWaiting } from '../companion/intent'
 import { en } from '../i18n/en'
 import { makeBlock, USER_ID } from '../test/boardFixtures'
 import { makeClosureItem } from '../test/closureFixtures'
+import { problem } from '../test/fakeApi'
 import { CAL_NOW, CAL_TODAY, openCalendar, stubMedia } from './testFixtures'
 
 // The calendar answers Archi's requests (S40 Task 5): the sheet sends an intent and closes, and the
@@ -53,6 +56,15 @@ async function settled() {
   })
 }
 
+// The same, on either layout: the phone has no scrolling box of its own, the grid is in the page.
+async function gridSettled() {
+  await waitFor(() => {
+    expect(document.querySelector('[data-first-y] [data-block-id]')).not.toBeNull()
+  })
+}
+
+const anchorEl = () => document.querySelector<HTMLElement>('[data-archi-anchor]')
+
 async function pressCard(name: string) {
   await userEvent.click(await anchor())
   const sheet = await screen.findByRole('dialog')
@@ -82,6 +94,7 @@ beforeEach(() => {
 afterEach(() => {
   onlineManager.setOnline(true)
   clearIntent()
+  clearInbox()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -290,5 +303,92 @@ describe('one sheet at a time', () => {
     await userEvent.keyboard('{Escape}')
     expect(await screen.findByRole('dialog', { name: en.closure.sheet.title(item.exam_name) })).toBeInTheDocument()
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+})
+
+// React Aria gives the focus back to the anchor a frame after Archi's sheet leaves; the sheet the
+// calendar opens for him records that anchor as its opener, so closing it brings the focus home.
+describe('the focus after a sheet Archi asked for', () => {
+  it.each([
+    ['a computer', true],
+    ['a phone', false],
+  ])('on %s, Escape on the free-time sheet gives the focus back to the anchor', async (_, desktop) => {
+    stubMedia({ desktop })
+    openCalendar('/calendar', { blocks: [LATER] })
+    await gridSettled()
+    await pressCard(en.calendar.side.freeTime)
+    const sheet = await screen.findByRole('dialog', { name: FREE_TIME_TITLE })
+    await waitFor(() => {
+      expect(sheet.contains(document.activeElement)).toBe(true)
+    })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(anchorEl()).toHaveFocus()
+    })
+  })
+
+  it.each([
+    ['a computer', true],
+    ['a phone', false],
+  ])('on %s, closing today’s summary gives the focus back to the anchor', async (_, desktop) => {
+    stubMedia({ desktop })
+    openCalendar('/calendar', { blocks: [done('d1', 4), done('d2', 5)] })
+    await gridSettled()
+    await pressCard(c.lead.day)
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: c.lead.day })).not.toBeInTheDocument()
+    })
+    const sheet = await screen.findByRole('dialog', { name: en.garden.celebrate.dayTitle })
+    await waitFor(() => {
+      expect(sheet.contains(document.activeElement)).toBe(true)
+    })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(anchorEl()).toHaveFocus()
+    })
+  })
+})
+
+describe('a calendar without its plan', () => {
+  it('an intent that waits while GET /plan fails is dropped, and a pending closure opens', async () => {
+    const item = makeClosureItem()
+    const probe = intentProbe()
+    act(() => {
+      sendIntent('freeTime')
+    })
+    openCalendar('/calendar', { plan: problem(500, 'internal'), closures: { pending: [item], waiting: [] } })
+    expect(await screen.findByRole('dialog', { name: en.closure.sheet.title(item.exam_name) })).toBeInTheDocument()
+    expect(probe.result.current).toBe(false)
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+})
+
+describe('the celebration and Archi’s sheet', () => {
+  it('a Done in the inbox waits while Archi’s sheet is open, and celebrates after Escape', async () => {
+    openCalendar('/calendar', { blocks: [LATER] })
+    await settled()
+    await userEvent.click(await anchor())
+    await archiSheet()
+    const inbox = renderHook(() => useInboxSize())
+    act(() => {
+      emitCompleted({ blockId: LATER.id, xp: 20, level: 3, levelUp: true, badgesEarned: [] })
+    })
+    // The event is in, and the passes it set off have run: it is still there, untaken.
+    await waitFor(() => {
+      expect(inbox.result.current).toBe(1)
+    })
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(c.home.title)
+
+    await userEvent.keyboard('{Escape}')
+    expect(await screen.findByRole('dialog', { name: en.garden.celebrate.stageTitle(en.garden.scene.stage.sprout) })).toBeInTheDocument()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(inbox.result.current).toBe(0)
   })
 })

@@ -63,6 +63,15 @@ describe('readLead', () => {
     qc.setQueryData(reviewKey('u'), review(2), { updatedAt: NOW - LEAD_FRESH_MS - 60_000 })
     expect(readLead(qc, 'u', false, NOW)).toBeNull()
   })
+  it('data exactly LEAD_FRESH_MS old is still fresh; a millisecond older is not', () => {
+    expect(LEAD_FRESH_MS).toBe(300_000)
+    const edge = new QueryClient()
+    edge.setQueryData(reviewKey('u'), review(2), { updatedAt: NOW - 300_000 })
+    expect(readLead(edge, 'u', false, NOW)).toEqual({ kind: 'review', count: 2 })
+    const past = new QueryClient()
+    past.setQueryData(reviewKey('u'), review(2), { updatedAt: NOW - 300_001 })
+    expect(readLead(past, 'u', false, NOW)).toBeNull()
+  })
   it('is null for an empty cache and for no user', () => {
     expect(readLead(new QueryClient(), 'u', false, NOW)).toBeNull()
     const qc = new QueryClient()

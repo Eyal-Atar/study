@@ -13,13 +13,15 @@ import { cx, FOCUS_RING } from '../ui/styles'
   is the shared focus ring, for the keyboard.
 
   The place: at the end side, where the thumb is and where nothing else of the shell sits.
-  - On a phone he stands on the top edge of the bottom navigation, 56px, in the row of the
-    calendar's tasks bar, which ends before him (TasksSheet). The safe area of a phone held sideways
-    pushes him in from the edge, never under the notch.
+  - On a phone he stands on the top edge of the bottom navigation, 57px up (its 56px and its 1px top
+    border), in the row of the calendar's tasks bar, which ends before him (TasksSheet). The safe
+    area of a phone held sideways pushes him in from the edge, never under the notch.
   - From lg there is no bottom bar: he stands on the bottom edge of the window, 72px, 24px in from
-    the side.
+    the side, lifted 4px so the focus ring (a 2px gap and a 2px line) is inside the window.
   z-30: under the navigation (z-40), under the scrim of a sheet (z-50) and under a toast (z-[60]),
-  so a sheet covers him and a toast is never behind him.
+  so a sheet covers him and a toast is never behind him. Keyboard-focused he rises to z-50, above the
+  navigation, so the lower arc of the ring is not hidden under it; no sheet is open then (a sheet
+  holds the focus), and a toast stays above him.
 
   Where S41 joins: his waiting animation will live in Archie.tsx, for the avatar size. This file
   does not change for it.
@@ -32,7 +34,7 @@ export function ArchiAnchor({ onPress }: { onPress: () => void }) {
       data-archi-anchor=""
       onPress={onPress}
       className={cx(
-        'fixed z-30 end-[max(0.5rem,env(safe-area-inset-right))] bottom-[calc(var(--spacing-bottombar)+env(safe-area-inset-bottom))] size-14 cursor-pointer rounded-full lg:end-6 lg:bottom-0 lg:size-[72px]',
+        'fixed z-30 data-[focus-visible]:z-50 end-[max(0.5rem,env(safe-area-inset-right))] bottom-[calc(var(--spacing-bottombar)+1px+env(safe-area-inset-bottom))] size-14 cursor-pointer rounded-full lg:end-6 lg:bottom-1 lg:size-[72px]',
         FOCUS_RING,
       )}
     >

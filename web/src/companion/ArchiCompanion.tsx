@@ -1,5 +1,5 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useBoardUserId } from '../board/api'
 import { dateIn, useProfileTimezone } from '../board/time'
@@ -48,9 +48,16 @@ function screenIsEmpty(screen: ScreenKey | null, pathname: string, queryClient: 
   lead, and whether the screen behind has something to explain. Both are read from the cache as it
   is: he has no query of his own, so the shell gains no request by having him on every screen.
 
-  The sheet is in the tree only while it is open (decision 9). Taken off at once, without an exit
-  animation, the focus is back on the anchor before the calendar moves it to what the student asked
-  for.
+  The sheet is in the tree only while it is open (decision 9), taken off at once, without an exit
+  animation. React Aria gives the focus back to the anchor a frame later, not at once: the frame it
+  asks for as the sheet's focus scope unmounts. So a card closes the sheet first and sends the intent
+  (and opens the calendar) in a frame asked for after that one: the sheet the calendar then opens
+  finds the focus on the anchor and records it as its opener, and closing that sheet brings the
+  focus home. The intent waits in a ref, so StrictMode's double effect sends it once; the X and
+  Escape leave none.
+
+  A move to another path (Back, a link) closes the sheet: what he decided on the press was about the
+  screen that was left.
 */
 export function ArchiCompanion() {
   const [open, setOpen] = useState(false)
@@ -65,6 +72,15 @@ export function ArchiCompanion() {
   const userId = useBoardUserId()
   const tz = useProfileTimezone()
   const screen = screenOf(pathname, desktop)
+  // The card the student chose, until the frame after the sheet has gone.
+  const pending = useRef<ArchiIntent | null>(null)
+
+  // During the render, so no frame shows the sheet over the new screen.
+  const [shownPath, setShownPath] = useState(pathname)
+  if (shownPath !== pathname) {
+    setShownPath(pathname)
+    if (open) setOpen(false)
+  }
 
   function onPress() {
     setLead(readLead(queryClient, userId, readOnly, Date.now()))
@@ -73,12 +89,25 @@ export function ArchiCompanion() {
   }
 
   // The intent waits in its store for the calendar to take it (Task 5); from any other screen the
-  // calendar is opened for it.
+  // calendar is opened for it. Both a frame after the sheet has gone (above).
   function onAct(intent: ArchiIntent) {
-    sendIntent(intent)
+    pending.current = intent
     setOpen(false)
-    if (pathname !== CALENDAR) void navigate(CALENDAR)
   }
+
+  useEffect(() => {
+    if (open || pending.current === null) return
+    const frame = requestAnimationFrame(() => {
+      const intent = pending.current
+      if (intent === null) return
+      pending.current = null
+      sendIntent(intent)
+      if (pathname !== CALENDAR) void navigate(CALENDAR)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+    }
+  }, [open, pathname, navigate])
 
   return (
     <>

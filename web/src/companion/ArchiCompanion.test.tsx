@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reviewKey } from '../board/api'
 import { en } from '../i18n/en'
 import { examsKey, type Exam } from '../onboarding/api'
@@ -11,8 +11,14 @@ import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { COMPLETED_AT, examFixture, meFixture } from '../test/onboardingFixtures'
 import { renderRoute } from '../test/renderRoute'
 import { FOCUS_RING } from '../ui/styles'
-import { clearIntent, takeIntent } from './intent'
+import { clearIntent, sendIntent, takeIntent } from './intent'
 import { DEV_TIER_KEY } from './tier'
+
+// sendIntent as it is, counted: StrictMode runs every effect twice, and the intent goes out once.
+vi.mock('./intent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./intent')>()
+  return { ...actual, sendIntent: vi.fn(actual.sendIntent) }
+})
 
 // Archi's anchor and what it opens (S40, Task 4), inside the real routes and the real shell. The
 // cache is the test's own QueryClient: the anchor reads it and never asks the server.
@@ -20,17 +26,21 @@ import { DEV_TIER_KEY } from './tier'
 const c = en.companion
 const USER = 'user-a'
 
-// The exact look of the anchor (the plan's Global Constraints), plus the shared focus ring.
+// The exact look of the anchor (the plan's Global Constraints), plus the shared focus ring. On a
+// phone he stands on the navigation's top edge (56px and its 1px border); keyboard-focused he rises
+// above it, so the whole ring shows; on a computer he is 4px up from the window's edge, the ring's
+// 2px gap and 2px line.
 const ANCHOR = [
   'fixed',
   'z-30',
+  'data-[focus-visible]:z-50',
   'end-[max(0.5rem,env(safe-area-inset-right))]',
-  'bottom-[calc(var(--spacing-bottombar)+env(safe-area-inset-bottom))]',
+  'bottom-[calc(var(--spacing-bottombar)+1px+env(safe-area-inset-bottom))]',
   'size-14',
   'cursor-pointer',
   'rounded-full',
   'lg:end-6',
-  'lg:bottom-0',
+  'lg:bottom-1',
   'lg:size-[72px]',
 ]
 
@@ -64,7 +74,15 @@ async function examsCached(queryClient: QueryClient, count: number) {
   })
 }
 
+// A frame passes: the one in which a chosen card's intent goes out.
+async function nextFrame() {
+  await act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  })
+}
+
 afterEach(() => {
+  vi.mocked(sendIntent).mockClear()
   onlineManager.setOnline(true)
   localStorage.removeItem(DEV_TIER_KEY)
   clearIntent()
@@ -272,9 +290,55 @@ describe('free time', () => {
     await user.click(card(en.calendar.side.freeTime) as HTMLElement)
 
     expect(screen.queryByRole('dialog', { name: c.home.title })).not.toBeInTheDocument()
+    // The intent goes out a frame after the sheet has gone (React Aria's focus comes back first).
+    await nextFrame()
     expect(router.state.location.pathname).toBe('/calendar')
     expect(router.state.location.search).toBe('?view=week')
     expect(takeIntent(Date.now())).toBe('freeTime')
+  })
+})
+
+describe('the intent goes out once, and only for a card', () => {
+  it('in StrictMode a chosen card sends its intent once', async () => {
+    const { user } = open('/calendar?view=week')
+    await press(user)
+    await user.click(card(en.calendar.side.freeTime) as HTMLElement)
+    await nextFrame()
+    await nextFrame()
+    expect(sendIntent).toHaveBeenCalledTimes(1)
+    expect(sendIntent).toHaveBeenCalledWith('freeTime')
+  })
+
+  it.each([
+    ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['the X', async (user: ReturnType<typeof userEvent.setup>) => user.click(within(sheet()).getAllByRole('button', { name: en.common.close })[0] as HTMLElement)],
+  ])('%s sends nothing, and the path stays', async (_, close) => {
+    const { user, router } = open('/exams')
+    await press(user)
+    await close(user)
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    // The focus is back on the anchor: the frame in which an intent would go out has passed.
+    await waitFor(async () => {
+      expect(await anchor()).toHaveFocus()
+    })
+    await nextFrame()
+    expect(sendIntent).not.toHaveBeenCalled()
+    expect(takeIntent(Date.now())).toBeNull()
+    expect(router.state.location.pathname).toBe('/exams')
+  })
+})
+
+describe('a move to another screen', () => {
+  it('closes the sheet: what he decided on the press was about the screen that was left', async () => {
+    const { user, router } = open('/exams')
+    await press(user)
+    await act(async () => {
+      await router.navigate('/settings')
+    })
+    expect(router.state.location.pathname).toBe('/settings')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
 
