@@ -1,5 +1,6 @@
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, time
+from types import MappingProxyType
 from uuid import uuid4
 
 import pytest
@@ -19,7 +20,10 @@ from app.domain.planner import (
     UnscheduledReason,
     WarningCode,
     assign_days,
+    day_fits,
+    planning_capacity,
     resolve_dependencies,
+    study_days,
     wait_days,
 )
 from app.domain.planner import assign as assign_module
@@ -662,3 +666,210 @@ def test_a_later_pass_gives_no_part_before_the_prerequisite_is_done() -> None:
     # but long is not ready there.
     assert by_day(result) == {nov(2): [(first.id, 60)]}
     assert result.unscheduled == (unscheduled(long, UnscheduledReason.NOT_ENOUGH_TIME),)
+
+
+# The drop order (S47 Task 5): when an exam's core work is more than its days hold, the
+# less important core tasks lose their turn before the fill, with spread.
+
+
+def _wide_profile(daily: int) -> Profile:
+    """One window of 720 minutes a day (08:00-20:00 in Israel), and this budget."""
+    return make_profile(
+        wake_time=time(8, 0),
+        sleep_time=time(21, 0),
+        daily_study_minutes=daily,
+        study_windows=frozenset(StudyWindow),
+    )
+
+
+def _context(
+    exams: Sequence[Exam], tasks: Sequence[Task], profile: Profile, busy: Sequence[Interval] = ()
+) -> assign_module._Context:
+    """What assign_days prepares with spread, before the first day."""
+    limits = assign_module._Limits(
+        daily=profile.daily_study_minutes, used=MappingProxyType({}), simulation_days=frozenset()
+    )
+    study = study_days(profile, exams, NOW, busy)
+    days = assign_module._new_days(study, limits)
+    return assign_module._prepare(profile, exams, tasks, days, {}, {}, spread=True)
+
+
+def _windows(profile: Profile, exams: Sequence[Exam]) -> list[list[int]]:
+    return [[window.minutes for window in day.windows] for day in study_days(profile, exams, NOW)]
+
+
+def test_the_least_important_core_work_falls_first() -> None:
+    exam = make_exam(nov(5))  # study days November 1-3: 3 x 120 = 360 for 540 of work
+    learn = make_task(exam, 120, topic_weight=2)
+    light_practice = make_task(exam, 120, TaskKind.PRACTICE, topic_weight=1)
+    heavy_practice = make_task(exam, 120, TaskKind.PRACTICE, topic_weight=5)
+    final = make_task(exam, 120, TaskKind.FINAL_REVIEW, topic_weight=5)
+    light_recall = make_task(exam, 30, TaskKind.RECALL, topic_weight=1)
+    heavy_recall = make_task(exam, 30, TaskKind.RECALL, topic_weight=5)
+    tasks = [learn, light_practice, heavy_practice, final, light_recall, heavy_recall]
+    profile = _wide_profile(120)
+    assert _windows(profile, [exam]) == [[720]] * 3
+    assert _context([exam], tasks, profile).demoted == (
+        light_recall.id,
+        heavy_recall.id,
+        light_practice.id,
+    )
+
+    spread = assign_days(profile, [exam], tasks, NOW, spread=True)
+    assert by_day(spread) == {
+        nov(1): [(learn.id, 120)],
+        nov(2): [(heavy_practice.id, 120)],
+        nov(3): [(final.id, 120)],
+    }
+    assert spread.unscheduled == tuple(
+        unscheduled(task, UnscheduledReason.NOT_ENOUGH_TIME)
+        for task in (light_practice, light_recall, heavy_recall)
+    )
+
+    # Without spread, what comes last in the order is reported.
+    plain = assign_days(profile, [exam], tasks, NOW)
+    assert by_day(plain) == {
+        nov(1): [(learn.id, 120)],
+        nov(2): [(light_practice.id, 120)],
+        nov(3): [(heavy_practice.id, 120)],
+    }
+    assert plain.unscheduled == tuple(
+        unscheduled(task, UnscheduledReason.NOT_ENOUGH_TIME)
+        for task in (final, light_recall, heavy_recall)
+    )
+
+
+def test_a_task_that_fell_goes_in_when_room_is_left() -> None:
+    """The planning capacity is an estimate: 240 for a window of 300, which day_fits
+    still fills with 140 and 130 (no break, and the long break, fit in 30)."""
+    exam = make_exam(nov(3))  # one study day, November 1
+    learn = make_task(exam, 140)
+    practice = make_task(exam, 130, TaskKind.PRACTICE, depends_on=learn.id)
+    profile = make_profile(wake_time=time(8, 0), sleep_time=time(14, 0), daily_study_minutes=300)
+    assert _windows(profile, [exam]) == [[300]]
+    assert planning_capacity([300], 300) == 240
+    assert day_fits([300], [140, 130])
+    assert _context([exam], [learn, practice], profile).demoted == (practice.id,)
+    result = assign_days(profile, [exam], [learn, practice], NOW, spread=True)
+    assert by_day(result) == {nov(1): [(learn.id, 140), (practice.id, 130)]}
+    assert result.unscheduled == ()
+
+
+def test_learning_and_simulations_never_fall() -> None:
+    """They are reported only when nothing that may fall is left to fall."""
+    exam = make_exam(nov(3))  # one study day, November 1: 120 for 330 of work
+    simulation = make_task(exam, 120, TaskKind.SIMULATION)
+    learn = make_task(exam, 120)
+    review = make_task(exam, 30, TaskKind.REVIEW)
+    custom = make_task(exam, 30, TaskKind.CUSTOM)
+    recall = make_task(exam, 30, TaskKind.RECALL)
+    practice = make_task(exam, 30, TaskKind.PRACTICE)
+    final = make_task(exam, 30, TaskKind.FINAL_REVIEW)
+    tasks = [simulation, learn, review, custom, recall, practice, final]
+    profile = _wide_profile(120)
+    assert _context([exam], tasks, profile).demoted == (recall.id, practice.id, final.id)
+    result = assign_days(profile, [exam], tasks, NOW, spread=True)
+    assert by_day(result) == {nov(1): [(simulation.id, 120)]}
+    assert result.unscheduled == tuple(
+        unscheduled(task, UnscheduledReason.NOT_ENOUGH_TIME) for task in tasks[1:]
+    )
+
+
+def test_a_task_that_kept_work_waits_for_does_not_fall_before_it() -> None:
+    exam = make_exam(nov(3))  # one study day, November 1: 120
+    profile = _wide_profile(120)
+
+    learn = make_task(exam, 60)
+    recall = make_task(exam, 30, TaskKind.RECALL, topic_weight=5)
+    practice = make_task(exam, 60, TaskKind.PRACTICE, topic_weight=1, depends_on=recall.id)
+    # 150 of work: the recall comes first in the drop order, but the practice waits for
+    # it, so the practice falls; that is enough.
+    assert _context([exam], [learn, recall, practice], profile).demoted == (practice.id,)
+
+    longer = make_task(exam, 100)
+    # 190 of work: once the practice fell, the recall may fall too.
+    assert _context([exam], [longer, recall, practice], profile).demoted == (
+        practice.id,
+        recall.id,
+    )
+
+
+def test_of_equal_tasks_the_later_in_the_input_falls_first() -> None:
+    exam = make_exam(nov(3))  # one study day, November 1: 120 for 150 of work
+    learn = make_task(exam, 90)
+    first = make_task(exam, 30, TaskKind.RECALL, topic_weight=3)
+    second = make_task(exam, 30, TaskKind.RECALL, topic_weight=3)
+    profile = _wide_profile(120)
+    assert _context([exam], [learn, first, second], profile).demoted == (second.id,)
+
+
+def test_the_exam_whose_days_run_short_loses_its_work() -> None:
+    """The demand of an exam adds up the work of the exams before it, so the earlier
+    exam's work is in before the later one's falls."""
+    early = make_exam(nov(4))  # study days November 1-2: 240 for 150 of work
+    late = make_exam(nov(5))  # November 1-3: 360 for 390 of work, both exams
+    early_learn = make_task(early, 120)
+    early_recall = make_task(early, 30, TaskKind.RECALL, topic_weight=1)
+    late_learn = make_task(late, 120)
+    late_recall = make_task(late, 30, TaskKind.RECALL, topic_weight=1)
+    late_practice = make_task(late, 90, TaskKind.PRACTICE)
+    tasks = [early_learn, early_recall, late_learn, late_recall, late_practice]
+    profile = _wide_profile(120)
+    assert _context([early, late], tasks, profile).demoted == (late_recall.id,)
+    result = assign_days(profile, [early, late], tasks, NOW, spread=True)
+    assert by_day(result) == {
+        nov(1): [(early_learn.id, 120)],
+        nov(2): [(early_recall.id, 30), (late_practice.id, 90)],
+        nov(3): [(late_learn.id, 120)],
+    }
+    assert result.unscheduled == (unscheduled(late_recall, UnscheduledReason.NOT_ENOUGH_TIME),)
+
+
+@pytest.mark.parametrize("spread", [False, True])
+def test_a_later_pass_offers_what_is_left_of_the_tiers_before_it(spread: bool) -> None:
+    """A pass of a layer also offers what is left of the layers before it, so a core
+    task whose prerequisite finishes only in a later pass is placed there, not reported.
+
+    # The board relies on a quirk of day_fits (logged bug): a simulation that leaves
+    # under 30 minutes of its window removes that window and its reserve, so room grows.
+    # Task 6's rescue pass makes an earlier-tier task placeable without it; rebuild this
+    # test on such a board then.
+
+    long gets 100 on November 1, and its last 50 does not go in on November 2 in the
+    core pass: room is 40 after first. In the optional pass the optional simulation
+    goes first on November 2, in the window of 60, which leaves under 30 of it, so that
+    window and its reserve leave the count, and room grows to 50. long finishes there,
+    and its dependent, a core task, goes on November 3: the optional pass offers it."""
+    first_exam = make_exam(nov(4), difficulty=5)  # study days November 1-2
+    long_exam = make_exam(nov(4), difficulty=3)  # the same days, ranked after
+    dependent_exam = make_exam(nov(5))  # November 1-3
+    first = make_task(first_exam, 30)
+    simulation = make_task(first_exam, 30, TaskKind.SIMULATION, optional=True)
+    long = make_task(long_exam, 150)
+    dependent = make_task(dependent_exam, 60, depends_on=long.id)
+    busy = [
+        Interval(Z(2026, 11, 1, 8, 40), Z(2026, 11, 1, 15)),  # November 1: a window of 100
+        Interval(Z(2026, 11, 2, 8), Z(2026, 11, 2, 13, 10)),  # November 2: 60 and 110
+    ]
+    profile = make_profile(daily_study_minutes=300)
+    exams = [first_exam, long_exam, dependent_exam]
+    assert [[w.minutes for w in day.windows] for day in study_days(profile, exams, NOW, busy)] == [
+        [100],
+        [60, 110],
+        [480],
+    ]
+    result = assign_days(
+        profile,
+        exams,
+        [first, simulation, long, dependent],
+        NOW,
+        busy,
+        after={first.id: nov(1)},
+        spread=spread,
+    )
+    assert by_day(result) == {
+        nov(1): [(long.id, 100)],
+        nov(2): [(first.id, 30), (simulation.id, 30), (long.id, 50)],
+        nov(3): [(dependent.id, 60)],
+    }
+    assert result.unscheduled == ()

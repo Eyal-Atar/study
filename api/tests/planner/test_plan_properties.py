@@ -72,6 +72,7 @@ def _assign(inputs: PlanInputs, state: FixedState, profile: Profile) -> DayAssig
         simulation_days=state.simulation_days,
         after=state.after,
         optional_layer=_optional_layer(inputs.tasks),
+        spread=True,
     )
 
 

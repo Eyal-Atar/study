@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from itertools import pairwise
 from uuid import UUID
 
+import pytest
 from hypothesis import given
 
 from app.domain.planner import (
@@ -28,6 +29,10 @@ from app.domain.planner import (
     study_days,
 )
 from tests.planner.strategies import PROPERTY_SETTINGS, PlannerInputs, planner_inputs
+
+# The properties of assign_days hold with spread (a whole plan) and without it (the
+# next free place, as for a single task).
+both_modes = pytest.mark.parametrize("spread", [False, True])
 
 MIN_WINDOW_MINUTES = 30  # spec 7.6: a stretch shorter than 30 minutes does not count
 
@@ -111,10 +116,11 @@ def test_study_days_invariants(inputs: PlannerInputs) -> None:
             assert busy_intervals(profile, window.start, window.end) == ()
 
 
+@both_modes
 @PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_every_task_is_scheduled_or_reported(inputs: PlannerInputs) -> None:
-    result = assign_days(*inputs)
+@given(inputs=planner_inputs())
+def test_every_task_is_scheduled_or_reported(inputs: PlannerInputs, spread: bool) -> None:
+    result = assign_days(*inputs, spread=spread)
     placed: Counter[UUID] = Counter()
     for plan in result.days:
         on_day = [item.task_id for item in plan.items]
@@ -138,11 +144,12 @@ def test_every_task_is_scheduled_or_reported(inputs: PlannerInputs) -> None:
     assert placed.keys() <= known and reported.keys() <= known
 
 
+@both_modes
 @PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_days_respect_deadlines_and_capacity(inputs: PlannerInputs) -> None:
+@given(inputs=planner_inputs())
+def test_days_respect_deadlines_and_capacity(inputs: PlannerInputs, spread: bool) -> None:
     profile, exams, _, now, busy = inputs
-    result = assign_days(*inputs)
+    result = assign_days(*inputs, spread=spread)
     tasks = _tasks_by_id(inputs)
     exams_by_id = {exam.id: exam for exam in exams}
 
@@ -159,10 +166,11 @@ def test_days_respect_deadlines_and_capacity(inputs: PlannerInputs) -> None:
         assert day_fits([window.minutes for window in plan.day.windows], regular, simulation)
 
 
+@both_modes
 @PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_simulations_and_parts(inputs: PlannerInputs) -> None:
-    result = assign_days(*inputs)
+@given(inputs=planner_inputs())
+def test_simulations_and_parts(inputs: PlannerInputs, spread: bool) -> None:
+    result = assign_days(*inputs, spread=spread)
     tasks = _tasks_by_id(inputs)
     for plan in result.days:
         on_day = [item for item in plan.items if tasks[item.task_id].kind is TaskKind.SIMULATION]
@@ -180,10 +188,11 @@ def test_simulations_and_parts(inputs: PlannerInputs) -> None:
             assert all(minutes >= MIN_PART_MINUTES for _, _, minutes in parts)
 
 
+@both_modes
 @PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_dependencies_hold(inputs: PlannerInputs) -> None:
-    result = assign_days(*inputs)
+@given(inputs=planner_inputs())
+def test_dependencies_hold(inputs: PlannerInputs, spread: bool) -> None:
+    result = assign_days(*inputs, spread=spread)
     tasks = _tasks_by_id(inputs)
     prerequisites = resolve_dependencies(inputs.tasks).prerequisite
     places = _places(result)
@@ -199,28 +208,32 @@ def test_dependencies_hold(inputs: PlannerInputs) -> None:
         assert (first_date - last_date).days >= _wait(tasks[task_id], tasks[prerequisite])
 
 
+@both_modes
 @PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_reported_tasks_did_not_fit(inputs: PlannerInputs) -> None:
+@given(inputs=planner_inputs())
+def test_reported_tasks_did_not_fit(inputs: PlannerInputs, spread: bool) -> None:
     """A task reported for lack of time went whole into none of the days it was
     ready on. Only for a task that an empty day of its exam holds whole (a longer
     one spans days), and not a simulation or a review, which have their own steps.
     Readiness comes from the board: from the prerequisite's last day, plus the
     calendar days the task waits after it."""
-    _check_reported_did_not_fit(inputs, UnscheduledReason.NOT_ENOUGH_TIME)
+    _check_reported_did_not_fit(inputs, UnscheduledReason.NOT_ENOUGH_TIME, spread)
 
 
+@both_modes
 @PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_reported_optional_tasks_did_not_fit(inputs: PlannerInputs) -> None:
+@given(inputs=planner_inputs())
+def test_reported_optional_tasks_did_not_fit(inputs: PlannerInputs, spread: bool) -> None:
     """The optional pass meets every day after all core work, so an optional task
     reported for lack of time did not fit either (N2)."""
-    _check_reported_did_not_fit(inputs, UnscheduledReason.OPTIONAL_NO_TIME)
+    _check_reported_did_not_fit(inputs, UnscheduledReason.OPTIONAL_NO_TIME, spread)
 
 
-def _check_reported_did_not_fit(inputs: PlannerInputs, reason: UnscheduledReason) -> None:
+def _check_reported_did_not_fit(
+    inputs: PlannerInputs, reason: UnscheduledReason, spread: bool
+) -> None:
     profile = inputs.profile
-    result = assign_days(*inputs)
+    result = assign_days(*inputs, spread=spread)
     tasks = _tasks_by_id(inputs)
     last_days = {exam.id: last_study_day(exam, profile) for exam in inputs.exams}
     prerequisites = resolve_dependencies(inputs.tasks).prerequisite
@@ -267,14 +280,15 @@ def _core_tasks(tasks: Sequence[Task]) -> frozenset[UUID]:
     return frozenset(core)
 
 
+@both_modes
 @PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_optional_tasks_are_extra(inputs: PlannerInputs) -> None:
+@given(inputs=planner_inputs())
+def test_optional_tasks_are_extra(inputs: PlannerInputs, spread: bool) -> None:
     """N2: only an optional task is reported with optional_no_time, and lack of time
     reports an optional task so unless a core task waits for it. On a board where no
     core task waits for an optional one, the core work is placed and reported
     exactly as on the board without the optional tasks."""
-    result = assign_days(*inputs)
+    result = assign_days(*inputs, spread=spread)
     tasks = _tasks_by_id(inputs)
     core = _core_tasks(inputs.tasks)
     for entry in result.unscheduled:
@@ -285,7 +299,9 @@ def test_optional_tasks_are_extra(inputs: PlannerInputs) -> None:
 
     if any(task.optional for task in inputs.tasks if task.id in core):
         return  # a core task waits for an optional one
-    alone = assign_days(*inputs._replace(tasks=tuple(t for t in inputs.tasks if not t.optional)))
+    alone = assign_days(
+        *inputs._replace(tasks=tuple(t for t in inputs.tasks if not t.optional)), spread=spread
+    )
 
     def core_items(found: DayAssignment) -> list[tuple[dt.date, list[tuple[UUID, int]]]]:
         return [
@@ -299,10 +315,11 @@ def test_optional_tasks_are_extra(inputs: PlannerInputs) -> None:
     )
 
 
+@both_modes
 @PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_same_input_same_output(inputs: PlannerInputs) -> None:
-    assert assign_days(*inputs) == assign_days(*inputs)
+@given(inputs=planner_inputs())
+def test_same_input_same_output(inputs: PlannerInputs, spread: bool) -> None:
+    assert assign_days(*inputs, spread=spread) == assign_days(*inputs, spread=spread)
 
 
 @PROPERTY_SETTINGS

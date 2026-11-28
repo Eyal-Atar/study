@@ -247,7 +247,8 @@ def _assign(
     layer: Collection[UUID],
 ) -> DayAssignment:
     """Assign what the fixed blocks leave, around them, with the optional layer of
-    the input tasks.
+    the input tasks, and with spread: a whole plan spreads the work over the exam's
+    days, and when time is short the least important core work is what falls.
 
     The split tasks skip their held days. When that leaves anything unscheduled
     (the held days may have pushed another task out), the whole assignment runs
@@ -273,6 +274,7 @@ def _assign(
             after=state.after,
             held=held_days,
             optional_layer=layer,
+            spread=True,
         )
 
     best = run(held)

@@ -90,3 +90,28 @@ def room(windows: Sequence[int], minutes: Sequence[int], simulation: int | None 
     blocks = len(minutes) + 1 + (1 if simulation is not None else 0)
     # Adding one item adds one more break to the existing ones.
     return max(0, _slack(remaining, [*minutes, 0], blocks))
+
+
+# The block length planning_capacity assumes: a day of study is about hour blocks.
+_PLANNING_BLOCK_MINUTES: Final = 60
+
+
+def planning_capacity(windows: Sequence[int], limit: int) -> int:
+    """About how many task minutes a day holds, for spreading work over days (S47).
+
+    limit is what the budget leaves (daily_study_minutes less what fixed blocks
+    take). On a day with wide windows that is all of it; when the windows are tight,
+    the window reserves and the breaks between blocks of an hour come out of them.
+    An estimate only: what goes on a day is still what `day_fits` accepts.
+    """
+    if not windows:
+        return 0
+    total = sum(windows)
+    blocks = max(1, -(-min(limit, total) // _PLANNING_BLOCK_MINUTES))
+    held = (
+        total
+        - WINDOW_EDGE_RESERVE_MINUTES * (len(windows) - 1)
+        - (_LONG_BREAK_EXTRA if blocks >= 2 else 0)
+        - BREAK_MINUTES * (blocks - 1)
+    )
+    return max(0, min(limit, held))

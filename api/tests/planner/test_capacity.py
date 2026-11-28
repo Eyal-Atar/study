@@ -1,6 +1,9 @@
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
-from app.domain.planner import day_fits, room, simulation_window
+from app.domain.planner import day_fits, planning_capacity, room, simulation_window
+from tests.planner.strategies import PROPERTY_SETTINGS
 
 ROOM_CASES: list[tuple[list[int], list[int], int | None, int]] = [
     ([480], [], None, 480),
@@ -67,3 +70,30 @@ def test_room_is_the_exact_limit(
 ) -> None:
     assert day_fits(windows, [*minutes, expected], simulation) is True
     assert day_fits(windows, [*minutes, expected + 1], simulation) is False
+
+
+# The planning capacity of a day (S47 Task 5): its budget, or less when its windows are
+# tight, as hour packing would see it.
+
+
+@pytest.mark.parametrize(
+    ("windows", "limit", "expected"),
+    [
+        ([720], 240, 240),
+        ([240], 240, 190),  # 240 - 20 - 3 * 10
+        ([240, 300], 240, 240),
+        ([120], 240, 90),
+        ([720], 0, 0),
+        ([], 240, 0),
+    ],
+)
+def test_planning_capacity(windows: list[int], limit: int, expected: int) -> None:
+    assert planning_capacity(windows, limit) == expected
+
+
+@PROPERTY_SETTINGS
+@given(st.lists(st.integers(30, 960), max_size=4), st.integers(0, 960))
+def test_planning_capacity_is_within_the_budget_and_the_windows(
+    windows: list[int], limit: int
+) -> None:
+    assert 0 <= planning_capacity(windows, limit) <= min(limit, sum(windows))

@@ -484,3 +484,28 @@ def test_same_input_same_output() -> None:
     assert plan(make_profile(), [exam], tasks, [], NOW) == plan(
         make_profile(), [exam], tasks, [], NOW
     )
+
+
+def test_a_plan_spreads_and_drops_the_least_important_core_work() -> None:
+    """plan() assigns with spread (S47 Task 5): of 540 minutes for 360, the recalls
+    and the lighter practice are reported, not what comes last in the input."""
+    exam = make_exam(nov(5))  # study days November 1-3
+    profile = make_profile(
+        wake_time=time(8, 0),
+        sleep_time=time(21, 0),
+        daily_study_minutes=120,
+        study_windows=frozenset(StudyWindow),
+    )  # one window of 720 a day
+    learn = make_task(exam, 120, topic_weight=2)
+    light_practice = make_task(exam, 120, TaskKind.PRACTICE, topic_weight=1)
+    heavy_practice = make_task(exam, 120, TaskKind.PRACTICE, topic_weight=5)
+    final = make_task(exam, 120, TaskKind.FINAL_REVIEW, topic_weight=5)
+    light_recall = make_task(exam, 30, TaskKind.RECALL, topic_weight=1)
+    heavy_recall = make_task(exam, 30, TaskKind.RECALL, topic_weight=5)
+    tasks = [learn, light_practice, heavy_practice, final, light_recall, heavy_recall]
+    result = plan(profile, [exam], tasks, [], NOW)
+    assert {block.task_id for block in result.blocks} == {learn.id, heavy_practice.id, final.id}
+    assert [(item.task_id, item.reason) for item in result.unscheduled] == [
+        (task.id, UnscheduledReason.NOT_ENOUGH_TIME)
+        for task in (light_practice, light_recall, heavy_recall)
+    ]

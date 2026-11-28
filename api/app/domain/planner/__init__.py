@@ -20,6 +20,7 @@ from app.domain.planner.capacity import (
     MIN_PART_MINUTES,
     WINDOW_EDGE_RESERVE_MINUTES,
     day_fits,
+    planning_capacity,
     room,
     simulation_window,
 )
@@ -139,6 +140,7 @@ __all__ = [
     "parse_snapshot",
     "place_task",
     "plan",
+    "planning_capacity",
     "replan",
     "resolve_dependencies",
     "room",
