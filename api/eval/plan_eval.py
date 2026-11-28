@@ -380,7 +380,7 @@ def rerun_oracle(board: Board, tasks: Sequence[Task]) -> tuple[int, int, int]:
         simulation_days=frozenset(),
     )
     context = assign_module._prepare(
-        profile, exams, tasks, assign_module._new_days(study, limits), {}
+        profile, exams, tasks, assign_module._new_days(study, limits), {}, {}
     )
 
     def oracle_drop(ctx: Any, progress: Any, excluded: frozenset[uuid.UUID]) -> uuid.UUID:
