@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { blockName } from '../board/blockName'
 import { dayLabel, durationText, formatRange } from '../board/time'
@@ -174,6 +174,134 @@ describe('CalendarBanner', () => {
 
   it('lists the rows in order', () => {
     expect([...BANNER_ROWS]).toEqual(['closure', 'review', 'report', 'split'])
+  })
+})
+
+// S40 Task 5: Archi's request for a row. The harness stands in for CalendarPage: each press of its
+// button is a new request (a new id) for the same row.
+function RequestHarness({ row, ...props }: BannerProps & { row: 'review' | 'report' }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [request, setRequest] = useState<{ row: 'review' | 'report'; id: number } | null>(null)
+  return (
+    <>
+      <h2 ref={heading} tabIndex={-1}>
+        {en.calendar.page.planHeading}
+      </h2>
+      <button
+        type="button"
+        onClick={() => {
+          setRequest((current) => ({ row, id: (current?.id ?? 0) + 1 }))
+        }}
+      >
+        test: request
+      </button>
+      <CalendarBanner {...props} request={request} focusAfter={heading} />
+    </>
+  )
+}
+
+function setupRequest(row: 'review' | 'report', { unplacedCount = 0, review = [OVERDUE] }: { unplacedCount?: number; review?: Block[] } = {}) {
+  const fake = createFakeApi()
+    .on('GET /me', ME)
+    .on('GET /today', makeToday([]))
+    .on('GET /review', { blocks: review })
+    .on(
+      { method: 'GET', path: /^\/plan/ },
+      makePlan([], {
+        unplaced: Array.from({ length: unplacedCount }, (_, i) => ({ task_id: `t${String(i)}`, exam_id: 'exam-1', exam_color_index: 0, title: `Unfit ${String(i)}`, minutes: 60 })),
+      }),
+    )
+    .on('GET /exams', [])
+    .on('GET /split-offers', { offers: [] })
+  return renderBoard(
+    <RequestHarness
+      row={row}
+      unplacedCount={unplacedCount}
+      onPreview={vi.fn()}
+      onOpenClosure={vi.fn()}
+      blocks={[FRICTION]}
+      exams={[]}
+      me={ME}
+      tz={CAL_TZ}
+      now={Date.parse(CAL_NOW)}
+      today={CAL_TODAY}
+    />,
+    { api: fake.api },
+  )
+}
+
+function rowToggle(container: HTMLElement, name: 'review' | 'report') {
+  const row = container.querySelector<HTMLElement>(`[data-banner-row="${name}"]`)
+  if (row === null) throw new Error(`no ${name} row`)
+  const button = row.querySelector<HTMLElement>('button[aria-expanded]')
+  if (button === null) throw new Error(`no toggle on ${name}`)
+  return button
+}
+
+describe('CalendarBanner: Archi asks for a row (S40)', () => {
+  let scroll: ReturnType<typeof vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>>
+  beforeEach(() => {
+    // jsdom has no scrollIntoView.
+    scroll = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>()
+    Element.prototype.scrollIntoView = scroll
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  })
+
+  it('a request opens the review row, scrolls to it and moves the focus to its button', async () => {
+    const { container } = setupRequest('review')
+    await screen.findByText(en.review.title)
+    expect(rowToggle(container, 'review')).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(screen.getByRole('button', { name: 'test: request' }))
+    expect(rowToggle(container, 'review')).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => {
+      expect(rowToggle(container, 'review')).toHaveFocus()
+    })
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+  })
+
+  it('a request opens the report row', async () => {
+    const { container } = setupRequest('report', { unplacedCount: 1, review: [] })
+    await screen.findByText(en.calendar.side.banner.report(1))
+    await userEvent.click(screen.getByRole('button', { name: 'test: request' }))
+    expect(rowToggle(container, 'report')).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => {
+      expect(rowToggle(container, 'report')).toHaveFocus()
+    })
+  })
+
+  it('a new request for the same row, after it was closed, opens it again', async () => {
+    const { container } = setupRequest('review')
+    await screen.findByText(en.review.title)
+    await userEvent.click(screen.getByRole('button', { name: 'test: request' }))
+    expect(rowToggle(container, 'review')).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(rowToggle(container, 'review'))
+    expect(rowToggle(container, 'review')).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(screen.getByRole('button', { name: 'test: request' }))
+    expect(rowToggle(container, 'review')).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => {
+      expect(rowToggle(container, 'review')).toHaveFocus()
+    })
+  })
+
+  it('a request for a row that is not shown does nothing', async () => {
+    const { container } = setupRequest('report')
+    await screen.findByText(en.review.title)
+    const ask = screen.getByRole('button', { name: 'test: request' })
+    await userEvent.click(ask)
+    expect(rowNames(container)).toEqual(['review'])
+    expect(rowToggle(container, 'review')).toHaveAttribute('aria-expanded', 'false')
+    // A frame later the focus is still where the press left it.
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(ask).toHaveFocus()
+    expect(scroll).not.toHaveBeenCalled()
+  })
+
+  it('expandTo="report" still opens the report on mount, with no request', async () => {
+    setup({ unplacedCount: 1, expandTo: 'report', request: null }, [])
+    expect(await screen.findByRole('button', { name: en.calendar.side.banner.close })).toHaveAttribute('aria-expanded', 'true')
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
   })
 })
 

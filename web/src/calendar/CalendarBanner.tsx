@@ -71,10 +71,20 @@ function ReportRow({ expanded, onToggle, count, scrollOnMount }: RowProps & { co
   )
 }
 
+// A row Archi was asked for (S40): each request has a new id, so the same row can be asked for again
+// after it was closed.
+export interface BannerRequest {
+  row: 'review' | 'report'
+  id: number
+}
+
 export interface CalendarBannerProps {
   unplacedCount: number
   // Opens the report on mount and scrolls to it (the "what did not fit" link of other screens).
   expandTo?: 'report'
+  // Opens that row, scrolls to it and moves the focus to its button; a row that is not shown is
+  // left alone.
+  request?: BannerRequest | null
   onPreview: (ghosts: Ghost[]) => void
   // The closure row's "Tell me": opens the closure sheet of that exam.
   onOpenClosure: (examId: string) => void
@@ -90,7 +100,7 @@ export interface CalendarBannerProps {
   focusAfter: RefObject<HTMLElement | null>
 }
 
-export function CalendarBanner({ unplacedCount, expandTo, onPreview, onOpenClosure, blocks, exams, me, tz, now, today, focusAfter }: CalendarBannerProps) {
+export function CalendarBanner({ unplacedCount, expandTo, request = null, onPreview, onOpenClosure, blocks, exams, me, tz, now, today, focusAfter }: CalendarBannerProps) {
   const review = useReview()
   // While the closures load, or if they fail, there is no row and no message (as the split offer).
   const closures = useClosures()
@@ -138,6 +148,34 @@ export function CalendarBanner({ unplacedCount, expandTo, onPreview, onOpenClosu
     last.current = { offerId, splitOpen: open === 'split' }
   }, [offerId, open, focusAfter])
   const count = (review.data?.blocks ?? []).filter((block) => block.status === 'planned').length
+  // Archi's request (S40), during the render as the offer above, so no frame shows the row closed.
+  // A request for the review waits for GET /review to answer: until then the row is not known to be
+  // missing. Each id is taken once; a row that is not shown takes it and nothing opens.
+  const [handled, setHandled] = useState<number | null>(null)
+  const [focusRow, setFocusRow] = useState<BannerRequest | null>(null)
+  const requestKnown = request !== null && (request.row === 'report' || review.data !== undefined || review.isError)
+  if (request !== null && requestKnown && request.id !== handled) {
+    setHandled(request.id)
+    if (request.row === 'review' ? count > 0 : unplacedCount > 0) {
+      setOpen(request.row)
+      setFocusRow(request)
+    }
+  }
+  // The focus moves to the row's button in a frame: React Aria gives the focus back to the anchor in a
+  // frame it asks for as Archi's sheet unmounts, a commit before this one, so this frame comes after
+  // it (as CalendarSheets does for the closure).
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focusRow === null) return
+    const frame = requestAnimationFrame(() => {
+      const row = root.current?.querySelector<HTMLElement>(`[data-banner-row="${focusRow.row}"]`)
+      row?.scrollIntoView({ block: 'nearest' })
+      row?.querySelector<HTMLElement>('button[aria-expanded]')?.focus()
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+    }
+  }, [focusRow])
   // The review row stays while it is open, so the last "Done" does not take the row from under the
   // focus: it says it is all done until it is closed.
   const showReview = count > 0 || open === 'review'
@@ -148,7 +186,7 @@ export function CalendarBanner({ unplacedCount, expandTo, onPreview, onOpenClosu
     setOpen((current) => (current === row ? null : row))
   }
   return (
-    <div className="bg-surface">
+    <div ref={root} className="bg-surface">
       {firstPending === undefined ? null : <ClosureRow pending={[firstPending, ...restPending]} onOpen={onOpenClosure} />}
       {showReview ? <ReviewRow expanded={open === 'review'} onToggle={toggle('review')} onPreview={onPreview} count={count} /> : null}
       {showReport ? (

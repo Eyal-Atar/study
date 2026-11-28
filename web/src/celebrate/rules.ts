@@ -89,3 +89,9 @@ export function pickCelebration(input: {
     },
   }
 }
+
+// Today's summary, when the student asks Archi for it (S40): the day's sheet with nothing earned.
+// Not a moment of a Done, so nothing is stored as celebrated and it says nothing about a level.
+export function dayCelebration(day: string): Celebration {
+  return { lead: 'day', level: null, stageBefore: null, stageAfter: null, badges: [], day }
+}

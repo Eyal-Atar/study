@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Block } from '../board/types'
 import { makeBadges } from '../progress/testFixtures'
 import { makeBlock } from '../test/boardFixtures'
-import { CELEBRATION_TTL_MS, pickCelebration, type DoneEvent } from './rules'
+import { CELEBRATION_TTL_MS, dayCelebration, pickCelebration, type DoneEvent } from './rules'
 import type { Celebrated } from './seen'
 
 const NOW = Date.parse('2026-11-16T18:00:00Z')
@@ -144,5 +144,12 @@ describe('pickCelebration', () => {
 
   it('keeps an event of exactly 15 minutes', () => {
     expect(pick([event({ at: NOW - CELEBRATION_TTL_MS })]).celebration?.lead).toBe('day')
+  })
+})
+
+// S40 Task 5: today's summary that the student asks Archi for. Not a moment the Done earned.
+describe('dayCelebration', () => {
+  it('is the day alone, with nothing earned', () => {
+    expect(dayCelebration('2026-11-28')).toEqual({ lead: 'day', level: null, stageBefore: null, stageAfter: null, badges: [], day: '2026-11-28' })
   })
 })

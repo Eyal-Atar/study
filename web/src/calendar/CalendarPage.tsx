@@ -12,10 +12,11 @@ import { useReview } from '../board/review'
 import { addDays, dateIn, useProfileTimezone } from '../board/time'
 import type { Block } from '../board/types'
 import { takeEvents, useInboxSize } from '../celebrate/inbox'
-import { pickCelebration } from '../celebrate/rules'
+import { dayCelebration, pickCelebration } from '../celebrate/rules'
 import { readCelebrated, writeCelebrated } from '../celebrate/seen'
 import { useClosures } from '../closure/api'
 import { seenKey, wasShown } from '../closure/seen'
+import { takeIntent, useIntentWaiting } from '../companion/intent'
 import { cachedGardenExams } from '../garden/useGardenExams'
 import { en } from '../i18n/en'
 import { OfflineNotice } from '../offline/OfflineNotice'
@@ -23,13 +24,14 @@ import { useReadOnly } from '../offline/useReadOnly'
 import { sortByStart } from '../today/chooseNext'
 import { Button } from '../ui/Button'
 import { ButtonLink } from '../ui/ButtonLink'
+import { useModalOpen } from '../ui/modalOpen'
 import { Note } from '../ui/Note'
 import { ErrorState, LoadingState } from '../ui/states'
 import { archiMoment, noteArchiInterrupt } from './archi'
 import { useHiddenBusy } from './busyActions'
 import { instantOf } from './busyTime'
 import { BreakNotice } from './BreakNotice'
-import { CalendarBanner } from './CalendarBanner'
+import { CalendarBanner, type BannerRequest } from './CalendarBanner'
 import { CalendarSheets, type SheetState } from './CalendarSheets'
 import { CalendarToolbar } from './CalendarToolbar'
 import { useCalendarUrl } from './calendarUrl'
@@ -101,6 +103,11 @@ function nextHourDraft(date: string, today: string, now: number, tz: string): { 
 //   The banner gives its place to the offline notice, no sheet that writes opens (openSheet), the
 //   grid has no gestures, every action button is disabled, and a week the device never saved says so
 //   instead of showing the last week under its header.
+// - Archi's requests (S40): his sheet sends an intent (companion/intent.ts) and closes; the calendar
+//   takes it once it is ready and opens what was asked for (the free-time sheet, today's summary, or
+//   a row of the banner). His sheet is a Dialog but not one of CalendarSheets, so `sheet` is null
+//   while it is open: `modalOpen` holds the closure and the celebration back while any Dialog is up,
+//   and `intentWaiting` while a request waits (plan decision 11: what the student asked for first).
 export function CalendarPage() {
   useShellFrame({ fullBleed: true, ownPhoneHeader: true })
   const desktop = useIsDesktop()
@@ -135,6 +142,12 @@ export function CalendarPage() {
   // Any sheet on screen clears it.
   const closureOpening = useRef(false)
   const inboxSize = useInboxSize()
+  const intentWaiting = useIntentWaiting()
+  const modalOpen = useModalOpen()
+  // The row of the banner Archi was asked for; each request a new id (the same row can be asked
+  // for again).
+  const [bannerRequest, setBannerRequest] = useState<BannerRequest | null>(null)
+  const requestCount = useRef(0)
   const [ghosts, setGhosts] = useState<Ghost[]>([])
   const [bannerGhosts, setBannerGhosts] = useState<Ghost[]>([])
   // The heading above the banner: where the focus goes when the split row leaves from under it.
@@ -157,6 +170,40 @@ export function CalendarPage() {
   const planData = data.plan.data
   const today = todayData?.date
 
+  // Archi's request (S40), before the closure's effect: in the pass that takes it, the closure and
+  // the celebration still see `intentWaiting` and wait, so two sheets are never asked for in the
+  // same pass. takeIntent empties the store, so StrictMode's second run (and any later pass) finds
+  // nothing; an intent older than INTENT_TTL_MS reads as none. Read only, only today's summary is
+  // done: the other leads and the free-time card are not offered then, and one that came anyway is
+  // dropped.
+  // It waits for GET /plan as well as GET /today, whatever the intent: the store gives the intent only
+  // by taking it, and the banner (the review and the report) is drawn only with both. The grid waits
+  // for both too, so the free-time sheet and the summary do not open over a loading calendar.
+  const planKnown = planData !== undefined
+  useEffect(() => {
+    if (!intentWaiting || modalOpen || sheet !== null || tasksOpen || today === undefined || !planKnown) return
+    const intent = takeIntent(Date.now())
+    if (intent === null) return
+    if (readOnly && intent !== 'day') return
+    // The store is external and its read takes the intent out: it cannot happen during the render
+    // (StrictMode renders twice), so what it asks for is set here, once.
+    switch (intent) {
+      case 'freeTime':
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer to an external store, once
+        setSheet({ kind: 'freeTime' })
+        return
+      case 'day':
+        // The student asked for it: not a celebration, so nothing is stored as celebrated and Archi's
+        // interruption clock is left alone.
+        setSheet({ kind: 'celebration', celebration: dayCelebration(today) })
+        return
+      case 'review':
+      case 'report':
+        requestCount.current += 1
+        setBannerRequest({ row: intent, id: requestCount.current })
+    }
+  }, [intentWaiting, modalOpen, sheet, tasksOpen, today, planKnown, readOnly])
+
   // The closure sheet opens by itself (plan decisions 1–2): the first pending exam whose sheet this
   // device has not shown yet, once the calendar has its day and no other sheet is open, the phone's
   // tasks sheet included (it waits for that one to close). It counts as shown when it shows
@@ -165,12 +212,15 @@ export function CalendarPage() {
     // Read only: the decision waits for the network (the row, and this, come back with it).
     if (readOnly) return
     if (today === undefined || sheet !== null || tasksOpen || userId === null || pendingClosures === undefined) return
+    // Another Dialog is up (Archi's sheet), or the student asked Archi for something that waits:
+    // that comes first, the closure after it (S40, plan decision 11).
+    if (modalOpen || intentWaiting) return
     const item = pendingClosures.find((i) => !wasShown(userId, i) && !offered.current.has(seenKey(i)))
     if (item === undefined) return
     for (const i of pendingClosures) offered.current.add(seenKey(i))
     closureOpening.current = true
     setSheet({ kind: 'closure', examId: item.exam_id })
-  }, [readOnly, today, sheet, tasksOpen, userId, pendingClosures])
+  }, [readOnly, today, sheet, tasksOpen, userId, pendingClosures, modalOpen, intentWaiting])
 
   // The celebration (plan decisions 3, 13–15): after the closure's effect, so a closure that opens by
   // itself goes first. The events are taken out of the inbox and what they earned is stored as
@@ -196,8 +246,16 @@ export function CalendarPage() {
       closureOpening.current = false
       return
     }
+    // Archi's sheet, or a request he passed on, comes first too (S40).
     const waiting =
-      tasksOpen || todayData === undefined || todayFetching || progressFetching || userId === null || !closuresKnown
+      tasksOpen ||
+      todayData === undefined ||
+      todayFetching ||
+      progressFetching ||
+      userId === null ||
+      !closuresKnown ||
+      modalOpen ||
+      intentWaiting
     if (inboxSize === 0 || waiting) return
     if (closureOpening.current) return
     const events = takeEvents()
@@ -217,7 +275,7 @@ export function CalendarPage() {
     // render (StrictMode renders twice), so the sheet it earns is set here, once.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer to an external store, once
     setSheet({ kind: 'celebration', celebration })
-  }, [inboxSize, sheet, tasksOpen, todayData, todayFetching, progressFetching, userId, closuresKnown, badgeList])
+  }, [inboxSize, sheet, tasksOpen, todayData, todayFetching, progressFetching, userId, closuresKnown, badgeList, modalOpen, intentWaiting])
   const selected = date ?? today
   const week = selected === undefined ? [] : weekDays(selected)
   const days = selected === undefined ? [] : view === 'week' ? week : [selected]
@@ -390,6 +448,7 @@ export function CalendarPage() {
   const banner = ready && !readOnly ? (
     <CalendarBanner
       unplacedCount={unplacedCount}
+      request={bannerRequest}
       {...(location.hash === REPORT_HASH ? { expandTo: 'report' as const } : {})}
       onPreview={setBannerGhosts}
       onOpenClosure={(examId) => {
