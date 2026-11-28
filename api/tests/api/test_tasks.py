@@ -215,6 +215,8 @@ def test_title_is_stored_as_text(api: TestClient, user: ApiUser, db: psycopg.Con
         {"focus": 0},
         {"focus": 11},
         {"kind": "lecture"},
+        {"kind": "recall"},
+        {"kind": "final_review"},
         {"title": "  "},
         {"title": "x" * 201},
         {"title": "a\u0000b"},
@@ -399,3 +401,13 @@ def test_tasks_are_listed_by_position_then_creation(
         str(second),
         str(unplaced),
     ]
+
+
+@pytest.mark.parametrize("kind", ["recall", "final_review"])
+def test_patch_to_a_planner_only_kind_is_422(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, kind: str
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    task = insert_task(db, user.id, exam)
+    response = api.patch(f"/tasks/{task}", json={"kind": kind}, headers=user.headers)
+    assert response.status_code == 422, response.text

@@ -37,6 +37,7 @@ from app.domain.planner.intervals import Interval, clip, merge, subtract
 from app.domain.planner.model import (
     MIN_COMMITMENT_MINUTES,
     BlockStatus,
+    BlockWhy,
     Commitment,
     DayAssignment,
     DayItem,
@@ -57,6 +58,7 @@ from app.domain.planner.model import (
     Unscheduled,
     UnscheduledReason,
     WarningCode,
+    WhyCode,
     sunday_weekday,
 )
 from app.domain.planner.pack import pack_day
@@ -85,6 +87,7 @@ __all__ = [
     "WINDOW_EDGE_RESERVE_MINUTES",
     "BlockRole",
     "BlockStatus",
+    "BlockWhy",
     "ClearResult",
     "Commitment",
     "DayAssignment",
@@ -114,6 +117,7 @@ __all__ = [
     "Unscheduled",
     "UnscheduledReason",
     "WarningCode",
+    "WhyCode",
     "assign_days",
     "awake_span",
     "block_role",

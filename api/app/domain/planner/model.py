@@ -31,6 +31,9 @@ class TaskKind(StrEnum):
     SIMULATION = "simulation"
     SIMULATION_REVIEW = "simulation_review"
     CUSTOM = "custom"
+    # Planner-made kinds (S47); a user cannot create them (schemas/tasks.py UserTaskKind).
+    RECALL = "recall"
+    FINAL_REVIEW = "final_review"
 
 
 class TaskStatus(StrEnum):
@@ -48,6 +51,7 @@ class UnscheduledReason(StrEnum):
     DEPENDENCY_TOO_LATE = "dependency_too_late"
     LONGER_THAN_DAILY_MINUTES = "longer_than_daily_minutes"
     DEPENDENT_TOO_EARLY = "dependent_too_early"
+    OPTIONAL_NO_TIME = "optional_no_time"
 
 
 class BlockStatus(StrEnum):
@@ -59,6 +63,19 @@ class BlockStatus(StrEnum):
 
 class WarningCode(StrEnum):
     NO_STUDY_TIME = "no_study_time"
+
+
+class WhyCode(StrEnum):
+    """Why the planner put a block where it is (BlockWhy.code)."""
+
+    PHASE_LEARN = "phase_learn"
+    PHASE_PRACTICE = "phase_practice"
+    PHASE_FINAL = "phase_final"
+    RECALL_ROUND = "recall_round"
+    SIMULATION_SPREAD = "simulation_spread"
+    AFTER_SIMULATION = "after_simulation"
+    CATCH_UP = "catch_up"
+    OPTIONAL_LAYER = "optional_layer"
 
 
 class PlannerInputError(ValueError):
@@ -200,6 +217,32 @@ class Exam:
         _require(1 <= self.difficulty <= 5, "difficulty must be 1-5")
 
 
+@dataclass(frozen=True, slots=True)
+class BlockWhy:
+    """The reason for a block: a code plus the numbers that code speaks of."""
+
+    code: WhyCode
+    round: int | None = None
+    days: int | None = None
+    layer: int | None = None
+
+    def __post_init__(self) -> None:
+        _require(isinstance(self.code, WhyCode), "code must be a WhyCode")
+        for name in ("round", "days", "layer"):
+            value = getattr(self, name)
+            _require(value is None or _is_int(value), f"{name} must be an int or None")
+        if self.round is not None:
+            _require(1 <= self.round <= 4, "round must be 1-4")
+        if self.days is not None:
+            _require(self.days >= 0, "days must be 0 or more")
+        if self.layer is not None:
+            _require(2 <= self.layer <= 4, "layer must be 2-4")
+
+
+def _check_why(why: object) -> None:
+    _require(why is None or isinstance(why, BlockWhy), "why must be a BlockWhy or None")
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Task:
     id: UUID
@@ -212,6 +255,12 @@ class Task:
     # A task the user split (S44): the planner gives it one part of this length a day
     # (assign.py). None packs the task as before.
     bite_minutes: int | None = None
+    # The topic the task belongs to, its weight 1-5 (None: unweighted), the calendar days
+    # it must wait after the task it depends on, and whether it is an optional extra (S47).
+    topic_id: UUID | None = None
+    topic_weight: int | None = None
+    gap_days: int = 0
+    optional: bool = False
 
     def __post_init__(self) -> None:
         _require(isinstance(self.id, UUID), "id must be a UUID")
@@ -230,6 +279,16 @@ class Task:
         if self.bite_minutes is not None:
             _require(_is_int(self.bite_minutes), "bite_minutes must be an int or None")
             _require(30 <= self.bite_minutes <= 300, "bite_minutes must be 30-300")
+        _require(
+            self.topic_id is None or isinstance(self.topic_id, UUID),
+            "topic_id must be a UUID or None",
+        )
+        if self.topic_weight is not None:
+            _require(_is_int(self.topic_weight), "topic_weight must be an int or None")
+            _require(1 <= self.topic_weight <= 5, "topic_weight must be 1-5")
+        _require(_is_int(self.gap_days), "gap_days must be an int")
+        _require(0 <= self.gap_days <= 60, "gap_days must be 0-60")
+        _require(type(self.optional) is bool, "optional must be a bool")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -248,6 +307,10 @@ class StudyDay:
 class DayItem:
     task_id: UUID
     minutes: int
+    why: BlockWhy | None = None
+
+    def __post_init__(self) -> None:
+        _check_why(self.why)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -310,10 +373,12 @@ class PlannedBlock:
     # An existing block keeps its flag. A new block is pinned only where the user said
     # when it happens ("I have time now"), so that no replan moves it.
     pinned: bool = False
+    why: BlockWhy | None = None
 
     def __post_init__(self) -> None:
         _require(isinstance(self.task_id, UUID), "task_id must be a UUID")
         _require(isinstance(self.pinned, bool), "pinned must be a bool")
+        _check_why(self.why)
         _require(
             self.block_id is None or isinstance(self.block_id, UUID),
             "block_id must be a UUID or None",

@@ -8,6 +8,8 @@ import pytest
 
 from app.domain.planner import (
     BlockStatus,
+    BlockWhy,
+    DayItem,
     Exam,
     ExamShortfall,
     ExistingBlock,
@@ -19,6 +21,7 @@ from app.domain.planner import (
     TaskKind,
     Unscheduled,
     UnscheduledReason,
+    WhyCode,
     clip,
     merge,
     subtract,
@@ -368,3 +371,112 @@ def test_exam_shortfall_minutes_must_be_ints(overrides: dict[str, Any]) -> None:
     with pytest.raises(PlannerInputError):
         ExamShortfall(**{**fields, **overrides})
     assert ExamShortfall(exam_id=uuid4(), minutes=5, daily_minutes=30).daily_minutes == 30
+
+
+def test_new_task_kinds_and_reason_exist() -> None:
+    assert TaskKind("recall") is TaskKind.RECALL
+    assert TaskKind("final_review") is TaskKind.FINAL_REVIEW
+    assert UnscheduledReason("optional_no_time") is UnscheduledReason.OPTIONAL_NO_TIME
+
+
+def test_task_layer_fields_default_and_accept_values() -> None:
+    exam = make_exam(date(2026, 12, 1))
+    plain = make_task(exam, 60)
+    assert (plain.topic_id, plain.topic_weight, plain.gap_days, plain.optional) == (
+        None,
+        None,
+        0,
+        False,
+    )
+    topic = uuid4()
+    full = make_task(exam, 60, topic_id=topic, topic_weight=5, gap_days=60, optional=True)
+    assert (full.topic_id, full.topic_weight, full.gap_days, full.optional) == (topic, 5, 60, True)
+    assert make_task(exam, 60, topic_weight=1, gap_days=0).topic_weight == 1
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({"topic_id": str(uuid4())}, id="topic-id-str"),
+        pytest.param({"topic_weight": 0}, id="weight-0"),
+        pytest.param({"topic_weight": 6}, id="weight-6"),
+        pytest.param({"topic_weight": True}, id="weight-bool"),
+        pytest.param({"topic_weight": "3"}, id="weight-str"),
+        pytest.param({"gap_days": -1}, id="gap-negative"),
+        pytest.param({"gap_days": 61}, id="gap-61"),
+        pytest.param({"gap_days": True}, id="gap-bool"),
+        pytest.param({"gap_days": 1.0}, id="gap-float"),
+        pytest.param({"optional": 1}, id="optional-int"),
+    ],
+)
+def test_task_rejects_bad_layer_fields(overrides: dict[str, Any]) -> None:
+    exam = make_exam(date(2026, 12, 1))
+    with pytest.raises(PlannerInputError):
+        make_task(exam, 60, **overrides)
+
+
+def test_why_codes() -> None:
+    assert [code.value for code in WhyCode] == [
+        "phase_learn",
+        "phase_practice",
+        "phase_final",
+        "recall_round",
+        "simulation_spread",
+        "after_simulation",
+        "catch_up",
+        "optional_layer",
+    ]
+
+
+def test_block_why_accepts_valid_fields() -> None:
+    assert BlockWhy(WhyCode.PHASE_LEARN) == BlockWhy(
+        code=WhyCode.PHASE_LEARN, round=None, days=None, layer=None
+    )
+    why = BlockWhy(WhyCode.RECALL_ROUND, round=4, days=0, layer=2)
+    assert (why.round, why.days, why.layer) == (4, 0, 2)
+    assert BlockWhy(WhyCode.OPTIONAL_LAYER, layer=4).layer == 4
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        pytest.param({"code": "phase_learn"}, id="code-str"),
+        pytest.param({"code": WhyCode.CATCH_UP, "round": 0}, id="round-0"),
+        pytest.param({"code": WhyCode.CATCH_UP, "round": 5}, id="round-5"),
+        pytest.param({"code": WhyCode.CATCH_UP, "round": True}, id="round-bool"),
+        pytest.param({"code": WhyCode.CATCH_UP, "round": 1.0}, id="round-float"),
+        pytest.param({"code": WhyCode.CATCH_UP, "days": -1}, id="days-negative"),
+        pytest.param({"code": WhyCode.CATCH_UP, "days": True}, id="days-bool"),
+        pytest.param({"code": WhyCode.CATCH_UP, "layer": 1}, id="layer-1"),
+        pytest.param({"code": WhyCode.CATCH_UP, "layer": 5}, id="layer-5"),
+        pytest.param({"code": WhyCode.CATCH_UP, "layer": False}, id="layer-bool"),
+    ],
+)
+def test_block_why_rejects_bad_fields(fields: dict[str, Any]) -> None:
+    with pytest.raises(PlannerInputError):
+        BlockWhy(**fields)
+
+
+def test_block_why_is_frozen() -> None:
+    why = BlockWhy(WhyCode.CATCH_UP)
+    with pytest.raises(AttributeError):
+        why.round = 2  # type: ignore[misc]
+
+
+def test_day_item_and_planned_block_take_a_why() -> None:
+    task_id = uuid4()
+    why = BlockWhy(WhyCode.PHASE_FINAL)
+    assert DayItem(task_id=task_id, minutes=30).why is None
+    assert DayItem(task_id=task_id, minutes=30, why=why).why is why
+    block: dict[str, Any] = {
+        "task_id": task_id,
+        "interval": iv((7,), (8,)),
+        "part_index": 1,
+        "part_count": 1,
+    }
+    assert PlannedBlock(**block).why is None
+    assert PlannedBlock(**block, why=why).why is why
+    with pytest.raises(PlannerInputError):
+        PlannedBlock(**block, why="phase_final")  # type: ignore[arg-type]
+    with pytest.raises(PlannerInputError):
+        DayItem(task_id=task_id, minutes=30, why="phase_final")  # type: ignore[arg-type]

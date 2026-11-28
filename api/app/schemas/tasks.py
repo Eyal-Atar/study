@@ -12,6 +12,9 @@ TaskTitle = Annotated[
 ]
 Minutes = Annotated[int, Field(ge=5, le=600)]
 Focus = Annotated[int, Field(ge=1, le=10)]
+# The kinds a user may set. The planner's own kinds (recall, final_review) are not here
+# until the database allows them (S47).
+UserTaskKind = Literal["learn", "practice", "review", "simulation", "simulation_review", "custom"]
 TaskStatusName = Literal["todo", "done", "skipped"]
 _NULLABLE = frozenset({"depends_on_task_id", "topic_id"})
 
@@ -47,7 +50,7 @@ class TaskCreate(BaseModel):
 
     exam_id: UUID
     title: TaskTitle
-    kind: TaskKind
+    kind: UserTaskKind
     estimated_minutes: Minutes
     focus: Focus = 5
     depends_on_task_id: UUID | None = None
@@ -58,7 +61,7 @@ class TaskPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: TaskTitle | None = None
-    kind: TaskKind | None = None
+    kind: UserTaskKind | None = None
     estimated_minutes: Minutes | None = None
     focus: Focus | None = None
     depends_on_task_id: UUID | None = None  # null removes the dependency
