@@ -51,13 +51,16 @@ def wait_days(task: Task, prerequisite: Task) -> int:
     return max(task.gap_days, 1 if simulation else 0)
 
 
-def optional_layer(tasks: Sequence[Task], dependencies: Dependencies) -> frozenset[UUID]:
+def optional_layer(tasks: Sequence[Task]) -> frozenset[UUID]:
     """The todo tasks of the optional layer: the optional ones that no core task waits
-    for, directly or through other tasks.
+    for, directly or through other tasks. The one definition of "optional" (S47).
 
-    An optional task that a core task waits for is core for the order: the core task
-    cannot go without it, so it goes with the core work, not after it (S47).
+    An optional task that a core task waits for is core in everything: it goes with
+    the core work, its block is not released, and it is a shortfall when it does not
+    fit. Everything else that says "optional" or "core minutes" reads this layer, not
+    Task.optional.
     """
+    dependencies = resolve_dependencies(tasks)
     needed: set[UUID] = set()
     for task in tasks:
         if task.status is not TaskStatus.TODO or task.optional:

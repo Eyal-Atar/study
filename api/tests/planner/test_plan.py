@@ -370,6 +370,19 @@ def test_a_shortfall_counts_only_core_minutes() -> None:
     assert result.shortfalls == (ExamShortfall(exam_id=exam.id, minutes=150, daily_minutes=300),)
 
 
+def test_an_optional_task_that_core_work_waits_for_is_a_shortfall() -> None:
+    exam = make_exam(nov(3))  # one study day, November 1
+    a = make_task(exam, 240)
+    needed = make_task(exam, 60, optional=True)
+    after = make_task(exam, 30, depends_on=needed.id)
+    result = plan(make_profile(), [exam], [a, needed, after], [], NOW)
+    assert [(u.task_id, u.reason) for u in result.unscheduled] == [
+        (needed.id, UnscheduledReason.NOT_ENOUGH_TIME),
+        (after.id, UnscheduledReason.DEPENDENCY_NOT_SCHEDULED),
+    ]
+    assert result.shortfalls == (ExamShortfall(exam_id=exam.id, minutes=90, daily_minutes=330),)
+
+
 def test_a_cycle_is_not_a_shortfall() -> None:
     exam = make_exam(nov(5))
     a_id, b_id = uuid4(), uuid4()

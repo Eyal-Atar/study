@@ -1,14 +1,17 @@
 """Replanning that keeps every future block that is still valid where it is."""
 
 import importlib
-from datetime import UTC, date, datetime
-from uuid import UUID, uuid4
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 
 from app.domain.planner import (
     BlockStatus,
     Exam,
+    ExamShortfall,
     ExistingBlock,
     Interval,
     PlannedBlock,
@@ -364,3 +367,146 @@ def test_core_work_takes_the_place_of_an_optional_block_first() -> None:
     assert [(u.task_id, u.reason) for u in result.unscheduled] == [
         (extra.id, UnscheduledReason.OPTIONAL_NO_TIME)
     ]
+
+
+# Step 17 as amended: optional candidate blocks make room for core work before a core
+# task is reported, with no threshold. The board of the existing test above, with
+# other minutes.
+
+
+class MissedBoard:
+    """An exam on November 4 (study days November 1-2), seen at 07:00 in Israel on
+    November 2: missed lost its block on November 1, a and extra hold November 2."""
+
+    def __init__(self, missed_minutes: int, extra_minutes: int, *, waits: bool = False) -> None:
+        self.profile = make_profile()
+        self.exam = make_exam(nov(4))
+        self.missed = make_task(self.exam, missed_minutes)
+        self.a = make_task(self.exam, 120)
+        self.extra = make_task(self.exam, extra_minutes, optional=True)
+        self.c = make_task(self.exam, 30, depends_on=self.extra.id) if waits else None
+        self.gone = make_block(
+            self.missed, Z(2026, 11, 1, 7), Z(2026, 11, 1, 8, 30), status=BlockStatus.MISSED
+        )
+        self.a_block = make_block(self.a, Z(2026, 11, 2, 7), Z(2026, 11, 2, 9))
+        start = Z(2026, 11, 2, 9, 10)
+        self.extra_block = make_block(self.extra, start, start + timedelta(minutes=extra_minutes))
+        self.tasks = [self.missed, self.a, self.extra, *([self.c] if self.c else [])]
+        self.blocks = [self.gone, self.a_block, self.extra_block]
+        self.now = Z(2026, 11, 2, 5)
+
+    def replan(self, blocks: list[ExistingBlock] | None = None) -> PlanResult:
+        board = self.blocks if blocks is None else blocks
+        return replan(self.profile, [self.exam], self.tasks, board, self.now)
+
+    def plan(self, **keywords: bool) -> PlanResult:
+        return plan(self.profile, [self.exam], self.tasks, self.blocks, self.now, **keywords)
+
+
+def count_releases(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Counts the calls of plan() with keep_optional=False, one entry each."""
+    real: Callable[..., PlanResult] = plan_module.plan
+    calls: list[int] = []
+
+    def counting(*args: Any, **keywords: Any) -> PlanResult:
+        if keywords.get("keep_optional") is False:
+            calls.append(1)
+        return real(*args, **keywords)
+
+    monkeypatch.setattr(plan_module, "plan", counting)
+    return calls
+
+
+def reasons(result: PlanResult) -> list[tuple[UUID, int, UnscheduledReason]]:
+    return [(u.task_id, u.minutes, u.reason) for u in result.unscheduled]
+
+
+def test_an_optional_block_makes_room_below_both_thresholds() -> None:
+    board = MissedBoard(45, 120)
+    assert core_minutes(board.plan(keep_valid=True), board.tasks) == 45
+    result = board.replan()
+    assert result.removed == (board.extra_block.id,)
+    assert kept(result) == {board.a_block.id: span(7, 9, 2)}
+    assert new(result, board.missed) == [Interval(Z(2026, 11, 2, 9, 10), Z(2026, 11, 2, 9, 55))]
+    assert reasons(result) == [(board.extra.id, 120, UnscheduledReason.OPTIONAL_NO_TIME)]
+    assert result.shortfalls == ()
+
+
+def test_replanning_after_an_optional_block_made_room_moves_nothing() -> None:
+    board = MissedBoard(45, 120)
+    first = board.replan()
+    [placed] = new(first, board.missed)
+    stored = make_block(board.missed, placed.start, placed.end)
+    second = board.replan([board.gone, board.a_block, stored])
+    assert second.removed == ()
+    assert all(block.block_id is not None for block in second.blocks)
+    assert second.unscheduled == first.unscheduled
+    assert second.shortfalls == first.shortfalls
+
+
+def test_a_release_that_does_not_help_keeps_the_stable_plan() -> None:
+    board = MissedBoard(150, 30)
+    result = board.replan()
+    assert result == board.plan(keep_valid=True)
+    assert result.removed == ()
+    assert reasons(result) == [(board.missed.id, 150, UnscheduledReason.NOT_ENOUGH_TIME)]
+    assert result.shortfalls == (
+        ExamShortfall(exam_id=board.exam.id, minutes=150, daily_minutes=300),
+    )
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        pytest.param(test_a_small_saving_keeps_the_stable_plan, id="saving-30"),
+        pytest.param(test_a_saving_under_half_keeps_the_stable_plan, id="saving-120-of-400"),
+    ],
+)
+def test_nothing_to_release_tries_no_release(
+    build: Callable[[], None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = count_releases(monkeypatch)
+    build()  # each asserts that the result is the stable plan
+    assert calls == []
+
+
+def test_an_optional_task_that_core_work_waits_for_is_not_released(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    board = MissedBoard(45, 120, waits=True)
+    assert board.c is not None
+    calls = count_releases(monkeypatch)
+    result = board.replan()
+    assert calls == []
+    assert result.removed == ()
+    assert board.extra_block.id in kept(result)
+    assert reasons(result) == [
+        (board.missed.id, 45, UnscheduledReason.NOT_ENOUGH_TIME),
+        (board.c.id, 30, UnscheduledReason.DEPENDENCY_TOO_LATE),
+    ]
+    assert result.shortfalls == (
+        ExamShortfall(exam_id=board.exam.id, minutes=75, daily_minutes=None),
+    )
+
+
+def test_the_board_with_a_result_never_reuses_an_id() -> None:
+    """A new block at the start of a history block of its task (one that was skipped
+    there, say) still gets an id of its own, and the same one every time."""
+    exam = make_exam(nov(5))
+    a = make_task(exam, 60)
+    interval = span(7, 8, 2)
+    derived = uuid5(plan_module._BOARD_NAMESPACE, f"{a.id}:{interval.start.isoformat()}")
+    skipped = ExistingBlock(
+        id=derived, task_id=a.id, interval=interval, status=BlockStatus.SKIPPED, pinned=False
+    )
+    result = PlanResult(
+        blocks=(PlannedBlock(task_id=a.id, interval=interval, part_index=1, part_count=1),),
+        removed=(),
+        unscheduled=(),
+        warnings=(),
+        shortfalls=(),
+    )
+    board = plan_module._board_with([skipped], result)
+    assert len({block.id for block in board}) == 2
+    assert board[0] == skipped
+    assert board == plan_module._board_with([skipped], result)

@@ -5,7 +5,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from typing import Final
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from app.domain.planner.assign import assign_days
 from app.domain.planner.availability import start_minute, study_date
@@ -13,6 +13,7 @@ from app.domain.planner.dependencies import optional_layer, resolve_dependencies
 from app.domain.planner.fixed import BlockRole, FixedState, block_role, check_blocks, fixed_state
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import (
+    BlockStatus,
     DayAssignment,
     Exam,
     ExamShortfall,
@@ -31,11 +32,13 @@ from app.domain.planner.stability import valid_blocks
 _BUDGET_STEP: Final = 30
 # The largest daily budget: the limit of Profile and of the database.
 _MAX_DAILY_MINUTES: Final = 960
-# When replan takes the fresh plan over the stable one (decision 1 of S47): only when
-# the fresh plan saves at least this many core minutes of the stable plan's report,
-# and at least this percent of them. (0, 1) is the rule before S47: any saving wins.
+# When replan takes the fresh plan over the plan it has (decision 1 of S47): only when
+# the fresh plan saves at least this many core minutes of that plan's report, and at
+# least this percent of them. (0, 1) is the rule before S47: any saving wins.
 FRESH_MIN_GAIN_PERCENT: Final = 50
 FRESH_MIN_GAIN_MINUTES: Final = 60
+# The namespace of the ids _board_with derives for new blocks.
+_BOARD_NAMESPACE: Final = UUID("5ab1e4a7-0f4e-4c47-9d3b-2c1a7e6b0d47")
 
 
 def plan(
@@ -64,11 +67,13 @@ def plan(
     check_blocks(existing_blocks)
     start = start_minute(now)
     roles = [(block, block_role(block, start)) for block in existing_blocks]
+    # The layer of the input tasks, once for every assignment: what the fixed blocks
+    # leave of the tasks could make an optional prerequisite of a covered task look
+    # optional.
+    layer = optional_layer(tasks)
     stays: set[UUID] = set()  # only tested for membership
     if keep_valid:
-        released = (
-            frozenset() if keep_optional else optional_layer(tasks, resolve_dependencies(tasks))
-        )
+        released = frozenset() if keep_optional else layer
         stays = {
             block.id
             for block in valid_blocks(profile, exams, tasks, existing_blocks, now)
@@ -77,7 +82,7 @@ def plan(
     fixed = [block for block, role in roles if role is BlockRole.FIXED or block.id in stays]
     state = fixed_state(profile, tasks, fixed, start)
     held = _held(profile, tasks, fixed)
-    assignment = _assign(profile, exams, state, now, held)
+    assignment = _assign(profile, exams, state, now, held, layer)
     placed = pack_assignment(state.tasks, assignment)
     return PlanResult(
         blocks=number_parts(tasks, fixed, placed),
@@ -88,7 +93,7 @@ def plan(
         ),
         unscheduled=assignment.unscheduled,
         warnings=assignment.warnings,
-        shortfalls=_shortfalls(profile, exams, state, now, assignment, held),
+        shortfalls=_shortfalls(profile, exams, state, now, assignment, held, layer),
     )
 
 
@@ -99,44 +104,126 @@ def replan(
     existing_blocks: Sequence[ExistingBlock],
     now: dt.datetime,
 ) -> PlanResult:
-    """The plan that keeps valid blocks in place, unless planning afresh leaves much
-    less core work unscheduled (see `_fresh_wins`); optional work is no shortfall.
+    """The plan that keeps valid blocks in place (step 17 of S47).
 
-    When the fresh plan wins, the stable plan without the candidate blocks of the
-    optional layer comes first: the optional work makes room, and is planned again
-    after the core. It is chosen when it leaves no more core minutes than the fresh
-    plan. The fresh plan is computed before that, and does not depend on the
-    candidate blocks, so a replan of the result moves nothing.
+    1. The stable plan: plan with keep_valid.
+    2. While core work is in the report and the board with the plan has a candidate
+       block of the optional layer, those blocks make room: the plan of that board
+       with keep_valid and without keep_optional is taken when it reports strictly
+       fewer core minutes. No threshold: an optional block goes before a core task
+       is reported (see `_release_optional`).
+    3. If core work is still in the report, the fresh plan replaces the plan only
+       when it saves enough (see `_fresh_wins`), and then step 2 runs on it.
+
+    The release works on the board with the plan so far, so its last check is the
+    one a replan of the result makes again; the fresh plan does not depend on the
+    candidate blocks, so it is the same in that replan too.
     """
-    optional = frozenset(task.id for task in tasks if task.optional)
-    stable = plan(profile, exams, tasks, existing_blocks, now, keep_valid=True)
-    stable_core = _core_minutes(stable, optional)
-    if not stable_core:
-        return stable
-    fresh = plan(profile, exams, tasks, existing_blocks, now)
-    fresh_core = _core_minutes(fresh, optional)
-    if not _fresh_wins(stable_core, fresh_core):
-        return stable
-    if optional:
-        freed = plan(
-            profile, exams, tasks, existing_blocks, now, keep_valid=True, keep_optional=False
+    layer = optional_layer(tasks)
+    chosen = _release_optional(
+        profile,
+        exams,
+        tasks,
+        existing_blocks,
+        now,
+        plan(profile, exams, tasks, existing_blocks, now, keep_valid=True),
+        layer,
+    )
+    chosen_core = _core_minutes(chosen, layer)
+    if chosen_core:
+        fresh = plan(profile, exams, tasks, existing_blocks, now)
+        if _fresh_wins(chosen_core, _core_minutes(fresh, layer)):
+            chosen = _release_optional(profile, exams, tasks, existing_blocks, now, fresh, layer)
+    return chosen
+
+
+def _release_optional(
+    profile: Profile,
+    exams: Sequence[Exam],
+    tasks: Sequence[Task],
+    existing_blocks: Sequence[ExistingBlock],
+    now: dt.datetime,
+    chosen: PlanResult,
+    layer: Collection[UUID],
+) -> PlanResult:
+    """Step 17.2: the optional layer's candidate blocks make room for the core work
+    that chosen reports, as long as that reports strictly fewer core minutes.
+
+    Each round plans the board with chosen (`_board_with`) with keep_valid and
+    without keep_optional, and the result is told in terms of existing_blocks: the
+    removed blocks add up, and a block that is not in existing_blocks is new. Core
+    minutes go down in every round, so this ends.
+    """
+    original = {block.id for block in existing_blocks}
+    start = start_minute(now)
+    while (core := _core_minutes(chosen, layer)) > 0:
+        board = _board_with(existing_blocks, chosen)
+        if not any(
+            block.task_id in layer and block_role(block, start) is BlockRole.CANDIDATE
+            for block in board
+        ):
+            break
+        again = plan(profile, exams, tasks, board, now, keep_valid=True, keep_optional=False)
+        if _core_minutes(again, layer) >= core:
+            break
+        removed = {*chosen.removed, *again.removed}
+        chosen = replace(
+            again,
+            blocks=tuple(
+                block
+                if block.block_id is None or block.block_id in original
+                else replace(block, block_id=None)
+                for block in again.blocks
+            ),
+            removed=tuple(block.id for block in existing_blocks if block.id in removed),
         )
-        if _core_minutes(freed, optional) <= fresh_core:
-            return freed
-    return fresh
+    return chosen
 
 
-def _fresh_wins(stable_core: int, fresh_core: int) -> bool:
-    """Whether the fresh plan saves enough core minutes to replace the stable one: at
-    least FRESH_MIN_GAIN_MINUTES and FRESH_MIN_GAIN_PERCENT of the stable plan's. A
+def _board_with(
+    existing_blocks: Sequence[ExistingBlock], result: PlanResult
+) -> list[ExistingBlock]:
+    """The board with the result: the existing blocks less the removed ones, and the
+    result's new blocks as candidates (planned, not pinned). A new block gets an id
+    derived from its task and start, so the same result gives the same board; one
+    that is already taken (a history block of the task at the same start, say) is
+    derived again with a counter."""
+    removed = set(result.removed)
+    board = [block for block in existing_blocks if block.id not in removed]
+    taken = {block.id for block in existing_blocks}
+    for block in result.blocks:
+        if block.block_id is not None:
+            continue
+        key = f"{block.task_id}:{block.interval.start.isoformat()}"
+        block_id = uuid5(_BOARD_NAMESPACE, key)
+        count = 0
+        while block_id in taken:
+            count += 1
+            block_id = uuid5(_BOARD_NAMESPACE, f"{key}:{count}")
+        taken.add(block_id)
+        board.append(
+            ExistingBlock(
+                id=block_id,
+                task_id=block.task_id,
+                interval=block.interval,
+                status=BlockStatus.PLANNED,
+                pinned=False,
+            )
+        )
+    return board
+
+
+def _fresh_wins(chosen_core: int, fresh_core: int) -> bool:
+    """Whether the fresh plan saves enough core minutes to replace the chosen plan: at
+    least FRESH_MIN_GAIN_MINUTES and FRESH_MIN_GAIN_PERCENT of the chosen plan's. A
     repack that saves a few tens of minutes would move the whole board."""
-    gain = stable_core - fresh_core
-    return gain >= FRESH_MIN_GAIN_MINUTES and 100 * gain >= FRESH_MIN_GAIN_PERCENT * stable_core
+    gain = chosen_core - fresh_core
+    return gain >= FRESH_MIN_GAIN_MINUTES and 100 * gain >= FRESH_MIN_GAIN_PERCENT * chosen_core
 
 
-def _core_minutes(result: PlanResult, optional: Collection[UUID]) -> int:
-    """The minutes in the report of the tasks that are not optional."""
-    return sum(item.minutes for item in result.unscheduled if item.task_id not in optional)
+def _core_minutes(result: PlanResult, layer: Collection[UUID]) -> int:
+    """The minutes in the report of the core layer: every task but the optional layer."""
+    return sum(item.minutes for item in result.unscheduled if item.task_id not in layer)
 
 
 def _held(
@@ -157,8 +244,10 @@ def _assign(
     state: FixedState,
     now: dt.datetime,
     held: Mapping[UUID, frozenset[dt.date]],
+    layer: Collection[UUID],
 ) -> DayAssignment:
-    """Assign what the fixed blocks leave, around them.
+    """Assign what the fixed blocks leave, around them, with the optional layer of
+    the input tasks.
 
     The split tasks skip their held days. When that leaves anything unscheduled
     (the held days may have pushed another task out), the whole assignment runs
@@ -183,6 +272,7 @@ def _assign(
             simulation_days=state.simulation_days,
             after=state.after,
             held=held_days,
+            optional_layer=layer,
         )
 
     best = run(held)
@@ -281,14 +371,15 @@ def _missing_minutes(
     tasks: Sequence[Task],
     assignment: DayAssignment,
     stuck: frozenset[UUID],
+    layer: Collection[UUID],
 ) -> dict[UUID, int]:
-    """Exam -> minutes left unscheduled, tasks stuck on a cycle and optional tasks
-    excepted: an optional task that does not fit is no shortfall."""
+    """Exam -> minutes left unscheduled, tasks stuck on a cycle and the optional layer
+    excepted: optional work that does not fit is no shortfall, but an optional task
+    that a core task waits for is."""
     exam_of = {task.id: task.exam_id for task in tasks}
-    optional = {task.id for task in tasks if task.optional}
     missing = dict.fromkeys((exam.id for exam in exams), 0)
     for item in assignment.unscheduled:
-        if item.task_id not in stuck and item.task_id not in optional:
+        if item.task_id not in stuck and item.task_id not in layer:
             missing[exam_of[item.task_id]] += item.minutes
     return missing
 
@@ -300,6 +391,7 @@ def _shortfalls(
     now: dt.datetime,
     assignment: DayAssignment,
     held: Mapping[UUID, frozenset[dt.date]],
+    layer: Collection[UUID],
 ) -> tuple[ExamShortfall, ...]:
     """Per exam with missing minutes: the smallest larger daily budget that fits them.
 
@@ -307,7 +399,7 @@ def _shortfalls(
     """
     tasks = state.tasks
     stuck = _stuck_on_cycle(tasks)
-    missing = _missing_minutes(exams, tasks, assignment, stuck)
+    missing = _missing_minutes(exams, tasks, assignment, stuck, layer)
     short = [exam.id for exam in exams if missing[exam.id] > 0]
     # Study days do not depend on the budget, so no budget fixes an exam that has none.
     hopeless = {
@@ -323,8 +415,10 @@ def _shortfalls(
     for budget in range(first, _MAX_DAILY_MINUTES + 1, _BUDGET_STEP):
         if len(fixed) == len(sweep):
             break
-        trial = _assign(replace(profile, daily_study_minutes=budget), exams, state, now, held)
-        still = _missing_minutes(exams, tasks, trial, stuck)
+        trial = _assign(
+            replace(profile, daily_study_minutes=budget), exams, state, now, held, layer
+        )
+        still = _missing_minutes(exams, tasks, trial, stuck, layer)
         fixed.update({id_: budget for id_ in sweep if id_ not in fixed and still[id_] == 0})
     return tuple(
         ExamShortfall(exam_id=id_, minutes=missing[id_], daily_minutes=fixed.get(id_))

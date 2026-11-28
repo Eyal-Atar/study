@@ -58,6 +58,7 @@ from app.domain.planner import (
 )
 from tests.planner.factories import make_profile
 from tests.planner.strategies import PROPERTY_SETTINGS, ReplanScenario, replan_scenarios
+from tests.planner.test_properties import _core_tasks
 
 # The module, not the function the package exports under the same name.
 _PLAN_MODULE = importlib.import_module("app.domain.planner.plan")
@@ -505,9 +506,11 @@ FREED = _freed_scenario()
 
 
 def _core_minutes(scenario: ReplanScenario, result: PlanResult) -> int:
-    """The minutes in the report of the tasks that are not optional: an optional task
-    that does not fit is no shortfall (N2)."""
-    optional = {task.id for task in scenario.tasks if task.optional}
+    """The minutes in the report of the core layer: every task but the optional ones
+    that no core task waits for. An optional task that does not fit is no shortfall
+    (N2); one that a core task waits for is core."""
+    core = _core_tasks(scenario.tasks)
+    optional = {task.id for task in scenario.tasks if task.optional and task.id not in core}
     return sum(item.minutes for item in result.unscheduled if item.task_id not in optional)
 
 
@@ -516,18 +519,17 @@ def _core_minutes(scenario: ReplanScenario, result: PlanResult) -> int:
 @example(FRESH_WINS)
 @example(FREED)
 def test_replan_is_never_worse_than_a_fresh_plan(scenario: ReplanScenario) -> None:
-    """Decision 1 of S47: the fresh plan replaces the stable one only when it saves
-    at least FRESH_MIN_GAIN_MINUTES core minutes and FRESH_MIN_GAIN_PERCENT of the
-    stable plan's; then the result holds no more core minutes than the fresh plan.
-    Otherwise the result is the stable plan."""
-    result = replan(*scenario)
-    stable_core = _core_minutes(scenario, plan(*scenario, keep_valid=True))
-    fresh_core = _core_minutes(scenario, plan(*scenario))
-    gain = stable_core - fresh_core
-    if gain >= FRESH_MIN_GAIN_MINUTES and 100 * gain >= FRESH_MIN_GAIN_PERCENT * stable_core:
-        assert _core_minutes(scenario, result) <= fresh_core
-    else:
-        assert result == plan(*scenario, keep_valid=True)
+    """Decision 1 of S47, as softened: the result leaves no more core minutes than the
+    fresh plan, unless the difference is under FRESH_MIN_GAIN_MINUTES or under
+    FRESH_MIN_GAIN_PERCENT of the result's own; and never more than the stable plan."""
+    result = _core_minutes(scenario, replan(*scenario))
+    fresh = _core_minutes(scenario, plan(*scenario))
+    assert (
+        result <= fresh
+        or result - fresh < FRESH_MIN_GAIN_MINUTES
+        or 100 * (result - fresh) < FRESH_MIN_GAIN_PERCENT * result
+    )
+    assert result <= _core_minutes(scenario, plan(*scenario, keep_valid=True))
 
 
 @settings(PROPERTY_SETTINGS, suppress_health_check=[HealthCheck.function_scoped_fixture])

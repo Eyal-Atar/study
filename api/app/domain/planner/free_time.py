@@ -35,7 +35,7 @@ from app.domain.planner.availability import (
 from app.domain.planner.busy import busy_intervals
 from app.domain.planner.capacity import BREAK_MINUTES, MIN_PART_MINUTES
 from app.domain.planner.clear import is_live, new_block, overlaps
-from app.domain.planner.dependencies import optional_layer, resolve_dependencies, wait_days
+from app.domain.planner.dependencies import optional_layer, wait_days
 from app.domain.planner.fixed import (
     BlockRole,
     after_done,
@@ -165,7 +165,7 @@ class _Filler:
                 if first is None or block.interval.start < first:
                     next_start[block.task_id] = block.interval.start
         on_board = sorted(next_start, key=lambda task_id: (next_start[task_id], position[task_id]))
-        optional = optional_layer(self.tasks, resolve_dependencies(self.tasks))
+        optional = optional_layer(self.tasks)
         rest = [
             task.id
             for task in self.tasks

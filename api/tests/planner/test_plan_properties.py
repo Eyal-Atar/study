@@ -36,6 +36,7 @@ from app.domain.planner import (
     study_days,
 )
 from tests.planner.strategies import PROPERTY_SETTINGS, PlanInputs, plan_inputs
+from tests.planner.test_properties import _core_tasks
 
 BUDGET_STEP = 30
 MAX_DAILY_MINUTES = 960
@@ -51,6 +52,14 @@ def _state(inputs: PlanInputs) -> FixedState:
     return fixed_state(inputs.profile, inputs.tasks, fixed, start)
 
 
+def _optional_layer(tasks: Sequence[Task]) -> frozenset[UUID]:
+    """The optional tasks that no core task waits for, from the input tasks, as plan()
+    computes it once for every assignment (an optional task that a core task waits for
+    is core)."""
+    core = _core_tasks(tasks)
+    return frozenset(task.id for task in tasks if task.optional and task.id not in core)
+
+
 def _assign(inputs: PlanInputs, state: FixedState, profile: Profile) -> DayAssignment:
     """assign_days as plan() calls it, with this profile."""
     return assign_days(
@@ -62,6 +71,7 @@ def _assign(inputs: PlanInputs, state: FixedState, profile: Profile) -> DayAssig
         used=state.used,
         simulation_days=state.simulation_days,
         after=state.after,
+        optional_layer=_optional_layer(inputs.tasks),
     )
 
 
@@ -102,14 +112,15 @@ def _new(result: PlanResult) -> list[PlannedBlock]:
     )
 
 
-def _missing_minutes(tasks: Sequence[Task], result: DayAssignment | PlanResult) -> Counter[UUID]:
+def _missing_minutes(
+    tasks: Sequence[Task], result: DayAssignment | PlanResult, optional: frozenset[UUID]
+) -> Counter[UUID]:
     """Exam -> the unscheduled minutes of a result, except for tasks that time cannot fix:
     those on a dependency cycle or waiting, through any chain, on one; and except for
-    optional tasks, which are no shortfall (N2)."""
+    the optional layer, which is no shortfall (N2)."""
     in_cycle = resolve_dependencies(tasks).in_cycle
     prerequisite = resolve_dependencies(tasks).prerequisite
     exam_of = {task.id: task.exam_id for task in tasks}
-    optional = {task.id for task in tasks if task.optional}
 
     def stuck(task_id: UUID) -> bool:
         seen: set[UUID] = set()
@@ -253,7 +264,8 @@ def test_shortfalls_match_the_report(inputs: PlanInputs) -> None:
     profile = inputs.profile
     state = _state(inputs)
     result = plan(*inputs)
-    missing = _missing_minutes(state.tasks, result)
+    optional = _optional_layer(inputs.tasks)
+    missing = _missing_minutes(state.tasks, result, optional)
 
     shortfalls = {shortfall.exam_id: shortfall for shortfall in result.shortfalls}
     assert len(shortfalls) == len(result.shortfalls)
@@ -264,7 +276,7 @@ def test_shortfalls_match_the_report(inputs: PlanInputs) -> None:
     def missing_with(minutes: int) -> Counter[UUID]:
         if minutes not in trials:
             trial = _assign(inputs, state, _with_budget(profile, minutes))
-            trials[minutes] = _missing_minutes(state.tasks, trial)
+            trials[minutes] = _missing_minutes(state.tasks, trial, optional)
         return trials[minutes]
 
     for exam_id, shortfall in shortfalls.items():

@@ -35,8 +35,8 @@ finish, and a multi-day task that never finishes is placed whole or not at all.
 
 Optional tasks (Task.optional, S47) are the student's buffer. The day loop runs
 once per layer, each time over all the days from the first: the core layer, then
-the optional one (see `optional_layer`: an optional task that a core task waits
-for is core). So an optional task never takes room that core work could use, and
+the optional one (see `optional_layer` in dependencies: an optional task that a
+core task waits for is core). So an optional task never takes room that core work could use, and
 one that finds no room is reported as optional_no_time, not as a shortage.
 """
 
@@ -50,12 +50,8 @@ from uuid import UUID
 
 from app.domain.planner.availability import day_windows, last_study_day, study_days
 from app.domain.planner.capacity import MIN_PART_MINUTES, day_fits, room, simulation_window
-from app.domain.planner.dependencies import (
-    Dependencies,
-    optional_layer,
-    resolve_dependencies,
-    wait_days,
-)
+from app.domain.planner.dependencies import Dependencies, resolve_dependencies, wait_days
+from app.domain.planner.dependencies import optional_layer as find_optional_layer
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import (
     DayAssignment,
@@ -223,6 +219,7 @@ def assign_days(
     simulation_days: Collection[dt.date] = (),
     after: Mapping[UUID, dt.date] | None = None,
     held: Mapping[UUID, Collection[dt.date]] | None = None,
+    optional_layer: Collection[UUID] | None = None,
 ) -> DayAssignment:
     """Assign every todo task to study days, or report why it does not fit.
 
@@ -230,6 +227,9 @@ def assign_days(
     budget, a day in simulation_days takes no simulation, a task in after goes
     only on a day after the given one, and a split task in held goes on none of
     the given days (a task without a bite, and a simulation, ignore held).
+    optional_layer is the optional layer (see `optional_layer` in dependencies);
+    plan() passes the one of its input tasks, and without it the layer of these
+    tasks is used.
     """
     _check_input(exams, tasks)
     # study_days rejects a naive now, even when there is nothing to plan.
@@ -240,7 +240,13 @@ def assign_days(
         simulation_days=frozenset(simulation_days),
     )
     context = _prepare(
-        profile, exams, tasks, _new_days(study, limits), dict(after or {}), held or {}
+        profile,
+        exams,
+        tasks,
+        _new_days(study, limits),
+        dict(after or {}),
+        held or {},
+        optional_layer,
     )
     # A multi-day task that never finishes is placed whole or not at all. Its parts
     # took time that other tasks could have used, so the loop runs again without
@@ -332,6 +338,7 @@ def _prepare(
     days: Sequence[_Day],
     after: Mapping[UUID, dt.date],
     held: Mapping[UUID, Collection[dt.date]],
+    layer: Collection[UUID] | None = None,
 ) -> _Context:
     # sorted() is stable, so the input order breaks the remaining ties.
     ranked = sorted(exams, key=lambda e: (e.exam_date, -e.difficulty))
@@ -343,7 +350,7 @@ def _prepare(
     }
     todo = tuple(task for task in tasks if task.status is TaskStatus.TODO)
     dependencies = resolve_dependencies(tasks)
-    optional = optional_layer(todo, dependencies)
+    optional = find_optional_layer(tasks) if layer is None else frozenset(layer)
     tier = {task.id: _Tier.OPTIONAL if task.id in optional else _Tier.CORE for task in todo}
     held_days = {
         task.id: frozenset(held[task.id]) for task in todo if _splits(task) and task.id in held
