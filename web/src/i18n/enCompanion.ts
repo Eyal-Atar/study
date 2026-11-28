@@ -26,11 +26,11 @@ export const enCompanion = {
   },
   tips: [
     'Starting is the hard part. Open one of today’s blocks and choose Just 5 minutes. If you stay, I’ll keep the timer going.',
-    'A block that keeps slipping is probably too big. After you defer a task three times, I’ll offer to split it into smaller bites.',
+    'A long block that keeps slipping is probably too big. After you defer the same task three times in a row, I’ll offer to split it into smaller bites.',
     'After 90 minutes in a row, take five minutes away from the screen.',
     'Mark your busy time before the week starts, and I’ll plan around it.',
     'Found a gap in your day? Tell me you have free time, and I’ll bring your next block forward.',
-    'Sit a simulation the way you’ll sit the exam: in one go, with a clock and without notes.',
+    'Sit a simulation the way you’ll sit the exam: in one go, with a clock and only what you’re allowed to bring.',
     'Go over a simulation soon after you sit it. That’s what the simulation review is for.',
     'One block a day keeps your streak going. Small days count too.',
     'Each morning, tell me what happened with yesterday’s blocks, and I’ll find a new spot for what you move to today.',
