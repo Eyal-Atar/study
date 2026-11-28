@@ -116,6 +116,19 @@ def test_the_queue_follows_the_next_candidate_block() -> None:
     assert result.placed == (b.id, a.id, c.id)
 
 
+def test_core_tasks_come_before_optional_ones_off_the_board() -> None:
+    profile = make_profile()
+    exam = make_exam(EXAM_DATE)
+    extra = make_task(exam, 45, optional=True)
+    needed = make_task(exam, 45, optional=True)  # a core task waits for it
+    core = make_task(exam, 45)
+    after = make_task(exam, 45, depends_on=needed.id)
+    result = run(profile, [exam], [extra, needed, core, after], [], 60)
+    assert result.placed == (needed.id,)
+    result = run(profile, [exam], [extra, needed, core, after], [], 240)
+    assert result.placed == (needed.id, core.id, after.id, extra.id)
+
+
 def test_a_pinned_block_is_not_a_candidate_and_stays() -> None:
     profile = make_profile()
     exam = make_exam(EXAM_DATE)

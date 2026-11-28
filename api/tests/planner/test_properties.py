@@ -2,7 +2,7 @@
 
 import datetime as dt
 from collections import Counter, defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from itertools import pairwise
 from uuid import UUID
 
@@ -207,6 +207,18 @@ def test_reported_tasks_did_not_fit(inputs: PlannerInputs) -> None:
     one spans days), and not a simulation or a review, which have their own steps.
     Readiness comes from the board: from the prerequisite's last day, plus the
     calendar days the task waits after it."""
+    _check_reported_did_not_fit(inputs, UnscheduledReason.NOT_ENOUGH_TIME)
+
+
+@PROPERTY_SETTINGS
+@given(planner_inputs())
+def test_reported_optional_tasks_did_not_fit(inputs: PlannerInputs) -> None:
+    """The optional pass meets every day after all core work, so an optional task
+    reported for lack of time did not fit either (N2)."""
+    _check_reported_did_not_fit(inputs, UnscheduledReason.OPTIONAL_NO_TIME)
+
+
+def _check_reported_did_not_fit(inputs: PlannerInputs, reason: UnscheduledReason) -> None:
     profile = inputs.profile
     result = assign_days(*inputs)
     tasks = _tasks_by_id(inputs)
@@ -218,7 +230,7 @@ def test_reported_tasks_did_not_fit(inputs: PlannerInputs) -> None:
 
     for entry in result.unscheduled:
         task = tasks[entry.task_id]
-        if entry.reason is not UnscheduledReason.NOT_ENOUGH_TIME or task.kind in own_steps:
+        if entry.reason is not reason or task.kind in own_steps:
             continue
         minutes = task.estimated_minutes
         eligible = [
@@ -240,6 +252,51 @@ def test_reported_tasks_did_not_fit(inputs: PlannerInputs) -> None:
         for plan in eligible:
             if plan.day.date >= ready_from:
                 assert not _goes_in_whole(plan, minutes, tasks, daily)
+
+
+def _core_tasks(tasks: Sequence[Task]) -> frozenset[UUID]:
+    """The todo tasks that are not optional, and the optional ones that a core task
+    waits for, directly or through other tasks."""
+    prerequisites = resolve_dependencies(tasks).prerequisite
+    core = {task.id for task in tasks if task.status is TaskStatus.TODO and not task.optional}
+    for task_id in list(core):
+        node = prerequisites.get(task_id)
+        while node is not None and node not in core:
+            core.add(node)
+            node = prerequisites.get(node)
+    return frozenset(core)
+
+
+@PROPERTY_SETTINGS
+@given(planner_inputs())
+def test_optional_tasks_are_extra(inputs: PlannerInputs) -> None:
+    """N2: only an optional task is reported with optional_no_time, and lack of time
+    reports an optional task so unless a core task waits for it. On a board where no
+    core task waits for an optional one, the core work is placed and reported
+    exactly as on the board without the optional tasks."""
+    result = assign_days(*inputs)
+    tasks = _tasks_by_id(inputs)
+    core = _core_tasks(inputs.tasks)
+    for entry in result.unscheduled:
+        if entry.reason is UnscheduledReason.OPTIONAL_NO_TIME:
+            assert tasks[entry.task_id].optional and entry.task_id not in core
+        if entry.reason is UnscheduledReason.NOT_ENOUGH_TIME:
+            assert entry.task_id in core
+
+    if any(task.optional for task in inputs.tasks if task.id in core):
+        return  # a core task waits for an optional one
+    alone = assign_days(*inputs._replace(tasks=tuple(t for t in inputs.tasks if not t.optional)))
+
+    def core_items(found: DayAssignment) -> list[tuple[dt.date, list[tuple[UUID, int]]]]:
+        return [
+            (plan.day.date, [(i.task_id, i.minutes) for i in plan.items if i.task_id in core])
+            for plan in found.days
+        ]
+
+    assert core_items(result) == core_items(alone)
+    assert [entry for entry in result.unscheduled if entry.task_id in core] == list(
+        alone.unscheduled
+    )
 
 
 @PROPERTY_SETTINGS

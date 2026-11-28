@@ -104,10 +104,12 @@ def _new(result: PlanResult) -> list[PlannedBlock]:
 
 def _missing_minutes(tasks: Sequence[Task], result: DayAssignment | PlanResult) -> Counter[UUID]:
     """Exam -> the unscheduled minutes of a result, except for tasks that time cannot fix:
-    those on a dependency cycle or waiting, through any chain, on one."""
+    those on a dependency cycle or waiting, through any chain, on one; and except for
+    optional tasks, which are no shortfall (N2)."""
     in_cycle = resolve_dependencies(tasks).in_cycle
     prerequisite = resolve_dependencies(tasks).prerequisite
     exam_of = {task.id: task.exam_id for task in tasks}
+    optional = {task.id for task in tasks if task.optional}
 
     def stuck(task_id: UUID) -> bool:
         seen: set[UUID] = set()
@@ -121,7 +123,7 @@ def _missing_minutes(tasks: Sequence[Task], result: DayAssignment | PlanResult) 
 
     missing: Counter[UUID] = Counter()
     for entry in result.unscheduled:
-        if not stuck(entry.task_id):
+        if not stuck(entry.task_id) and entry.task_id not in optional:
             missing[exam_of[entry.task_id]] += entry.minutes
     return missing
 

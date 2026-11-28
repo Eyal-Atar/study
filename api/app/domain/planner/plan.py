@@ -2,14 +2,14 @@
 
 import datetime as dt
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from typing import Final
 from uuid import UUID
 
 from app.domain.planner.assign import assign_days
 from app.domain.planner.availability import start_minute, study_date
-from app.domain.planner.dependencies import resolve_dependencies
+from app.domain.planner.dependencies import optional_layer, resolve_dependencies
 from app.domain.planner.fixed import BlockRole, FixedState, block_role, check_blocks, fixed_state
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import (
@@ -31,6 +31,11 @@ from app.domain.planner.stability import valid_blocks
 _BUDGET_STEP: Final = 30
 # The largest daily budget: the limit of Profile and of the database.
 _MAX_DAILY_MINUTES: Final = 960
+# When replan takes the fresh plan over the stable one (decision 1 of S47): only when
+# the fresh plan saves at least this many core minutes of the stable plan's report,
+# and at least this percent of them. (0, 1) is the rule before S47: any saving wins.
+FRESH_MIN_GAIN_PERCENT: Final = 50
+FRESH_MIN_GAIN_MINUTES: Final = 60
 
 
 def plan(
@@ -41,6 +46,7 @@ def plan(
     now: dt.datetime,
     *,
     keep_valid: bool = False,
+    keep_optional: bool = True,
 ) -> PlanResult:
     """Plan timed blocks for every todo task, and report what did not fit.
 
@@ -48,7 +54,9 @@ def plan(
     the blocks; only what they leave of each task is planned anew. Candidate
     blocks (planned for later, not pinned) are all removed and planned again;
     with keep_valid, the valid ones (see `valid_blocks`) stay as if they were
-    fixed, and only the others are removed. Blocks in the past do nothing.
+    fixed, and only the others are removed; without keep_optional, the valid
+    ones of the optional layer (see `optional_layer`) are removed too, so core
+    work may take their place. Blocks in the past do nothing.
 
     A split task skips the days that hold one of the blocks that stay (one bite
     a day, see `assign_days`), unless that leaves more minutes unscheduled.
@@ -58,7 +66,14 @@ def plan(
     roles = [(block, block_role(block, start)) for block in existing_blocks]
     stays: set[UUID] = set()  # only tested for membership
     if keep_valid:
-        stays = {block.id for block in valid_blocks(profile, exams, tasks, existing_blocks, now)}
+        released = (
+            frozenset() if keep_optional else optional_layer(tasks, resolve_dependencies(tasks))
+        )
+        stays = {
+            block.id
+            for block in valid_blocks(profile, exams, tasks, existing_blocks, now)
+            if block.task_id not in released
+        }
     fixed = [block for block, role in roles if role is BlockRole.FIXED or block.id in stays]
     state = fixed_state(profile, tasks, fixed, start)
     held = _held(profile, tasks, fixed)
@@ -84,19 +99,44 @@ def replan(
     existing_blocks: Sequence[ExistingBlock],
     now: dt.datetime,
 ) -> PlanResult:
-    """The plan that keeps valid blocks in place, unless that leaves more minutes
-    unscheduled than planning everything afresh."""
+    """The plan that keeps valid blocks in place, unless planning afresh leaves much
+    less core work unscheduled (see `_fresh_wins`); optional work is no shortfall.
+
+    When the fresh plan wins, the stable plan without the candidate blocks of the
+    optional layer comes first: the optional work makes room, and is planned again
+    after the core. It is chosen when it leaves no more core minutes than the fresh
+    plan. The fresh plan is computed before that, and does not depend on the
+    candidate blocks, so a replan of the result moves nothing.
+    """
+    optional = frozenset(task.id for task in tasks if task.optional)
     stable = plan(profile, exams, tasks, existing_blocks, now, keep_valid=True)
-    if not stable.unscheduled:
+    stable_core = _core_minutes(stable, optional)
+    if not stable_core:
         return stable
     fresh = plan(profile, exams, tasks, existing_blocks, now)
-    if _unscheduled_minutes(stable) <= _unscheduled_minutes(fresh):
+    fresh_core = _core_minutes(fresh, optional)
+    if not _fresh_wins(stable_core, fresh_core):
         return stable
+    if optional:
+        freed = plan(
+            profile, exams, tasks, existing_blocks, now, keep_valid=True, keep_optional=False
+        )
+        if _core_minutes(freed, optional) <= fresh_core:
+            return freed
     return fresh
 
 
-def _unscheduled_minutes(result: PlanResult) -> int:
-    return sum(item.minutes for item in result.unscheduled)
+def _fresh_wins(stable_core: int, fresh_core: int) -> bool:
+    """Whether the fresh plan saves enough core minutes to replace the stable one: at
+    least FRESH_MIN_GAIN_MINUTES and FRESH_MIN_GAIN_PERCENT of the stable plan's. A
+    repack that saves a few tens of minutes would move the whole board."""
+    gain = stable_core - fresh_core
+    return gain >= FRESH_MIN_GAIN_MINUTES and 100 * gain >= FRESH_MIN_GAIN_PERCENT * stable_core
+
+
+def _core_minutes(result: PlanResult, optional: Collection[UUID]) -> int:
+    """The minutes in the report of the tasks that are not optional."""
+    return sum(item.minutes for item in result.unscheduled if item.task_id not in optional)
 
 
 def _held(
@@ -242,11 +282,13 @@ def _missing_minutes(
     assignment: DayAssignment,
     stuck: frozenset[UUID],
 ) -> dict[UUID, int]:
-    """Exam -> minutes left unscheduled, tasks stuck on a cycle excepted."""
+    """Exam -> minutes left unscheduled, tasks stuck on a cycle and optional tasks
+    excepted: an optional task that does not fit is no shortfall."""
     exam_of = {task.id: task.exam_id for task in tasks}
+    optional = {task.id for task in tasks if task.optional}
     missing = dict.fromkeys((exam.id for exam in exams), 0)
     for item in assignment.unscheduled:
-        if item.task_id not in stuck:
+        if item.task_id not in stuck and item.task_id not in optional:
             missing[exam_of[item.task_id]] += item.minutes
     return missing
 

@@ -51,6 +51,28 @@ def wait_days(task: Task, prerequisite: Task) -> int:
     return max(task.gap_days, 1 if simulation else 0)
 
 
+def optional_layer(tasks: Sequence[Task], dependencies: Dependencies) -> frozenset[UUID]:
+    """The todo tasks of the optional layer: the optional ones that no core task waits
+    for, directly or through other tasks.
+
+    An optional task that a core task waits for is core for the order: the core task
+    cannot go without it, so it goes with the core work, not after it (S47).
+    """
+    needed: set[UUID] = set()
+    for task in tasks:
+        if task.status is not TaskStatus.TODO or task.optional:
+            continue
+        node = dependencies.prerequisite.get(task.id)
+        while node is not None and node not in needed:
+            needed.add(node)
+            node = dependencies.prerequisite.get(node)
+    return frozenset(
+        task.id
+        for task in tasks
+        if task.status is TaskStatus.TODO and task.optional and task.id not in needed
+    )
+
+
 def _cycle_members(prerequisite: Mapping[UUID, UUID]) -> frozenset[UUID]:
     """Each task has at most one prerequisite, so following them from any task
     either ends or runs into a cycle; every task is walked once."""

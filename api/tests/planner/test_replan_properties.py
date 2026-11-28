@@ -8,6 +8,7 @@ fixed_state, study_days and study_date only, not with the planner's own passes.
 """
 
 import datetime as dt
+import importlib
 import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
@@ -17,7 +18,8 @@ from typing import NamedTuple
 from uuid import NAMESPACE_OID, UUID, uuid5
 from zoneinfo import ZoneInfo
 
-from hypothesis import example, given
+import pytest
+from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 from app.domain.planner import (
@@ -56,6 +58,11 @@ from app.domain.planner import (
 )
 from tests.planner.factories import make_profile
 from tests.planner.strategies import PROPERTY_SETTINGS, ReplanScenario, replan_scenarios
+
+# The module, not the function the package exports under the same name.
+_PLAN_MODULE = importlib.import_module("app.domain.planner.plan")
+FRESH_MIN_GAIN_MINUTES = _PLAN_MODULE.FRESH_MIN_GAIN_MINUTES
+FRESH_MIN_GAIN_PERCENT = _PLAN_MODULE.FRESH_MIN_GAIN_PERCENT
 
 _BREAK = dt.timedelta(minutes=BREAK_MINUTES)
 # The smallest task the model accepts: what a partly done task keeps at least.
@@ -453,16 +460,88 @@ def test_replanning_keeps_the_invariants(scenario: ReplanScenario) -> None:
             raise AssertionError(f"{name}: {error}") from error
 
 
+# Random scenarios rarely save enough for the fresh plan to win (decision 1 of S47),
+# so two explicit examples take that branch: one where the fresh plan is the result,
+# and one where the stable plan without its optional blocks is.
+def _fresh_wins_scenario() -> ReplanScenario:
+    """A new exam the day after: its 240 minutes fit only on the day an old block holds."""
+    profile = make_profile()
+    old_exam = Exam(id=_id(1), exam_date=dt.date(2026, 11, 5), difficulty=3)
+    new_exam = Exam(id=_id(2), exam_date=dt.date(2026, 11, 3), difficulty=3)
+    old = Task(id=_id(11), exam_id=old_exam.id, kind=TaskKind.LEARN, estimated_minutes=240)
+    new = Task(id=_id(12), exam_id=new_exam.id, kind=TaskKind.LEARN, estimated_minutes=240)
+    return ReplanScenario(
+        profile=profile,
+        exams=(old_exam, new_exam),
+        tasks=(old, new),
+        existing_blocks=(_block(101, 11, _at(11, 1, 7), 240),),
+        now=_at(11, 1, 5),
+    )
+
+
+def _freed_scenario() -> ReplanScenario:
+    """A missed core task fits on the last study day only where an optional block is."""
+    exam = Exam(id=_id(1), exam_date=dt.date(2026, 11, 4), difficulty=3)  # November 1-2
+    missed = Task(id=_id(11), exam_id=exam.id, kind=TaskKind.LEARN, estimated_minutes=90)
+    kept = Task(id=_id(12), exam_id=exam.id, kind=TaskKind.LEARN, estimated_minutes=120)
+    extra = Task(
+        id=_id(13), exam_id=exam.id, kind=TaskKind.LEARN, estimated_minutes=120, optional=True
+    )
+    return ReplanScenario(
+        profile=make_profile(),
+        exams=(exam,),
+        tasks=(missed, kept, extra),
+        existing_blocks=(
+            _block(101, 11, _at(11, 1, 7), 90, BlockStatus.MISSED),
+            _block(102, 12, _at(11, 2, 7), 120),
+            _block(103, 13, _at(11, 2, 9, 10), 120),
+        ),
+        now=_at(11, 2, 5),
+    )
+
+
+FRESH_WINS = _fresh_wins_scenario()
+FREED = _freed_scenario()
+
+
+def _core_minutes(scenario: ReplanScenario, result: PlanResult) -> int:
+    """The minutes in the report of the tasks that are not optional: an optional task
+    that does not fit is no shortfall (N2)."""
+    optional = {task.id for task in scenario.tasks if task.optional}
+    return sum(item.minutes for item in result.unscheduled if item.task_id not in optional)
+
+
 @PROPERTY_SETTINGS
 @given(replan_scenarios())
+@example(FRESH_WINS)
+@example(FREED)
 def test_replan_is_never_worse_than_a_fresh_plan(scenario: ReplanScenario) -> None:
+    """Decision 1 of S47: the fresh plan replaces the stable one only when it saves
+    at least FRESH_MIN_GAIN_MINUTES core minutes and FRESH_MIN_GAIN_PERCENT of the
+    stable plan's; then the result holds no more core minutes than the fresh plan.
+    Otherwise the result is the stable plan."""
     result = replan(*scenario)
-    fresh = plan(*scenario)
-    stable = plan(*scenario, keep_valid=True)
-    assert _unscheduled_minutes(result) <= _unscheduled_minutes(fresh)
-    assert _unscheduled_minutes(result) <= _unscheduled_minutes(stable)
-    if _unscheduled_minutes(stable) <= _unscheduled_minutes(fresh):
-        assert result == stable
+    stable_core = _core_minutes(scenario, plan(*scenario, keep_valid=True))
+    fresh_core = _core_minutes(scenario, plan(*scenario))
+    gain = stable_core - fresh_core
+    if gain >= FRESH_MIN_GAIN_MINUTES and 100 * gain >= FRESH_MIN_GAIN_PERCENT * stable_core:
+        assert _core_minutes(scenario, result) <= fresh_core
+    else:
+        assert result == plan(*scenario, keep_valid=True)
+
+
+@settings(PROPERTY_SETTINGS, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(scenario=replan_scenarios())
+@example(scenario=FRESH_WINS)
+@example(scenario=FREED)
+def test_without_a_threshold_replan_is_never_worse_than_a_fresh_plan(
+    scenario: ReplanScenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the thresholds at (0, 1), the rule before decision 1: any saving wins."""
+    monkeypatch.setattr(_PLAN_MODULE, "FRESH_MIN_GAIN_PERCENT", 0)
+    monkeypatch.setattr(_PLAN_MODULE, "FRESH_MIN_GAIN_MINUTES", 1)
+    result = replan(*scenario)
+    assert _core_minutes(scenario, result) <= _core_minutes(scenario, plan(*scenario))
 
 
 def _applied(scenario: ReplanScenario, result: PlanResult, generation: str) -> ReplanScenario:

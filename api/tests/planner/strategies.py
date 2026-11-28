@@ -362,7 +362,7 @@ def tasks_for(
     minutes: Sequence[int] = TASK_MINUTES,
 ) -> tuple[Task, ...]:
     """A number of tasks in count_range for these exams, of every kind, mostly to
-    do, each of one of these minutes."""
+    do, each of one of these minutes. One in four is optional (S47)."""
     exam_ids = frozenset(exam.id for exam in exams)
     count = draw(st.integers(*count_range))
     ids = draw(
@@ -387,6 +387,7 @@ def tasks_for(
             depends_on=prerequisite,
             status=draw(st.sampled_from(TASK_STATUSES)),
             gap_days=0 if prerequisite is None else draw(_gap_days()),
+            optional=_rarely(draw),
         )
         for task_id, kind, prerequisite in zip(ids, kinds, prerequisites, strict=True)
     )

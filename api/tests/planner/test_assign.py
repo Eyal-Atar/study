@@ -22,6 +22,7 @@ from app.domain.planner import (
     resolve_dependencies,
     wait_days,
 )
+from app.domain.planner import assign as assign_module
 from tests.planner.factories import NOW, NY, by_day, make_exam, make_profile, make_task
 
 # make_profile(): one window, 07:00Z-15:00Z (480 minutes), and a budget of 240.
@@ -534,3 +535,130 @@ def test_resolve_dependencies() -> None:
     cycle = resolve_dependencies([w, x, y, z])
     assert cycle.prerequisite == {w.id: x_id, x_id: y_id, y_id: z_id, z_id: x_id}
     assert cycle.in_cycle == frozenset({x_id, y_id, z_id})
+
+
+# Optional tasks (S47 Task 4): the student's buffer, placed only after all core work.
+
+
+def test_core_tasks_go_before_an_optional_one() -> None:
+    exam = make_exam(nov(3))  # one study day, November 1
+    extra = make_task(exam, 60, optional=True)
+    a, b = make_task(exam, 60), make_task(exam, 60)
+    result = assign([exam], [extra, a, b], profile=make_profile(daily_study_minutes=120))
+    assert by_day(result) == {nov(1): [(a.id, 60), (b.id, 60)]}
+    assert result.unscheduled == (unscheduled(extra, UnscheduledReason.OPTIONAL_NO_TIME),)
+
+
+def test_optional_tasks_go_from_the_heaviest_topic() -> None:
+    exam = make_exam(nov(3))  # one study day, November 1
+    plain = make_task(exam, 60, optional=True)  # no weight counts as 0
+    light = make_task(exam, 60, optional=True, topic_weight=2)
+    heavy = make_task(exam, 60, optional=True, topic_weight=5)
+    twin = make_task(exam, 60, optional=True, topic_weight=2)
+    result = assign(
+        [exam], [plain, light, heavy, twin], profile=make_profile(daily_study_minutes=120)
+    )
+    assert by_day(result) == {nov(1): [(heavy.id, 60), (light.id, 60)]}
+    assert result.unscheduled == (
+        unscheduled(plain, UnscheduledReason.OPTIONAL_NO_TIME),
+        unscheduled(twin, UnscheduledReason.OPTIONAL_NO_TIME),
+    )
+
+
+def test_an_optional_task_keeps_every_reason_but_lack_of_time() -> None:
+    exam = make_exam(nov(3))  # one study day, November 1
+    a_id, b_id = uuid4(), uuid4()
+    a = make_task(exam, 60, id=a_id, depends_on=b_id, optional=True)
+    b = make_task(exam, 60, id=b_id, depends_on=a_id, optional=True)
+    long = make_task(exam, 600, TaskKind.CUSTOM)
+    waits = make_task(exam, 30, depends_on=long.id, optional=True)
+    core = make_task(exam, 240)
+    extra = make_task(exam, 60, optional=True)
+    result = assign([exam], [a, b, long, waits, core, extra])
+    assert by_day(result) == {nov(1): [(core.id, 240)]}
+    assert result.unscheduled == (
+        unscheduled(a, UnscheduledReason.DEPENDENCY_CYCLE),
+        unscheduled(b, UnscheduledReason.DEPENDENCY_CYCLE),
+        unscheduled(long, UnscheduledReason.NOT_ENOUGH_TIME),
+        unscheduled(waits, UnscheduledReason.DEPENDENCY_NOT_SCHEDULED, blocked_by=long),
+        unscheduled(extra, UnscheduledReason.OPTIONAL_NO_TIME),
+    )
+
+
+def test_an_optional_task_that_a_core_task_waits_for_goes_with_the_core() -> None:
+    exam = make_exam(nov(4))  # study days November 1-2
+    first = make_task(exam, 120)
+    heavy = make_task(exam, 60, optional=True, topic_weight=5)
+    needed = make_task(exam, 60, optional=True)
+    core = make_task(exam, 60, depends_on=needed.id)
+    result = assign(
+        [exam], [first, heavy, needed, core], profile=make_profile(daily_study_minutes=120)
+    )
+    # needed goes in the core pass, so the heavier optional task finds no room.
+    assert by_day(result) == {
+        nov(1): [(first.id, 120)],
+        nov(2): [(needed.id, 60), (core.id, 60)],
+    }
+    assert result.unscheduled == (unscheduled(heavy, UnscheduledReason.OPTIONAL_NO_TIME),)
+
+
+def _days_of(result: DayAssignment, task: Task) -> list[date]:
+    return [plan.day.date for plan in result.days if any(i.task_id == task.id for i in plan.items)]
+
+
+def test_a_dependent_waits_for_the_latest_part_of_its_prerequisite() -> None:
+    """A multi-day task that its after day holds back, and that the first pass leaves
+    unfinished. The optional pass meets the earlier days again: the dependent may not
+    go before the latest day that holds a part of the task."""
+    exam = make_exam(nov(6))  # study days November 1-4
+    long = make_task(exam, 150, TaskKind.CUSTOM)  # 60 a day on November 3-4 leaves 30
+    extra = make_task(exam, 30, depends_on=long.id, optional=True)
+    result = assign_days(
+        make_profile(daily_study_minutes=60), [exam], [long, extra], NOW, after={long.id: nov(2)}
+    )
+    long_days, extra_days = _days_of(result, long), _days_of(result, extra)
+    assert not extra_days or not long_days or max(long_days) < min(extra_days)
+    assert by_day(result) == {}
+    assert result.unscheduled == (
+        unscheduled(long, UnscheduledReason.NOT_ENOUGH_TIME),
+        unscheduled(extra, UnscheduledReason.DEPENDENCY_NOT_SCHEDULED, blocked_by=long),
+    )
+
+
+def test_a_part_on_an_earlier_day_does_not_move_the_finished_day_back() -> None:
+    """finished is the latest day that holds a part, whatever the order of the parts."""
+    exam = make_exam(nov(6))
+    task = make_task(exam, 90, TaskKind.CUSTOM)
+
+    def day(index: int) -> assign_module._Day:
+        return assign_module._Day(
+            index=index, date=nov(index + 1), windows=(480,), limit=240, takes_simulation=True
+        )
+
+    progress = assign_module._Progress()
+    assign_module._place(progress, day(3), task, 60)
+    assign_module._place(progress, day(1), task, 30)
+    assert progress.finished == {task.id: 3}
+
+
+def test_a_later_pass_gives_no_part_on_or_before_the_after_day() -> None:
+    exam = make_exam(nov(6))  # study days November 1-4
+    long = make_task(exam, 150, TaskKind.CUSTOM)  # 60 a day on November 3-4 leaves 30
+    result = assign_days(
+        make_profile(daily_study_minutes=60), [exam], [long], NOW, after={long.id: nov(2)}
+    )
+    assert by_day(result) == {}
+    assert result.unscheduled == (unscheduled(long, UnscheduledReason.NOT_ENOUGH_TIME),)
+
+
+def test_a_later_pass_gives_no_part_before_the_prerequisite_is_done() -> None:
+    exam = make_exam(nov(6))  # study days November 1-4
+    first = make_task(exam, 60)
+    long = make_task(exam, 150, TaskKind.CUSTOM, depends_on=first.id)
+    result = assign_days(
+        make_profile(daily_study_minutes=60), [exam], [first, long], NOW, after={first.id: nov(1)}
+    )
+    # first goes on November 2, long on November 3-4 is 30 short: November 1 is free,
+    # but long is not ready there.
+    assert by_day(result) == {nov(2): [(first.id, 60)]}
+    assert result.unscheduled == (unscheduled(long, UnscheduledReason.NOT_ENOUGH_TIME),)

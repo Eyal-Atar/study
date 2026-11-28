@@ -346,6 +346,30 @@ def test_more_minutes_fix_a_shortfall() -> None:
     assert result.shortfalls == (ExamShortfall(exam_id=exam.id, minutes=150, daily_minutes=300),)
 
 
+def test_an_optional_task_that_does_not_fit_is_not_a_shortfall() -> None:
+    exam = make_exam(nov(3))  # one study day, November 1
+    extra = make_task(exam, 60, optional=True)
+    a, b = make_task(exam, 60), make_task(exam, 60)
+    result = plan(make_profile(daily_study_minutes=120), [exam], [extra, a, b], [], NOW)
+    assert [(u.task_id, u.reason) for u in result.unscheduled] == [
+        (extra.id, UnscheduledReason.OPTIONAL_NO_TIME)
+    ]
+    assert result.shortfalls == ()
+
+
+def test_a_shortfall_counts_only_core_minutes() -> None:
+    exam = make_exam(nov(3))  # one study day, November 1
+    a = make_task(exam, 150)
+    b = make_task(exam, 150)
+    extra = make_task(exam, 120, optional=True)
+    result = plan(make_profile(), [exam], [a, b, extra], [], NOW)
+    assert [(u.task_id, u.reason) for u in result.unscheduled] == [
+        (b.id, UnscheduledReason.NOT_ENOUGH_TIME),
+        (extra.id, UnscheduledReason.OPTIONAL_NO_TIME),
+    ]
+    assert result.shortfalls == (ExamShortfall(exam_id=exam.id, minutes=150, daily_minutes=300),)
+
+
 def test_a_cycle_is_not_a_shortfall() -> None:
     exam = make_exam(nov(5))
     a_id, b_id = uuid4(), uuid4()

@@ -32,18 +32,30 @@ On the last day a split task may use (eligible, past its after day, not held,
 with a budget), its part takes the rest of the task, not just a bite, when the
 budget and room allow. Otherwise a task with fewer days than bites would never
 finish, and a multi-day task that never finishes is placed whole or not at all.
+
+Optional tasks (Task.optional, S47) are the student's buffer. The day loop runs
+once per layer, each time over all the days from the first: the core layer, then
+the optional one (see `optional_layer`: an optional task that a core task waits
+for is core). So an optional task never takes room that core work could use, and
+one that finds no room is reported as optional_no_time, not as a shortage.
 """
 
 import datetime as dt
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import IntEnum
 from types import MappingProxyType
 from typing import Final
 from uuid import UUID
 
 from app.domain.planner.availability import day_windows, last_study_day, study_days
 from app.domain.planner.capacity import MIN_PART_MINUTES, day_fits, room, simulation_window
-from app.domain.planner.dependencies import Dependencies, resolve_dependencies, wait_days
+from app.domain.planner.dependencies import (
+    Dependencies,
+    optional_layer,
+    resolve_dependencies,
+    wait_days,
+)
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import (
     DayAssignment,
@@ -65,6 +77,13 @@ from app.domain.planner.model import (
 # Kinds outside an exam's list of other tasks: a simulation goes first in its day,
 # and a simulation review first among its exam's tasks.
 _OWN_STEPS: Final = (TaskKind.SIMULATION, TaskKind.SIMULATION_REVIEW)
+
+
+class _Tier(IntEnum):
+    """The layers the day loop fills one after the other, each over all the days."""
+
+    CORE = 0
+    OPTIONAL = 1
 
 
 @dataclass(slots=True)
@@ -136,8 +155,12 @@ class _ExamTasks:
     """The todo tasks of one exam that the day loop places after the simulation."""
 
     exam_id: UUID
-    reviews: tuple[Task, ...]  # its simulation reviews, in input order
-    others: tuple[Task, ...]  # the rest but simulations, by (phase, input position)
+    # Per tier, indexed by _Tier:
+    # its simulation reviews, in input order;
+    reviews: tuple[tuple[Task, ...], ...]
+    # the rest but simulations: core by (phase, input position), optional from the
+    # heaviest topic (topic_weight, none counting as 0) and then by input position.
+    others: tuple[tuple[Task, ...], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +172,7 @@ class _Context:
     # two share a day, so the day alone orders them.
     simulations: tuple[tuple[int, Task], ...]
     exams: tuple[_ExamTasks, ...]  # by exam rank
+    tier: Mapping[UUID, _Tier]  # todo task -> its layer
     rank: Mapping[UUID, int]  # exam -> its position in the rank order
     last_day: Mapping[UUID, dt.date]  # exam -> its last study day
     eligible: Mapping[UUID, tuple[int, ...]]  # exam -> indices of the days it may use
@@ -175,13 +199,17 @@ class _Context:
 
 @dataclass(slots=True)
 class _Progress:
-    """The state of one pass of the day loop."""
+    """The state of one run of the day loop (all its passes)."""
 
-    # Multi-day tasks that did not finish in an earlier pass; this pass never places them.
+    # Multi-day tasks that did not finish in an earlier run; this run never places them.
     excluded: frozenset[UUID] = frozenset()
     placed: dict[UUID, int] = field(default_factory=dict)  # task -> minutes on days so far
-    finished: dict[UUID, int] = field(default_factory=dict)  # task -> day it was completed on
+    # Task -> the latest day that holds a part of it, once all of it is placed. A later
+    # pass may place a part on a day before an earlier part, so this is not always the
+    # day of the last part placed.
+    finished: dict[UUID, int] = field(default_factory=dict)
     started: dict[UUID, Task] = field(default_factory=dict)  # unfinished, in start order
+    last: dict[UUID, int] = field(default_factory=dict)  # task -> its latest day so far
 
 
 def assign_days(
@@ -269,12 +297,14 @@ def _new_days(study: Sequence[StudyDay], limits: _Limits) -> list[_Day]:
 def _run_days(
     context: _Context, study: Sequence[StudyDay], limits: _Limits, excluded: frozenset[UUID]
 ) -> tuple[list[_Day], _Progress]:
-    """One pass of the day loop, from the first day, never placing the excluded tasks."""
+    """One run of the day loop, never placing the excluded tasks: a pass over all the
+    days, from the first, for each tier in turn."""
     days = _new_days(study, limits)
     progress = _Progress(excluded=excluded)
-    for day in days:
-        if day.windows:
-            _fill_day(context, progress, day)
+    active = [day for day in days if day.windows]
+    for tier in _Tier:
+        for day in active:
+            _fill_day(context, progress, day, tier)
     return days, progress
 
 
@@ -313,6 +343,8 @@ def _prepare(
     }
     todo = tuple(task for task in tasks if task.status is TaskStatus.TODO)
     dependencies = resolve_dependencies(tasks)
+    optional = optional_layer(todo, dependencies)
+    tier = {task.id: _Tier.OPTIONAL if task.id in optional else _Tier.CORE for task in todo}
     held_days = {
         task.id: frozenset(held[task.id]) for task in todo if _splits(task) and task.id in held
     }
@@ -340,7 +372,7 @@ def _prepare(
         task.id for task in todo if _is_multi_day(task, [days[index] for index in usable(task)])
     )
     simulations = [task for task in todo if task.kind is TaskKind.SIMULATION]
-    reserved = _reserve_simulations(ranked, todo, days, eligible, dependencies, usable)
+    reserved = _reserve_simulations(ranked, todo, days, eligible, dependencies, usable, tier)
     return _Context(
         todo=todo,
         simulations=tuple(
@@ -349,7 +381,8 @@ def _prepare(
                 key=lambda kept: kept[0],
             )
         ),
-        exams=tuple(_exam_tasks(exam.id, todo) for exam in ranked),
+        exams=tuple(_exam_tasks(exam.id, todo, tier) for exam in ranked),
+        tier=MappingProxyType(tier),
         rank=rank,
         last_day=last_day,
         eligible=eligible,
@@ -377,13 +410,27 @@ def _prepare(
     )
 
 
-def _exam_tasks(exam_id: UUID, todo: Sequence[Task]) -> _ExamTasks:
+def _exam_tasks(exam_id: UUID, todo: Sequence[Task], tier: Mapping[UUID, _Tier]) -> _ExamTasks:
     tasks = [task for task in todo if task.exam_id == exam_id]
+
+    def others(level: _Tier) -> tuple[Task, ...]:
+        own = [task for task in tasks if task.kind not in _OWN_STEPS and tier[task.id] is level]
+        # sorted() is stable, so the input order breaks the ties.
+        if level is _Tier.OPTIONAL:
+            return tuple(sorted(own, key=lambda task: -(task.topic_weight or 0)))
+        return tuple(sorted(own, key=_phase))
+
     return _ExamTasks(
         exam_id=exam_id,
-        reviews=tuple(task for task in tasks if task.kind is TaskKind.SIMULATION_REVIEW),
-        # sorted() is stable, so the input order breaks ties within a phase.
-        others=tuple(sorted((task for task in tasks if task.kind not in _OWN_STEPS), key=_phase)),
+        reviews=tuple(
+            tuple(
+                task
+                for task in tasks
+                if task.kind is TaskKind.SIMULATION_REVIEW and tier[task.id] is level
+            )
+            for level in _Tier
+        ),
+        others=tuple(others(level) for level in _Tier),
     )
 
 
@@ -408,46 +455,77 @@ def _reserve_simulations(
     eligible: Mapping[UUID, tuple[int, ...]],
     dependencies: Dependencies,
     usable: Callable[[Task], tuple[int, ...]],
+    tier: Mapping[UUID, _Tier],
 ) -> dict[UUID, int]:
     """A day of its own for each simulation that can have one: simulation -> day index.
 
     The simulations of an exam spread evenly over its eligible days, in input order.
-    The last one aims at the last of them, or at the one before when a task waits
-    for it (its review, say), so that task gets a later day too. When the aimed day
-    is already kept or cannot hold the simulation, the search goes forward, then
-    back, then to the last day. The search skips the days a simulation may not use
-    (usable: those up to its after day). Earlier exams choose first.
+    The last one aims at the last of them, or at the one before when a task of its
+    tier waits for it (its review, say), so that task gets a later day too. When the
+    aimed day is already kept or cannot hold the simulation, the search goes forward,
+    then back, then to the last day. The search skips the days a simulation may not
+    use (usable: those up to its after day). Earlier exams choose first, and the core
+    simulations of every exam before the optional ones, so an optional simulation
+    never moves a core one.
     """
     reserved: dict[UUID, int] = {}
     kept: set[int] = set()  # only tested for membership
-    for exam in ranked:
-        simulations = [
-            task
-            for task in todo
-            if task.exam_id == exam.id
-            and task.kind is TaskKind.SIMULATION
-            and task.id not in dependencies.in_cycle
-        ]
-        candidates = eligible[exam.id]
-        if not simulations or not candidates:
-            continue
-        awaited = simulations[-1].id in dependencies.prerequisite.values()
-        end = len(candidates) - (2 if awaited and len(candidates) >= 2 else 1)
-        count = len(simulations)
-        for number, simulation in enumerate(simulations, start=1):
-            target = (number * (end + 1) + count - 1) // count - 1  # ceil(n * (end + 1) / k) - 1
-            allowed = usable(simulation)
-            for position in _search_order(target, end, len(candidates)):
-                index = candidates[position]
-                if (
-                    index not in kept
-                    and index in allowed
-                    and _holds_simulation(days[index], simulation)
-                ):
-                    reserved[simulation.id] = index
-                    kept.add(index)
-                    break
+    for level in _Tier:
+        awaiting = {
+            prerequisite
+            for task_id, prerequisite in dependencies.prerequisite.items()
+            if tier[task_id] is level
+        }
+        for exam in ranked:
+            _reserve_exam(
+                [
+                    task
+                    for task in todo
+                    if task.exam_id == exam.id
+                    and task.kind is TaskKind.SIMULATION
+                    and task.id not in dependencies.in_cycle
+                    and tier[task.id] is level
+                ],
+                eligible[exam.id],
+                days,
+                usable,
+                awaiting,
+                reserved,
+                kept,
+            )
     return reserved
+
+
+def _reserve_exam(
+    simulations: Sequence[Task],
+    candidates: Sequence[int],
+    days: Sequence[_Day],
+    usable: Callable[[Task], tuple[int, ...]],
+    awaiting: Collection[UUID],
+    reserved: dict[UUID, int],
+    kept: set[int],
+) -> None:
+    """Reserve days for one exam's simulations of one tier (see _reserve_simulations):
+    candidates are the exam's eligible days, awaiting the tasks a task of the tier
+    waits for; reserved and kept take the days chosen."""
+    if not simulations or not candidates:
+        return
+    awaited = simulations[-1].id in awaiting
+    end = len(candidates) - (2 if awaited and len(candidates) >= 2 else 1)
+    count = len(simulations)
+    for number, simulation in enumerate(simulations, start=1):
+        target = (number * (end + 1) + count - 1) // count - 1  # ceil(n * (end + 1) / k) - 1
+        allowed = usable(simulation)
+        for position in _search_order(target, end, len(candidates)):
+            index = candidates[position]
+            if (
+                index not in kept
+                and index in allowed
+                and _holds_simulation(days[index], simulation)
+            ):
+                reserved[simulation.id] = index
+                kept.add(index)
+                break
 
 
 def _search_order(target: int, end: int, count: int) -> list[int]:
@@ -498,20 +576,21 @@ def _is_multi_day(task: Task, eligible: Sequence[_Day]) -> bool:
     )
 
 
-def _fill_day(context: _Context, progress: _Progress, day: _Day) -> None:
-    """The day's simulation first, then the rest by deadline. After each task it
-    places, the search starts over: that task may make others ready."""
-    _place_simulation(context, progress, day)
-    while (choice := _next_task(context, progress, day)) is not None:
+def _fill_day(context: _Context, progress: _Progress, day: _Day, tier: _Tier) -> None:
+    """The day's simulation of the tier first, then the rest by deadline. After each
+    task it places, the search starts over: that task may make others ready."""
+    _place_simulation(context, progress, day, tier)
+    while (choice := _next_task(context, progress, day, tier)) is not None:
         task, minutes = choice
         _place(progress, day, task, minutes)
 
 
-def _place_simulation(context: _Context, progress: _Progress, day: _Day) -> None:
-    """At most one simulation a day, before anything else: the one kept for today,
-    or else the first whose day passed before it was ready."""
-    today = [task for index, task in context.simulations if index == day.index]
-    waiting = [task for index, task in context.simulations if index < day.index]
+def _place_simulation(context: _Context, progress: _Progress, day: _Day, tier: _Tier) -> None:
+    """At most one simulation a day, before anything else of the tier: the tier's one
+    kept for today, or else its first whose day passed before it was ready."""
+    own = [(index, task) for index, task in context.simulations if context.tier[task.id] is tier]
+    today = [task for index, task in own if index == day.index]
+    waiting = [task for index, task in own if index < day.index]
     for task in (*today, *waiting):
         if _is_candidate(context, progress, day, task) and day.fits_simulation(
             task.estimated_minutes
@@ -520,14 +599,17 @@ def _place_simulation(context: _Context, progress: _Progress, day: _Day) -> None
             return
 
 
-def _next_task(context: _Context, progress: _Progress, day: _Day) -> tuple[Task, int] | None:
+def _next_task(
+    context: _Context, progress: _Progress, day: _Day, tier: _Tier
+) -> tuple[Task, int] | None:
     """The first task that has minutes to place today, exam by exam in rank order:
-    the exam's ready reviews, then its started multi-day tasks, then its other tasks."""
+    the exam's ready reviews of the tier, then its started multi-day tasks (of any
+    tier), then its other tasks of the tier."""
     for exam in context.exams:
         choice = (
-            _first_fitting(context, progress, day, exam.reviews)
+            _first_fitting(context, progress, day, exam.reviews[tier])
             or _next_part(context, progress, day, exam.exam_id)
-            or _first_fitting(context, progress, day, exam.others)
+            or _first_fitting(context, progress, day, exam.others[tier])
         )
         if choice is not None:
             return choice
@@ -538,11 +620,20 @@ def _next_part(
     context: _Context, progress: _Progress, day: _Day, exam_id: UUID
 ) -> tuple[Task, int] | None:
     """The exam's first started multi-day task, in start order, that has a part to
-    place today. A task gets at most one part a day."""
+    place today. A task gets at most one part a day.
+
+    A later pass meets the days before a task started again, so a part still waits
+    for the task's after day and for its prerequisite, as the first part did."""
     if not _is_eligible(day, context.last_day[exam_id]):
         return None
     for task in progress.started.values():
-        if task.exam_id == exam_id and not day.holds(task.id) and not _is_held(context, task, day):
+        if (
+            task.exam_id == exam_id
+            and not day.holds(task.id)
+            and not _is_held(context, task, day)
+            and _is_after(context, task, day)
+            and _is_ready(context, progress, task, day.index)
+        ):
             remainder = task.estimated_minutes - progress.placed[task.id]
             minutes = day.part(remainder, task.bite_minutes, last=_is_last(context, task, day))
             if minutes:
@@ -620,8 +711,10 @@ def _place(progress: _Progress, day: _Day, task: Task, minutes: int) -> None:
     )
     placed = progress.placed.get(task.id, 0) + minutes
     progress.placed[task.id] = placed
+    last = max(progress.last.get(task.id, day.index), day.index)
+    progress.last[task.id] = last
     if placed == task.estimated_minutes:
-        progress.finished[task.id] = day.index
+        progress.finished[task.id] = last
         progress.started.pop(task.id, None)
     else:
         progress.started.setdefault(task.id, task)
@@ -666,6 +759,9 @@ def _reason(
         return UnscheduledReason.LONGER_THAN_DAILY_MINUTES, None
     if task.id in context.no_window:
         return UnscheduledReason.NO_CONTIGUOUS_WINDOW, None
+    if context.tier[task.id] is _Tier.OPTIONAL:
+        # Optional work that finds no room is the buffer running out, not a shortage.
+        return UnscheduledReason.OPTIONAL_NO_TIME, None
     return UnscheduledReason.NOT_ENOUGH_TIME, None
 
 

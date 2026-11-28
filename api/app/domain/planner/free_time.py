@@ -8,9 +8,10 @@ pinned, so a replan (which checks windows and budgets) leaves them where they ar
 
 The queue: the todo tasks that have minutes left after their fixed blocks, first those
 with a candidate block (by the start of their next one, then input order), then those
-with no candidate block, in input order. Each task in turn takes a piece of the free
-time that is left: the session minus busy time, minus every live block that stays and
-every block placed so far, each padded by BREAK_MINUTES on both sides. A task takes
+with no candidate block: the core ones before the optional layer (`optional_layer`), each
+in input order. Each task in turn takes a piece of the free time that is left: the
+session minus busy time, minus every live block that stays and every block placed so
+far, each padded by BREAK_MINUTES on both sides. A task takes
 the earliest piece that holds it whole; failing that, a non-simulation task of an hour
 or more takes a part of the earliest piece that can hold one (at least MIN_PART_MINUTES,
 leaving at least MIN_PART_MINUTES), and its remainder is placed after the session with
@@ -34,7 +35,7 @@ from app.domain.planner.availability import (
 from app.domain.planner.busy import busy_intervals
 from app.domain.planner.capacity import BREAK_MINUTES, MIN_PART_MINUTES
 from app.domain.planner.clear import is_live, new_block, overlaps
-from app.domain.planner.dependencies import wait_days
+from app.domain.planner.dependencies import optional_layer, resolve_dependencies, wait_days
 from app.domain.planner.fixed import (
     BlockRole,
     after_done,
@@ -164,11 +165,14 @@ class _Filler:
                 if first is None or block.interval.start < first:
                     next_start[block.task_id] = block.interval.start
         on_board = sorted(next_start, key=lambda task_id: (next_start[task_id], position[task_id]))
+        optional = optional_layer(self.tasks, resolve_dependencies(self.tasks))
         rest = [
             task.id
             for task in self.tasks
             if task.id in self.remaining and task.id not in next_start
         ]
+        # sorted() is stable, so the input order stays within each layer.
+        rest.sort(key=lambda task_id: task_id in optional)
         return [self.todo[task_id] for task_id in [*on_board, *rest]]
 
     def _is_candidate(self, block: ExistingBlock) -> bool:

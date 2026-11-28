@@ -1,7 +1,10 @@
 """Replanning that keeps every future block that is still valid where it is."""
 
+import importlib
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
+
+import pytest
 
 from app.domain.planner import (
     BlockStatus,
@@ -12,6 +15,7 @@ from app.domain.planner import (
     PlanResult,
     Profile,
     Task,
+    TaskKind,
     UnscheduledReason,
     plan,
     replan,
@@ -24,6 +28,9 @@ from tests.planner.factories import (
     make_profile,
     make_task,
 )
+
+# The module, not the function the package exports under the same name.
+plan_module = importlib.import_module("app.domain.planner.plan")
 
 # make_profile(): one window, 07:00Z-15:00Z (480 minutes), and a budget of 240.
 # An exam on November 5 has study days November 1-3 (one rest day).
@@ -267,3 +274,93 @@ def test_an_existing_block_keeps_its_pinned_flag() -> None:
         (pinned.id, True),
         (free.id, False),
     }
+
+
+# Decision 1 of S47: the fresh plan replaces the stable one only when it saves at
+# least FRESH_MIN_GAIN_MINUTES core minutes and FRESH_MIN_GAIN_PERCENT of the stable's.
+
+
+def core_minutes(result: PlanResult, tasks: list[Task]) -> int:
+    optional = {task.id for task in tasks if task.optional}
+    return sum(u.minutes for u in result.unscheduled if u.task_id not in optional)
+
+
+@pytest.mark.parametrize(
+    ("stable_core", "fresh_core", "wins"),
+    [
+        pytest.param(30, 0, False, id="below-the-minutes"),
+        pytest.param(59, 0, False, id="just-below-the-minutes"),
+        pytest.param(60, 0, True, id="the-minutes"),
+        pytest.param(400, 280, False, id="below-half"),
+        pytest.param(400, 200, True, id="half"),
+        pytest.param(120, 60, True, id="both-at-the-edge"),
+        pytest.param(121, 61, False, id="just-below-half"),
+        pytest.param(100, 100, False, id="tie"),
+        pytest.param(0, 0, False, id="nothing"),
+    ],
+)
+def test_the_fresh_plan_wins_only_above_both_thresholds(
+    stable_core: int, fresh_core: int, wins: bool
+) -> None:
+    assert plan_module._fresh_wins(stable_core, fresh_core) is wins
+
+
+def test_a_small_saving_keeps_the_stable_plan() -> None:
+    profile = make_profile()
+    e1 = make_exam(nov(5))
+    a = make_task(e1, 240)
+    existing = board(profile, [e1], [a])
+    assert [block.interval for block in existing] == [span(7, 11, 1)]
+    e2 = make_exam(nov(3))  # one study day, November 1
+    b = make_task(e2, 30)
+    exams, tasks = [e1, e2], [a, b]
+    stable = plan(profile, exams, tasks, existing, NOW, keep_valid=True)
+    fresh = plan(profile, exams, tasks, existing, NOW)
+    assert (core_minutes(stable, tasks), core_minutes(fresh, tasks)) == (30, 0)
+    result = replan(profile, exams, tasks, existing, NOW)
+    assert result == stable
+    assert result.removed == ()
+
+
+def test_a_saving_under_half_keeps_the_stable_plan() -> None:
+    profile = make_profile()
+    e1 = make_exam(nov(5))
+    a = make_task(e1, 240)
+    existing = board(profile, [e1], [a])
+    assert [block.interval for block in existing] == [span(7, 11, 1)]
+    e2 = make_exam(nov(3))  # one study day, November 1
+    b1 = make_task(e2, 120)
+    b2 = make_task(e2, 280, TaskKind.CUSTOM)  # longer than the one day: never fits
+    exams, tasks = [e1, e2], [a, b1, b2]
+    stable = plan(profile, exams, tasks, existing, NOW, keep_valid=True)
+    fresh = plan(profile, exams, tasks, existing, NOW)
+    assert (core_minutes(stable, tasks), core_minutes(fresh, tasks)) == (400, 280)
+    result = replan(profile, exams, tasks, existing, NOW)
+    assert result == stable
+    assert result.removed == ()
+
+
+def test_core_work_takes_the_place_of_an_optional_block_first() -> None:
+    profile = make_profile()
+    exam = make_exam(nov(4))  # study days November 1-2
+    missed = make_task(exam, 90)
+    a = make_task(exam, 120)
+    extra = make_task(exam, 120, optional=True)
+    gone = make_block(missed, Z(2026, 11, 1, 7), Z(2026, 11, 1, 8, 30), status=BlockStatus.MISSED)
+    a_block = make_block(a, Z(2026, 11, 2, 7), Z(2026, 11, 2, 9))
+    extra_block = make_block(extra, Z(2026, 11, 2, 9, 10), Z(2026, 11, 2, 11, 10))
+    tasks, existing = [missed, a, extra], [gone, a_block, extra_block]
+    now = Z(2026, 11, 2, 5)  # 07:00 in Israel on November 2
+    stable = plan(profile, [exam], tasks, existing, now, keep_valid=True)
+    fresh = plan(profile, [exam], tasks, existing, now)
+    assert (core_minutes(stable, tasks), core_minutes(fresh, tasks)) == (90, 0)
+    result = replan(profile, [exam], tasks, existing, now)
+    assert result == plan(
+        profile, [exam], tasks, existing, now, keep_valid=True, keep_optional=False
+    )
+    assert result.removed == (extra_block.id,)
+    assert kept(result) == {a_block.id: span(7, 9, 2)}
+    assert [b.interval.minutes for b in result.blocks if b.task_id == missed.id] == [90]
+    assert [(u.task_id, u.reason) for u in result.unscheduled] == [
+        (extra.id, UnscheduledReason.OPTIONAL_NO_TIME)
+    ]
