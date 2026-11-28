@@ -8,6 +8,7 @@ import { enCalendarSheets } from './enCalendarSheets'
 import { enCalendarSide } from './enCalendarSide'
 import { enClosure } from './enClosure'
 import { enCommitments } from './enCommitments'
+import { enCompanion } from './enCompanion'
 import { enControls } from './enControls'
 import { enCrash } from './enCrash'
 import { enEntry } from './enEntry'
@@ -58,6 +59,7 @@ export const en = {
   focus: enFocus,
   // S45: closing an exam and Moed B; texts in enClosure.ts.
   closure: enClosure,
+  companion: enCompanion,
   // S33: the garden and the celebrations; texts in enGarden.ts.
   garden: enGarden,
   onboardingFlow: enOnboardingFlow,
