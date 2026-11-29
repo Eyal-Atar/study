@@ -87,6 +87,9 @@ function scene(id: string, route: string, state: StateKind, user: User, note: st
 }
 
 const EVENING = EVENING_ISO
+// Thursday 26 Nov, two days after TODAY: the day of the wedding (server/calendar.ts). Not src/exam/dates' addDays: the
+// runner imports this file under Node, which cannot resolve that module's extensionless imports.
+const WEDDING_DAY = new Date(Date.parse(`${TODAY}T00:00:00Z`) + 2 * 86_400_000).toISOString().slice(0, 10)
 
 // A scene of the calendar, where nothing opens by itself unless the scene says so.
 function cal(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
@@ -218,7 +221,7 @@ export const SCENES: readonly Scene[] = [
   cal('calendar-block-actions', 'data', 'The actions sheet of the next block (12:00).', { act: 'pressBlock:b7', full: false }),
   cal('calendar-free-time', 'data', 'The "I have free time now" sheet.', { act: 'freeTime', full: false }),
   cal('calendar-busy-sheet', 'data', 'The sheet of a busy event: the wedding on Thursday.', {
-    path: '/calendar?date=2026-11-26',
+    path: `/calendar?date=${WEDDING_DAY}`,
     act: 'pressBusy:ev-wedding',
     full: false,
   }),

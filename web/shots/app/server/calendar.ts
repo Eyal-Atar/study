@@ -73,26 +73,30 @@ const BL: [number, number, number, number, Kind, string, 0 | 1][] = [
 
 const REVIEW_INDEX = 4
 
+// Exam 5 of the prototype: its one block is on Friday. It is not in GET /exams (the prototype lists four exams).
+const E5 = { id: 'e5', name: 'חדו״א 1', color_index: 4 }
+
+// The state the server gives a block at `now` (api/app/services/plan_views.py, block_state): by status, and a planned
+// block is overdue once it ended, in_progress while it runs, upcoming before.
+function stateAt(b: Block, now: number): Block['state'] {
+  if (b.status !== 'planned') return b.status
+  if (Date.parse(b.ends_at) <= now) return 'overdue'
+  if (Date.parse(b.starts_at) <= now) return 'in_progress'
+  return 'upcoming'
+}
+
 function buildBlocks(review: boolean): Block[] {
   return BL.map(([day, start, length, examNo, kind, title, done], i) => {
-    const e = EXAMS[Math.min(examNo, 4) - 1] ?? EXAMS[0]
-    if (e === undefined) throw new Error('no exams')
-    let status: Block['status'] = 'planned'
-    let state: Block['state'] = 'upcoming'
-    if (done === 1) {
-      status = 'done'
-      state = 'done'
-    } else if (day < 2) {
-      const reviewing = review && i === REVIEW_INDEX
-      status = reviewing ? 'planned' : 'missed'
-      state = reviewing ? 'overdue' : 'missed'
-    }
+    const e = examNo === 5 ? E5 : EXAMS[examNo - 1]
+    if (e === undefined) throw new Error(`no exam ${String(examNo)}`)
+    // A block of an earlier day that went by without a mark is missed, but the one the morning review asks about.
+    const status: Block['status'] = done === 1 ? 'done' : day < 2 && !(review && i === REVIEW_INDEX) ? 'missed' : 'planned'
     return {
       id: `b${String(i)}`,
       task_id: `task-b${String(i)}`,
       exam_id: e.id,
-      exam_name: examNo === 5 ? 'חדו״א 1' : e.name,
-      exam_color_index: examNo === 5 ? 4 : e.color_index,
+      exam_name: e.name,
+      exam_color_index: e.color_index,
       task_title: title,
       task_kind: kind,
       starts_at: at(day, start),
@@ -102,7 +106,8 @@ function buildBlocks(review: boolean): Block[] {
       part_count: 1,
       pinned: false,
       status,
-      state,
+      // Set from the scene's clock in calendarRoutes.
+      state: 'upcoming',
     }
   })
 }
@@ -141,9 +146,12 @@ export function calendarRoutes(ctx: ShotContext): void {
   if (scene.route !== '/calendar' && scene.route !== '/focus/:blockId') return
   const empty = has('empty') || scene.state === 'empty'
   let blocks = empty ? [] : buildBlocks(has('review'))
-  // An exam that was sat today or waits for its retake has no study blocks after today.
-  if (has('closure')) blocks = blocks.filter((b) => !(['e1', 'e3'].includes(b.exam_id) && b.study_date > TODAY))
+  // An exam that was sat today or waits for its retake has no study blocks after today; e5 is another course in the
+  // closure world (server/closure.ts), so its block goes too.
+  if (has('closure')) blocks = blocks.filter((b) => !(['e1', 'e3', 'e5'].includes(b.exam_id) && b.study_date > TODAY))
   if (has('break')) blocks = blocks.map((b) => (b.id === 'b6' ? { ...b, starts_at: at(2, 585), ends_at: at(2, 675) } : b))
+  const now = Date.parse(scene.clock ?? NOW_ISO)
+  blocks = blocks.map((b) => ({ ...b, state: stateAt(b, now) }))
   const unplaced: Plan['unplaced'] = has('report')
     ? [{ task_id: 'task-sim-b', exam_id: 'e1', exam_color_index: 0, title: 'סימולציה: מועד ב׳ 2025', minutes: 90 }]
     : []
