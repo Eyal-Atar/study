@@ -11,6 +11,9 @@ import { createFakeApi, problem } from '../test/fakeApi'
 import { BusySheet } from './BusySheet'
 import { CommitmentSheet } from './CommitmentSheet'
 import { FreeTimeSheet } from './FreeTimeSheet'
+import { firstFreeTimeBlock } from './freeTimeActions'
+import { focusPath } from '../session/focusSession'
+import type { FreeTimeResponse } from '../availability/types'
 import type { Ghost } from './ghost'
 import { makeBusy } from './testFixtures'
 
@@ -42,14 +45,68 @@ function baseFake() {
 function setupFree(upcoming: Block[], fake = baseFake()) {
   const onClose = vi.fn()
   const onPreview = vi.fn<(ghosts: Ghost[]) => void>()
-  renderBoard(
+  const { router } = renderBoard(
     <FreeTimeSheet isOpen onClose={onClose} upcoming={upcoming} now={NOW} today={TODAY} tz={TZ} onPreview={onPreview} />,
     { api: fake.api },
   )
-  return { fake, onClose, onPreview }
+  return { fake, onClose, onPreview, router }
 }
 
+function freeResponse(blocks: Block[], overrides: Partial<FreeTimeResponse> = {}): FreeTimeResponse {
+  return {
+    session_starts_at: new Date(NOW).toISOString(),
+    session_ends_at: new Date(NOW + HOUR).toISOString(),
+    placed_task_ids: blocks.map((b) => b.task_id),
+    blocks,
+    version_id: 'v1',
+    ...overrides,
+  }
+}
+
+describe('firstFreeTimeBlock', () => {
+  it('takes the planned block that starts at session_starts_at', () => {
+    const early = half('early', 0)
+    const later = half('later', 30)
+    expect(firstFreeTimeBlock(freeResponse([later, early], { placed_task_ids: ['t-later'] }))).toBe(early)
+  })
+
+  it('falls back to the earliest planned block of placed_task_ids[0]', () => {
+    const second = half('x2', 90, { task_id: 't-x' })
+    const first = half('x1', 60, { task_id: 't-x' })
+    const other = half('o', 30, { task_id: 't-o' })
+    expect(firstFreeTimeBlock(freeResponse([second, other, first], { placed_task_ids: ['t-x', 't-o'] }))).toBe(first)
+  })
+
+  it('is undefined with no blocks, and ignores a done block', () => {
+    expect(firstFreeTimeBlock(freeResponse([]))).toBeUndefined()
+    const done = half('d', 0, { status: 'done', state: 'done' })
+    expect(firstFreeTimeBlock(freeResponse([done], { placed_task_ids: ['t-d'] }))).toBeUndefined()
+  })
+})
+
 describe('FreeTimeSheet', () => {
+  it('Start now opens focus on the first block, and the toast stays', async () => {
+    const placed = half('a', 0)
+    const fake = baseFake().on('POST /plan/free-time', freeResponse([placed]))
+    const { router } = setupFree([half('a', 60)], fake)
+    await screen.findByRole('dialog')
+    await userEvent.click(screen.getByRole('button', { name: s.freeTime.start }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(focusPath(placed.id))
+    })
+    const range = formatRange({ starts_at: new Date(NOW).toISOString(), ends_at: new Date(NOW + HOUR).toISOString() }, TZ)
+    expect(await screen.findByText(s.freeTime.done(1, range))).toBeInTheDocument()
+  })
+
+  it('no_free_time does not navigate', async () => {
+    const fake = baseFake().on('POST /plan/free-time', problem(409, 'no_free_time'))
+    const { router } = setupFree([half('a', 60)], fake)
+    await screen.findByRole('dialog')
+    await userEvent.click(screen.getByRole('button', { name: s.freeTime.start }))
+    expect(await within(screen.getByRole('dialog')).findByText(en.codes.no_free_time)).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/today')
+  })
+
   it('titles the sheet with the question and lists the blocks that fit', async () => {
     const { onPreview } = setupFree([half('a', 60), half('b', 120)])
     await screen.findByRole('dialog', { name: s.freeTime.title })

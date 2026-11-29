@@ -236,6 +236,25 @@ describe('now, whatever week is on screen', () => {
     expect(sheet.queryByText(far.task_title)).not.toBeInTheDocument()
   })
 
+  it('free time, Start now: the focus screen shows the timer of the first block, not "gone"', async () => {
+    const user = userEvent.setup()
+    // 11:25 in Jerusalem: the later block comes forward to now.
+    const moved = makeBlock({ id: 'b-moved', task_id: 't-later', task_title: LATER.task_title, study_date: CAL_TODAY, starts_at: CAL_NOW, ends_at: '2026-11-24T10:25:00Z' })
+    const { fake, state } = openCalendar('/calendar', { blocks: [LATER] })
+    fake.on('POST /plan/free-time', () => {
+      state.blocks = [moved]
+      return { session_starts_at: moved.starts_at, session_ends_at: moved.ends_at, placed_task_ids: ['t-later'], blocks: [moved], version_id: 'v-free' }
+    })
+    await waitFor(() => {
+      expect(columns()).toHaveLength(7)
+    })
+    await user.click(await screen.findByRole('button', { name: en.calendar.side.freeTime }))
+    const sheet = within(await screen.findByRole('dialog', { name: en.calendar.sheets.freeTime.title }))
+    await user.click(sheet.getByRole('button', { name: en.calendar.sheets.freeTime.start }))
+    expect(await screen.findByRole('meter', { name: en.focus.timerLabel })).toBeInTheDocument()
+    expect(screen.queryByText(en.focus.gone)).not.toBeInTheDocument()
+  })
+
   it('a week with no block and a plan that starts next week shows the grid, not the empty calendar', async () => {
     vi.setSystemTime(new Date('2026-11-28T09:25:00Z'))
     const sunday = makeBlock({ id: 'b-sun', task_id: 't-sun', task_title: 'ראשון: עצים', study_date: '2026-11-29', starts_at: '2026-11-29T07:00:00Z', ends_at: '2026-11-29T08:00:00Z' })

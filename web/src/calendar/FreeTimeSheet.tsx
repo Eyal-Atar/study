@@ -14,7 +14,8 @@ import { OptionGrid } from '../ui/OptionGrid'
 import { Select } from '../ui/Select'
 import { ICON_STROKE } from '../ui/styles'
 import { UserText } from '../ui/UserText'
-import { useFreeTimeWrite, type FreeTimeWrite } from './freeTimeActions'
+import { useStartFocus } from '../session/focusSession'
+import { firstFreeTimeBlock, useFreeTimeWrite, type FreeTimeWrite } from './freeTimeActions'
 import { ghostOf, type Ghost } from './ghost'
 
 export interface FreeTimeSheetProps {
@@ -92,6 +93,7 @@ function FreeTimeBody({
   write,
 }: FreeTimeSheetProps & { write: FreeTimeWrite }) {
   const f = en.calendar.sheets.freeTime
+  const startFocus = useStartFocus()
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -128,8 +130,12 @@ function FreeTimeBody({
   function start() {
     setError(null)
     write.start(minutes, {
-      onSuccess: () => {
-        if (mounted.current) onClose()
+      onSuccess: (result) => {
+        // A sheet closed before the answer came: the student went elsewhere, so no navigation.
+        if (!mounted.current) return
+        const first = firstFreeTimeBlock(result)
+        onClose()
+        if (first !== undefined) startFocus(first, 'full')
       },
       onError: (failure) => {
         if (!mounted.current) return false
