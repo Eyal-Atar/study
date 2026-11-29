@@ -141,6 +141,8 @@ svg.i{flex:none;display:block}
 .opt b{display:block;font-weight:600}
 .opt small{color:var(--muted);font-size:12.5px}
 .opt.on{border:2px solid var(--brand);background:var(--brand-soft);padding:10px 11px}
+.opt.locked{background:var(--soft);border-color:var(--line);color:var(--muted)}
+.opt.locked .tile{background:var(--surface)}
 .steps{display:flex;align-items:center;gap:10px;padding:8px 18px 6px}
 .steps .back{width:40px;height:40px;border-radius:12px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center}
 .steps .bar{display:flex;gap:5px;flex:1}
@@ -524,7 +526,8 @@ function desktop(){
     <div>
       <div class="lead" style="gap:10px;padding-left:4px">${archi('intentions','height:92px')}<div class="say" style="padding-bottom:10px"><h2 class="q sm">I've set four blocks for today. One is done, and the next starts at 12:00.</h2></div></div>
       <div class="next" style="background:var(--e2)"><div class="sm">Up next</div><div style="font-weight:600;font-size:17px;margin:2px 0 2px">${ut('למידה: גרפים ו-BFS')}</div><div class="sm num">12:00–13:00, 1 hour</div><div class="sm" style="display:flex;gap:6px;align-items:center;margin-top:1px">${icon('learn',15)}<span class="ut">${u(EX[2])}, Learning</span></div>
-        <div style="display:flex;gap:8px;margin-top:12px"><span class="btn" style="flex:1;background:var(--surface);color:var(--ink)">${icon('check',17,'stroke-width:2.25')}Done</span><span class="btn" style="border-color:rgba(255,255,255,.6)">Defer</span></div></div>
+        <span class="btn full" style="margin-top:12px;background:var(--surface);color:var(--ink)">Start now</span>
+        <div style="display:flex;gap:8px;margin-top:8px"><span class="btn" style="flex:1;border-color:rgba(255,255,255,.6)">${icon('check',17,'stroke-width:2.25')}Done</span><span class="btn" style="border-color:rgba(255,255,255,.6)">Defer</span></div></div>
     </div>
     <div style="display:flex;gap:12px;align-items:center"><div class="ring num"><b>32%</b></div><div><b class="b6 num">90 of 285 minutes</b><div class="mut sm">Today's progress</div></div></div>
     <span class="btn sec" style="min-height:44px">${icon('freetime',18,'color:var(--brand-ink)')}I have free time now</span>
@@ -536,7 +539,7 @@ function desktop(){
     <div class="wkh"><div></div>${WD.map((n,i)=>`<div class="${i===TODAY?'on':''}">${n}<b>${22+i}</b><div class="lf">${i<TODAY?icon('leaf',13):''}</div></div>`).join('')}</div>
     <div class="grow" style="overflow:hidden"><div class="cal" style="grid-template-columns:52px repeat(7,1fr);margin-top:-22px">${hours(H,true)}${[0,1,2,3,4,5,6].map(d=>dayCol(d,H)).join('')}</div></div>
   </main>${anchor}</div>
-  <div class="cap">Calendar, desktop (1280), week<small>The top bar carries the date controls, the streak chip and the level ring; the profile button is the user's initial. In the sidebar Archi opens the day in his own words, standing on the card of the next block, which is filled with the exam's colour. Each block starts with the icon of its kind (open book: Learning, pencil: Practice, returning arrow: Review, sheet with a clock: Simulation). Hebrew and English titles share the same left edge, and a long one ends in an ellipsis. Busy time is hatched and carries its own icon. A leaf marks each day that kept the streak. A done block turns quiet and keeps the green check. Archi's anchor stands in the bottom end corner, on this screen and on every other screen that has the navigation; one click opens his sheet (the last band).</small></div></div>`}
+  <div class="cap">Calendar, desktop (1280), week<small>The top bar carries the date controls, the streak chip and the level ring; the profile button is the user's initial. In the sidebar Archi opens the day in his own words, standing on the card of the next block, which is filled with the exam's colour. When that block can still be studied today the card's light button is Start now, across the whole card, which opens the focus screen (Back to focus while a session runs); Done and Defer sit under it in outline. Each block starts with the icon of its kind (open book: Learning, pencil: Practice, returning arrow: Review, sheet with a clock: Simulation). Hebrew and English titles share the same left edge, and a long one ends in an ellipsis. Busy time is hatched and carries its own icon. A leaf marks each day that kept the streak. A done block turns quiet and keeps the green check. Archi's anchor stands in the bottom end corner, on this screen and on every other screen that has the navigation; one click opens his sheet (the last band).</small></div></div>`}
 
 /* ============ Archi's sheet (S40): what his anchor opens ============ */
 // One frame of the sheet: the calendar behind the scrim, Archi on the top edge in the mood of the
@@ -544,9 +547,10 @@ function desktop(){
 // at its end, and under it only what answers him. The texts are en.companion (enCompanion.ts).
 const askSheet=(mood,width,title,body)=>`${todayHead()}${strip(TODAY)}${dayView(TODAY,44)}<div class="scrim"></div><div class="sheet"><div class="on-edge">${archi(mood,`width:${width}px`)}</div><div class="grab"></div>
    <div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:14px"><h3 style="flex:1">${title}</h3>${icon('x',20,'color:var(--muted);margin-top:3px')}</div>${body}</div>`;
-const askCard=([i,b,s])=>`<div class="opt"><span class="tile">${icon(i,20)}</span><div><b>${b}</b><small>${s}</small></div>${icon('right',18,'margin-left:auto;color:var(--muted)')}</div>`;
+// A locked row (the fourth field) is not a button: no chevron, quiet colours (S56).
+const askCard=([i,b,s,locked])=>locked?`<div class="opt locked"><span class="tile">${icon(i,20)}</span><div><b>${b}</b><small>${s}</small></div></div>`:`<div class="opt"><span class="tile">${icon(i,20)}</span><div><b>${b}</b><small>${s}</small></div>${icon('right',18,'margin-left:auto;color:var(--muted)')}</div>`;
 const askFoot=(pri,quiet)=>`<div style="display:flex;gap:8px;margin-top:16px"><span class="btn pri" style="flex:1">${pri}</span><span class="btn quiet">${quiet}</span></div>`;
-const ASK_CARDS=[['info','What’s on this screen','I’ll walk you through it.'],['lightbulb','A study tip','One small thing to try today.'],['freetime','I have free time now','I’ll see what I can bring forward to now.']];
+const ASK_CARDS=[['info','What’s on this screen','I’ll walk you through it.'],['lightbulb','A study tip','One small thing to try today.'],['freetime','I have free time now','I’ll see what I can bring forward to now.'],['lock','Talk with me','Coming with Pro. Soon you’ll be able to ask me anything here.',1]];
 
 // Motion (S41). The width of each cut-out in the product (moods.ts): one unit of the layer is
 // 9 pixels of the art, so --archie-u is 900 / width of the frame's width (cqw), as in Archie.tsx.
@@ -670,7 +674,7 @@ const sections=[
    <h3>Good, some free time. How much do you have?</h3>
    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0">${['30 min','1 hour','1.5 hours','Other'].map((l,i)=>`<span class="num" style="text-align:center;padding:12px 0;border-radius:12px;font-size:13.5px;${i===1?'border:2px solid var(--brand);background:var(--brand-soft);color:var(--brand-ink);font-weight:600':'border:1px solid var(--line-strong);background:var(--field);margin:1px'}">${l}</span>`).join('')}</div>
    <div class="inner" style="margin-bottom:14px"><div class="mut sm">I'll bring this one forward to now</div><div style="display:flex;gap:7px;align-items:center;margin-top:3px">${icon('learn',16,'color:var(--e2)')}${ut('למידה: גרפים ו-BFS','font-weight:600;flex:1')}</div><div class="mut sm num">11:25–12:25, instead of 12:00</div></div><div class="btn pri full">Start now</div></div>`,
-   'I have free time now','Archi leans over the edge of the sheet and asks. The next block in line comes forward to now, and the change can be undone.'),
+   'I have free time now','Archi leans over the edge of the sheet and asks. The next block in line comes forward to now, and the change can be undone. Start now closes the sheet and opens the focus screen on the first block that came forward.'),
 
  ph(`${phHead('Thursday','Thu, 26 Nov',gam)}${strip(4)}${dayView(4,120)}<div class="scrim"></div><div class="sheet"><div class="grab"></div>
    <h3>What should I keep free?</h3><div class="mut num" style="margin:2px 0 14px">Thu, 26 Nov</div>
@@ -735,7 +739,7 @@ const sections=[
    <div class="days">${Array.from({length:14},(_,i)=>`<div class="${[3,10].includes(i)?'rest':''}">${[3,10].includes(i)?icon('tea',14):''}</div>`).join('')}${['W','T','F','S','S','M','T','W','T','F','S','S','M','T'].map(l=>`<span>${l}</span>`).join('')}</div>
    <div style="display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 8px"><b class="b6">Badges</b><span class="mut sm">4 of 8 earned</span></div>
    <div class="badges">${[['sprout','First step'],['stone','10 blocks'],['leaf','A week straight'],['blossom','10 days straight'],['stone','20 blocks',0],['leaf','Two weeks straight',0],['xp','Level 5',0],['xp','1,000 XP',0]].map(([k,l,on=1])=>`<div class="badge ${on?'':'off'}"><span class="em">${icon(k,22)}</span>${l}</div>`).join('')}</div></div><div class="grow"></div>${tabbar(2)}`,
-   'Progress','The garden keeps its sky, as in the earlier mockup: it is a scene, not Archi\'s backdrop. Rest days are tea cups, not gaps. Badges not earned yet are dashed and quiet, never red.'),
+   'Progress','The garden keeps its sky, as in the earlier mockup: it is a scene, not Archi\'s backdrop. A day with no XP and no block in the plan is a tea cup; a day with a block that was not studied is an empty leaf. Badges not earned yet are dashed and quiet, never red.'),
 ]],
 
 ['s6','Settings','One form in groups, busy time, reminders, and the account at the end. Opened from the profile menu.',[
@@ -778,7 +782,7 @@ const sections=[
 
 ['s8','Ask Archi','The sheet that Archi\'s anchor opens (S40), from any screen that has the navigation. It is always one of four views: home, the screen, a tip, and the conversation. The title of a view is his sentence; under it there is only what answers him. Nothing here asks the server: what he brings up first is read from what the calendar already loaded.',[
  ph(askSheet('joy',118,'How can I help?',ASK_CARDS.map(askCard).join('')),
-   'Home','The sheet as it opens when he has nothing to bring up: he asks, and three cards answer. The first card is there only on a screen he can explain (calendar, exams, an exam, progress, settings), and not while that screen is empty. Read only, the free-time card is disabled and says: I can do this once you’re back online.'),
+   'Home','The sheet as it opens when he has nothing to bring up: he asks, and three cards answer. On the free tier a locked row comes last, Talk with me, with a lock: it tells that Pro is coming and cannot be pressed, since there is nothing to open and nothing to pay yet. The first card is there only on a screen he can explain (calendar, exams, an exam, progress, settings), and not while that screen is empty. Read only, the free-time card is disabled and says: I can do this once you’re back online.'),
 
  ph(askSheet('intentions',112,'1 block went by without a mark. What happened with it?',[['listchecks','Morning review','I’ll open it on your calendar.'],...ASK_CARDS].map(askCard).join('')),
    'Home, when he has something to bring up','His sentence becomes the title, in the mood that goes with it, and its card comes first. Three leads, in this order: the morning review, the tasks that did not fit (What didn’t fit), and a finished day (Today’s summary). The card closes the sheet and opens that thing on the calendar.'),
@@ -790,7 +794,7 @@ const sections=[
    'A study tip','One tip a day out of nine, the same all day and another one tomorrow. Another tip steps to the next and comes round again.'),
 
  ph(askSheet('joy',118,'What would you like to ask me?',`<p>This is where we’ll talk. It isn’t ready yet.</p>${askFoot('Close','Other things I can do')}`),
-   'The conversation (Pro)','Where the conversation of the Pro tier will be (S20). Until then a marked placeholder: the sheet opens on it only for Pro, no one on the free tier reaches it, and Home has no card for it. Other things I can do goes to Home.'),
+   'The conversation (Pro)','Where the conversation of the Pro tier will be (S20). Until then a marked placeholder: the sheet opens on it only for Pro, and no one on the free tier reaches it: there it is only the locked row on Home. Other things I can do goes to Home.'),
 ]],
 
 ['s9','Motion','How Archi and the base components move (S41). Every motion is code over the six cut-outs: no new drawing, no animation file. Each state of Archi is a cut-out and one motion, asked for where he stands. Nothing waits for a motion, and the longest one ends at 1.5 seconds. With reduced motion nothing here moves, and each state is still told by the drawing and the words beside it.',[
