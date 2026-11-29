@@ -1,16 +1,24 @@
-import { screen, within } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
-import { durationText } from '../board/time'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { meKey } from '../api/me'
+import { planKey, reviewKey, todayKey } from '../board/api'
+import { addDays, durationText } from '../board/time'
+import { clearIntent, sendIntent } from '../companion/intent'
 import { en } from '../i18n/en'
+import { SNAPSHOT_KEY } from '../offline/snapshot'
+import { examsKey } from '../onboarding/api'
+import { progressKey } from '../progress/api'
 import { makeProgress } from '../progress/testFixtures'
-import { makeBlock, makeMe, makeToday, renderBoard } from '../test/boardFixtures'
+import { makeBlock, makeMe, makePlan, makeToday, renderBoard, USER_ID } from '../test/boardFixtures'
 import { createFakeApi } from '../test/fakeApi'
 import { weekDays } from './days'
 import { DayStrip } from './DayStrip'
 import { PhoneHeader } from './PhoneHeader'
 import { TasksSheet, type TasksSheetProps } from './TasksSheet'
+import { CAL_NOW, CAL_TODAY, CAL_TZ, makeExam, openCalendar, stubMedia } from './testFixtures'
 
 const TODAY = '2026-11-24'
 // Sunday to Saturday.
@@ -244,5 +252,180 @@ describe('TasksSheet', () => {
     expect(dialog.queryByRole('list')).not.toBeInTheDocument()
     expect(dialog.getByRole('button', { name: en.calendar.side.freeTime })).toBeInTheDocument()
     expect(dialog.getByRole('button', { name: en.calendar.side.markBusy })).toBeInTheDocument()
+  })
+})
+
+// S56 Task 9: on a phone, the morning review opens by itself on the first visit of the study day,
+// only when a past block waits for an answer. Through the real routes, in StrictMode (renderRoute).
+describe('the morning review opens by itself', () => {
+  const KEY = `archi.reviewOpened.${USER_ID}`
+  // Today at 14:00–15:00 in Jerusalem: a block on the grid, so the calendar is not empty.
+  const LATER = makeBlock({ id: 'b-later', task_id: 't-later', task_title: 'Block later', study_date: CAL_TODAY, starts_at: '2026-11-24T12:00:00Z', ends_at: '2026-11-24T13:00:00Z' })
+  // Yesterday's blocks that still wait for an answer.
+  const REVIEW = [makeBlock({ id: 'r1', study_date: '2026-11-23' }), makeBlock({ id: 'r2', study_date: '2026-11-23' })]
+  const UNPLACED = [{ task_id: 't-x', exam_id: 'exam-1', exam_color_index: 0, title: 'Full simulation', minutes: 90 }]
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(CAL_NOW))
+    stubMedia({ desktop: false })
+    // jsdom has no scrollIntoView.
+    Element.prototype.scrollIntoView = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>()
+  })
+
+  afterEach(() => {
+    onlineManager.setOnline(true)
+    clearIntent()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    window.localStorage.clear()
+  })
+
+  async function gridSettled() {
+    await waitFor(() => {
+      expect(document.querySelector('[data-first-y] [data-block-id]')).not.toBeNull()
+    })
+  }
+
+  function toggle(row: 'review' | 'report') {
+    const el = document.querySelector<HTMLElement>(`[data-banner-row="${row}"]`)
+    const button = el?.querySelector<HTMLElement>('button[aria-expanded]') ?? null
+    if (button === null) throw new Error(`no ${row} row`)
+    return button
+  }
+
+  // A frame, so a request that would have moved the focus, or a second pass, has had its chance.
+  async function aFrame() {
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    })
+  }
+
+  async function leaveAndComeBack(router: ReturnType<typeof openCalendar>['router']) {
+    await act(async () => {
+      await router.navigate('/exams')
+    })
+    await waitFor(() => {
+      expect(document.querySelector('[data-banner-row]')).toBeNull()
+    })
+    await act(async () => {
+      await router.navigate('/calendar')
+    })
+    await gridSettled()
+  }
+
+  it('the first visit with two blocks to review opens the row, without moving the focus, and marks the day', async () => {
+    openCalendar('/calendar', { blocks: [LATER], review: REVIEW })
+    await gridSettled()
+    await waitFor(() => {
+      expect(toggle('review')).toHaveAttribute('aria-expanded', 'true')
+    })
+    expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
+    await aFrame()
+    expect(toggle('review')).not.toHaveFocus()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('a second visit on the same day leaves it closed', async () => {
+    const { router } = openCalendar('/calendar', { blocks: [LATER], review: REVIEW })
+    await gridSettled()
+    await waitFor(() => {
+      expect(toggle('review')).toHaveAttribute('aria-expanded', 'true')
+    })
+    await leaveAndComeBack(router)
+    await screen.findByText(en.review.title)
+    await aFrame()
+    expect(toggle('review')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('a day already checked on this device leaves it closed', async () => {
+    window.localStorage.setItem(KEY, CAL_TODAY)
+    openCalendar('/calendar', { blocks: [LATER], review: REVIEW })
+    await gridSettled()
+    await screen.findByText(en.review.title)
+    await aFrame()
+    expect(toggle('review')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('a day checked yesterday opens it again', async () => {
+    window.localStorage.setItem(KEY, addDays(CAL_TODAY, -1))
+    openCalendar('/calendar', { blocks: [LATER], review: REVIEW })
+    await gridSettled()
+    await waitFor(() => {
+      expect(toggle('review')).toHaveAttribute('aria-expanded', 'true')
+    })
+    expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
+  })
+
+  it('with nothing to review the day is marked, and a block that joins the review later that day leaves it closed', async () => {
+    const { router, state } = openCalendar('/calendar', { blocks: [LATER], review: [] })
+    await gridSettled()
+    await waitFor(() => {
+      expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
+    })
+    expect(document.querySelector('[data-banner-row="review"]')).toBeNull()
+    state.review = REVIEW
+    await leaveAndComeBack(router)
+    await screen.findByText(en.review.title)
+    await aFrame()
+    expect(toggle('review')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('on a computer it stays closed, and the day is not marked', async () => {
+    stubMedia({ desktop: true })
+    openCalendar('/calendar', { blocks: [LATER], review: REVIEW })
+    await waitFor(() => {
+      expect(document.querySelector('[data-calendar-scroller] [data-block-id]')).not.toBeNull()
+    })
+    await screen.findByText(en.review.title)
+    await aFrame()
+    expect(toggle('review')).toHaveAttribute('aria-expanded', 'false')
+    expect(window.localStorage.getItem(KEY)).toBeNull()
+  })
+
+  it('without a network it waits, unmarked; when the network comes back in the same visit it opens', async () => {
+    onlineManager.setOnline(false)
+    // The snapshot's owner, as main.tsx leaves it: the cache is kept for the same user.
+    window.localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ version: 1, userId: USER_ID, state: { mutations: [], queries: [] } }))
+    const { queryClient } = openCalendar('/calendar', { blocks: [LATER], review: REVIEW })
+    const sunday = '2026-11-22'
+    const saturday = '2026-11-28'
+    act(() => {
+      queryClient.setQueryData(todayKey(USER_ID), makeToday([LATER], { date: CAL_TODAY, day_starts_at: `${CAL_TODAY}T06:00:00Z`, day_ends_at: `${CAL_TODAY}T21:00:00Z` }))
+      queryClient.setQueryData(planKey(USER_ID, sunday, saturday), makePlan([LATER], { from: sunday, to: saturday }))
+      queryClient.setQueryData(planKey(USER_ID), makePlan([LATER], { from: CAL_TODAY, to: addDays(CAL_TODAY, 6) }))
+      queryClient.setQueryData(meKey(USER_ID), makeMe(CAL_TZ))
+      queryClient.setQueryData(progressKey(USER_ID), makeProgress())
+      queryClient.setQueryData(examsKey(USER_ID), [makeExam()])
+      queryClient.setQueryData(reviewKey(USER_ID), { blocks: REVIEW })
+    })
+    await gridSettled()
+    await aFrame()
+    expect(document.querySelector('[data-banner-row]')).toBeNull()
+    expect(window.localStorage.getItem(KEY)).toBeNull()
+    act(() => {
+      onlineManager.setOnline(true)
+    })
+    await waitFor(() => {
+      expect(toggle('review')).toHaveAttribute('aria-expanded', 'true')
+    })
+    expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
+  })
+
+  it('an intent of Archi’s that waits goes first: the report opens, and the review stays closed', async () => {
+    sendIntent('report')
+    openCalendar('/calendar', { blocks: [LATER], review: REVIEW, unplaced: UNPLACED })
+    await gridSettled()
+    await waitFor(() => {
+      expect(toggle('report')).toHaveAttribute('aria-expanded', 'true')
+    })
+    await waitFor(() => {
+      expect(toggle('report')).toHaveFocus()
+    })
+    await aFrame()
+    expect(toggle('report')).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle('review')).toHaveAttribute('aria-expanded', 'false')
   })
 })

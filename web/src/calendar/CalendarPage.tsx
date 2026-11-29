@@ -40,6 +40,7 @@ import { restDays, shortDate, streakDays, wakingSpan, weekDays, weekRangeText } 
 import { gridSpan, HOUR_PX, localMinutes } from './geometry'
 import type { Ghost } from './ghost'
 import { PhoneHeader } from './PhoneHeader'
+import { readReviewOpened, shouldAutoOpenReview, writeReviewOpened } from './reviewAutoOpen'
 import { Sidebar } from './Sidebar'
 import { TasksSheet } from './TasksSheet'
 import { TimeGrid } from './TimeGrid'
@@ -216,6 +217,36 @@ export function CalendarPage() {
     }
   }, [intentWaiting, planFailed, modalOpen, sheet, tasksOpen, today, planKnown, readOnly])
 
+  // The morning review opens by itself (S56, Eyal's decision): on a phone, on the first visit of the
+  // study day, and only when a past block waits for an answer (reviewAutoOpen.ts). After Archi's
+  // request, and never in the same pass as one: an intent, a request the banner has not taken yet, or
+  // any Dialog makes it wait. Like the intent it waits for GET /plan, so the banner is drawn. The day
+  // is marked once checked, whether the row opens or there was nothing to review. The row opens in
+  // place (focus: false): no scroll and no move of the focus, and the phone's first scroll stops at the
+  // top of the banner (useAutoScroll), so it is on screen. It is not a Dialog: the closure sheet and the
+  // celebration keep their own rules. The day is read here and written before the request is set, so
+  // StrictMode's second run finds the day marked.
+  const reviewKnown = review.data !== undefined
+  const reviewCount = (review.data?.blocks ?? []).filter((block) => block.status === 'planned').length
+  const requestWaiting = bannerRequest !== null
+  useEffect(() => {
+    if (userId === null || !planKnown) return
+    const decision = shouldAutoOpenReview({
+      desktop,
+      readOnly,
+      today,
+      reviewKnown,
+      reviewCount,
+      lastOpened: readReviewOpened(userId),
+      waiting: intentWaiting || requestWaiting || modalOpen,
+    })
+    if (decision === 'wait' || today === undefined) return
+    writeReviewOpened(userId, today)
+    if (decision === 'mark') return
+    requestCount.current += 1
+    setBannerRequest({ row: 'review', id: requestCount.current, focus: false })
+  }, [userId, planKnown, desktop, readOnly, today, reviewKnown, reviewCount, intentWaiting, requestWaiting, modalOpen])
+
   // The closure sheet opens by itself (plan decisions 1–2): the first pending exam whose sheet this
   // device has not shown yet, once the calendar has its day and no other sheet is open, the phone's
   // tasks sheet included (it waits for that one to close). It counts as shown when it shows
@@ -296,7 +327,6 @@ export function CalendarPage() {
   const busy = data.busy.filter((item) => !hidden.has(item.id))
   const me = data.me.data
   const rangeText = selected === undefined ? '' : view === 'week' ? weekRangeText(days) : shortDate(selected)
-  const reviewCount = (review.data?.blocks ?? []).filter((block) => block.status === 'planned').length
   const unplacedCount = planData?.unplaced.length ?? 0
 
   const dayBounds = useCallback(

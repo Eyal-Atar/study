@@ -11,7 +11,7 @@ import { makeBlock, makeMe, makePlan, makeToday, renderBoard } from '../test/boa
 import type { Closures } from '../closure/types'
 import { makeClosureItem } from '../test/closureFixtures'
 import { createFakeApi, problem } from '../test/fakeApi'
-import { BANNER_ROWS, CalendarBanner, type CalendarBannerProps } from './CalendarBanner'
+import { BANNER_ROWS, CalendarBanner, type BannerRequest, type CalendarBannerProps } from './CalendarBanner'
 import type { Ghost } from './ghost'
 import { studyDateOf, type SplitOffer, type SplitPart } from './splitOffers'
 import { CAL_NOW, CAL_TODAY, CAL_TZ, makeSplitOffer } from './testFixtures'
@@ -193,9 +193,10 @@ describe('CalendarBanner', () => {
 
 // S40 Task 5: Archi's request for a row. The harness stands in for CalendarPage: each press of its
 // button is a new request (a new id) for the same row.
-function RequestHarness({ row, ...props }: BannerProps & { row: 'review' | 'report' }) {
+// `focus`: what the request says of the focus (S56 Task 9); left out, the request says nothing.
+function RequestHarness({ row, focus, ...props }: BannerProps & { row: 'review' | 'report'; focus?: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null)
-  const [request, setRequest] = useState<{ row: 'review' | 'report'; id: number } | null>(null)
+  const [request, setRequest] = useState<BannerRequest | null>(null)
   return (
     <>
       <h2 ref={heading} tabIndex={-1}>
@@ -204,7 +205,7 @@ function RequestHarness({ row, ...props }: BannerProps & { row: 'review' | 'repo
       <button
         type="button"
         onClick={() => {
-          setRequest((current) => ({ row, id: (current?.id ?? 0) + 1 }))
+          setRequest((current) => ({ row, id: (current?.id ?? 0) + 1, ...(focus === undefined ? {} : { focus }) }))
         }}
       >
         test: request
@@ -214,7 +215,10 @@ function RequestHarness({ row, ...props }: BannerProps & { row: 'review' | 'repo
   )
 }
 
-function setupRequest(row: 'review' | 'report', { unplacedCount = 0, review = [OVERDUE] }: { unplacedCount?: number; review?: Block[] } = {}) {
+function setupRequest(
+  row: 'review' | 'report',
+  { unplacedCount = 0, review = [OVERDUE], focus, onRequestTaken }: { unplacedCount?: number; review?: Block[]; focus?: boolean; onRequestTaken?: (id: number) => void } = {},
+) {
   const fake = createFakeApi()
     .on('GET /me', ME)
     .on('GET /today', makeToday([]))
@@ -230,6 +234,8 @@ function setupRequest(row: 'review' | 'report', { unplacedCount = 0, review = [O
   return renderBoard(
     <RequestHarness
       row={row}
+      {...(focus === undefined ? {} : { focus })}
+      {...(onRequestTaken === undefined ? {} : { onRequestTaken })}
       unplacedCount={unplacedCount}
       onPreview={vi.fn()}
       onOpenClosure={vi.fn()}
@@ -335,6 +341,39 @@ describe('CalendarBanner: Archi asks for a row (S40)', () => {
     await new Promise((resolve) => requestAnimationFrame(resolve))
     expect(ask).toHaveFocus()
     expect(scroll).not.toHaveBeenCalled()
+  })
+
+  // S56 Task 9: the review that opens by itself on a phone asks with focus: false.
+  it('a request with focus: false opens the review row, leaves the focus and the scroll alone, and is taken', async () => {
+    const onRequestTaken = vi.fn<(id: number) => void>()
+    const { container } = setupRequest('review', { focus: false, onRequestTaken })
+    await screen.findByText(en.review.title)
+    const ask = screen.getByRole('button', { name: 'test: request' })
+    await userEvent.click(ask)
+    expect(rowToggle(container, 'review')).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => {
+      expect(onRequestTaken).toHaveBeenCalledWith(1)
+    })
+    // A frame later the focus is still where the press left it, and nothing scrolled.
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    })
+    expect(ask).toHaveFocus()
+    expect(scroll).not.toHaveBeenCalled()
+  })
+
+  it('a request with focus: false leaves a row the student opened as it is', async () => {
+    const onRequestTaken = vi.fn<(id: number) => void>()
+    const { container } = setupRequest('review', { focus: false, onRequestTaken, unplacedCount: 1 })
+    await screen.findByText(en.review.title)
+    await userEvent.click(rowToggle(container, 'report'))
+    expect(rowToggle(container, 'report')).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'test: request' }))
+    await waitFor(() => {
+      expect(onRequestTaken).toHaveBeenCalledWith(1)
+    })
+    expect(rowToggle(container, 'report')).toHaveAttribute('aria-expanded', 'true')
+    expect(rowToggle(container, 'review')).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('expandTo="report" still opens the report on mount, with no request', async () => {

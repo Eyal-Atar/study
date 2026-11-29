@@ -74,10 +74,13 @@ function ReportRow({ expanded, onToggle, count, scrollOnMount }: RowProps & { co
 }
 
 // A row Archi was asked for (S40): each request has a new id, so the same row can be asked for again
-// after it was closed.
+// after it was closed. `focus: false` (S56, the review that opens by itself on a phone): the row opens
+// where it stands, with no scroll and no move of the focus, and only when no other row is open (the
+// student's own choice stays). Left out, it is true.
 export interface BannerRequest {
   row: 'review' | 'report'
   id: number
+  focus?: boolean
 }
 
 export interface CalendarBannerProps {
@@ -162,7 +165,10 @@ export function CalendarBanner({ unplacedCount, expandTo, request = null, onRequ
   const requestKnown = request !== null && (request.row === 'report' || review.data !== undefined || review.isError)
   if (request !== null && requestKnown && request.id !== handled) {
     setHandled(request.id)
-    if (request.row === 'review' ? count > 0 : unplacedCount > 0) {
+    const shown = request.row === 'review' ? count > 0 : unplacedCount > 0
+    if (shown && request.focus === false) {
+      if (open === null) setOpen(request.row)
+    } else if (shown) {
       setOpen(request.row)
       setFocusRow(request)
     }
