@@ -3,8 +3,10 @@
 from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from types import MappingProxyType
+from uuid import UUID
 
 import pytest
+from hypothesis import given
 
 from app.domain.planner import (
     DayAssignment,
@@ -21,6 +23,7 @@ from app.domain.planner import (
 )
 from app.domain.planner import assign as assign_module
 from tests.planner.factories import JLM, NOW, by_day, make_exam, make_profile, make_task
+from tests.planner.strategies import PROPERTY_SETTINGS, PlannerInputs, planner_inputs
 
 # make_profile(): one window, 07:00Z-15:00Z (480 minutes), and a budget of 240.
 # An exam on November 5 has study days November 1-3 (one rest day).
@@ -439,3 +442,306 @@ def test_fallback_says_why_the_guard_returned_the_fill_without_spread() -> None:
     kept = assign_days(wide, [early, late], both, NOW, spread=True)
     assert kept.unscheduled and kept.fallback is None
     assert assign_days(wide, [early, late], both, NOW).fallback is None
+
+
+# Task 7: new material takes at most 60% of a day in the paced pass, and no day of an
+# exam's window stays empty while a task is ready.
+
+PACED, RESCUE = assign_module._Pass.PACED, assign_module._Pass.RESCUE
+
+
+def _runs(
+    exams: Sequence[Exam],
+    tasks: Sequence[Task],
+    profile: Profile,
+    now: datetime = NOW,
+    busy: Sequence[Interval] = (),
+) -> tuple[assign_module._Context, list[assign_module._Day], assign_module._Progress]:
+    """The spread fill's last run, as assign_days's rerun loop ends it: its context, its
+    days and its progress."""
+    limits = assign_module._Limits(
+        daily=profile.daily_study_minutes, used=MappingProxyType({}), simulation_days=frozenset()
+    )
+    study = study_days(profile, exams, now, busy)
+    context = _context(exams, tasks, profile, now, busy)
+    excluded: frozenset[UUID] = frozenset()
+    while True:
+        days, progress = assign_module._run_days(context, study, limits, excluded)
+        if not progress.started:
+            return context, days, progress
+        dropped = min(progress.started.values(), key=lambda task: context.rank[task.exam_id])
+        excluded = excluded.union((dropped.id,))
+
+
+def _passes(
+    exams: Sequence[Exam], tasks: Sequence[Task], profile: Profile
+) -> dict[date, list[tuple[UUID, assign_module._Pass]]]:
+    """Only days that have items, each as (task_id, the pass that placed it) in order."""
+    _, days, progress = _runs(exams, tasks, profile)
+    return {
+        day.date: [
+            (item.task_id, pass_)
+            for item, pass_ in zip(day.items, progress.passes[day.index], strict=True)
+        ]
+        for day in days
+        if day.items
+    }
+
+
+def test_new_material_takes_at_most_sixty_percent_of_a_day_in_the_paced_pass() -> None:
+    """Test 1: a day of 240 in phase 1 (cap 144), four learns of 60 whose turn came and a
+    ready practice of 60: two learns (120) and the practice go in; the third (180) not."""
+    exam = make_exam(nov(4))  # study days November 1-2: phase 1 is November 1
+    learns = [make_task(exam, 60) for _ in range(4)]
+    practice = make_task(exam, 60, TaskKind.PRACTICE)
+    profile = make_profile()
+    result = _paced([exam], [*learns, practice], profile)
+    assert by_day(result) == {
+        nov(1): [(learns[0].id, 60), (learns[1].id, 60), (practice.id, 60)],
+        nov(2): [(learns[2].id, 60), (learns[3].id, 60)],
+    }
+    assert _context([exam], [*learns, practice], profile).new_cap[0] == 144
+    assert all(
+        pass_ is PACED
+        for items in _passes([exam], [*learns, practice], profile).values()
+        for _, pass_ in items
+    )
+
+
+def test_the_new_material_cap_is_soft() -> None:
+    """Test 2: the same day with no other work on the whole board: the paced pass stops
+    at the cap, and the rescue pass fills the day with learning."""
+    exam = make_exam(nov(3))  # one study day, November 1
+    learns = [make_task(exam, 60) for _ in range(4)]
+    profile = make_profile()
+    result = _paced([exam], learns, profile)
+    assert by_day(result) == {nov(1): [(learn.id, 60) for learn in learns]}
+    assert result.unscheduled == ()
+    assert _passes([exam], learns, profile)[nov(1)] == [
+        (learns[0].id, PACED),
+        (learns[1].id, PACED),
+        (learns[2].id, RESCUE),
+        (learns[3].id, RESCUE),
+    ]
+
+
+def test_the_cap_never_blocks_the_first_item_of_a_day() -> None:
+    """Test 3: a day of capacity 100 (cap 60) takes a learn of 90 in the paced pass."""
+    exam = make_exam(nov(3))  # one study day, November 1
+    learn = make_task(exam, 90)
+    profile = make_profile(daily_study_minutes=100)
+    assert _context([exam], [learn], profile).new_cap[0] == 60
+    assert _passes([exam], [learn], profile) == {nov(1): [(learn.id, PACED)]}
+
+
+def test_the_cap_follows_the_capacity_not_the_budget() -> None:
+    """Test 4: one window of 240 and a budget of 240 hold 190 (planning_capacity), so
+    the cap is 114: a second learn of 60 (120) waits for the rescue pass."""
+    profile = make_profile(wake_time=time(8), sleep_time=time(13))  # one window of 240
+    exam = make_exam(nov(3))  # one study day, November 1
+    learns = [make_task(exam, 60) for _ in range(2)]
+    (day,) = study_days(profile, [exam], NOW)
+    assert [window.minutes for window in day.windows] == [240]
+    assert planning_capacity([240], 240) == 190
+    assert _context([exam], learns, profile).new_cap[0] == 114
+    assert _passes([exam], learns, profile) == {
+        nov(1): [(learns[0].id, PACED), (learns[1].id, RESCUE)]
+    }
+
+
+def test_a_review_is_not_new_material() -> None:
+    """The cap counts learn only (controller ruling): a review of 90 and a learn of 90
+    (180 > 144) both go in the paced pass on the day of their line."""
+    exam = make_exam(nov(4))  # study days November 1-2: phase 1 is November 1
+    review = make_task(exam, 90, TaskKind.REVIEW)
+    learn = make_task(exam, 90)
+    assert _passes([exam], [review, learn], make_profile()) == {
+        nov(1): [(review.id, PACED), (learn.id, PACED)]
+    }
+
+
+def test_a_pulled_learn_is_not_capped() -> None:
+    """What a line pulls is exempt from the cap (controller ruling), so the literal
+    test 7 ("all the learning of the paced pass is under the cap") is false: on
+    November 1 the learning line places a learn of 60, then reaches a learn that waits
+    for a learn of 90 and pulls it, 150 > 144. The one waiting (210) is placed by the
+    line, so the cap holds it: it goes on November 2."""
+    exam = make_exam(nov(4))  # study days November 1-2: phase 1 is November 1
+    first = make_task(exam, 60)
+    head = make_task(exam, 90)
+    waiting = make_task(exam, 60, depends_on=head.id)
+    practice = make_task(exam, 60, TaskKind.PRACTICE)
+    tasks = [first, waiting, head, practice]
+    profile = make_profile()
+    assert _passes([exam], tasks, profile) == {
+        nov(1): [(first.id, PACED), (head.id, PACED), (practice.id, PACED)],
+        nov(2): [(waiting.id, PACED)],
+    }
+    context, days, progress = _runs([exam], tasks, profile)
+    assert sum(item.minutes for item in days[0].items if item.task_id != practice.id) == 150
+    assert context.new_cap[0] == 144
+    assert (0, head.id) not in progress.lined
+    assert {(0, first.id), (0, practice.id), (1, waiting.id)} <= progress.lined
+
+
+def test_a_part_of_a_started_learn_is_not_capped() -> None:
+    """A part of a started multi-day task is not placed by a line, so the cap does not
+    hold it: after the day's simulation (60), the next bite of a split learn (150 > 144)
+    goes in the paced pass."""
+    exam = make_exam(nov(4))  # study days November 1-2: the simulation goes on November 2
+    learn = make_task(exam, 300, bite_minutes=150)
+    simulation = make_task(exam, 60, TaskKind.SIMULATION)
+    profile = make_profile()
+    assert [index for index, _ in _context([exam], [learn, simulation], profile).simulations] == [1]
+    assert _passes([exam], [learn, simulation], profile) == {
+        nov(1): [(learn.id, PACED)],
+        nov(2): [(simulation.id, PACED), (learn.id, PACED)],
+    }
+
+
+def test_no_day_of_the_window_stays_empty_while_a_task_is_ready() -> None:
+    """Test 5: the practice line reaches the second practice only on November 4, so
+    November 3 would stay empty; the rule puts it there. Not on a day where a fixed
+    block took minutes."""
+    exam = make_exam(nov(8))  # study days November 1-6: phases 3/2/1
+    learn = make_task(exam, 60)
+    first, second = (make_task(exam, 60, TaskKind.PRACTICE, depends_on=learn.id) for _ in range(2))
+    tasks = [learn, first, second]
+    profile = make_profile()
+    plain = {
+        nov(1): [(learn.id, 60)],
+        nov(2): [(first.id, 60)],
+    }
+    assert by_day(_paced([exam], tasks, profile)) == plain | {nov(3): [(second.id, 60)]}
+    assert _passes([exam], tasks, profile)[nov(3)] == [(second.id, PACED)]
+    # A fixed block took 30 minutes of November 3: the day keeps its line, and the
+    # practice goes on November 4, where its line reaches it.
+    fixed = assign_days(profile, [exam], tasks, NOW, used={nov(3): 30}, spread=True)
+    assert by_day(fixed) == plain | {nov(4): [(second.id, 60)]}
+
+
+def test_no_empty_day_does_not_pull_a_final_review_before_its_zone() -> None:
+    """Test 5: a final review alone on the board waits for its zone (November 9-10):
+    November 1-8 stay empty."""
+    exam = make_exam(nov(12))  # study days November 1-10: phase 3 is November 9-10
+    final = make_task(exam, 60, TaskKind.FINAL_REVIEW, topic_weight=2)
+    context = _context([exam], [final], make_profile())
+    assert context.lines[(exam.id, "F")][7:9] == (0, 30)
+    assert by_day(_paced([exam], [final], make_profile())) == {nov(9): [(final.id, 60)]}
+
+
+def _names(result: DayAssignment, tasks: dict[str, Task]) -> dict[date, list[str]]:
+    """Every day of the result as the sorted names of its items."""
+    names = {task.id: name for name, task in tasks.items()}
+    return {
+        plan.day.date: sorted(names[item.task_id] for item in plan.items) for plan in result.days
+    }
+
+
+def test_the_worked_example_of_one_exam() -> None:
+    """Test 6: the table of chapter 4, one exam."""
+    profile, exam, tasks, now = _worked_example()
+    result = assign_days(profile, [exam], list(tasks.values()), now, spread=True)
+    assert result.unscheduled == ()
+    assert result.fallback is None
+    table = {
+        6: ["rev"],
+        7: ["L1"],
+        8: ["P1a"],
+        9: ["L2", "P1b", "R11"],
+        10: ["L3", "P3"],
+        11: ["P2", "R12"],
+        12: ["R13"],
+        13: ["F2", "F3"],
+        14: ["S1"],
+        15: ["F1", "SR1"],
+    }
+    assert _names(result, tasks) == {
+        date(2026, 12, day): sorted(names) for day, names in table.items()
+    }
+
+
+def test_the_worked_example_of_two_exams() -> None:
+    """Test 6: the table of chapter 4, two exams. A keeps the three first recalls and
+    F2 of its rounds; B (December 22) has 15 study days: three first recalls, three
+    final reviews and two second recalls (weight 3 and up)."""
+    profile, exam, tasks, now = _worked_example()
+    for name in ("F1", "F3"):
+        del tasks[name]  # A's rounds: F1 (105) does not go in the 90 left, F2 does
+    second = make_exam(date(2026, 12, 22), difficulty=3)
+
+    def add(name: str, minutes: int, kind: TaskKind, **fields: object) -> Task:
+        task = make_task(second, minutes, kind, **fields)
+        tasks[name] = task
+        return task
+
+    add("B.rev", 30, TaskKind.REVIEW)
+    learns: dict[int, Task] = {}
+    for topic, weight in ((1, 4), (2, 3), (3, 2)):
+        learns[topic] = add(f"B.L{topic}", 60, TaskKind.LEARN, topic_weight=weight)
+        add(f"B.P{topic}", 60, TaskKind.PRACTICE, topic_weight=weight, depends_on=learns[topic].id)
+    simulation = add("B.S1", 150, TaskKind.SIMULATION)
+    add("B.SR1", 60, TaskKind.SIMULATION_REVIEW, depends_on=simulation.id)
+    recalls: dict[int, Task] = {}
+    for topic, weight in ((1, 4), (2, 3), (3, 2)):
+        recalls[topic] = add(
+            f"B.R1{topic}",
+            20,
+            TaskKind.RECALL,
+            topic_weight=weight,
+            depends_on=learns[topic].id,
+            gap_days=2,
+        )
+    for topic, weight in ((1, 4), (2, 3), (3, 2)):
+        add(f"B.F{topic}", 30 + 15 * weight, TaskKind.FINAL_REVIEW, topic_weight=weight)
+    for topic, weight in ((1, 4), (2, 3)):
+        add(
+            f"B.R2{topic}",
+            20,
+            TaskKind.RECALL,
+            topic_weight=weight,
+            depends_on=recalls[topic].id,
+            gap_days=5,
+        )
+    result = assign_days(profile, [exam, second], list(tasks.values()), now, spread=True)
+    assert result.unscheduled == ()
+    assert result.fallback is None
+    table = {
+        6: ["rev", "B.rev"],
+        7: ["L1"],
+        8: ["P1a", "B.L1"],
+        9: ["P1b", "L2", "R11"],
+        10: ["B.P1", "L3", "B.R11"],
+        11: ["P2", "B.L2", "R12"],
+        12: ["B.P2", "B.L3", "R13"],
+        13: ["P3", "B.R12", "F2"],
+        14: ["S1", "B.R13"],
+        15: ["SR1", "B.R21"],
+        16: ["B.P3"],
+        17: [],
+        18: ["B.R22", "B.F3", "B.F2"],
+        19: ["B.S1"],
+        20: ["B.SR1", "B.F1"],
+    }
+    assert _names(result, tasks) == {
+        date(2026, 12, day): sorted(names) for day, names in table.items()
+    }
+
+
+@PROPERTY_SETTINGS
+@given(planner_inputs())
+def test_a_line_keeps_learning_under_the_cap(inputs: PlannerInputs) -> None:
+    """Test 7, as the controller restated it: with spread, every learn a pace line placed
+    (progress.lined) that is not its day's first item leaves the day's learning, up to
+    and including it, at most the day's cap. A pull, a part of a started task and the
+    later passes are not held (test_a_pulled_learn_is_not_capped)."""
+    profile, exams, tasks, now, busy = inputs
+    context, days, progress = _runs(exams, tasks, profile, now, busy)
+    for day in days:
+        learning = 0
+        for position, item in enumerate(day.items):
+            if context.by_id[item.task_id].kind is not TaskKind.LEARN:
+                continue
+            learning += item.minutes
+            if position > 0 and (day.index, item.task_id) in progress.lined:
+                assert learning <= context.new_cap[day.index]

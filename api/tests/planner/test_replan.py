@@ -139,8 +139,10 @@ def test_an_earlier_exam_date_moves_only_late_blocks() -> None:
 
 def test_a_lower_daily_budget_releases_the_end_of_the_day() -> None:
     exam = make_exam(nov(5))
-    a = make_task(exam, 120)
-    b = make_task(exam, 120)
+    # Reviews, not learns: a whole plan caps a day's learning (S47), and both blocks
+    # stay on November 1.
+    a = make_task(exam, 120, TaskKind.REVIEW)
+    b = make_task(exam, 120, TaskKind.REVIEW)
     existing = board(make_profile(), [exam], [a, b])
     assert [block.interval.start.date() for block in existing] == [nov(1), nov(1)]
     result = replan(make_profile(daily_study_minutes=180), [exam], [a, b], existing, NOW)

@@ -119,6 +119,10 @@ _NEVER_FALL: Final = frozenset(
 PHASE_LEARN_END_PERCENT: Final = 50
 PHASE_PRACTICE_END_PERCENT: Final = 80
 
+# In the paced pass, the learning a pace line places takes at most this percent of a
+# day's planning capacity, so a day with other work is not a wall of one topic (S47).
+NEW_MATERIAL_DAY_PERCENT: Final = 60
+
 
 class _Tier(IntEnum):
     """The layers of the todo tasks, in the order a pass offers them."""
@@ -191,6 +195,7 @@ class _Day:
     # The capacity rule takes the simulation apart from the other items.
     simulation: int | None = None  # the minutes of the day's simulation, if it has one
     regular: list[int] = field(default_factory=list)  # the minutes of the other items
+    new: int = 0  # the minutes of new material (learn) on the day, parts included
 
     def __post_init__(self) -> None:
         self.budget = self.limit
@@ -299,6 +304,13 @@ class _Context:
     # (exam, class) -> the minutes of the class due by the end of each day index
     # (_lines); an exam's class with no kept minutes has none.
     lines: Mapping[tuple[UUID, str], tuple[int, ...]]
+    # Exam -> the day index its final review's zone starts on (_lines); an exam with no
+    # kept final review has none.
+    final_from: Mapping[UUID, int]
+    daily: int  # daily_study_minutes: a day whose limit is less holds a fixed block
+    # Day index -> the most new material (learn) a pace line puts on it once it holds an
+    # item: NEW_MATERIAL_DAY_PERCENT of its planning capacity (_over_new_cap).
+    new_cap: tuple[int, ...]
 
 
 @dataclass(slots=True)
@@ -316,6 +328,11 @@ class _Progress:
     last: dict[UUID, int] = field(default_factory=dict)  # task -> its latest day so far
     # (exam, class) -> the minutes of the class placed so far, parts included.
     class_minutes: dict[tuple[UUID, str], int] = field(default_factory=dict)
+    # Day index -> the pass that placed each of the day's items, in the order of its items.
+    passes: dict[int, list[_Pass]] = field(default_factory=dict)
+    current: _Pass = _Pass.RESCUE  # the pass that runs now (_run_days sets it)
+    # (day index, task) of each item a pace line placed (_due), not a pull or a part.
+    lined: set[tuple[int, UUID]] = field(default_factory=set)
 
 
 def assign_days(
@@ -488,6 +505,7 @@ def _run_days(
     progress = _Progress(excluded=excluded)
     active = [day for day in days if day.windows]
     for pass_ in _SPREAD_PASSES if context.spread else _PLAIN_PASSES:
+        progress.current = pass_
         if pass_ is _Pass.FINALS_BACK:
             _rescue_finals(context, progress, active)
             continue
@@ -603,10 +621,10 @@ def _prepare(
         first,
         positions if spread else None,
     )
-    lines = (
+    lines, final_from = (
         _lines(ranked, todo, tier, dependencies, capacity, positions, bounds, reserved)
         if spread
-        else {}
+        else ({}, {})
     )
     return _Context(
         todo=todo,
@@ -646,6 +664,9 @@ def _prepare(
         ),
         spread=spread,
         lines=MappingProxyType(lines),
+        final_from=MappingProxyType(final_from),
+        daily=profile.daily_study_minutes,
+        new_cap=tuple(minutes * NEW_MATERIAL_DAY_PERCENT // 100 for minutes in capacity),
     )
 
 
@@ -810,9 +831,10 @@ def _lines(
     positions: Mapping[UUID, tuple[int, ...]],
     bounds: Mapping[UUID, tuple[int, int]],
     reserved: Mapping[UUID, int],
-) -> dict[tuple[UUID, str], tuple[int, ...]]:
+) -> tuple[dict[tuple[UUID, str], tuple[int, ...]], dict[UUID, int]]:
     """The pace lines of each exam's kept learning, practice and final review (step 8
-    of S47), on its study days (positions) and phases (bounds).
+    of S47), on its study days (positions) and phases (bounds); and the day index each
+    final review zone starts on.
 
     Each day's capacity is shared by difficulty (_share_day, as exam_budgets does) among
     the exams it is a study day of that have core work. Learning follows its share over
@@ -842,6 +864,7 @@ def _lines(
             for exam, minutes in zip(sharing, split, strict=True):
                 shares[exam.id][index] = minutes
     lines: dict[tuple[UUID, str], tuple[int, ...]] = {}
+    final_from: dict[UUID, int] = {}
     for exam in ranked:
         own, (b1, b2), share = positions[exam.id], bounds[exam.id], shares[exam.id]
         if not own:
@@ -857,7 +880,8 @@ def _lines(
             while start > 0 and sum(free[index] for index in own[start:]) < total:
                 start -= 1
             lines[(exam.id, _Class.FINAL)] = _line(count, own[start:], free, total)
-    return lines
+            final_from[exam.id] = own[start]
+    return lines, final_from
 
 
 def _free_room(
@@ -1106,40 +1130,72 @@ def _fill_day(context: _Context, progress: _Progress, day: _Day, pass_: _Pass) -
 
 def _fill_day_paced(context: _Context, progress: _Progress, day: _Day) -> None:
     """The paced pass on one day (step 10 of S47): the day's kept simulation first, then
-    what is due, exam by exam (_next_due), until nothing is."""
+    what is due, exam by exam (_next_due), until nothing is; and then, on a day still
+    empty, one task that is ready (_fill_empty_day)."""
     _place_simulation(context, progress, day, _Pass.PACED)
+    # The loop ends: every choice is a task with no item on this day yet (_is_candidate
+    # wants a task not placed at all, _next_part one the day does not hold) and at least
+    # a minute, and placing it gives the task an item here; so a day takes at most one
+    # choice per todo task.
     while (choice := _next_due(context, progress, day)) is not None:
-        task, minutes = choice
+        task, minutes, by_line = choice
         _place(progress, day, task, minutes)
+        if by_line:
+            progress.lined.add((day.index, task.id))
+    _fill_empty_day(context, progress, day)
 
 
-def _next_due(context: _Context, progress: _Progress, day: _Day) -> tuple[Task, int] | None:
+def _fill_empty_day(context: _Context, progress: _Progress, day: _Day) -> None:
+    """No empty day (step 12 of S47): a day the paced pass left empty, where no fixed
+    block took minutes (its limit is the daily budget), takes the first kept task that
+    is ready and goes in, exam by exam in rank order: learning, then practice (on a day
+    after its prerequisite's last day), then a final review on a day of its zone. One
+    task only, whose line has not reached it yet: the lines catch up on the next days."""
+    if day.items or day.limit != context.daily:
+        return
+    for exam in context.exams:
+        for cls in (_Class.LEARN, _Class.PRACTICE, _Class.FINAL):
+            if cls is _Class.FINAL and day.index < context.final_from.get(
+                exam.exam_id, len(context.dates)
+            ):
+                continue  # a final review never comes before its zone
+            choice = _first_fitting(
+                context, progress, day, exam.by_class[cls], strict=cls is _Class.PRACTICE
+            )
+            if choice is not None:
+                task, minutes = choice
+                _place(progress, day, task, minutes)
+                return
+
+
+def _next_due(context: _Context, progress: _Progress, day: _Day) -> tuple[Task, int, bool] | None:
     """The first kept task that has minutes to place today in the paced pass, exam by
     exam in rank order: the exam's ready reviews, its started multi-day tasks, what its
     kept simulations wait for (_pull_for_simulations), a ready recall, and then the
     learning, final review and practice that their lines reached. Practice goes only on
     a day after its prerequisite's last day, so a topic's learning and practice meet on
-    two days."""
+    two days. The flag says whether a pace line placed the task (_due), not a pull."""
     for exam in context.exams:
         choice = (
             _first_fitting(context, progress, day, exam.reviews[_Tier.KEPT])
             or _next_part(context, progress, day, exam.exam_id)
             or _pull_for_simulations(context, progress, day, exam)
             or _first_fitting(context, progress, day, exam.by_class[_Class.RECALL])
-            or _due(context, progress, day, exam, _Class.LEARN)
-            or _due(context, progress, day, exam, _Class.FINAL)
-            or _due(context, progress, day, exam, _Class.PRACTICE)
         )
         if choice is not None:
-            return choice
+            return (*choice, False)
+        for cls in (_Class.LEARN, _Class.FINAL, _Class.PRACTICE):
+            due = _due(context, progress, day, exam, cls)
+            if due is not None:
+                return due
     return None
 
 
 def _due(
     context: _Context, progress: _Progress, day: _Day, exam: _ExamTasks, cls: _Class
-) -> tuple[Task, int] | None:
+) -> tuple[Task, int, bool] | None:
     """The exam's next task of the class, with its minutes today, if the class's line
-    reached it.
+    reached it; the flag is False for a task it pulled.
 
     The next task is the first in order that is ready and goes in today. With done the
     minutes of the class placed so far, and m what it would place today, it is due when
@@ -1152,7 +1208,11 @@ def _due(
     a prerequisite not finished yet pulls the head of its chain (_pull): what a task
     whose turn came waits for comes first. The practice line does not pull learning,
     which keeps its own, faster line. When nothing is pulled, the next task of the
-    class is tried, as for any task that is not ready."""
+    class is tried, as for any task that is not ready.
+
+    A learn the line places stays within the day's cap on new material (_over_new_cap);
+    when it would go over it, the next learn that fits is tried, as for a task that does
+    not go in. What a line pulls is not capped: something waits for it."""
     line = context.lines.get((exam.exam_id, cls))
     if line is None:
         return None
@@ -1169,7 +1229,7 @@ def _due(
             if pulled is not None and not (
                 cls is _Class.PRACTICE and _CLASS.get(pulled[0].kind) is _Class.LEARN
             ):
-                return pulled
+                return (*pulled, False)
         if not _is_candidate(context, progress, day, task, strict=strict):
             continue
         minutes = _fitting_minutes(context, day, task)
@@ -1177,8 +1237,22 @@ def _due(
             continue
         if done > 0 and 2 * done + minutes > 2 * reached:
             return None
-        return task, minutes
+        if _over_new_cap(context, day, task, minutes):
+            continue  # the cap is room: a later, shorter learn may still go in
+        return task, minutes, True
     return None
+
+
+def _over_new_cap(context: _Context, day: _Day, task: Task, minutes: int) -> bool:
+    """Whether a learn of these minutes would take the day's new material over its cap
+    (NEW_MATERIAL_DAY_PERCENT of its capacity). Only a pace line follows it (_due): the
+    cap never blocks the first item of a day, nor a pull, a part of a started task, or a
+    later pass, so it moves learning to another day but never reports it."""
+    return (
+        task.kind is TaskKind.LEARN
+        and bool(day.items)
+        and day.new + minutes > context.new_cap[day.index]
+    )
 
 
 def _is_blocked(context: _Context, progress: _Progress, day: _Day, task: Task) -> bool:
@@ -1213,7 +1287,8 @@ def _pull(context: _Context, progress: _Progress, day: _Day, task: Task) -> tupl
     """The head of the chain the task waits for (the first unfinished task up it), with
     its minutes today, if it is kept, not a simulation, not a started multi-day task, a
     candidate today and goes in. It goes in apart from its own class's line, and
-    without the day's wait of the paced practice."""
+    without the day's wait of the paced practice and the day's cap on new material:
+    something waits for it, and capping it would stall the chain."""
     chain = _pending(context, progress, task)
     if not chain:
         return None
@@ -1334,11 +1409,17 @@ def _next_part(
 
 
 def _first_fitting(
-    context: _Context, progress: _Progress, day: _Day, tasks: Sequence[Task]
+    context: _Context,
+    progress: _Progress,
+    day: _Day,
+    tasks: Sequence[Task],
+    *,
+    strict: bool = False,
 ) -> tuple[Task, int] | None:
-    """The first of these tasks that is ready and goes in today, with its minutes."""
+    """The first of these tasks that is ready and goes in today, with its minutes
+    (strict: see _is_ready)."""
     for task in tasks:
-        if _is_candidate(context, progress, day, task):
+        if _is_candidate(context, progress, day, task, strict=strict):
             minutes = _fitting_minutes(context, day, task)
             if minutes:
                 return task, minutes
@@ -1408,10 +1489,13 @@ def _place(progress: _Progress, day: _Day, task: Task, minutes: int) -> None:
         DayItem(task_id=task.id, minutes=minutes),
         simulation=task.kind is TaskKind.SIMULATION,
     )
+    progress.passes.setdefault(day.index, []).append(progress.current)
     cls = _CLASS.get(task.kind)
     if cls is not None:
         key = (task.exam_id, cls)
         progress.class_minutes[key] = progress.class_minutes.get(key, 0) + minutes
+    if task.kind is TaskKind.LEARN:
+        day.new += minutes
     placed = progress.placed.get(task.id, 0) + minutes
     progress.placed[task.id] = placed
     last = max(progress.last.get(task.id, day.index), day.index)
