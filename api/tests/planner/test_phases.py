@@ -1,7 +1,7 @@
 """The phases and pace lines of a whole plan (S47 Task 6): assign_days with spread."""
 
 from collections.abc import Sequence
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from types import MappingProxyType
 
 import pytest
@@ -9,6 +9,7 @@ import pytest
 from app.domain.planner import (
     DayAssignment,
     Exam,
+    FillFallback,
     Interval,
     Profile,
     StudyWindow,
@@ -44,10 +45,34 @@ def _context(
     return assign_module._prepare(profile, exams, tasks, days, {}, {}, spread=True)
 
 
+def _plain_context(exams: Sequence[Exam], tasks: Sequence[Task]) -> assign_module._Context:
+    """What assign_days prepares without spread, on make_profile()."""
+    profile = make_profile()
+    limits = assign_module._Limits(
+        daily=profile.daily_study_minutes, used=MappingProxyType({}), simulation_days=frozenset()
+    )
+    days = assign_module._new_days(study_days(profile, exams, NOW), limits)
+    return assign_module._prepare(profile, exams, tasks, days, {}, {})
+
+
 def _spread(
     exams: Sequence[Exam], tasks: Sequence[Task], profile: Profile | None = None
 ) -> DayAssignment:
     return assign_days(profile or make_profile(), exams, tasks, NOW, spread=True)
+
+
+def _paced(exams: Sequence[Exam], tasks: Sequence[Task], profile: Profile) -> DayAssignment:
+    """The spread fill on its own, before the guard of assign_days may replace it; and
+    assign_days returns it."""
+    limits = assign_module._Limits(
+        daily=profile.daily_study_minutes, used=MappingProxyType({}), simulation_days=frozenset()
+    )
+    study = study_days(profile, exams, NOW)
+    alone = assign_module._fill(_context(exams, tasks, profile), profile, study, limits)
+    result = assign_days(profile, exams, tasks, NOW, spread=True)
+    assert result.fallback is None
+    assert (result.days, result.unscheduled) == (alone.days, alone.unscheduled)
+    return alone
 
 
 # 1. The phases.
@@ -256,6 +281,9 @@ def test_simulations_spread_from_the_second_phase() -> None:
     assert assign_module._phase_bounds(34)[0] == 17
     context = _context([exam], [*simulations, *reviews], profile)
     assert context.simulations == tuple(zip((22, 27, 32), simulations, strict=True))
+    # end - (2 * 3 - 1) = 27 >= b1 (fix 7): the start stays b1. Without spread, today's.
+    plain = _plain_context([exam], [*simulations, *reviews])
+    assert [index for index, _ in plain.simulations] == [10, 21, 32]
 
 
 # 8. Two exams: once the first exam's days are over, every minute goes to the second.
@@ -271,3 +299,143 @@ def test_after_the_first_exam_the_second_takes_whole_days() -> None:
     # the second's alone (240 each).
     assert context.lines[(second.id, "L")][:6] == (120, 240, 480, 720, 960, 960)
     assert context.lines[(first.id, "L")][:2] == (60, 60)
+
+
+# The fix round of Task 6: what a task whose turn came waits for comes first, and the
+# guard is counted. Each board: one window of 480 a day, now = NOW (November 1), and
+# an exam with d study days on November 1 + d + 1. A chain: each task waits for the one
+# before it.
+
+
+def _exam_in(days: int) -> Exam:
+    """An exam with this many study days from November 1 (one rest day)."""
+    return make_exam(NOW.date() + timedelta(days=days + 1))
+
+
+def _chain(exam: Exam, *kinds: TaskKind, minutes: int = 60) -> list[Task]:
+    tasks: list[Task] = []
+    for kind in kinds:
+        depends_on = tasks[-1].id if tasks else None
+        tasks.append(make_task(exam, minutes, kind, depends_on=depends_on))
+    return tasks
+
+
+LEARN, PRACTICE = TaskKind.LEARN, TaskKind.PRACTICE
+
+
+def test_a_simulation_pulls_the_chain_it_waits_for() -> None:
+    """Fix 1: the simulation's reserved day comes early enough for its review, and from
+    r - k on, it pulls the head of the chain it waits for."""
+    exam = _exam_in(4)
+    l1, p2, l3, p4 = _chain(exam, LEARN, PRACTICE, LEARN, PRACTICE)
+    s5 = make_task(exam, 150, TaskKind.SIMULATION, depends_on=p4.id)
+    r6 = make_task(exam, 60, TaskKind.SIMULATION_REVIEW, depends_on=s5.id)
+    result = _paced([exam], [l1, p2, l3, p4, s5, r6], make_profile(daily_study_minutes=180))
+    assert by_day(result) == {
+        nov(1): [(l1.id, 60), (p2.id, 60), (l3.id, 60)],
+        nov(2): [(p4.id, 60)],
+        nov(3): [(s5.id, 150)],
+        nov(4): [(r6.id, 60)],
+    }
+    assert result.unscheduled == ()
+
+
+def test_a_chain_at_full_load_moves_with_its_fastest_line() -> None:
+    """Fix 2: the learning line reaches a learn that waits for a practice; that
+    practice goes in first, so each day holds a learn and its practice."""
+    exam = _exam_in(4)
+    tasks = _chain(exam, *(LEARN, PRACTICE) * 4)
+    result = _paced([exam], tasks, make_profile(daily_study_minutes=120))
+    assert by_day(result) == {
+        nov(day + 1): [(tasks[2 * day].id, 60), (tasks[2 * day + 1].id, 60)] for day in range(4)
+    }
+    assert result.unscheduled == ()
+
+
+def test_two_simulations_in_a_chain() -> None:
+    """Fix 3: the spread starts early enough for two simulations and their reviews."""
+    exam = _exam_in(5)
+    l1, p2, l3, p4 = _chain(exam, LEARN, PRACTICE, LEARN, PRACTICE)
+    s5 = make_task(exam, 150, TaskKind.SIMULATION, depends_on=p4.id)
+    r6 = make_task(exam, 60, TaskKind.SIMULATION_REVIEW, depends_on=s5.id)
+    s7 = make_task(exam, 150, TaskKind.SIMULATION, depends_on=r6.id)
+    r8 = make_task(exam, 60, TaskKind.SIMULATION_REVIEW, depends_on=s7.id)
+    result = _paced([exam], [l1, p2, l3, p4, s5, r6, s7, r8], make_profile())
+    assert by_day(result) == {
+        nov(1): [(l1.id, 60), (p2.id, 60), (l3.id, 60), (p4.id, 60)],
+        nov(2): [(s5.id, 150)],
+        nov(3): [(r6.id, 60)],
+        nov(4): [(s7.id, 150)],
+        nov(5): [(r8.id, 60)],
+    }
+    assert result.unscheduled == ()
+
+
+# Fix 5, the practice line does not pull learning: the first days of the worked example
+# stay rev, L1, P1a (test_the_first_days_of_the_worked_example).
+
+
+def test_a_simulation_up_the_chain_is_not_pulled() -> None:
+    """Fix 6: a learn whose turn came waits for a simulation review that waits for a
+    simulation not placed yet: nothing is pulled, and the day goes on as usual."""
+    exam = _exam_in(6)
+    simulation = make_task(exam, 120, TaskKind.SIMULATION)
+    review = make_task(exam, 60, TaskKind.SIMULATION_REVIEW, depends_on=simulation.id)
+    waiting = make_task(exam, 60, depends_on=review.id)
+    free = make_task(exam, 60)
+    result = _paced([exam], [waiting, free, simulation, review], make_profile())
+    context = _context([exam], [waiting, free, simulation, review], make_profile())
+    ((reserved, _),) = context.simulations
+    assert by_day(result)[nov(1)] == [(free.id, 60)]
+    assert by_day(result)[context.dates[reserved]] == [(simulation.id, 120)]
+    assert result.unscheduled == ()
+
+
+def test_the_spread_of_simulations_starts_early_enough_for_their_reviews() -> None:
+    """Fix 7: start = min(b1, max(0, end - (2c - 1))) when a review waits for the last
+    simulation; the review day of the same exam does not block its next simulation."""
+    six = _exam_in(6)  # b1 = 3, end = 4: start 0
+    simulations = [make_task(six, 150, TaskKind.SIMULATION) for _ in range(3)]
+    reviews = [
+        make_task(six, 60, TaskKind.SIMULATION_REVIEW, depends_on=simulation.id)
+        for simulation in simulations
+    ]
+    tasks = [*simulations, *reviews]
+    context = _context([six], tasks, make_profile())
+    assert context.simulations == tuple(zip((1, 3, 4), simulations, strict=True))
+    assert _spread([six], tasks).unscheduled == ()
+    # Without spread the days are those of today (here the same: today starts at 0).
+    assert [index for index, _ in _plain_context([six], tasks).simulations] == [1, 3, 4]
+
+    five = _exam_in(5)  # end = 3, end - 3 = 0
+    pair = [make_task(five, 150, TaskKind.SIMULATION) for _ in range(2)]
+    pair_reviews = [make_task(five, 60, TaskKind.SIMULATION_REVIEW, depends_on=s.id) for s in pair]
+    context = _context([five], [*pair, *pair_reviews], make_profile())
+    assert [index for index, _ in context.simulations] == [1, 3]
+
+
+def test_fallback_says_why_the_guard_returned_the_fill_without_spread() -> None:
+    """Fix 8: the review board of Task 5 with B's practice: today's fill reports nothing;
+    the board of step 13 reports in both fills and the spread stays; and without spread
+    there is never a fallback."""
+    profile = make_profile(wake_time=time(8), sleep_time=time(14), daily_study_minutes=300)
+    a, b = make_exam(nov(3)), make_exam(nov(5))
+    learn = make_task(a, 140)
+    practice = make_task(a, 130, TaskKind.PRACTICE, depends_on=learn.id)
+    b_practice = make_task(b, 120, TaskKind.PRACTICE)
+    tasks = [learn, practice, b_practice]
+    assert assign_days(profile, [a, b], tasks, NOW, spread=True).fallback is (
+        FillFallback.BASE_REPORTS_NONE
+    )
+    assert assign_days(profile, [a, b], tasks, NOW).fallback is None
+
+    early, late = make_exam(nov(3), difficulty=5), make_exam(nov(3), difficulty=3)
+    a_learn = make_task(early, 160)
+    a_practice = make_task(early, 240, TaskKind.PRACTICE, depends_on=a_learn.id)
+    b_learn = make_task(late, 30)
+    b_custom = make_task(late, 60, TaskKind.CUSTOM, depends_on=b_learn.id)
+    wide = make_profile(daily_study_minutes=480)
+    both = [a_learn, a_practice, b_learn, b_custom]
+    kept = assign_days(wide, [early, late], both, NOW, spread=True)
+    assert kept.unscheduled and kept.fallback is None
+    assert assign_days(wide, [early, late], both, NOW).fallback is None

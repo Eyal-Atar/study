@@ -94,6 +94,7 @@ def plan(
         unscheduled=assignment.unscheduled,
         warnings=assignment.warnings,
         shortfalls=_shortfalls(profile, exams, state, now, assignment, held, layer),
+        fallback=assignment.fallback,
     )
 
 

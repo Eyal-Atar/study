@@ -55,7 +55,7 @@ place.
 
 import datetime as dt
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum, IntEnum, StrEnum
 from types import MappingProxyType
 from typing import Final
@@ -78,6 +78,7 @@ from app.domain.planner.model import (
     DayItem,
     DayPlan,
     Exam,
+    FillFallback,
     PlannerInputError,
     PlanWarning,
     Profile,
@@ -265,6 +266,7 @@ class _Context:
     """What the day loop needs, fixed before the first day."""
 
     todo: tuple[Task, ...]  # in input order
+    by_id: Mapping[UUID, Task]  # todo task id -> the task
     # The simulations that were kept a day, as (day index, simulation), by day. No
     # two share a day, so the day alone orders them.
     simulations: tuple[tuple[int, Task], ...]
@@ -345,8 +347,9 @@ def assign_days(
     (see _demote), and the kept work spreads over the exam's phases along its pace
     lines before the rescue pass (see the module docstring). When that leaves core work
     in the report, the fill without spread is returned instead if it reports none, or
-    less of the kinds that never fall (_prefer_base). Without spread, as for a single
-    task (place_task), the work goes in the next free place, in its order.
+    less of the kinds that never fall (_prefer_base), and its fallback says which
+    (FillFallback); otherwise fallback is None. Without spread, as for a single task
+    (place_task), the work goes in the next free place, in its order.
     """
     _check_input(exams, tasks)
     # study_days rejects a naive now, even when there is nothing to plan.
@@ -397,8 +400,15 @@ def assign_days(
         optional_layer,
     )
     base = _fill(base_context, profile, study, limits)
-    if _prefer_base(spread_core, spread_fixed, *_reported(base_context, base)):
-        return base
+    base_core, base_fixed = _reported(base_context, base)
+    if _prefer_base(spread_core, spread_fixed, base_core, base_fixed):
+        # Never silent: the result says which condition returned the fill without spread.
+        reason = (
+            FillFallback.BASE_REPORTS_NONE
+            if base_core == 0
+            else FillFallback.BASE_REPORTS_LESS_FIXED
+        )
+        return replace(base, fallback=reason)
     return result
 
 
@@ -582,7 +592,17 @@ def _prepare(
         for exam_id, own in positions.items()
         if spread and bounds[exam_id][0] < len(own)
     }
-    reserved = _reserve_simulations(ranked, todo, days, eligible, dependencies, usable, tier, first)
+    reserved = _reserve_simulations(
+        ranked,
+        todo,
+        days,
+        eligible,
+        dependencies,
+        usable,
+        tier,
+        first,
+        positions if spread else None,
+    )
     lines = (
         _lines(ranked, todo, tier, dependencies, capacity, positions, bounds, reserved)
         if spread
@@ -590,6 +610,7 @@ def _prepare(
     )
     return _Context(
         todo=todo,
+        by_id=MappingProxyType({task.id: task for task in todo}),
         simulations=tuple(
             sorted(
                 ((reserved[task.id], task) for task in simulations if task.id in reserved),
@@ -889,20 +910,27 @@ def _reserve_simulations(
     usable: Callable[[Task], tuple[int, ...]],
     tier: Mapping[UUID, _Tier],
     first: Mapping[UUID, int],
+    positions: Mapping[UUID, tuple[int, ...]] | None = None,
 ) -> dict[UUID, int]:
     """A day of its own for each simulation that can have one: simulation -> day index.
 
     The simulations of an exam spread evenly over its eligible days, in input order,
     from the position among them that first gives (with spread, the exam's second
     phase; without it, the first day). The last one aims at the last of them, or at
-    the one before when a task of its
-    layer waits for it (its review, say), so that task gets a later day too. When the
-    aimed day is already kept or cannot hold the simulation, the search goes forward,
-    then back, then to the last day. The search skips the days a simulation may not
-    use (usable: those up to its after day). Earlier exams choose first, and the core
-    simulations of every exam before the optional ones, so an optional simulation
-    never moves a core one. A simulation never falls, and a core task that fell is
-    still core here: it may yet go in.
+    the one before when a task of its layer waits for it (its review, say), so that
+    task gets a later day too. When the aimed day is already kept or cannot hold the
+    simulation, the search goes forward, then back, then to the last day. The search
+    skips the days a simulation may not use (usable: those up to its after day).
+    Earlier exams choose first, and the core simulations of every exam before the
+    optional ones, so an optional simulation never moves a core one. A simulation never
+    falls, and a core task that fell is still core here: it may yet go in.
+
+    With spread (positions: each exam's study days, step 6 of S47), two more rules. When
+    a task waits for the last simulation, the spread starts early enough that each
+    simulation and each task waiting for it has a day. And when a task waits for a
+    simulation, the exam's study day after the simulation's day is marked as its exam's
+    (the review day, one map for this call): another exam's simulation looks first for
+    a day that is not marked, and takes a marked one only when none is left.
     """
 
     def layer(task_id: UUID) -> _Tier:
@@ -910,6 +938,7 @@ def _reserve_simulations(
 
     reserved: dict[UUID, int] = {}
     kept: set[int] = set()  # only tested for membership
+    review_days: dict[int, UUID] = {}  # with spread: review day -> the exam it is kept for
     for level in (_Tier.KEPT, _Tier.OPTIONAL):
         awaiting = {
             prerequisite
@@ -933,8 +962,18 @@ def _reserve_simulations(
                 awaiting,
                 reserved,
                 kept,
+                None if positions is None else _ReviewDays(review_days, positions[exam.id]),
             )
     return reserved
+
+
+@dataclass(frozen=True, slots=True)
+class _ReviewDays:
+    """With spread, for one exam's simulations: the review days marked so far (day index
+    -> exam), shared by the whole reservation, and the exam's study days."""
+
+    owner: dict[int, UUID]
+    study: tuple[int, ...]
 
 
 def _reserve_exam(
@@ -946,31 +985,66 @@ def _reserve_exam(
     awaiting: Collection[UUID],
     reserved: dict[UUID, int],
     kept: set[int],
+    review_days: _ReviewDays | None = None,
 ) -> None:
     """Reserve days for one exam's simulations of one tier (see _reserve_simulations):
     candidates are the exam's eligible days, the spread starts at their position first,
     awaiting are the tasks a task of the tier waits for; reserved and kept take the
-    days chosen."""
+    days chosen. review_days, with spread only, holds the review days."""
     if not simulations or not candidates:
         return
     awaited = simulations[-1].id in awaiting
     end = len(candidates) - (2 if awaited and len(candidates) >= 2 else 1)
-    start = min(first, end)
     count = len(simulations)
+    start = min(first, end)
+    if review_days is not None and awaited:
+        # Each simulation and each task waiting for it needs a day of its own.
+        start = min(start, max(0, end - (2 * count - 1)))
     for number, simulation in enumerate(simulations, start=1):
         # start + ceil(n * (end - start + 1) / k) - 1
         target = start + (number * (end - start + 1) + count - 1) // count - 1
         allowed = usable(simulation)
-        for position in _search_order(target, end, len(candidates)):
+        order = _search_order(target, end, len(candidates))
+        # With spread, first a day that is no other exam's review day, then any day.
+        rounds: list[frozenset[int]] = [frozenset()]
+        if review_days is not None:
+            others = frozenset(
+                index for index, owner in review_days.owner.items() if owner != simulation.exam_id
+            )
+            rounds.insert(0, others)
+        index = _first_day(order, candidates, rounds, kept, allowed, days, simulation)
+        if index is None:
+            continue
+        reserved[simulation.id] = index
+        kept.add(index)
+        if review_days is not None and simulation.id in awaiting:
+            after = next((day for day in review_days.study if day > index), None)
+            if after is not None:
+                review_days.owner.setdefault(after, simulation.exam_id)
+
+
+def _first_day(
+    order: Sequence[int],
+    candidates: Sequence[int],
+    rounds: Sequence[frozenset[int]],
+    kept: Collection[int],
+    allowed: Collection[int],
+    days: Sequence[_Day],
+    simulation: Task,
+) -> int | None:
+    """The first day, in the search order, that is free and can hold the simulation,
+    round by round: each round skips its own days."""
+    for avoided in rounds:
+        for position in order:
             index = candidates[position]
             if (
                 index not in kept
+                and index not in avoided
                 and index in allowed
                 and _holds_simulation(days[index], simulation)
             ):
-                reserved[simulation.id] = index
-                kept.add(index)
-                break
+                return index
+    return None
 
 
 def _search_order(target: int, end: int, count: int) -> list[int]:
@@ -1041,14 +1115,16 @@ def _fill_day_paced(context: _Context, progress: _Progress, day: _Day) -> None:
 
 def _next_due(context: _Context, progress: _Progress, day: _Day) -> tuple[Task, int] | None:
     """The first kept task that has minutes to place today in the paced pass, exam by
-    exam in rank order: the exam's ready reviews, its started multi-day tasks, a ready
-    recall, and then the learning, final review and practice that their lines reached.
-    Practice goes only on a day after its prerequisite's last day, so a topic's learning
-    and practice meet on two days."""
+    exam in rank order: the exam's ready reviews, its started multi-day tasks, what its
+    kept simulations wait for (_pull_for_simulations), a ready recall, and then the
+    learning, final review and practice that their lines reached. Practice goes only on
+    a day after its prerequisite's last day, so a topic's learning and practice meet on
+    two days."""
     for exam in context.exams:
         choice = (
             _first_fitting(context, progress, day, exam.reviews[_Tier.KEPT])
             or _next_part(context, progress, day, exam.exam_id)
+            or _pull_for_simulations(context, progress, day, exam)
             or _first_fitting(context, progress, day, exam.by_class[_Class.RECALL])
             or _due(context, progress, day, exam, _Class.LEARN)
             or _due(context, progress, day, exam, _Class.FINAL)
@@ -1070,7 +1146,13 @@ def _due(
     done is 0 and the line is above 0, or when 2 * done + m <= 2 * line: the line
     reached its middle. Otherwise the class waits for a later day; it does not try a
     smaller task. (A rule of "while behind the line" pulls each task to the start of
-    its stretch, and the last one ends well before the zone does.)"""
+    its stretch, and the last one ends well before the zone does.)
+
+    A task the line reached (its whole minutes pass the same test) that waits only for
+    a prerequisite not finished yet pulls the head of its chain (_pull): what a task
+    whose turn came waits for comes first. The practice line does not pull learning,
+    which keeps its own, faster line. When nothing is pulled, the next task of the
+    class is tried, as for any task that is not ready."""
     line = context.lines.get((exam.exam_id, cls))
     if line is None:
         return None
@@ -1080,6 +1162,14 @@ def _due(
         return None
     strict = cls is _Class.PRACTICE
     for task in exam.by_class[cls]:
+        if _is_blocked(context, progress, day, task) and (
+            done == 0 or 2 * done + task.estimated_minutes <= 2 * reached
+        ):
+            pulled = _pull(context, progress, day, task)
+            if pulled is not None and not (
+                cls is _Class.PRACTICE and _CLASS.get(pulled[0].kind) is _Class.LEARN
+            ):
+                return pulled
         if not _is_candidate(context, progress, day, task, strict=strict):
             continue
         minutes = _fitting_minutes(context, day, task)
@@ -1088,6 +1178,78 @@ def _due(
         if done > 0 and 2 * done + minutes > 2 * reached:
             return None
         return task, minutes
+    return None
+
+
+def _is_blocked(context: _Context, progress: _Progress, day: _Day, task: Task) -> bool:
+    """Whether the task would be a candidate today but for its prerequisite, which is
+    not finished yet."""
+    prerequisite = context.dependencies.prerequisite.get(task.id)
+    return (
+        prerequisite is not None
+        and prerequisite not in progress.finished
+        and task.id not in progress.placed
+        and task.id not in progress.excluded
+        and task.id not in context.dependencies.in_cycle
+        and _is_eligible(day, context.last_day[task.exam_id])
+        and _is_after(context, task, day)
+        and not _is_held(context, task, day)
+    )
+
+
+def _pending(context: _Context, progress: _Progress, task: Task) -> list[Task]:
+    """The unfinished tasks up the chain the task waits for, nearest first."""
+    chain: list[Task] = []
+    seen: set[UUID] = set()
+    node = context.dependencies.prerequisite.get(task.id)
+    while node is not None and node not in seen and node not in progress.finished:
+        seen.add(node)
+        chain.append(context.by_id[node])
+        node = context.dependencies.prerequisite.get(node)
+    return chain
+
+
+def _pull(context: _Context, progress: _Progress, day: _Day, task: Task) -> tuple[Task, int] | None:
+    """The head of the chain the task waits for (the first unfinished task up it), with
+    its minutes today, if it is kept, not a simulation, not a started multi-day task, a
+    candidate today and goes in. It goes in apart from its own class's line, and
+    without the day's wait of the paced practice."""
+    chain = _pending(context, progress, task)
+    if not chain:
+        return None
+    head = chain[-1]
+    if (
+        head.kind is TaskKind.SIMULATION
+        or context.tier[head.id] is not _Tier.KEPT
+        or head.id in progress.started
+        or not _is_candidate(context, progress, day, head)
+    ):
+        return None
+    minutes = _fitting_minutes(context, day, head)
+    return (head, minutes) if minutes else None
+
+
+def _pull_for_simulations(
+    context: _Context, progress: _Progress, day: _Day, exam: _ExamTasks
+) -> tuple[Task, int] | None:
+    """What a kept simulation of the exam waits for, in time for its day: each kept
+    simulation not placed yet that waits for a prerequisite pulls the head of its
+    chain (_pull) from r - k on, r its reserved day and k the unfinished tasks of its
+    chain (step 10 of S47)."""
+    for reserved, simulation in context.simulations:
+        if (
+            simulation.exam_id != exam.exam_id
+            or context.tier[simulation.id] is not _Tier.KEPT
+            or simulation.id in progress.placed
+        ):
+            continue
+        prerequisite = context.dependencies.prerequisite.get(simulation.id)
+        if prerequisite is None or prerequisite in progress.finished:
+            continue
+        if day.index >= reserved - len(_pending(context, progress, simulation)):
+            pulled = _pull(context, progress, day, simulation)
+            if pulled is not None:
+                return pulled
     return None
 
 

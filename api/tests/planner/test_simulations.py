@@ -343,3 +343,33 @@ def test_the_next_waiting_simulation_is_tried() -> None:
         nov(7): [(w1.id, 120), (r3.id, 30)],
     }
     assert result.unscheduled == ()
+
+
+def test_a_reviews_day_is_kept_from_another_exams_simulation() -> None:
+    """With spread (S47 Task 6, fix 4): the study day after a simulation that a review
+    waits for is its exam's, and another exam's simulation looks for a day elsewhere
+    first. Without that rule ys1 takes November 5, X's last day, and xr is reported."""
+    x = make_exam(nov(7))  # study days November 1-5
+    y = make_exam(nov(9))  # November 1-7
+    xs = sim(x, 150)
+    xr = rev(x, 60, xs)
+    ys1 = sim(y, 150)
+    yr1 = rev(y, 60, ys1)
+    ys2 = sim(y, 150)
+    yr2 = rev(y, 60, ys2)
+    result = assign_days(
+        make_profile(daily_study_minutes=180),
+        [x, y],
+        [xs, xr, ys1, yr1, ys2, yr2],
+        NOW,
+        spread=True,
+    )
+    assert by_day(result) == {
+        nov(3): [(ys2.id, 150)],
+        nov(4): [(xs.id, 150)],
+        nov(5): [(xr.id, 60), (yr2.id, 60)],
+        nov(6): [(ys1.id, 150)],
+        nov(7): [(yr1.id, 60)],
+    }
+    assert result.unscheduled == ()
+    assert result.fallback is None  # the spread fill itself, not the guard's

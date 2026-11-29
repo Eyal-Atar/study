@@ -13,6 +13,7 @@ from app.domain.planner import (
     MIN_PART_MINUTES,
     DayAssignment,
     DayPlan,
+    FillFallback,
     Task,
     TaskKind,
     TaskStatus,
@@ -363,3 +364,24 @@ def test_spreading_reports_no_core_work_the_plain_fill_places(inputs: PlannerInp
     if base_core == 0:
         assert spread_core == 0
     assert spread_fixed <= base_fixed
+
+
+@PROPERTY_SETTINGS
+@given(planner_inputs())
+def test_a_fallback_is_the_fill_without_spread_and_says_why(inputs: PlannerInputs) -> None:
+    """Step 15a: without spread there is never a fallback; with spread, a fallback is
+    exactly the fill without spread, with the condition that chose it."""
+    base = assign_days(*inputs)
+    assert base.fallback is None
+    result = assign_days(*inputs, spread=True)
+    if result.fallback is None:
+        return
+    assert (result.days, result.unscheduled, result.warnings) == (
+        base.days,
+        base.unscheduled,
+        base.warnings,
+    )
+    assert result.fallback in set(FillFallback)
+    core = _core_tasks(inputs.tasks)
+    if result.fallback is FillFallback.BASE_REPORTS_NONE:
+        assert not any(entry.task_id in core for entry in base.unscheduled)

@@ -195,6 +195,7 @@ def _stuck(
             simulation_days=state.simulation_days,
             after=state.after,
             held=held,
+            spread=True,
         )
         stuck.update(item.task_id for item in assignment.unscheduled)
     return frozenset(stuck)

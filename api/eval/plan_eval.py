@@ -53,6 +53,7 @@ from app.domain.planner import (  # noqa: E402
     BlockStatus,
     Exam,
     ExistingBlock,
+    FillFallback,
     PlannedBlock,
     PlanResult,
     Profile,
@@ -64,9 +65,11 @@ from app.domain.planner import (  # noqa: E402
     pack_day,
     place_task,
     plan,
+    planning_capacity,
     replan,
     resolve_dependencies,
     study_date,
+    study_days,
 )
 
 # The package exports the functions under the module names, so reach the modules directly.
@@ -189,6 +192,8 @@ class Stats:
     baseline_days: int = 0
     baseline_broken: int = 0
     baseline_stretch: int = 0
+    # the guard of assign_days (step 15a of S47): condition -> the load of each board
+    fallback: dict[FillFallback, list[float]] = field(default_factory=dict)
 
 
 def load_runs(results_dir: Path = RESULTS_DIR) -> list[Run]:
@@ -710,6 +715,27 @@ def measure(board_no: int, board: Board, rng: random.Random, stats: Stats) -> No
 
     place_in_a_row(board, result, rng, stats, board_no)
 
+    fallback = assign_days(profile, exams, tasks, NOW, spread=True).fallback
+    if fallback is not None:
+        stats.fallback.setdefault(fallback, []).append(board_load(board))
+
+
+def board_load(board: Board) -> float:
+    """The board's task minutes over the planning capacity of its study days."""
+    capacity = sum(
+        planning_capacity(
+            [window.minutes for window in day.windows], board.profile.daily_study_minutes
+        )
+        for day in study_days(board.profile, board.exams, NOW)
+    )
+    minutes = sum(task.estimated_minutes for task in board.tasks)
+    return minutes / capacity if capacity else math.inf
+
+
+def _fallback_row(loads: Sequence[float], n: int) -> str:
+    listed = ", ".join(f"{load:.2f}" for load in sorted(loads))
+    return f"{_share(len(loads), n)}" + (f"; load {listed}" if loads else "")
+
 
 # --- the report ------------------------------------------------------------------------------
 
@@ -838,6 +864,10 @@ def report(stats: Stats, seconds: float) -> None:
             "plan(): stretch over half the minutes",
             _share(stats.baseline_stretch, stats.baseline_days),
         ),
+        *(
+            (f"spread fallback: {reason.value}", _fallback_row(stats.fallback.get(reason, []), n))
+            for reason in FillFallback
+        ),
         ("script seconds", f"{seconds:.1f}"),
     ]
     width = max(len(label) for label, _ in rows)
@@ -874,6 +904,14 @@ def report(stats: Stats, seconds: float) -> None:
             f"{stats.reserve_gain_minutes.get(reserve, 0)} minutes; "
             f"{stats.reserve_unpacked_days.get(reserve, 0)} days do not pack; limit 5%)"
         )
+    none = len(stats.fallback.get(FillFallback.BASE_REPORTS_NONE, []))
+    less = len(stats.fallback.get(FillFallback.BASE_REPORTS_LESS_FIXED, []))
+    print(
+        f"spread fallback: {_verdict(_pct(none, n) <= 1)} (the fill without spread replaced "
+        f"the spread one on {none}/{n} boards = {_pct(none, n):.1f}% because it reports no "
+        f"core work, limit 1%; on {less}/{n} = {_pct(less, n):.1f}% because it reports "
+        f"fewer minutes of the kinds that never fall)"
+    )
     wasted = _pct(stats.reserved_wasted_boards, n)
     print(
         f"simulation day: {_verdict(wasted <= 5, stats.reserved_missed)} "

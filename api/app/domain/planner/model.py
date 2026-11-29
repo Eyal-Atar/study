@@ -65,6 +65,15 @@ class WarningCode(StrEnum):
     NO_STUDY_TIME = "no_study_time"
 
 
+class FillFallback(StrEnum):
+    """Why a whole plan is the fill without spread (step 15a of S47): the spread fill
+    reported core work, and the fill without spread reports none (BASE_REPORTS_NONE)
+    or fewer minutes of the kinds that never fall (BASE_REPORTS_LESS_FIXED)."""
+
+    BASE_REPORTS_NONE = "base_reports_none"
+    BASE_REPORTS_LESS_FIXED = "base_reports_less_fixed"
+
+
 class WhyCode(StrEnum):
     """Why the planner put a block where it is (BlockWhy.code)."""
 
@@ -340,6 +349,8 @@ class DayAssignment:
     days: tuple[DayPlan, ...]
     unscheduled: tuple[Unscheduled, ...]
     warnings: tuple[PlanWarning, ...]
+    # With spread, why the guard returned the fill without spread; None when it did not.
+    fallback: FillFallback | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -413,3 +424,4 @@ class PlanResult:
     unscheduled: tuple[Unscheduled, ...]
     warnings: tuple[PlanWarning, ...]
     shortfalls: tuple[ExamShortfall, ...]
+    fallback: FillFallback | None = None  # the fallback of the plan's assignment
