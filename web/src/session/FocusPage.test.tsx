@@ -1,7 +1,8 @@
-import { onlineManager } from '@tanstack/react-query'
+import { onlineManager, type QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { todayKey } from '../board/api'
 import { blockName } from '../board/blockName'
 import { completeText } from '../board/progressText'
 import type { Block, CompleteResult, Today } from '../board/types'
@@ -12,6 +13,7 @@ import { makeBlock, makeToday, USER_ID } from '../test/boardFixtures'
 import { problem } from '../test/fakeApi'
 import { focusView, type FocusViewInput } from './focusView'
 import { FIVE_MINUTES_MS, focusPath, focusStorageKey, writeSession, type FocusSession } from './focusSession'
+import { readPending } from './pendingDone'
 
 // The focus screen (S42 Task 4) through the real routes, the real shell and a fake server. The clock
 // is frozen at CAL_NOW (11:25 in Jerusalem) and moves only when a test moves it.
@@ -396,27 +398,56 @@ describe('FocusPage, the focus between views', () => {
   })
 })
 
-describe('FocusPage, without a network (S38)', () => {
-  it('Done is disabled and says why, Stop stays, and the saved session is kept', async () => {
+describe('FocusPage, without a network (S38, S56 Task 11)', () => {
+  function todayInCache(queryClient: QueryClient) {
+    return queryClient.getQueryData<Today>(todayKey(USER_ID))
+  }
+
+  it('Done stays on and says it will wait; pressed, it is kept on the device and the block is done in the cache', async () => {
     writeSession(USER_ID, fullSession())
-    const { fake } = open([RUNNING, LATER])
+    const { fake, router, queryClient } = open([RUNNING, LATER])
     await heading()
     act(() => {
       onlineManager.setOnline(false)
     })
     const done = screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) })
-    expect(done).toBeDisabled()
+    expect(done).toBeEnabled()
     expect(screen.getByText(en.offline.focusDone)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: en.focus.stop })).toBeEnabled()
-    await user.click(done)
-    expect(fake.calls('POST')).toEqual([])
-    expect(stored()).toEqual(fullSession())
 
-    act(() => {
-      onlineManager.setOnline(true)
+    await user.click(done)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/calendar')
     })
-    expect(screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) })).toBeEnabled()
-    expect(screen.queryByText(en.offline.focusDone)).not.toBeInTheDocument()
+    expect(fake.calls('POST')).toEqual([])
+    expect(readPending(USER_ID).map((i) => i.blockId)).toEqual([RUNNING.id])
+    // The clock runs on (shouldAdvanceTime): the press is now, give or take the test's own steps.
+    expect(readPending(USER_ID)[0]?.at).toBeGreaterThanOrEqual(NOW)
+    expect(readPending(USER_ID)[0]?.at).toBeLessThanOrEqual(Date.now())
+    await waitFor(() => {
+      expect(todayInCache(queryClient)?.blocks.find((b) => b.id === RUNNING.id)).toMatchObject({ status: 'done', state: 'done' })
+    })
+    expect(stored()).toBeNull()
+    const region = within(await screen.findByRole('region', { name: en.common.notifications }))
+    expect(await region.findByText(en.offline.doneQueued)).toBeInTheDocument()
+    expect(region.queryByRole('button', { name: en.common.undo })).not.toBeInTheDocument()
+  })
+
+  it('with a break: the screen stays for the tea, as with a network', async () => {
+    writeSession(USER_ID, fullSession(NOW - 20 * MINUTE))
+    const { fake, router } = open([DONE_A, DONE_B, RUNNING, LATER])
+    await heading()
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    await user.click(screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) }))
+    await waitFor(() => {
+      expect(inMain().getByRole('status')).toHaveTextContent(en.calendar.archi.breakTitle)
+    })
+    expect(router.state.location.pathname).toBe(focusPath(RUNNING.id))
+    expect(fake.calls('POST')).toEqual([])
+    expect(readPending(USER_ID).map((i) => i.blockId)).toEqual([RUNNING.id])
+    expect(stored()).toBeNull()
   })
 })
 

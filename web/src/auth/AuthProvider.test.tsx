@@ -9,6 +9,7 @@ import { createFakeStorage } from '../test/fakeStorage'
 import { emitCompleted } from '../board/xpEvents'
 import { takeEvents, useCelebrationInbox } from '../celebrate/inbox'
 import { readSnapshotOwner, restoreSnapshot, SNAPSHOT_KEY, WRITE_DELAY_MS } from '../offline/snapshot'
+import { pendingDoneKey } from '../session/pendingDone'
 import { useAuth } from './AuthContext'
 import type { AuthClient } from './supabase'
 
@@ -410,6 +411,52 @@ describe('AuthProvider without a network (S38)', () => {
       auth.emit('SIGNED_OUT', null)
     })
     expect(readSnapshotOwner()).toBeNull()
+  })
+
+  it('deletes the waiting Done presses of the user on SIGNED_OUT (S56 Task 11)', async () => {
+    seedSnapshot('u1')
+    localStorage.setItem(pendingDoneKey('u1'), JSON.stringify({ v: 1, items: [{ blockId: 'b1', at: 1 }] }))
+    const auth = createFakeAuth(fakeSession({ id: 'u1' }))
+    renderProvider(auth)
+    await initialSession()
+    expect(localStorage.getItem(pendingDoneKey('u1'))).not.toBeNull()
+
+    act(() => {
+      auth.emit('SIGNED_OUT', null)
+    })
+    expect(localStorage.getItem(pendingDoneKey('u1'))).toBeNull()
+  })
+
+  it('signing out offline deletes the waiting Done presses too, before SIGNED_OUT (S56 Task 11)', () => {
+    const queryClient = seedSnapshot('u1')
+    localStorage.setItem(pendingDoneKey('u1'), JSON.stringify({ v: 1, items: [{ blockId: 'b1', at: 1 }] }))
+    onlineManager.setOnline(false)
+    const auth = lateInitialAuth(null)
+    auth.signOut.mockImplementation(() => new Promise(() => {}))
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: ({ children }) => (
+        <AppProviders auth={auth.client} api={silentApi()} storage={createFakeStorage().client} queryClient={queryClient}>
+          {children}
+        </AppProviders>
+      ),
+    })
+    expect(result.current.status).toBe('offline')
+
+    act(() => {
+      void result.current.signOut()
+    })
+    expect(localStorage.getItem(pendingDoneKey('u1'))).toBeNull()
+  })
+
+  it('keeps them for another user, and drops them when the session is of another user', async () => {
+    seedSnapshot('u1')
+    localStorage.setItem(pendingDoneKey('u1'), JSON.stringify({ v: 1, items: [{ blockId: 'b1', at: 1 }] }))
+    localStorage.setItem(pendingDoneKey('u3'), JSON.stringify({ v: 1, items: [{ blockId: 'b3', at: 3 }] }))
+    renderProvider(createFakeAuth(fakeSession({ id: 'u2' })))
+    await initialSession()
+
+    expect(localStorage.getItem(pendingDoneKey('u1'))).toBeNull()
+    expect(localStorage.getItem(pendingDoneKey('u3'))).not.toBeNull()
   })
 
   it('writes the snapshot only while signed in', async () => {

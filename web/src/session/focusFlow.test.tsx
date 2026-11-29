@@ -1,13 +1,19 @@
+import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { todayKey } from '../board/api'
 import { blockName } from '../board/blockName'
 import { completeText } from '../board/progressText'
-import type { Block, CompleteResult } from '../board/types'
+import type { Block, CompleteResult, Today } from '../board/types'
 import { CAL_NOW, CAL_TODAY, openCalendar, stubMedia } from '../calendar/testFixtures'
 import { en } from '../i18n/en'
+import { restoreSnapshot, WRITE_DELAY_MS } from '../offline/snapshot'
 import { makeBlock, USER_ID } from '../test/boardFixtures'
+import { createFakeAuth, fakeSession } from '../test/fakeAuth'
+import { renderRoute } from '../test/renderRoute'
 import { FIVE_MINUTES_MS, focusPath, focusStorageKey, type FocusSession } from './focusSession'
+import { readPending } from './pendingDone'
 
 // The whole way in (S42 Task 5): the calendar, the block's sheet, the focus screen, and back, through
 // the real routes and a fake server. The clock is frozen at CAL_NOW (11:25 in Jerusalem).
@@ -104,6 +110,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  onlineManager.setOnline(true)
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -239,5 +246,48 @@ describe('from the calendar into focus and out', () => {
     // And the grid offers to start it again.
     await user.click(await runningBlock())
     expect((await sheet()).getByRole('button', { name: en.focus.startLabel(blockName(RUNNING)) })).toBeInTheDocument()
+  })
+})
+
+describe('Done on the focus screen without a network (S56 Task 11)', () => {
+  it('kept through a refresh offline, shown done from the snapshot, and sent once the network is back', async () => {
+    const { fake, state, router, unmount } = open()
+    await user.click(await runningBlock())
+    await user.click((await sheet()).getByRole('button', { name: en.focus.startLabel(blockName(RUNNING)) }))
+    await heading(RUNNING)
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    await user.click(screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/calendar')
+    })
+    act(() => {
+      vi.advanceTimersByTime(WRITE_DELAY_MS)
+    })
+    expect(fake.calls('POST')).toEqual([])
+    unmount()
+
+    // The refresh: a new cache from the same localStorage, still without a network.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    expect(restoreSnapshot(queryClient)).toBe(USER_ID)
+    expect(queryClient.getQueryData<Today>(todayKey(USER_ID))?.blocks.find((b) => b.id === RUNNING.id)).toMatchObject({
+      status: 'done',
+      state: 'done',
+    })
+    renderRoute('/calendar', { auth: createFakeAuth(fakeSession({ id: USER_ID })), api: fake.api, queryClient })
+    expect(await screen.findAllByRole('button', { name: en.board.uncompleteLabel(blockName(RUNNING)) })).not.toHaveLength(0)
+    expect(readPending(USER_ID).map((i) => i.blockId)).toEqual([RUNNING.id])
+    expect(fake.calls('POST')).toEqual([])
+
+    act(() => {
+      onlineManager.setOnline(true)
+    })
+    const region = within(await screen.findByRole('region', { name: en.common.notifications }))
+    expect(await region.findByText(en.offline.doneSent(1))).toBeInTheDocument()
+    expect(fake.calls('POST', `/blocks/${RUNNING.id}/complete`)).toHaveLength(1)
+    expect(fake.calls('POST')).toHaveLength(1)
+    expect(readPending(USER_ID)).toEqual([])
+    expect(state.blocks.find((b) => b.id === RUNNING.id)?.status).toBe('done')
   })
 })

@@ -13,6 +13,11 @@ export const enOffline = {
   blockOnly: 'You’re offline, so I can only show this block for now.',
   // In place of a screen's content that was never saved on this device (LoadingState).
   notSaved: 'I don’t have this saved on your device. I’ll load it once the connection is back.',
-  // On the focus screen, when Done cannot reach the server.
-  focusDone: 'You’re offline, so I can’t mark this Done yet. Your session stays here until the connection is back.',
+  // On the focus screen, under Done: the one action that works offline, sent later (S56 Task 11).
+  focusDone: 'You’re offline. If you mark this done, I’ll send it once the connection is back.',
+  // The toast after that Done.
+  doneQueued: 'You’re offline, so I’ll send this Done once the connection is back.',
+  // The one toast once the waiting Done presses were sent (PendingDoneSync), with no celebration.
+  doneSent: (n: number) =>
+    n === 1 ? 'I sent the block you marked done while offline.' : `I sent the ${String(n)} blocks you marked done while offline.`,
 } as const

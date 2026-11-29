@@ -8,6 +8,7 @@ import { en } from '../i18n/en'
 import { InstallHint } from '../notifications/InstallHint'
 import { PushSync } from '../notifications/PushSync'
 import { OfflineAnnouncer } from '../offline/OfflineAnnouncer'
+import { PendingDoneSync } from '../session/PendingDoneSync'
 import { OfflineNotice } from '../offline/OfflineNotice'
 import { ReplanOfferProvider } from '../plan/ReplanOffer'
 import { FOCUS_PATH } from '../session/focusSession'
@@ -197,6 +198,8 @@ export function AppShell() {
             <ToastRegion lifted={!onboarding && !bare} />
             {/* S38: one live region for the life of the shell, on every screen, the bare one too. */}
             <OfflineAnnouncer />
+            {/* S56 Task 11: sends the Done presses kept offline once the connection is back. */}
+            <PendingDoneSync />
           </div>
         </ShellToolbarSlot>
       </ShellFrameRequest>

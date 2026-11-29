@@ -1,0 +1,67 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useApi } from '../api/ApiContext'
+import { ApiError } from '../api/client'
+import { boardKey, useBoardUserId } from '../board/api'
+import { en } from '../i18n/en'
+import { useReadOnly } from '../offline/useReadOnly'
+import { progressKey } from '../progress/api'
+import { useToast } from '../ui/useToast'
+import { readPending, removePending, usePendingCount } from './pendingDone'
+
+// Sends the Done presses kept on the device without a network (S56 Task 11), once writes work again:
+// a network and a session. One at a time and in order; the server's complete is idempotent, and a
+// block it no longer has (404) has nothing left to send. Any other failure stops the run, and the
+// next time the condition holds it starts again from what is left. No celebration and no Undo after
+// it (planner's decisions 11–12): one toast says how many went.
+export function PendingDoneSync() {
+  const readOnly = useReadOnly()
+  const userId = useBoardUserId()
+  const count = usePendingCount()
+  const api = useApi()
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  // One run at a time, also under StrictMode (a ref survives its second effect run).
+  const running = useRef(false)
+  // The network went away during a run: once it ends, look again, since the return may have come
+  // while the run was still going and so was skipped.
+  const again = useRef(false)
+  const [tick, setTick] = useState(0)
+
+  useEffect(() => {
+    if (running.current) {
+      if (readOnly) again.current = true
+      return
+    }
+    if (readOnly || userId === null || count === 0) return
+    running.current = true
+    again.current = false
+    void (async () => {
+      let sent = 0
+      try {
+        for (const { blockId } of readPending(userId)) {
+          try {
+            await api.post(`/blocks/${encodeURIComponent(blockId)}/complete`)
+            sent += 1
+          } catch (error) {
+            if (!(error instanceof ApiError && error.code === 'not_found')) break
+          }
+          removePending(userId, blockId)
+        }
+      } finally {
+        running.current = false
+      }
+      if (sent > 0) {
+        void queryClient.invalidateQueries({ queryKey: boardKey(userId) })
+        void queryClient.invalidateQueries({ queryKey: progressKey(userId) })
+        toast.show({ text: en.offline.doneSent(sent), tone: 'success' })
+      }
+      if (again.current) {
+        again.current = false
+        setTick((t) => t + 1)
+      }
+    })()
+  }, [readOnly, userId, count, tick, api, queryClient, toast])
+
+  return null
+}

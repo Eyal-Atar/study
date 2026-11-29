@@ -1,0 +1,137 @@
+import { useCallback, useSyncExternalStore } from 'react'
+import { useBoardUserId } from '../board/api'
+
+// The one write that waits for the network (S56, Eyal's decision of 29.11): Done on the focus screen
+// without a network is kept here, on the device, and PendingDoneSync sends it once the connection is
+// back. Only the block's id goes to the server; `at` is when it was pressed, for the order and nothing
+// else (planner's decision 11). Cleared on sign-out, as the snapshot is.
+
+export const MAX_PENDING_DONE = 50
+
+export interface PendingDone {
+  blockId: string
+  at: number
+}
+
+type Reader = Pick<Storage, 'getItem' | 'removeItem'>
+type Writer = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+export function pendingDoneKey(userId: string): string {
+  return `archi.pendingDone.${userId}`
+}
+
+function defaultStorage(): Storage | undefined {
+  try {
+    return window.localStorage
+  } catch {
+    return undefined
+  }
+}
+
+// null for anything that is not the documented shape: {"v":1,"items":[{"blockId","at"}]}.
+function parse(raw: string): PendingDone[] | null {
+  try {
+    const o: unknown = JSON.parse(raw)
+    if (typeof o !== 'object' || o === null) return null
+    const r = o as Record<string, unknown>
+    if (r.v !== 1 || !Array.isArray(r.items)) return null
+    const items: PendingDone[] = []
+    for (const item of r.items as unknown[]) {
+      if (typeof item !== 'object' || item === null) return null
+      const { blockId, at } = item as Record<string, unknown>
+      if (typeof blockId !== 'string' || typeof at !== 'number' || !Number.isFinite(at)) return null
+      items.push({ blockId, at })
+    }
+    return items
+  } catch {
+    return null
+  }
+}
+
+// When storage throws, each user's queue lives here until a refresh (or a sign-out clears it).
+const memory = new Map<string, PendingDone[]>()
+const listeners = new Set<() => void>()
+
+function notify() {
+  listeners.forEach((l) => {
+    l()
+  })
+}
+
+export function readPending(userId: string, storage: Reader | undefined = defaultStorage()): PendingDone[] {
+  const kept = memory.get(userId)
+  if (kept !== undefined) return kept
+  if (!storage) return []
+  const key = pendingDoneKey(userId)
+  try {
+    const raw = storage.getItem(key)
+    if (raw === null) return []
+    const items = parse(raw)
+    if (items !== null) return items
+    storage.removeItem(key)
+    return []
+  } catch {
+    return []
+  }
+}
+
+function write(userId: string, items: PendingDone[], storage: Writer | undefined) {
+  try {
+    if (!storage) throw new Error('no storage')
+    const key = pendingDoneKey(userId)
+    if (items.length === 0) storage.removeItem(key)
+    else storage.setItem(key, JSON.stringify({ v: 1, items }))
+    memory.delete(userId)
+  } catch {
+    memory.set(userId, items)
+  }
+  notify()
+}
+
+// The same block twice is one item (the first press); past the limit the oldest goes first.
+export function addPending(userId: string, blockId: string, at: number, storage: Writer | undefined = defaultStorage()): void {
+  const items = readPending(userId, storage)
+  if (items.some((i) => i.blockId === blockId)) return
+  write(userId, [...items, { blockId, at }].slice(-MAX_PENDING_DONE), storage)
+}
+
+export function removePending(userId: string, blockId: string, storage: Writer | undefined = defaultStorage()): void {
+  const items = readPending(userId, storage)
+  if (!items.some((i) => i.blockId === blockId)) return
+  write(
+    userId,
+    items.filter((i) => i.blockId !== blockId),
+    storage,
+  )
+}
+
+export function clearPending(userId: string, storage: Pick<Storage, 'removeItem'> | undefined = defaultStorage()): void {
+  memory.delete(userId)
+  try {
+    storage?.removeItem(pendingDoneKey(userId))
+  } catch {
+    // Nothing was written there either: every write to it failed into memory.
+  }
+  notify()
+}
+
+// How many Done presses of the signed-in user wait for the network; follows other tabs too.
+export function usePendingCount(): number {
+  const userId = useBoardUserId()
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      listeners.add(onChange)
+      const onStorage = (event: StorageEvent) => {
+        if (userId !== null && (event.key === null || event.key === pendingDoneKey(userId))) onChange()
+      }
+      window.addEventListener('storage', onStorage)
+      return () => {
+        listeners.delete(onChange)
+        window.removeEventListener('storage', onStorage)
+      }
+    },
+    [userId],
+  )
+  const count = useCallback(() => (userId === null ? 0 : readPending(userId).length), [userId])
+  return useSyncExternalStore(subscribe, count, () => 0)
+}

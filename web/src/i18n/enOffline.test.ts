@@ -14,6 +14,9 @@ const ALL: [string, string][] = [
   ['blockOnly', enOffline.blockOnly],
   ['notSaved', enOffline.notSaved],
   ['focusDone', enOffline.focusDone],
+  ['doneQueued', enOffline.doneQueued],
+  ['doneSent(1)', enOffline.doneSent(1)],
+  ['doneSent(3)', enOffline.doneSent(3)],
 ]
 
 describe('enOffline', () => {
@@ -35,9 +38,13 @@ describe('enOffline', () => {
     expect(enOffline.notSaved).toBe(
       `I don${APOSTROPHE}t have this saved on your device. I${APOSTROPHE}ll load it once the connection is back.`,
     )
+    // S56 Task 11: Done on the focus screen works offline and is sent later.
     expect(enOffline.focusDone).toBe(
-      `You${APOSTROPHE}re offline, so I can${APOSTROPHE}t mark this Done yet. Your session stays here until the connection is back.`,
+      `You${APOSTROPHE}re offline. If you mark this done, I${APOSTROPHE}ll send it once the connection is back.`,
     )
+    expect(enOffline.doneQueued).toBe(`You${APOSTROPHE}re offline, so I${APOSTROPHE}ll send this Done once the connection is back.`)
+    expect(enOffline.doneSent(1)).toBe('I sent the block you marked done while offline.')
+    expect(enOffline.doneSent(2)).toBe('I sent the 2 blocks you marked done while offline.')
   })
 
   it.each(ALL)('%s is a calm sentence in the first person: a full stop, no "!", no straight apostrophe, Archi is not the subject', (_, text) => {

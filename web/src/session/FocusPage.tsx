@@ -5,8 +5,8 @@ import { errorMessage } from '../api/client'
 import type { ArchieMood } from '../archie/Archie'
 import { Archie } from '../archie/Archie'
 import { useShellFrame } from '../app/shellFrame'
-import { useBlockActions } from '../board/actions'
-import { useBoardUserId, useToday } from '../board/api'
+import { patchBoardBlock, useBlockActions } from '../board/actions'
+import { boardKey, useBoardUserId, useToday } from '../board/api'
 import { blockName } from '../board/blockName'
 import { formatTime, useProfileTimezone } from '../board/time'
 import type { Block } from '../board/types'
@@ -33,6 +33,7 @@ import {
   type FocusClock,
   type FocusSession,
 } from './focusSession'
+import { addPending } from './pendingDone'
 import { useFocusClock } from './useFocusClock'
 import { focusView, type FocusView } from './focusView'
 import { useWakeLock } from './useWakeLock'
@@ -109,7 +110,7 @@ export function FocusPage() {
   const userId = useBoardUserId()
   const tz = useProfileTimezone()
   const actions = useBlockActions()
-  // Without a network (S38) Done waits, and says so; the session stays on the device meanwhile.
+  // Without a network Done is kept on the device and sent later (S56 Task 11), and the screen says so.
   const readOnly = useReadOnly()
   const queryClient = useQueryClient()
   const today = useToday()
@@ -184,10 +185,25 @@ export function FocusPage() {
   }
 
   function done() {
-    if (readOnly || finished !== null || block === undefined || today.data === undefined) return
+    if (finished !== null || block === undefined || today.data === undefined) return
     const at = Date.now()
     // Before the call, while the block is still planned in the cache.
     const brk = breakAfterFocus(today.data.blocks, block, own ?? newSession(block, 'full', at), at)
+    if (readOnly) {
+      // Without a network (S56 Task 11): the one write that waits. The press is kept on the device and
+      // PendingDoneSync sends it once the connection is back; meanwhile the cache, and so the
+      // snapshot, shows the block done, and the screen goes on exactly as after a Done with a network.
+      if (userId === null) return
+      addPending(userId, block.id, at)
+      void patchBoardBlock(queryClient, boardKey(userId), block.id, (b) => ({ ...b, status: 'done', state: 'done' }))
+      handled.current = blockId
+      clearSession(userId)
+      toast.show({ text: en.offline.doneQueued, tone: 'info' })
+      if (brk) noteArchiInterrupt(at)
+      setFinished(brk ? 'break' : 'leaving')
+      if (!brk) leave()
+      return
+    }
     // A Done that fails puts the block back to planned (useBlockActions): the session comes back with
     // it, and the screen, if still here, goes back to the timer. The break is noted only once it is real.
     const saved = own
@@ -235,7 +251,7 @@ export function FocusPage() {
       <Button
         variant={variant}
         aria-label={en.board.completeLabel(blockName(block))}
-        isDisabled={readOnly || actions.pending(block.id)}
+        isDisabled={actions.pending(block.id)}
         onPress={done}
       >
         {en.board.complete}

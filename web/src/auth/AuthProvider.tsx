@@ -3,6 +3,7 @@ import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clearInbox } from '../celebrate/inbox'
 import { clearSnapshot, readSnapshotOwner, startSnapshot } from '../offline/snapshot'
+import { clearPending } from '../session/pendingDone'
 import { AUTH_CALLBACK_PATH, AuthContext, type AuthState, type AuthValue } from './AuthContext'
 import type { AuthClient } from './supabase'
 
@@ -41,12 +42,15 @@ export function AuthProvider({ auth, children }: { auth: AuthClient; children: R
       if (nextUserId !== userId) {
         // Signed out, or another user: no screen may show the previous user's data.
         // A token refresh of the same user keeps the cache.
+        const previous = userId
         userId = nextUserId
         queryClient.clear()
         // The celebration inbox (S33) holds the previous user's Done events outside the cache.
         clearInbox()
-        // And the device snapshot holds the previous user's calendar.
+        // And the device snapshot holds the previous user's calendar,
         clearSnapshot()
+        // and the queue, the Done presses made offline that were not sent yet (S56 Task 11).
+        if (previous !== null) clearPending(previous)
       }
       set(session === null ? { status: 'signed_out' } : { status: 'signed_in', session })
     }
@@ -131,8 +135,12 @@ export function AuthProvider({ auth, children }: { auth: AuthClient; children: R
         if (error !== null) throw error
       },
       signOut: async () => {
-        // First, and whatever supabase-js does next: the snapshot never outlives a sign-out.
+        // First, and whatever supabase-js does next: the snapshot never outlives a sign-out, nor do
+        // the Done presses waiting for the network (S56 Task 11).
         clearSnapshot()
+        const current = stateRef.current
+        const leaving = current.status === 'signed_in' ? current.session.user.id : current.status === 'offline' ? current.userId : null
+        if (leaving !== null) clearPending(leaving)
         if (stateRef.current.status === 'offline') {
           // No session for supabase-js to sign out of, so no SIGNED_OUT may come.
           stateRef.current = { status: 'signed_out' }

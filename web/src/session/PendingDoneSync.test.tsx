@@ -1,0 +1,223 @@
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiContext } from '../api/ApiContext'
+import { ApiError } from '../api/client'
+import { AuthContext, type AuthState } from '../auth/AuthContext'
+import { boardKey } from '../board/api'
+import { en } from '../i18n/en'
+import { progressKey } from '../progress/api'
+import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
+import { fakeSession } from '../test/fakeAuth'
+import { ToastProvider, ToastRegion } from '../ui/toast'
+import { addPending, readPending } from './pendingDone'
+import { PendingDoneSync } from './PendingDoneSync'
+
+// The sender of the Done presses kept on the device without a network (S56 Task 11).
+
+const UID = 'user-a'
+const COMPLETE = /^\/blocks\/[^/]+\/complete$/
+
+function harness(fake: FakeApi, state: AuthState = { status: 'signed_in', session: fakeSession({ id: UID }) }) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+  const tree = (auth: AuthState) => (
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <ApiContext value={fake.api}>
+          <AuthContext
+            value={{
+              ...auth,
+              signInWithGoogle: () => Promise.resolve(),
+              signOut: () => Promise.resolve(),
+            }}
+          >
+            <ToastProvider>
+              <PendingDoneSync />
+              <ToastRegion />
+            </ToastProvider>
+          </AuthContext>
+        </ApiContext>
+      </QueryClientProvider>
+    </StrictMode>
+  )
+  const rendered = render(tree(state))
+  return {
+    ...rendered,
+    queryClient,
+    invalidate,
+    setAuth: (next: AuthState) => {
+      rendered.rerender(tree(next))
+    },
+  }
+}
+
+function fakeServer() {
+  return createFakeApi().on({ method: 'POST', path: COMPLETE }, {})
+}
+
+async function toastText(text: string) {
+  const region = within(await screen.findByRole('region', { name: en.common.notifications }))
+  return region.findByText(text)
+}
+
+function setOnline(online: boolean) {
+  act(() => {
+    onlineManager.setOnline(online)
+  })
+}
+
+beforeEach(() => {
+  window.localStorage.clear()
+})
+afterEach(() => {
+  onlineManager.setOnline(true)
+  window.localStorage.clear()
+})
+
+describe('PendingDoneSync', () => {
+  it('sends a waiting Done once the network is back: one POST, the queue empty, the board fresh, one toast', async () => {
+    onlineManager.setOnline(false)
+    addPending(UID, 'b1', 1)
+    const fake = fakeServer()
+    const { invalidate } = harness(fake)
+    expect(fake.calls('POST')).toEqual([])
+
+    setOnline(true)
+    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    expect(fake.calls('POST', '/blocks/b1/complete')).toHaveLength(1)
+    expect(fake.calls('POST')).toHaveLength(1)
+    expect(readPending(UID)).toEqual([])
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: boardKey(UID) })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: progressKey(UID) })
+    expect(screen.queryByRole('button', { name: en.common.undo })).not.toBeInTheDocument()
+  })
+
+  it('sends at once when it mounts online with a waiting Done (a refresh after the network is back)', async () => {
+    addPending(UID, 'b1', 1)
+    const fake = fakeServer()
+    harness(fake)
+
+    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    expect(fake.calls('POST')).toHaveLength(1)
+  })
+
+  it('a block the server no longer has (404) leaves the queue, with no toast', async () => {
+    addPending(UID, 'gone', 1)
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, problem(404, 'not_found'))
+    const { invalidate } = harness(fake)
+
+    await waitFor(() => {
+      expect(readPending(UID)).toEqual([])
+    })
+    expect(fake.calls('POST')).toHaveLength(1)
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(screen.queryByText(en.offline.doneSent(1))).not.toBeInTheDocument()
+  })
+
+  it('a network error keeps it and stops; the next time the network is back it is sent', async () => {
+    addPending(UID, 'b1', 1)
+    addPending(UID, 'b2', 2)
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, new ApiError(0, 'network', null))
+    harness(fake)
+
+    await waitFor(() => {
+      expect(fake.calls('POST')).toHaveLength(1)
+    })
+    // Stopped at the first: the second was not tried.
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(fake.calls('POST')).toHaveLength(1)
+    expect(readPending(UID).map((i) => i.blockId)).toEqual(['b1', 'b2'])
+
+    fake.on({ method: 'POST', path: COMPLETE }, {})
+    setOnline(false)
+    setOnline(true)
+    expect(await toastText(en.offline.doneSent(2))).toBeInTheDocument()
+    expect(fake.calls('POST').map((c) => c.path)).toEqual(['/blocks/b1/complete', '/blocks/b1/complete', '/blocks/b2/complete'])
+    expect(readPending(UID)).toEqual([])
+  })
+
+  it('another error (a 500) also keeps it', async () => {
+    addPending(UID, 'b1', 1)
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, problem(500, 'internal'))
+    harness(fake)
+
+    await waitFor(() => {
+      expect(fake.calls('POST')).toHaveLength(1)
+    })
+    expect(readPending(UID).map((i) => i.blockId)).toEqual(['b1'])
+  })
+
+  it('does not send while auth is offline, even with a network, and sends once signed in', async () => {
+    addPending(UID, 'b1', 1)
+    const fake = fakeServer()
+    const { setAuth } = harness(fake, { status: 'offline', userId: UID })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(onlineManager.isOnline()).toBe(true)
+    expect(fake.calls('POST')).toEqual([])
+
+    setAuth({ status: 'signed_in', session: fakeSession({ id: UID }) })
+    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    expect(fake.calls('POST')).toHaveLength(1)
+  })
+
+  it('two waiting: in order, one after the other, and one toast for both', async () => {
+    onlineManager.setOnline(false)
+    addPending(UID, 'b1', 1)
+    addPending(UID, 'b2', 2)
+    let inFlight = 0
+    let most = 0
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, async () => {
+      inFlight += 1
+      most = Math.max(most, inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      inFlight -= 1
+      return {}
+    })
+    harness(fake)
+
+    setOnline(true)
+    expect(await toastText(en.offline.doneSent(2))).toBeInTheDocument()
+    expect(fake.calls('POST').map((c) => c.path)).toEqual(['/blocks/b1/complete', '/blocks/b2/complete'])
+    expect(most).toBe(1)
+    expect(screen.getAllByText(en.offline.doneSent(2))).toHaveLength(1)
+    expect(screen.queryByText(en.offline.doneSent(1))).not.toBeInTheDocument()
+  })
+
+  it('under StrictMode, and with the network flapping during the run, each item is sent once', async () => {
+    onlineManager.setOnline(false)
+    addPending(UID, 'b1', 1)
+    let release: () => void = () => undefined
+    const fake = createFakeApi().on(
+      { method: 'POST', path: COMPLETE },
+      () =>
+        new Promise((resolve) => {
+          release = () => {
+            resolve({})
+          }
+        }),
+    )
+    harness(fake)
+
+    setOnline(true)
+    await waitFor(() => {
+      expect(fake.calls('POST')).toHaveLength(1)
+    })
+    setOnline(false)
+    setOnline(true)
+    await act(async () => {
+      release()
+      await Promise.resolve()
+    })
+    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    expect(fake.calls('POST')).toHaveLength(1)
+    expect(readPending(UID)).toEqual([])
+  })
+})
