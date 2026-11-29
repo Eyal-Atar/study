@@ -8,7 +8,7 @@ import { en } from '../i18n/en'
 import { taskFixture } from '../test/examFixtures'
 import { examFixture } from '../test/onboardingFixtures'
 import { createFakeApi, problem } from '../test/fakeApi'
-import { USER_ID, makeMe, renderBoard } from '../test/boardFixtures'
+import { USER_ID, makeBlock, makeMe, makePlan, renderBoard } from '../test/boardFixtures'
 import { ProgressPage } from './ProgressPage'
 import { makeBadges, makeProgress, newUserProgress } from './testFixtures'
 import type { ArchivedExam, Progress } from './types'
@@ -373,6 +373,49 @@ describe('the progress board', () => {
       })
       expect(screen.getByRole('region', { name: g.scene.title })).toBeInTheDocument()
       expect(container.querySelector('.garden-sway')).toBeNull()
+    })
+  })
+
+  describe('the tea cup on a day with no planned study (S56)', () => {
+    function withPlan(plan: unknown) {
+      const fake = createFakeApi()
+        .on('GET /me', makeMe('Asia/Jerusalem'))
+        .on('GET /progress', makeProgress())
+        .on({ method: 'GET', path: /^\/plan/ }, plan)
+      const view = renderBoard(<ProgressPage />, { api: fake.api })
+      return { fake, ...view }
+    }
+
+    it('asks for the plan over the first to the last of the 14 days and cups the days with no block', async () => {
+      const { fake, container } = withPlan(makePlan([makeBlock({ study_date: '2026-11-14' })]))
+      await waitFor(() => {
+        expect(container.querySelectorAll('[data-day=rest]').length).toBeGreaterThan(0)
+      })
+      expect(fake.calls('GET', '/plan?from=2026-11-03&to=2026-11-16')).toHaveLength(1)
+      // 14 is planned and has XP; 13 has XP; 5 has XP: none of them is rest.
+      const rest = [...container.querySelectorAll('[data-day=rest]')]
+      expect(rest.length).toBe(14 - 5)
+      expect(container.querySelectorAll('[data-day=studied]')).toHaveLength(5)
+    })
+
+    it('shows no tea cup while the plan loads', async () => {
+      const fake = createFakeApi()
+        .on('GET /me', makeMe('Asia/Jerusalem'))
+        .on('GET /progress', makeProgress())
+        .on({ method: 'GET', path: /^\/plan/ }, new Promise(() => undefined))
+      const { container } = renderBoard(<ProgressPage />, { api: fake.api })
+      expect(await screen.findByText(t.days.summary(5, 14))).toBeInTheDocument()
+      expect(container.querySelector('[data-day=rest]')).toBeNull()
+      expect(container.querySelector('[data-day=open]')).not.toBeNull()
+    })
+
+    it('shows no tea cup when the plan fails', async () => {
+      const { fake, container } = withPlan(problem(500, 'server_error'))
+      expect(await screen.findByText(t.days.summary(5, 14))).toBeInTheDocument()
+      await waitFor(() => {
+        expect(fake.calls('GET', /^\/plan/).length).toBeGreaterThan(0)
+      })
+      expect(container.querySelector('[data-day=rest]')).toBeNull()
     })
   })
 })

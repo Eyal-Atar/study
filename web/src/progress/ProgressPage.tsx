@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import { errorMessage } from '../api/client'
+import { usePlan } from '../board/api'
 import { useProfileTimezone } from '../board/time'
 import { en } from '../i18n/en'
 import { PageHeader } from '../ui/PageHeader'
@@ -18,6 +20,15 @@ import { StreakCard } from './StreakCard'
 export function ProgressPage() {
   const progress = useProgress()
   const timeZone = useProfileTimezone()
+  // The one extra request of this screen (S56): which of the 14 days have a block in the plan, for
+  // the tea cups of the day strip. Asked only once the days are known; until it answers (or if it
+  // fails) the strip shows empty leaves, as before.
+  const days = progress.data?.days
+  const plan = usePlan(days?.[0]?.date, days?.[days.length - 1]?.date, { enabled: days !== undefined })
+  const planned = useMemo(
+    () => (plan.data === undefined ? null : new Set(plan.data.blocks.map((b) => b.study_date))),
+    [plan.data],
+  )
 
   return (
     <div className="space-y-section">
@@ -50,7 +61,7 @@ export function ProgressPage() {
             <LevelCard progress={progress.data} />
             <StreakCard progress={progress.data} />
           </div>
-          <DayStrip days={progress.data.days} today={progress.data.streak.today} />
+          <DayStrip days={progress.data.days} planned={planned} today={progress.data.streak.today} />
           <BadgeGrid progress={progress.data} />
           <ArchiveList archive={progress.data.archive} timeZone={timeZone} />
         </>

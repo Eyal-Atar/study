@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { en } from '../i18n/en'
 import { enGarden } from '../i18n/enGarden'
-import { StreakLeafIcon } from '../ui/icons'
+import { StreakLeafIcon, TeaCupIcon } from '../ui/icons'
 import { SectionHeading } from '../ui/SectionHeading'
 import { cx } from '../ui/styles'
 import { weekdayOf } from './format'
@@ -14,9 +14,31 @@ const LEAF_SIZE = 18
 // The last 14 study days as a row of leaves (plan decision 18): a day with XP is a filled leaf in
 // green ("done"), a day without is the outline of a leaf in muted ink (never red, spec 7.9), and
 // today has a line under it. Filled, outlined and underlined differ in shape, not only in colour.
+//
+// A day with no XP and no block at all in the plan (a rest day, a Saturday, the day before an exam)
+// is a tea cup, not an empty leaf: it was not a day she skipped (S56). While the plan is unknown
+// (loading, failed, not saved offline) `planned` is null and every such day stays the empty leaf.
 // The leaves are decoration for the eye; the sentence beside the title says the same for a screen
 // reader and names the 14 days.
-export function DayStrip({ days, today }: { days: Progress['days']; today: string }) {
+export type DayMark = 'studied' | 'rest' | 'open'
+
+// XP always wins; then a day the plan holds no block for is rest; an unknown plan is open.
+// eslint-disable-next-line react-refresh/only-export-components
+export function dayMark(day: { date: string; xp: number }, planned: ReadonlySet<string> | null): DayMark {
+  if (day.xp > 0) return 'studied'
+  if (planned !== null && !planned.has(day.date)) return 'rest'
+  return 'open'
+}
+
+export function DayStrip({
+  days,
+  planned,
+  today,
+}: {
+  days: Progress['days']
+  planned: ReadonlySet<string> | null
+  today: string
+}) {
   const titleId = useId()
   const studied = days.filter((d) => d.xp > 0).length
   return (
@@ -27,21 +49,29 @@ export function DayStrip({ days, today }: { days: Progress['days']; today: strin
       </div>
       <ol aria-hidden="true" className="grid grid-cols-14 gap-1">
         {days.map((day) => {
-          const done = day.xp > 0
+          const mark = dayMark(day, planned)
           const isToday = day.date === today
           return (
             <li
               key={day.date}
-              data-day={done ? 'studied' : 'open'}
+              data-day={mark}
               {...(isToday ? { 'data-today': '' } : {})}
               className="flex flex-col items-center gap-1"
             >
               {/* The paper layer of the icon is the first path; "studied" fills it solid. */}
               <span className={cx('flex flex-col items-center pb-0.5', isToday && 'border-b-2 border-brand')}>
-                <StreakLeafIcon
-                  size={LEAF_SIZE}
-                  className={cx(done ? 'text-success [&_path:first-child]:fill-current [&_path:first-child]:[fill-opacity:1]' : 'text-ink-muted')}
-                />
+                {mark === 'rest' ? (
+                  <TeaCupIcon size={LEAF_SIZE} className="text-ink-muted" />
+                ) : (
+                  <StreakLeafIcon
+                    size={LEAF_SIZE}
+                    className={cx(
+                      mark === 'studied'
+                        ? 'text-success [&_path:first-child]:fill-current [&_path:first-child]:[fill-opacity:1]'
+                        : 'text-ink-muted',
+                    )}
+                  />
+                )}
               </span>
               <span className="text-small text-ink-muted">{t.weekdayLetters[weekdayOf(day.date)]}</span>
             </li>
