@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint'
 import { guards } from './eslint/guards.js'
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage']),
+  globalIgnores(['dist', 'coverage', '.shots']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

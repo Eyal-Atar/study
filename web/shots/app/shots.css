@@ -1,0 +1,4 @@
+/* The product stylesheet, with Tailwind told to scan web/src: the Vite root is web/shots, so on its own
+   Tailwind would only find the class names used here. */
+@import "../../src/index.css";
+@source "../../src";

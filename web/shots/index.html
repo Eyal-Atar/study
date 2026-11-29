@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>%PRODUCT_NAME%</title>
+    <meta name="theme-color" content="#4f7a3a" />
+    <!-- The real theme boot script (src/theme/themeBoot.ts): data-theme on <html> from localStorage['archi.theme'], before any other script. -->
+    <script>%THEME_BOOT%</script>
+    <!-- No favicon request, so no failed request in the console. -->
+    <link rel="icon" href="data:," />
+  </head>
+  <body class="min-h-dvh antialiased">
+    <div id="root"></div>
+    <script type="module" src="./app/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.shots-node.tsbuildinfo",
+    "target": "es2023",
+    /* DOM: the functions the runner sends into the page with page.evaluate. */
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    /* Node runs these files as TypeScript itself (type stripping). */
+    "module": "nodenext",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting */
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["shots/run", "shots/vite.config.ts", "shots/vite.config.test.ts", "shots/scenes.ts", "shots/scenes.test.ts", "shots/clock.ts"]
+}

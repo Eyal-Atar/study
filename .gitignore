@@ -45,3 +45,6 @@ api/eval/results/
 # Claude Code: only the team definitions are tracked
 .claude/*
 !.claude/agents/
+
+# Screenshot machine output (web/shots)
+/web/.shots/
