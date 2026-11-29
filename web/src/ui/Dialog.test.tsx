@@ -187,8 +187,9 @@ describe('Dialog', () => {
   })
 
   // S41: the sheet rises its whole height on the spring below md; from md the window keeps the
-  // short fade. The skirt (a 1rem bottom border in the surface colour, pulled down by the same
-  // margin) fills the gap that the overshoot of the spring would open over the scrim.
+  // short fade. The skirt (a 1.5rem bottom border in the surface colour, pulled down by the same
+  // margin) fills the gap that the overshoot of the spring would open over the scrim, also on a
+  // tall narrow screen (744x1133), where a sheet at the 85% cap overshoots about 19px.
   const SPRING = [
     'duration-(--duration-spring)',
     'ease-(--ease-spring)',
@@ -198,8 +199,8 @@ describe('Dialog', () => {
     'md:ease-standard',
     'data-[exiting]:duration-(--duration-slow)',
     'data-[exiting]:ease-standard',
-    'max-md:-mb-4',
-    'max-md:border-b-[1rem]',
+    'max-md:-mb-6',
+    'max-md:border-b-[1.5rem]',
     'max-md:border-surface',
   ]
 
@@ -215,6 +216,40 @@ describe('Dialog', () => {
     const frame = screen.getByRole('dialog').parentElement?.parentElement as HTMLElement
     expect(frame).toHaveClass(...SPRING)
     expect(frame).not.toHaveClass('data-[entering]:translate-y-2')
+  })
+
+  // Without a figure the skirt is on the box that scrolls, and its 85% cap counts the border: below
+  // md the cap grows by the skirt, so the part that shows is 85% of the visible viewport, as it was
+  // before the skirt. With a figure the skirt is on the frame, and the box inside keeps 85%.
+  const SKIRT_CAP = 'max-md:max-h-[calc(var(--visual-viewport-height)*0.85_+_1.5rem)]'
+
+  it('without a figure, below md the cap of the sheet grows by its skirt', () => {
+    setup()
+    const modal = screen.getByRole('dialog').parentElement as HTMLElement
+    expect(modal).toHaveClass('max-h-[calc(var(--visual-viewport-height)*0.85)]', SKIRT_CAP)
+  })
+
+  it('with a figure the box that scrolls keeps the 85% cap, and nothing adds the skirt to it', () => {
+    setup({ figure: <span data-testid="figure">Archi</span> })
+    const scroller = screen.getByRole('dialog').parentElement as HTMLElement
+    const frame = scroller.parentElement as HTMLElement
+    expect(scroller).toHaveClass('max-h-[calc(var(--visual-viewport-height)*0.85)]')
+    expect(scroller).not.toHaveClass(SKIRT_CAP)
+    expect(frame).not.toHaveClass(SKIRT_CAP)
+  })
+
+  // The element that rises (the sheet, or the frame a figure stands on) is marked, so what stands
+  // in it can tell it is in a sheet: Archi's hop waits for the spring there (archie.css).
+  it('the element that rises is marked data-sheet, with or without a figure', () => {
+    setup()
+    expect(screen.getByRole('dialog').parentElement).toHaveAttribute('data-sheet', '')
+  })
+
+  it('the frame a figure stands on is marked data-sheet, and holds the figure', () => {
+    setup({ figure: <span data-testid="figure">Archi</span> })
+    const frame = screen.getByRole('dialog').parentElement?.parentElement as HTMLElement
+    expect(frame).toHaveAttribute('data-sheet', '')
+    expect(frame).toContainElement(screen.getByTestId('figure'))
   })
 
   it('the scrim is as high as the visible viewport, so the sheet sits above the on-screen keyboard', () => {

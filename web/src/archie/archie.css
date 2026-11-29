@@ -419,6 +419,13 @@
       animation: archie-sip var(--duration-ceremony) ease-in-out 1;
     }
 
+    /* hop, inside a sheet (Dialog marks the element that rises with data-sheet): it waits out the
+       first --duration-slow of the sheet's spring, so it is seen once the sheet is nearly in place
+       and not carried away by its rise. Anywhere else the hop starts at once. */
+    [data-sheet] .archie-frame.archie-hop {
+      animation-delay: var(--duration-slow);
+    }
+
     /* thinking: three dots rise one after the other, and all are gone by --duration-ceremony. */
     .archie-thought > span {
       animation: archie-thought calc(var(--duration-ceremony) * 0.6) var(--ease-standard) 1 both;

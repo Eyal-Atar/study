@@ -67,8 +67,16 @@ describe('the guards of Archi’s presence (S40)', () => {
   it('the anchor asks Archie for its motion by props', () => {
     const anchor = COMPANION.find((file) => file.name === 'companion/ArchiAnchor.tsx')
     expect(anchor).toBeDefined()
-    expect(anchor?.code).toMatch(/\bbreathes\b/)
-    expect(anchor?.code).toMatch(/entrance=\{/)
+    // The props on the Archie tag itself, not a word anywhere in the file (a trailing comment, a
+    // label): the guard is shown to fail when the prop is gone and the word stays in a comment.
+    const BREATHES = /<Archie\b[^>]*\sbreathes\b/
+    const ENTRANCE = /<Archie\b[^>]*\sentrance=\{/
+    const tag = /<Archie\b[^>]*\/>/.exec(anchor?.code ?? '')?.[0] ?? ''
+    expect(tag).not.toBe('')
+    expect(`${tag.replace(/\sbreathes\b/, '')} // he breathes`).not.toMatch(BREATHES)
+    expect(`${tag.replace(/\sentrance=\{[^}]*\}/, '')} // entrance={wave}`).not.toMatch(ENTRANCE)
+    expect(anchor?.code).toMatch(BREATHES)
+    expect(anchor?.code).toMatch(ENTRANCE)
     expect(anchor?.code).not.toMatch(/@keyframes|animate-|transition|\.animate\(/)
   })
 })

@@ -25,6 +25,16 @@ describe('archie.css: the gestures of S41', () => {
     expect(css).not.toContain('400ms')
   })
 
+  // The fix wave: inside a sheet the hop waits out the first --duration-slow of the sheet's spring,
+  // so it is seen once the sheet is (nearly) in place, not swallowed by its rise. Only there: the
+  // hop of an Archi outside a sheet (the dev gallery, any page) starts at once, and the ready card
+  // of the onboarding (BuildingStep) has a hop of its own that is not this rule.
+  it('inside a sheet the hop waits --duration-slow; anywhere else it starts at once', () => {
+    const safe = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'))
+    expect(safe).toMatch(/\[data-sheet\] \.archie-frame\.archie-hop \{\s*animation-delay: var\(--duration-slow\);\s*\}/)
+    expect(rule('.archie-frame.archie-hop')).not.toContain('delay')
+  })
+
   it('the avatar breathes 3% over one breath, in a loop', () => {
     expect(rule('.archie-avatar > img.archie-breathe-bust')).toContain('animation: archie-breathe-bust var(--duration-breath) ease-in-out infinite;')
     expect(css).toMatch(/@keyframes archie-breathe-bust\s*\{\s*0%,\s*100%\s*\{\s*scale: 1;\s*\}\s*50%\s*\{\s*scale: 1\.03;\s*\}\s*\}/)

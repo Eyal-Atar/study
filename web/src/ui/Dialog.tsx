@@ -52,18 +52,24 @@ const OVERLAY =
 // --duration-spring on --ease-spring, which overshoots by 2%); from md it enters with a fade and 8px
 // of movement, 240ms. The exit is the short one in both: 8px and a fade. Tailwind 4 writes
 // translate-y-* to the `translate` property, which is why that is the property in transition.
-// The skirt (max-md:-mb-4 and a 1rem bottom border in the surface colour) hangs under the edge of
-// the scrim: at the peak of the overshoot the sheet is up to 14px above its place, and the skirt
-// fills the gap, so no strip of the scrim opens under it. At rest it is off the screen; a border is
-// not scrollable space, and the safe area stays inside the box, under the last control.
+// The skirt (max-md:-mb-6 and a 1.5rem bottom border in the surface colour) hangs under the edge of
+// the scrim: at the peak of the overshoot the sheet is up to 2% of its height above its place (about
+// 19px for a sheet at the cap on a tall narrow screen, 744x1133), and the skirt fills the gap, so no
+// strip of the scrim opens under it. At rest it is off the screen; a border is not scrollable
+// space, and the safe area stays inside the box, under the last control.
 // The height limit is 85% of the same visual viewport (the variable is inherited from the overlay):
 // 85dvh ignores the keyboard, and would push the top of a long sheet off the screen.
 // The shape (what the eye sees) and the box that scrolls are one element, unless the dialog has a
 // figure: then the shape is the frame the figure stands on, and the box that scrolls is inside it.
+// With no figure the skirt is a border of the box that scrolls, so below md its cap grows by the
+// skirt (SKIRT_CAP): the part on the screen is still 85% of the visible viewport.
+// The element that rises carries data-sheet, so what stands in it can wait for the spring (the hop
+// of Archi, archie.css).
 const SHAPE =
-  'w-full rounded-t-sheet bg-surface shadow-sheet max-md:-mb-4 max-md:border-b-[1rem] max-md:border-surface md:max-w-md md:rounded-card md:border md:border-line md:shadow-overlay transition-[translate,opacity] duration-(--duration-spring) ease-(--ease-spring) md:duration-(--duration-slow) md:ease-standard data-[entering]:translate-y-full data-[entering]:opacity-0 md:data-[entering]:translate-y-2 data-[exiting]:translate-y-2 data-[exiting]:opacity-0 data-[exiting]:duration-(--duration-slow) data-[exiting]:ease-standard'
+  'w-full rounded-t-sheet bg-surface shadow-sheet max-md:-mb-6 max-md:border-b-[1.5rem] max-md:border-surface md:max-w-md md:rounded-card md:border md:border-line md:shadow-overlay transition-[translate,opacity] duration-(--duration-spring) ease-(--ease-spring) md:duration-(--duration-slow) md:ease-standard data-[entering]:translate-y-full data-[entering]:opacity-0 md:data-[entering]:translate-y-2 data-[exiting]:translate-y-2 data-[exiting]:opacity-0 data-[exiting]:duration-(--duration-slow) data-[exiting]:ease-standard'
 const SCROLLER = 'max-h-[calc(var(--visual-viewport-height)*0.85)] overflow-y-auto pb-[env(safe-area-inset-bottom)]'
-const MODAL = cx(SCROLLER, SHAPE)
+const SKIRT_CAP = 'max-md:max-h-[calc(var(--visual-viewport-height)*0.85_+_1.5rem)]'
+const MODAL = cx(SCROLLER, SHAPE, SKIRT_CAP)
 const FIGURE = 'pointer-events-none absolute bottom-full start-4'
 
 // The handle at the top of the sheet (38x5, the .grab of the prototype). It only draws: the sheet
@@ -151,9 +157,11 @@ export function Dialog({
       className={OVERLAY}
     >
       {figure === undefined ? (
-        <Modal className={MODAL}>{sheet}</Modal>
+        <Modal data-sheet="" className={MODAL}>
+          {sheet}
+        </Modal>
       ) : (
-        <Modal className={cx(SHAPE, 'relative')}>
+        <Modal data-sheet="" className={cx(SHAPE, 'relative')}>
           <div aria-hidden="true" className={FIGURE}>
             {figure}
           </div>

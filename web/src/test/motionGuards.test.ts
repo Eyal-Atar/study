@@ -183,13 +183,33 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
   // archie.css has no no-preference block today (its animations stand outside, and the global
   // reduce rule shortens them), so the whole file is scanned, not only the safe blocks: new code
   // inside a safe block and the pinned old code outside it both fall under the rule.
-  // Every animation declaration, a whole one even when it spans lines, that holds a raw literal.
+  // The animations of one declaration's list: its value split on the commas that stand outside
+  // parentheses (a calc() or a cubic-bezier() keeps its own).
+  const segments = (decl: string) => {
+    const value = decl.slice(decl.indexOf(':') + 1)
+    const parts: string[] = []
+    let depth = 0
+    let from = 0
+    for (let i = 0; i < value.length; i++) {
+      if (value[i] === '(') depth++
+      else if (value[i] === ')') depth--
+      else if (value[i] === ',' && depth === 0) {
+        parts.push(value.slice(from, i))
+        from = i + 1
+      }
+    }
+    return [...parts, value.slice(from)]
+  }
+  // Every animation declaration, a whole one even when it spans lines, that holds a raw literal
+  // in an animation of its list that is not pinned: the name and its literal in the same segment.
   const rawDeclarations = (css: string, pinned: [string, string, string][] = []) =>
-    (css.match(/animation(?:-duration|-delay)?\s*:[^;{}]*/g) ?? []).filter((decl) => {
-      const literals = decl.match(RAW_TIME_G) ?? []
-      if (literals.length === 0) return false
-      return !pinned.some(([n, time]) => token(n).test(decl) && literals.length === 1 && literals[0] === time)
-    })
+    (css.match(/animation(?:-duration|-delay)?\s*:[^;{}]*/g) ?? []).filter((decl) =>
+      segments(decl).some((segment) => {
+        const literals = segment.match(RAW_TIME_G) ?? []
+        if (literals.length === 0) return false
+        return !pinned.some(([n, time]) => token(n).test(segment) && literals.length === 1 && literals[0] === time)
+      }),
+    )
 
   it('a new animation takes its duration from a token, not from a literal', () => {
     const inside = (rule: string) => `${SAFE} { .a { ${rule} } }`
@@ -215,6 +235,13 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(rawDeclarations(inside('animation: archie-breathe 7s ease-in-out infinite'), sample)).toHaveLength(0)
     expect(rawDeclarations(inside('animation: archie-hop 400ms, archie-wave 400ms'), sample)).toHaveLength(1)
     expect(rawDeclarations(inside('animation:\n    archie-hop\n    900ms;'), sample)).toHaveLength(1)
+    // The pin is tied to its name within each animation of a list: a pinned name in one segment
+    // does not cover a literal in another, and the commas inside a calc() do not split.
+    expect(rawDeclarations(inside('animation: archie-hop var(--d), archie-wave 400ms'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-wave 400ms, archie-hop var(--d)'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-breathe 7s, archie-hop 400ms'), sample)).toHaveLength(0)
+    expect(rawDeclarations(inside('animation: archie-hop 400ms, archie-sip max(var(--d), 1s)'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-hop 400ms cubic-bezier(0.2, 0, 0, 1)'), sample)).toHaveLength(0)
 
     // Since Task 2 the hop and the breath take their time from tokens: no longer exceptions.
     const pinned = LEGACY_RAW_DURATION

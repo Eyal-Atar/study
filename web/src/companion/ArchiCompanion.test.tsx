@@ -94,7 +94,7 @@ afterEach(() => {
 })
 
 describe('the anchor', () => {
-  it('is Archi alone: the exact place and size, no frame, no badge, no motion', async () => {
+  it('is Archi alone: the exact place and size, no frame, no badge, and no motion class on the button', async () => {
     open('/exams')
     const button = await anchor()
     expect(button.className.split(/\s+/).sort()).toEqual([...ANCHOR, ...FOCUS_RING.split(' ')].sort())
@@ -122,6 +122,37 @@ describe('the anchor', () => {
     await waitFor(() => {
       expect(button.querySelector('[data-entrance="wave"]')).not.toBeNull()
     })
+  })
+
+  // The anchor is the one Archi on every screen: whoever asked the system for less motion sees him
+  // still, the picture alone, on the first load of the app as on any other.
+  it('under reduced motion he has no gesture, no breath and no entrance, and the picture is there', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query.includes('prefers-reduced-motion: reduce'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    )
+    try {
+      open('/exams')
+      const button = await anchor()
+      const avatar = button.querySelector('[data-size="avatar"][data-mood="joy"]')
+      expect(avatar).not.toBeNull()
+      const image = avatar?.querySelector('img')
+      expect(image).toHaveAttribute('alt', '')
+      expect(avatar?.querySelector('[class*="archie-wave"], [class*="archie-breathe"]')).toBeNull()
+      expect(button.querySelector('[class*="archie-wave"], [class*="archie-breathe"], .archie-hop')).toBeNull()
+      expect(button.querySelector('[data-entrance]')).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('greets once for each load of the app: a second mount after the first stands without the tilt', async () => {

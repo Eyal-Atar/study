@@ -108,12 +108,15 @@ function InkLine({ className }: { className: string }) {
 
 // thinking (S41): three dots of a thought rising beside the head of flow, each bigger than the
 // one before, in the tan of his paper. [left, top, width in units], percent of the frame of flow.
+// The first sits clear of his hair. Each is at least 3px wide and high: in a banner row the frame
+// is about 87px and the units alone would make specks; a bigger frame keeps the sizes of the units.
 const THOUGHT = [
-  [53, 15, 2.2],
+  [54.5, 13.5, 2.2],
   [58.5, 9, 3],
   [65, 2.5, 4],
 ] as const
 const THOUGHT_PAPER = '#c9a77c'
+const dotSize = (size: number) => `max(${units(size)}, 3px)`
 
 // The last dot ends last (archie.css): its animationend is the end of the gesture, so it is marked.
 function Thought() {
@@ -124,7 +127,7 @@ function Thought() {
           key={i}
           data-thought={i === THOUGHT.length - 1 ? 'last' : undefined}
           className="archie-paper"
-          style={at(x, y, units(size), { backgroundColor: THOUGHT_PAPER })}
+          style={at(x, y, dotSize(size), { height: dotSize(size), backgroundColor: THOUGHT_PAPER })}
         />
       ))}
     </span>

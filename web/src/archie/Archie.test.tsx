@@ -571,15 +571,19 @@ describe('Archie in motion (S41)', () => {
       const dots = [...thought.children] as HTMLElement[]
       expect(dots).toHaveLength(3)
       expect(dots.map((dot) => [dot.style.left, dot.style.top])).toEqual([
-        ['53%', '15%'],
+        ['54.5%', '13.5%'],
         ['58.5%', '9%'],
         ['65%', '2.5%'],
       ])
-      expect(dots.map((dot) => dot.style.width)).toEqual([
-        'calc(2.20 * var(--archie-u))',
-        'calc(3.00 * var(--archie-u))',
-        'calc(4.00 * var(--archie-u))',
-      ])
+      // Each dot is at least 3px wide and high: in a banner row the frame is about 87px, and the
+      // units alone make specks of 2 to 3.6px. A bigger frame keeps the sizes of the units.
+      const sizes = [
+        'max(calc(2.20 * var(--archie-u)), 3px)',
+        'max(calc(3.00 * var(--archie-u)), 3px)',
+        'max(calc(4.00 * var(--archie-u)), 3px)',
+      ]
+      expect(dots.map((dot) => dot.style.width)).toEqual(sizes)
+      expect(dots.map((dot) => dot.style.height)).toEqual(sizes)
       for (const dot of dots) expect(dot).toHaveClass('archie-paper')
       expect(dots.map((dot) => dot.getAttribute('data-thought'))).toEqual([null, null, 'last'])
 
