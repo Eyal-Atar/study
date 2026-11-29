@@ -858,16 +858,15 @@ def _review_board(
 
 
 @pytest.mark.parametrize("b_kind", [TaskKind.LEARN, TaskKind.PRACTICE])
-def test_a_task_that_fell_goes_before_a_later_exams_work(
-    b_kind: TaskKind, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_task_that_fell_goes_before_a_later_exams_work(b_kind: TaskKind) -> None:
     """A task that fell is offered right after the kept work of its own exam, before
     any later exam: the later exam's work does not take the earlier exam's last day.
 
     With pacing, this board needs the guard: B's work is due on November 1 (B's first
     phase is that day), so the paced pass puts it there next to A's learning, and A's
-    practice, which fell, finds no room. The fill without spread reports nothing, so it
-    is returned."""
+    practice, which fell, finds no room. Since S47 Task 8 the guard is plan()'s (see
+    test_plan.py): assign_days with spread returns the spread fill, and the fill without
+    spread reports nothing."""
     profile, exams, tasks = _review_board(b_kind)
     learn, practice, b_learn = tasks
     assert _context(exams, tasks, profile).demoted == (practice.id,)
@@ -875,27 +874,19 @@ def test_a_task_that_fell_goes_before_a_later_exams_work(
     spread_fill = _spread_fill(exams, tasks, profile)
     assert by_day(spread_fill) == {nov(1): [(learn.id, 140), (b_learn.id, 120)]}
     assert spread_fill.unscheduled == (unscheduled(practice, UnscheduledReason.NOT_ENOUGH_TIME),)
+    assert assign_days(profile, exams, tasks, NOW, spread=True) == spread_fill
 
-    calls: list[bool] = []
-    real = assign_module._prefer_base
-
-    def counted(*args: int) -> bool:
-        calls.append(real(*args))
-        return calls[-1]
-
-    monkeypatch.setattr(assign_module, "_prefer_base", counted)
-    for spread in (False, True):
-        result = assign_days(profile, exams, tasks, NOW, spread=spread)
-        assert by_day(result) == {
-            nov(1): [(learn.id, 140), (practice.id, 130)],
-            nov(2): [(b_learn.id, 120)],
-        }
-        assert result.unscheduled == ()
-    assert calls == [True]
+    result = assign_days(profile, exams, tasks, NOW)
+    assert by_day(result) == {
+        nov(1): [(learn.id, 140), (practice.id, 130)],
+        nov(2): [(b_learn.id, 120)],
+    }
+    assert result.unscheduled == ()
 
 
 def _spread_fill(exams: Sequence[Exam], tasks: Sequence[Task], profile: Profile) -> DayAssignment:
-    """The fill with spread alone, without the guard of assign_days."""
+    """The fill with spread alone, from its context (what assign_days with spread
+    returns since S47 Task 8: the guard is plan()'s)."""
     limits = assign_module._Limits(
         daily=profile.daily_study_minutes, used=MappingProxyType({}), simulation_days=frozenset()
     )
@@ -930,35 +921,3 @@ def test_the_rescue_pass_offers_an_exams_fallen_work_before_a_later_exams_kept_w
     result = assign_days(profile, [a, b], tasks, NOW, spread=True)
     assert by_day(result) == expected
     assert result.unscheduled == reported
-
-
-@pytest.mark.parametrize(
-    ("spread_core", "spread_fixed", "base_core", "base_fixed", "expected"),
-    [
-        (45, 0, 0, 0, True),  # the fill of today reports no core work
-        (160, 60, 100, 0, True),  # it reports less of the kinds that never fall
-        (90, 0, 30, 0, False),  # a task that may fall for one that may: the trade
-    ],
-)
-def test_prefer_base(
-    spread_core: int, spread_fixed: int, base_core: int, base_fixed: int, expected: bool
-) -> None:
-    assert assign_module._prefer_base(spread_core, spread_fixed, base_core, base_fixed) is expected
-
-
-def test_the_guard_runs_only_when_core_work_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[tuple[int, ...]] = []
-    real = assign_module._prefer_base
-
-    def counted(*args: int) -> bool:
-        calls.append(args)
-        return real(*args)
-
-    monkeypatch.setattr(assign_module, "_prefer_base", counted)
-    exam = make_exam(nov(5))
-    assign_days(make_profile(), [exam], [make_task(exam, 60)], NOW, spread=True)
-    assert calls == []  # nothing in the report: no second fill
-    exam = make_exam(nov(3))  # one study day of 240
-    tasks = [make_task(exam, 200), make_task(exam, 60, TaskKind.PRACTICE)]
-    assign_days(make_profile(), [exam], tasks, NOW, spread=True)
-    assert calls == [(60, 0, 60, 0)]

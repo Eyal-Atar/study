@@ -13,7 +13,6 @@ from app.domain.planner import (
     MIN_PART_MINUTES,
     DayAssignment,
     DayPlan,
-    FillFallback,
     Task,
     TaskKind,
     TaskStatus,
@@ -338,50 +337,9 @@ def test_every_window_belongs_to_its_study_day(inputs: PlannerInputs) -> None:
 
 @PROPERTY_SETTINGS
 @given(planner_inputs())
-def test_spreading_reports_no_core_work_the_plain_fill_places(inputs: PlannerInputs) -> None:
-    """N5: where the fill without spread reports no core work, the fill with spread
-    reports none either; and it never reports more minutes of the kinds that never
-    fall. Core is every task but the optional layer of the input."""
-    core = _core_tasks(inputs.tasks)
-    never_fall = {
-        TaskKind.REVIEW,
-        TaskKind.LEARN,
-        TaskKind.SIMULATION,
-        TaskKind.SIMULATION_REVIEW,
-        TaskKind.CUSTOM,
-    }
-    tasks = _tasks_by_id(inputs)
-
-    def reported(result: DayAssignment) -> tuple[int, int]:
-        entries = [entry for entry in result.unscheduled if entry.task_id in core]
-        return (
-            sum(entry.minutes for entry in entries),
-            sum(entry.minutes for entry in entries if tasks[entry.task_id].kind in never_fall),
-        )
-
-    spread_core, spread_fixed = reported(assign_days(*inputs, spread=True))
-    base_core, base_fixed = reported(assign_days(*inputs))
-    if base_core == 0:
-        assert spread_core == 0
-    assert spread_fixed <= base_fixed
-
-
-@PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_a_fallback_is_the_fill_without_spread_and_says_why(inputs: PlannerInputs) -> None:
-    """Step 15a: without spread there is never a fallback; with spread, a fallback is
-    exactly the fill without spread, with the condition that chose it."""
-    base = assign_days(*inputs)
-    assert base.fallback is None
-    result = assign_days(*inputs, spread=True)
-    if result.fallback is None:
-        return
-    assert (result.days, result.unscheduled, result.warnings) == (
-        base.days,
-        base.unscheduled,
-        base.warnings,
-    )
-    assert result.fallback in set(FillFallback)
-    core = _core_tasks(inputs.tasks)
-    if result.fallback is FillFallback.BASE_REPORTS_NONE:
-        assert not any(entry.task_id in core for entry in base.unscheduled)
+def test_an_assignment_is_the_fill_it_was_asked_for(inputs: PlannerInputs) -> None:
+    """Since S47 Task 8 the guard of step 15a is plan()'s (see test_plan_properties.py,
+    where N5 is now checked): assign_days returns its own fill, with or without spread,
+    and never a fallback."""
+    assert assign_days(*inputs).fallback is None
+    assert assign_days(*inputs, spread=True).fallback is None

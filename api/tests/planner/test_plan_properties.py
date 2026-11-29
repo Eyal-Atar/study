@@ -1,6 +1,7 @@
 """The invariants of plan() (spec 7.6): hour packing keeps what the days hold."""
 
 import datetime as dt
+import importlib
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import replace
@@ -14,6 +15,7 @@ from app.domain.planner import (
     MIN_PART_MINUTES,
     BlockRole,
     DayAssignment,
+    FillFallback,
     FixedState,
     Interval,
     PlannedBlock,
@@ -40,6 +42,8 @@ from tests.planner.test_properties import _core_tasks
 
 BUDGET_STEP = 30
 MAX_DAILY_MINUTES = 960
+# The module, not the function the package exports under the same name.
+_PLAN_MODULE = importlib.import_module("app.domain.planner.plan")
 
 
 def _state(inputs: PlanInputs) -> FixedState:
@@ -146,11 +150,15 @@ def _with_budget(profile: Profile, minutes: int) -> Profile:
 
 @PROPERTY_SETTINGS
 @given(plan_inputs())
-def test_blocks_pack_what_the_days_hold(inputs: PlanInputs) -> None:
+def test_a_round_packs_what_its_days_hold(inputs: PlanInputs) -> None:
+    """The contract between assignment and packing, on one round of plan() (_plan_once).
+    Before S47 Task 8 this was test_blocks_pack_what_the_days_hold on plan() itself,
+    which was one round; a settled plan also holds the blocks of its later rounds (see
+    the test of that name below)."""
     profile, exams, tasks, _, now = inputs
     state = _state(inputs)
     busy = state.busy
-    result = plan(*inputs)
+    result = _PLAN_MODULE._plan_once(*inputs)
     days = study_days(profile, exams, now, busy)
     assignment = _assign(inputs, state, profile)
     tasks_by_id = {task.id: task for task in tasks}
@@ -231,6 +239,121 @@ def test_blocks_pack_what_the_days_hold(inputs: PlanInputs) -> None:
         cutoff = exam_cutoff(exam, profile)
         assert all(block.interval.end <= cutoff for block in new)
         assert all(date_of[block] <= last_study_day(exam, profile) for block in new)
+
+
+@PROPERTY_SETTINGS
+@given(plan_inputs())
+def test_blocks_pack_what_the_days_hold(inputs: PlanInputs) -> None:
+    """On the settled plan (S47 Task 8, test 5b): every new block lies in one window of
+    its study day, no two blocks overlap and none overlaps busy time, two blocks in a
+    row in one window have a break between them, each day with a new block stays within
+    the daily budget, the parts of a split task are long enough, and each task's new
+    blocks hold what is left of it (or it is reported, once, with no new block)."""
+    profile, exams, tasks, _, now = inputs
+    state = _state(inputs)
+    busy = state.busy
+    result = plan(*inputs)
+    days = study_days(profile, exams, now, busy)
+    remaining = {task.id: task for task in state.tasks}
+    exams_by_id = {exam.id: exam for exam in exams}
+    blocks = _new(result)
+
+    places = [_window_of(block, days) for block in blocks]
+    assert all(a.interval.end <= b.interval.start for a, b in pairwise(blocks))
+    assert not any(_overlaps(block.interval, taken) for block in blocks for taken in busy)
+    assert all(_free(profile, block.interval) for block in blocks)
+    for (a, place_a), (b, place_b) in pairwise(zip(blocks, places, strict=True)):
+        if place_a == place_b:
+            assert b.interval.start - a.interval.end >= dt.timedelta(minutes=BREAK_MINUTES)
+    day_minutes: Counter[dt.date] = Counter()
+    for block, (date, _) in zip(blocks, places, strict=True):
+        day_minutes[date] += block.interval.minutes
+    for date, minutes in day_minutes.items():
+        assert minutes + state.used.get(date, 0) <= profile.daily_study_minutes
+
+    date_of = {id(block): date for block, (date, _) in zip(blocks, places, strict=True)}
+    by_task = _by_task(result.blocks)
+    new_by_task = _by_task(blocks)
+    reported = Counter(entry.task_id for entry in result.unscheduled)
+    for task in tasks:
+        own = by_task.get(task.id, [])
+        new = new_by_task.get(task.id, [])
+        if task.status is not TaskStatus.TODO:
+            assert not own
+        elif task.id in reported:
+            assert reported[task.id] == 1
+            assert not new
+        elif task.id in remaining:
+            assert sum(block.interval.minutes for block in new) == (
+                remaining[task.id].estimated_minutes
+            )
+        else:
+            assert not new
+        if own:
+            assert [block.part_index for block in own] == list(range(1, len(own) + 1))
+            assert all(block.part_count == len(own) for block in own)
+        if not new:
+            continue
+        if task.kind is TaskKind.SIMULATION:
+            assert len(new) == 1
+        elif len(new) > 1:
+            assert all(block.interval.minutes >= MIN_PART_MINUTES for block in new)
+        exam = exams_by_id[task.exam_id]
+        assert all(block.interval.end <= exam_cutoff(exam, profile) for block in new)
+        assert all(date_of[id(block)] <= last_study_day(exam, profile) for block in new)
+
+
+def _core_and_fixed(inputs: PlanInputs, result: PlanResult) -> tuple[int, int]:
+    """The core minutes in the report, and of those the kinds that never fall."""
+    optional = _optional_layer(inputs.tasks)
+    kinds = {task.id: task.kind for task in inputs.tasks}
+    never_fall = {
+        TaskKind.REVIEW,
+        TaskKind.LEARN,
+        TaskKind.SIMULATION,
+        TaskKind.SIMULATION_REVIEW,
+        TaskKind.CUSTOM,
+    }
+    core = [entry for entry in result.unscheduled if entry.task_id not in optional]
+    return (
+        sum(entry.minutes for entry in core),
+        sum(entry.minutes for entry in core if kinds[entry.task_id] in never_fall),
+    )
+
+
+@PROPERTY_SETTINGS
+@given(plan_inputs())
+def test_spreading_reports_no_core_work_the_plain_plan_places(inputs: PlanInputs) -> None:
+    """N5, on plan() (S47 Task 8; it was on assign_days, where the guard was): where the
+    settled plan without spread reports no core work, plan() reports none either; and
+    it never reports more minutes of the kinds that never fall."""
+    spread_core, spread_fixed = _core_and_fixed(inputs, plan(*inputs))
+    base_core, base_fixed = _core_and_fixed(inputs, _PLAN_MODULE.plan(*inputs, _spread=False))
+    if base_core == 0:
+        assert spread_core == 0
+    assert spread_fixed <= base_fixed
+
+
+@PROPERTY_SETTINGS
+@given(plan_inputs())
+def test_a_fallback_is_the_plain_plan_and_says_why(inputs: PlanInputs) -> None:
+    """Step 15a in plan(): without spread there is never a fallback; with spread, a
+    fallback is exactly the settled plan without spread (its shortfalls aside, which are
+    worked out by each plan's own assignment), with the condition that chose it."""
+    base = _PLAN_MODULE.plan(*inputs, _spread=False)
+    assert base.fallback is None
+    result = plan(*inputs)
+    if result.fallback is None:
+        return
+    assert (result.blocks, result.removed, result.unscheduled, result.warnings) == (
+        base.blocks,
+        base.removed,
+        base.unscheduled,
+        base.warnings,
+    )
+    assert result.fallback in set(FillFallback)
+    if result.fallback is FillFallback.BASE_REPORTS_NONE:
+        assert _core_and_fixed(inputs, base)[0] == 0
 
 
 @PROPERTY_SETTINGS

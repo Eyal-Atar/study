@@ -192,7 +192,7 @@ class Stats:
     baseline_days: int = 0
     baseline_broken: int = 0
     baseline_stretch: int = 0
-    # the guard of assign_days (step 15a of S47): condition -> the load of each board
+    # the guard of plan() (step 15a of S47): condition -> the load of each board
     fallback: dict[FillFallback, list[float]] = field(default_factory=dict)
 
 
@@ -715,9 +715,9 @@ def measure(board_no: int, board: Board, rng: random.Random, stats: Stats) -> No
 
     place_in_a_row(board, result, rng, stats, board_no)
 
-    fallback = assign_days(profile, exams, tasks, NOW, spread=True).fallback
-    if fallback is not None:
-        stats.fallback.setdefault(fallback, []).append(board_load(board))
+    # The guard is plan()'s since S47 Task 8: it judges the settled plans.
+    if result.fallback is not None:
+        stats.fallback.setdefault(result.fallback, []).append(board_load(board))
 
 
 def board_load(board: Board) -> float:

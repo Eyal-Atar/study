@@ -1,7 +1,8 @@
 import importlib
-from datetime import UTC, date, datetime, time
+from collections import defaultdict
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -9,6 +10,7 @@ from app.domain.planner import (
     BlockStatus,
     ExamShortfall,
     ExistingBlock,
+    FillFallback,
     Interval,
     PlannedBlock,
     PlannerInputError,
@@ -16,12 +18,24 @@ from app.domain.planner import (
     TaskKind,
     TaskStatus,
     UnscheduledReason,
+    assign_days,
     plan,
+    replan,
 )
-from tests.planner.factories import NOW, make_block, make_exam, make_profile, make_task
+from tests.planner.factories import (
+    NOW,
+    as_existing,
+    make_block,
+    make_exam,
+    make_profile,
+    make_task,
+)
 
 # make_profile(): one window, 07:00Z-15:00Z (480 minutes), and a budget of 240.
 # An exam on November 5 has study days November 1-3 (one rest day).
+
+# The module, not the function the package exports under the same name.
+PLAN_MODULE = importlib.import_module("app.domain.planner.plan")
 
 
 def Z(y: int, mo: int, d: int, h: int, mi: int = 0) -> datetime:
@@ -419,19 +433,22 @@ def test_an_exam_without_study_days_has_no_suggestion() -> None:
 
 
 def test_an_exam_no_budget_can_fix_costs_no_trial_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A trial run is an assignment with another daily budget. (Before S47 Task 8 this
+    counted every assignment, and plan() made one; settling and its guard make more,
+    all with the profile's own budget.)"""
     module = importlib.import_module("app.domain.planner.plan")
     real = module.assign_days
-    calls: list[int] = []
+    budgets: list[int] = []
 
     def counting(*args: Any, **kwargs: Any) -> Any:
-        calls.append(1)
+        budgets.append(args[0].daily_study_minutes)
         return real(*args, **kwargs)
 
     monkeypatch.setattr(module, "assign_days", counting)
     exam = make_exam(nov(1))
     result = plan(make_profile(), [exam], [make_task(exam, 90)], [], NOW)
     assert result.shortfalls == (ExamShortfall(exam_id=exam.id, minutes=90, daily_minutes=None),)
-    assert len(calls) == 1
+    assert budgets and set(budgets) == {make_profile().daily_study_minutes}
 
 
 def test_shortfalls_follow_the_exam_order() -> None:
@@ -523,3 +540,185 @@ def test_a_plan_reports_no_core_work_where_the_plain_fill_reports_none() -> None
     assert result.unscheduled == ()
     days = {block.task_id: block.interval.start.date() for block in result.blocks}
     assert days == {learn.id: nov(1), practice.id: nov(1), b_learn.id: nov(2)}
+
+
+# S47 Task 8: a plan settles. plan() plans again around its own blocks until nothing
+# more goes in, so replan() right after it adds nothing (N4).
+
+
+def _wide(daily: int) -> Any:
+    """One window of 720 a day (08:00-20:00 in Israel), and this budget."""
+    return make_profile(
+        wake_time=time(8, 0),
+        sleep_time=time(21, 0),
+        daily_study_minutes=daily,
+        study_windows=frozenset(StudyWindow),
+    )
+
+
+def _minutes_by_day(blocks: Any) -> dict[UUID, list[tuple[date, int]]]:
+    """Task -> (day, minutes) of its blocks, in time order."""
+    by_task: dict[UUID, list[tuple[date, int]]] = defaultdict(list)
+    for block in sorted(blocks, key=lambda block: block.interval.start):
+        by_task[block.task_id].append((block.interval.start.date(), block.interval.minutes))
+    return by_task
+
+
+def test_a_whole_task_with_no_day_left_is_split_over_the_leftovers() -> None:
+    """Test 1: four days of 300, thirteen practice tasks of 85. Each day holds three
+    whole (255) and 45 minutes are left; the thirteenth has no whole day, so it goes in
+    two parts, 45 and 40, and nothing is reported. A single fill reports it, and a
+    replan right after the plan adds nothing."""
+    exam = make_exam(nov(6))  # study days November 1-4
+    profile = _wide(300)
+    tasks = [make_task(exam, 85, TaskKind.PRACTICE) for _ in range(13)]
+    single = assign_days(profile, [exam], tasks, NOW, spread=True)
+    assert [(item.task_id, item.minutes) for item in single.unscheduled] == [(tasks[-1].id, 85)]
+
+    result = plan(profile, [exam], tasks, [], NOW)
+    assert result.unscheduled == ()
+    assert result.shortfalls == ()
+    parts = _minutes_by_day(result.blocks)
+    assert parts[tasks[-1].id] == [(nov(1), 45), (nov(2), 40)]
+    assert all(len(parts[task.id]) == 1 for task in tasks[:-1])
+    day_minutes: dict[date, int] = defaultdict(int)
+    for block in result.blocks:
+        day_minutes[block.interval.start.date()] += block.interval.minutes
+    assert dict(day_minutes) == {nov(1): 300, nov(2): 295, nov(3): 255, nov(4): 255}
+
+    again = replan(profile, [exam], tasks, as_existing(result), NOW)
+    assert again.removed == ()
+    assert all(block.block_id is not None for block in again.blocks)
+    assert again.unscheduled == ()
+
+
+def test_a_split_by_settling_needs_no_guard() -> None:
+    """The board of the fix round of Task 6, test 2 (one window of 480, four study days),
+    with the thirteen tasks of test 1: the spread fill alone, and the fill without spread,
+    leave a whole task in the report; settling splits it, and the guard has nothing to
+    replace (fallback None)."""
+    exam = make_exam(NOW.date() + timedelta(days=5))
+    profile = make_profile(daily_study_minutes=300)
+    tasks = [make_task(exam, 85, TaskKind.PRACTICE) for _ in range(13)]
+    for spread in (True, False):
+        single = assign_days(profile, [exam], tasks, NOW, spread=spread)
+        assert [(item.minutes, item.reason) for item in single.unscheduled] == [
+            (85, UnscheduledReason.NOT_ENOUGH_TIME)
+        ]
+    result = plan(profile, [exam], tasks, [], NOW)
+    assert result.unscheduled == ()
+    assert result.fallback is None
+    assert [minutes for _, minutes in _minutes_by_day(result.blocks)[tasks[-1].id]] == [45, 40]
+
+
+def test_a_day_the_blocks_fill_is_not_enough_time_in_plan_and_replan() -> None:
+    """Test 2: one study day (November 1, 08:00-14:00 in Israel) and three learn tasks of
+    140, 130 and 60. Two go in; the third is reported not_enough_time, by plan() and by a
+    replan right after it, whose blocks leave the exam no study window: an exam has no
+    study days only when it has none without the blocks either."""
+    profile = make_profile(wake_time=time(8), sleep_time=time(14), daily_study_minutes=300)
+    exam = make_exam(nov(3))
+    first, second, third = make_task(exam, 140), make_task(exam, 130), make_task(exam, 60)
+    tasks = [first, second, third]
+    result = plan(profile, [exam], tasks, [], NOW)
+    assert [(block.task_id, block.interval.start) for block in result.blocks] == [
+        (first.id, Z(2026, 11, 1, 7)),
+        (second.id, Z(2026, 11, 1, 9, 50)),
+    ]
+    reported = [(item.task_id, item.minutes, item.reason) for item in result.unscheduled]
+    assert reported == [(third.id, 60, UnscheduledReason.NOT_ENOUGH_TIME)]
+    again = replan(profile, [exam], tasks, as_existing(result), NOW)
+    assert again.removed == ()
+    assert [b.interval for b in again.blocks] == [b.interval for b in result.blocks]
+    assert [(item.task_id, item.minutes, item.reason) for item in again.unscheduled] == reported
+    assert result.shortfalls == again.shortfalls
+
+
+def test_core_work_settles_before_optional_work_is_offered() -> None:
+    """Test 6: the board of test 1 and four optional recalls of 20, first in the input.
+    The thirteenth practice still goes in two parts (45 and 40), no core work is
+    reported, and the four recalls are on the other two days, two on each. Offered
+    together, the recalls would take the leftovers and the thirteenth would be reported."""
+    exam = make_exam(nov(6))
+    profile = _wide(300)
+    extras = [make_task(exam, 20, TaskKind.RECALL, optional=True) for _ in range(4)]
+    practice = [make_task(exam, 85, TaskKind.PRACTICE) for _ in range(13)]
+    result = plan(profile, [exam], [*extras, *practice], [], NOW)
+    assert result.unscheduled == ()
+    parts = _minutes_by_day(result.blocks)
+    assert parts[practice[-1].id] == [(nov(1), 45), (nov(2), 40)]
+    extra_days = sorted(day for extra in extras for day, _ in parts[extra.id])
+    assert extra_days == [nov(3), nov(3), nov(4), nov(4)]
+    again = replan(profile, [exam], [*extras, *practice], as_existing(result), NOW)
+    assert again.removed == ()
+    assert all(block.block_id is not None for block in again.blocks)
+
+
+def test_the_guard_judges_a_settled_plan() -> None:
+    """Step 15a from Task 8, in plan(): the review board of Task 5 with B's practice. The
+    spread plan, settled, still reports A's practice; the fill without spread, settled,
+    reports nothing, so it is the plan and fallback says why. Without spread
+    (_spread=False) there is never a fallback."""
+    profile = make_profile(wake_time=time(8), sleep_time=time(14), daily_study_minutes=300)
+    a, b = make_exam(nov(3)), make_exam(nov(5))
+    learn = make_task(a, 140)
+    practice = make_task(a, 130, TaskKind.PRACTICE, depends_on=learn.id)
+    b_practice = make_task(b, 120, TaskKind.PRACTICE)
+    tasks = [learn, practice, b_practice]
+    result = plan(profile, [a, b], tasks, [], NOW)
+    assert result.fallback is FillFallback.BASE_REPORTS_NONE
+    assert result.unscheduled == ()
+    base = PLAN_MODULE.plan(profile, [a, b], tasks, [], NOW, _spread=False)
+    assert base.fallback is None
+    assert (base.blocks, base.unscheduled) == (result.blocks, result.unscheduled)
+    assert assign_days(profile, [a, b], tasks, NOW, spread=True).fallback is None
+
+    # Both settled plans report B's custom, of a kind that never falls: the spread stays.
+    early, late = make_exam(nov(3), difficulty=5), make_exam(nov(3), difficulty=3)
+    a_learn = make_task(early, 160)
+    a_practice = make_task(early, 240, TaskKind.PRACTICE, depends_on=a_learn.id)
+    b_learn = make_task(late, 30)
+    b_custom = make_task(late, 60, TaskKind.CUSTOM, depends_on=b_learn.id)
+    both = [a_learn, a_practice, b_learn, b_custom]
+    kept = plan(make_profile(daily_study_minutes=480), [early, late], both, [], NOW)
+    assert [item.task_id for item in kept.unscheduled] == [b_custom.id]
+    assert kept.fallback is None
+
+
+@pytest.mark.parametrize(
+    ("spread_core", "spread_fixed", "base_core", "base_fixed", "expected"),
+    [
+        (45, 0, 0, 0, True),  # the fill of today reports no core work
+        (160, 60, 100, 0, True),  # it reports less of the kinds that never fall
+        (90, 0, 30, 0, False),  # a task that may fall for one that may: the trade
+    ],
+)
+def test_prefer_base(
+    spread_core: int, spread_fixed: int, base_core: int, base_fixed: int, expected: bool
+) -> None:
+    assert PLAN_MODULE._prefer_base(spread_core, spread_fixed, base_core, base_fixed) is expected
+
+
+def test_the_guard_runs_only_when_a_settled_plan_reports_core_work(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[int, ...]] = []
+    real = PLAN_MODULE._prefer_base
+
+    def counted(*args: int) -> bool:
+        calls.append(args)
+        return bool(real(*args))
+
+    monkeypatch.setattr(PLAN_MODULE, "_prefer_base", counted)
+    exam = make_exam(nov(5))
+    plan(make_profile(), [exam], [make_task(exam, 60)], [], NOW)
+    assert calls == []  # nothing in the report: no second fill
+    exam = make_exam(nov(3))  # one study day of 240
+    tasks = [make_task(exam, 200), make_task(exam, 60, TaskKind.PRACTICE)]
+    plan(make_profile(), [exam], tasks, [], NOW)
+    assert calls == [(60, 0, 60, 0)]
+    # A whole task that settling splits leaves nothing to compare.
+    exam = make_exam(nov(6))
+    tasks = [make_task(exam, 85, TaskKind.PRACTICE) for _ in range(13)]
+    plan(_wide(300), [exam], tasks, [], NOW)
+    assert calls == [(60, 0, 60, 0)]

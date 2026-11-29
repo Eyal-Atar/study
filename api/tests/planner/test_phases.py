@@ -12,7 +12,6 @@ from hypothesis import given
 from app.domain.planner import (
     DayAssignment,
     Exam,
-    FillFallback,
     Interval,
     Profile,
     StudyWindow,
@@ -418,31 +417,20 @@ def test_the_spread_of_simulations_starts_early_enough_for_their_reviews() -> No
     assert [index for index, _ in context.simulations] == [1, 3]
 
 
-def test_fallback_says_why_the_guard_returned_the_fill_without_spread() -> None:
-    """Fix 8: the review board of Task 5 with B's practice: today's fill reports nothing;
-    the board of step 13 reports in both fills and the spread stays; and without spread
-    there is never a fallback."""
+def test_assign_days_returns_the_spread_fill_itself() -> None:
+    """Fix 8 of Task 6, since Task 8 (the guard is plan()'s, see test_plan.py): on the
+    review board of Task 5 with B's practice, assign_days with spread is the spread fill,
+    which reports A's practice, and there is no fallback with or without spread."""
     profile = make_profile(wake_time=time(8), sleep_time=time(14), daily_study_minutes=300)
     a, b = make_exam(nov(3)), make_exam(nov(5))
     learn = make_task(a, 140)
     practice = make_task(a, 130, TaskKind.PRACTICE, depends_on=learn.id)
     b_practice = make_task(b, 120, TaskKind.PRACTICE)
     tasks = [learn, practice, b_practice]
-    assert assign_days(profile, [a, b], tasks, NOW, spread=True).fallback is (
-        FillFallback.BASE_REPORTS_NONE
-    )
+    spread = assign_days(profile, [a, b], tasks, NOW, spread=True)
+    assert [item.task_id for item in spread.unscheduled] == [practice.id]
+    assert spread.fallback is None
     assert assign_days(profile, [a, b], tasks, NOW).fallback is None
-
-    early, late = make_exam(nov(3), difficulty=5), make_exam(nov(3), difficulty=3)
-    a_learn = make_task(early, 160)
-    a_practice = make_task(early, 240, TaskKind.PRACTICE, depends_on=a_learn.id)
-    b_learn = make_task(late, 30)
-    b_custom = make_task(late, 60, TaskKind.CUSTOM, depends_on=b_learn.id)
-    wide = make_profile(daily_study_minutes=480)
-    both = [a_learn, a_practice, b_learn, b_custom]
-    kept = assign_days(wide, [early, late], both, NOW, spread=True)
-    assert kept.unscheduled and kept.fallback is None
-    assert assign_days(wide, [early, late], both, NOW).fallback is None
 
 
 # Task 7: new material takes at most 60% of a day in the paced pass, and no day of an

@@ -1,8 +1,16 @@
-"""The planner's entry point: assign days, pack them into blocks, report shortfalls."""
+"""The planner's entry point: assign days, pack them into blocks, report shortfalls.
+
+A plan settles (S47 Task 8): plan() plans again around its own blocks, as a replan of
+them would, until nothing more goes in. A single assignment places a task whole or not
+at all, while the blocks that stay make a task multi-day (it goes in parts into what is
+left of each day); without settling, a replan right after a plan would place minutes
+that the plan reported. The core work settles before the optional layer is offered, so
+optional work never takes the leftovers that split core work needs.
+"""
 
 import datetime as dt
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from typing import Final
 from uuid import UUID, uuid5
@@ -18,11 +26,14 @@ from app.domain.planner.model import (
     Exam,
     ExamShortfall,
     ExistingBlock,
+    FillFallback,
     PlannedBlock,
     PlanResult,
     Profile,
     Task,
+    TaskKind,
     TaskStatus,
+    Unscheduled,
     UnscheduledReason,
 )
 from app.domain.planner.pack import pack_day
@@ -39,6 +50,17 @@ FRESH_MIN_GAIN_PERCENT: Final = 50
 FRESH_MIN_GAIN_MINUTES: Final = 60
 # The namespace of the ids _board_with derives for new blocks.
 _BOARD_NAMESPACE: Final = UUID("5ab1e4a7-0f4e-4c47-9d3b-2c1a7e6b0d47")
+# The kinds that never fall: the guard of plan() (_prefer_base) compares the minutes of
+# these that each settled fill reports.
+_NEVER_FALL: Final = frozenset(
+    (
+        TaskKind.REVIEW,
+        TaskKind.LEARN,
+        TaskKind.SIMULATION,
+        TaskKind.SIMULATION_REVIEW,
+        TaskKind.CUSTOM,
+    )
+)
 
 
 def plan(
@@ -50,6 +72,7 @@ def plan(
     *,
     keep_valid: bool = False,
     keep_optional: bool = True,
+    _spread: bool = True,
 ) -> PlanResult:
     """Plan timed blocks for every todo task, and report what did not fit.
 
@@ -63,14 +86,93 @@ def plan(
 
     A split task skips the days that hold one of the blocks that stay (one bite
     a day, see `assign_days`), unless that leaves more minutes unscheduled.
+
+    The plan settles (step 16 of S47, see `_settled`): what a replan of its blocks
+    would add, it adds, and its report is the one that replan would give. The work
+    spreads over each exam's phases; when the settled spread plan reports core work,
+    the settled plan without spread is taken instead if it reports none, or fewer
+    minutes of the kinds that never fall (the guard of step 15a, `_prefer_base`), and
+    fallback says which. _spread=False plans without spread (for tests and measures).
+    The shortfalls are worked out once, from the settled report.
     """
     check_blocks(existing_blocks)
-    start = start_minute(now)
-    roles = [(block, block_role(block, start)) for block in existing_blocks]
     # The layer of the input tasks, once for every assignment: what the fixed blocks
     # leave of the tasks could make an optional prerequisite of a covered task look
     # optional.
     layer = optional_layer(tasks)
+    args = (profile, exams, tasks, existing_blocks, now)
+    result, state, held = _settled(*args, keep_valid, keep_optional, layer, spread=_spread)
+    if _spread:
+        kinds = {task.id: task.kind for task in tasks}
+        spread_core, spread_fixed = _reported(result, layer, kinds)
+        if spread_core:
+            # Greedy filling is not monotonic: spreading changes which task is reported
+            # when one must be, and only a comparison makes sure it never makes a report.
+            base, _, _ = _settled(*args, keep_valid, keep_optional, layer, spread=False)
+            base_core, base_fixed = _reported(base, layer, kinds)
+            if _prefer_base(spread_core, spread_fixed, base_core, base_fixed):
+                # Never silent: the result says which condition chose the plain fill.
+                result = replace(
+                    base,
+                    fallback=(
+                        FillFallback.BASE_REPORTS_NONE
+                        if base_core == 0
+                        else FillFallback.BASE_REPORTS_LESS_FIXED
+                    ),
+                )
+    shortfalls = _shortfalls(
+        profile, exams, state, now, result.unscheduled, held, layer, spread=_spread
+    )
+    return replace(result, shortfalls=shortfalls)
+
+
+def _plan_once(
+    profile: Profile,
+    exams: Sequence[Exam],
+    tasks: Sequence[Task],
+    existing_blocks: Sequence[ExistingBlock],
+    now: dt.datetime,
+    *,
+    keep_valid: bool = False,
+    keep_optional: bool = True,
+    with_optional: bool = True,
+    _spread: bool = True,
+) -> PlanResult:
+    """One assignment of what the blocks that stay leave, packed: plan() before it
+    settled, with no guard and no shortfalls. Without with_optional the optional layer
+    is not offered, and its tasks are not in the report."""
+    return _round(
+        profile,
+        exams,
+        tasks,
+        existing_blocks,
+        now,
+        keep_valid=keep_valid,
+        keep_optional=keep_optional,
+        layer=optional_layer(tasks),
+        with_optional=with_optional,
+        spread=_spread,
+    )[0]
+
+
+def _round(
+    profile: Profile,
+    exams: Sequence[Exam],
+    tasks: Sequence[Task],
+    existing_blocks: Sequence[ExistingBlock],
+    now: dt.datetime,
+    *,
+    keep_valid: bool,
+    keep_optional: bool,
+    layer: Collection[UUID],
+    with_optional: bool,
+    spread: bool,
+) -> tuple[PlanResult, FixedState, dict[UUID, frozenset[dt.date]]]:
+    """_plan_once with the optional layer given, and with the state and the held days
+    of the blocks that stay, which the shortfalls are worked out from."""
+    check_blocks(existing_blocks)
+    start = start_minute(now)
+    roles = [(block, block_role(block, start)) for block in existing_blocks]
     stays: set[UUID] = set()  # only tested for membership
     if keep_valid:
         released = frozenset() if keep_optional else layer
@@ -82,9 +184,14 @@ def plan(
     fixed = [block for block, role in roles if role is BlockRole.FIXED or block.id in stays]
     state = fixed_state(profile, tasks, fixed, start)
     held = _held(profile, tasks, fixed)
-    assignment = _assign(profile, exams, state, now, held, layer)
+    offered = (
+        state
+        if with_optional
+        else replace(state, tasks=tuple(task for task in state.tasks if task.id not in layer))
+    )
+    assignment = _assign(profile, exams, offered, now, held, layer, spread=spread)
     placed = pack_assignment(state.tasks, assignment)
-    return PlanResult(
+    result = PlanResult(
         blocks=number_parts(tasks, fixed, placed),
         removed=tuple(
             block.id
@@ -93,9 +200,135 @@ def plan(
         ),
         unscheduled=assignment.unscheduled,
         warnings=assignment.warnings,
-        shortfalls=_shortfalls(profile, exams, state, now, assignment, held, layer),
-        fallback=assignment.fallback,
+        shortfalls=(),
     )
+    return result, state, held
+
+
+def _settled(
+    profile: Profile,
+    exams: Sequence[Exam],
+    tasks: Sequence[Task],
+    existing_blocks: Sequence[ExistingBlock],
+    now: dt.datetime,
+    keep_valid: bool,
+    keep_optional: bool,
+    layer: Collection[UUID],
+    *,
+    spread: bool,
+) -> tuple[PlanResult, FixedState, dict[UUID, frozenset[dt.date]]]:
+    """Step 16 of S47: the plan that settles, the core work first. With the state and
+    held days of its first round (what the input's blocks that stay leave).
+
+    Stage 1 assigns without the optional layer, and plans again around its own blocks
+    (`_settle`) until no core block goes in. Stage 2, only when some optional work is
+    left to plan, offers the optional layer around everything already placed, and
+    again until no block goes in. The candidate blocks that stay in the first round
+    stay in every round, since a later round keeps every valid block.
+    """
+
+    def again(with_optional: bool) -> Callable[[Sequence[ExistingBlock]], PlanResult]:
+        def round_on(board: Sequence[ExistingBlock]) -> PlanResult:
+            return _round(
+                profile,
+                exams,
+                tasks,
+                board,
+                now,
+                keep_valid=True,
+                keep_optional=True,
+                layer=layer,
+                with_optional=with_optional,
+                spread=spread,
+            )[0]
+
+        return round_on
+
+    result, state, held = _round(
+        profile,
+        exams,
+        tasks,
+        existing_blocks,
+        now,
+        keep_valid=keep_valid,
+        keep_optional=keep_optional,
+        layer=layer,
+        with_optional=False,
+        spread=spread,
+    )
+    if result.unscheduled:
+        result = _settle(existing_blocks, result, again(False))
+    if any(task.id in layer for task in state.tasks):
+        result = _settle(existing_blocks, result, again(True), offer=True)
+    return result, state, held
+
+
+def _settle(
+    existing_blocks: Sequence[ExistingBlock],
+    result: PlanResult,
+    again: Callable[[Sequence[ExistingBlock]], PlanResult],
+    *,
+    offer: bool = False,
+) -> PlanResult:
+    """Plan again on the board with the result (`_board_with`), keeping every valid
+    block, while the result reports work (once more with offer, whatever it reports).
+
+    A round that adds no block ends it, and its report replaces the result's: that is
+    the report a replan of the result would give. A round that removes a block ends it
+    too, and the result stays as it is (it should not happen: every block the planner
+    places is valid). Otherwise the result takes the round's blocks and report: the ids
+    derived for the board's new blocks go back to None (their why stays), and removed
+    and warnings stay those of the first round.
+
+    It ends: a round that goes on keeps every block before it and places at least one
+    more task, whole (a task is placed whole or reported, never in part), so that task
+    leaves the report for good; and the report is finite.
+    """
+    original = {block.id for block in existing_blocks}
+    while offer or result.unscheduled:
+        offer = False
+        board = _board_with(existing_blocks, result)
+        round_ = again(board)
+        if round_.removed:
+            return result
+        if all(block.block_id is not None for block in round_.blocks):
+            return replace(result, unscheduled=round_.unscheduled)
+        whys = {
+            (block.task_id, block.interval): block.why
+            for block in result.blocks
+            if block.block_id is None
+        }
+        result = replace(
+            result,
+            blocks=tuple(
+                block
+                if block.block_id is None or block.block_id in original
+                else replace(block, block_id=None, why=whys.get((block.task_id, block.interval)))
+                for block in round_.blocks
+            ),
+            unscheduled=round_.unscheduled,
+        )
+    return result
+
+
+def _reported(
+    result: PlanResult, layer: Collection[UUID], kinds: Mapping[UUID, TaskKind]
+) -> tuple[int, int]:
+    """The core minutes in the report (every task but the optional layer), and of those
+    the minutes of the kinds that never fall."""
+    core = [item for item in result.unscheduled if item.task_id not in layer]
+    return (
+        sum(item.minutes for item in core),
+        sum(item.minutes for item in core if kinds[item.task_id] in _NEVER_FALL),
+    )
+
+
+def _prefer_base(spread_core: int, spread_fixed: int, base_core: int, base_fixed: int) -> bool:
+    """Whether the settled plan without spread replaces the settled spread one, which
+    reports core work: when it reports none, or fewer minutes of the kinds that never
+    fall (fixed). One task that may fall reported for another is the trade spreading
+    makes, and stays."""
+    return base_core == 0 or base_fixed < spread_fixed
 
 
 def replan(
@@ -106,6 +339,10 @@ def replan(
     now: dt.datetime,
 ) -> PlanResult:
     """The plan that keeps valid blocks in place (step 17 of S47).
+
+    Every plan it compares is settled (plan()), so a replan of its result at the same
+    now, with nothing changed, adds nothing, moves nothing and gives the same report
+    (N4; chapter 5, section 8 of the S47 plan).
 
     1. The stable plan: plan with keep_valid.
     2. While core work is in the report and the board with the plan has a candidate
@@ -246,10 +483,14 @@ def _assign(
     now: dt.datetime,
     held: Mapping[UUID, frozenset[dt.date]],
     layer: Collection[UUID],
+    *,
+    spread: bool = True,
 ) -> DayAssignment:
     """Assign what the fixed blocks leave, around them, with the optional layer of
     the input tasks, and with spread: a whole plan spreads the work over the exam's
-    days, and when time is short the least important core work is what falls.
+    days, and when time is short the least important core work is what falls. The
+    busy time is that of the blocks, so an exam whose days they fill is not reported
+    as having no study days.
 
     The split tasks skip their held days. When that leaves anything unscheduled
     (the held days may have pushed another task out), the whole assignment runs
@@ -275,7 +516,8 @@ def _assign(
             after=state.after,
             held=held_days,
             optional_layer=layer,
-            spread=True,
+            spread=spread,
+            busy_is_blocks=True,
         )
 
     best = run(held)
@@ -372,7 +614,7 @@ def _stuck_on_cycle(tasks: Sequence[Task]) -> frozenset[UUID]:
 def _missing_minutes(
     exams: Sequence[Exam],
     tasks: Sequence[Task],
-    assignment: DayAssignment,
+    unscheduled: Sequence[Unscheduled],
     stuck: frozenset[UUID],
     layer: Collection[UUID],
 ) -> dict[UUID, int]:
@@ -381,7 +623,7 @@ def _missing_minutes(
     that a core task waits for is."""
     exam_of = {task.id: task.exam_id for task in tasks}
     missing = dict.fromkeys((exam.id for exam in exams), 0)
-    for item in assignment.unscheduled:
+    for item in unscheduled:
         if item.task_id not in stuck and item.task_id not in layer:
             missing[exam_of[item.task_id]] += item.minutes
     return missing
@@ -392,22 +634,27 @@ def _shortfalls(
     exams: Sequence[Exam],
     state: FixedState,
     now: dt.datetime,
-    assignment: DayAssignment,
+    unscheduled: Sequence[Unscheduled],
     held: Mapping[UUID, frozenset[dt.date]],
     layer: Collection[UUID],
+    *,
+    spread: bool = True,
 ) -> tuple[ExamShortfall, ...]:
-    """Per exam with missing minutes: the smallest larger daily budget that fits them.
+    """Per exam with missing minutes in the report: the smallest larger daily budget
+    that fits them.
 
-    The trial runs plan the same remaining tasks around the same fixed blocks.
+    The trial runs plan the same remaining tasks around the same fixed blocks, each a
+    single assignment (`_assign`), neither settled nor guarded: the sweep is the costly
+    part of a plan (up to 31 assignments), and settling every trial would multiply it.
     """
     tasks = state.tasks
     stuck = _stuck_on_cycle(tasks)
-    missing = _missing_minutes(exams, tasks, assignment, stuck, layer)
+    missing = _missing_minutes(exams, tasks, unscheduled, stuck, layer)
     short = [exam.id for exam in exams if missing[exam.id] > 0]
     # Study days do not depend on the budget, so no budget fixes an exam that has none.
     hopeless = {
         item.task_id
-        for item in assignment.unscheduled
+        for item in unscheduled
         if item.reason is UnscheduledReason.NO_STUDY_DAYS and item.task_id not in stuck
     }
     exam_of = {task.id: task.exam_id for task in tasks}
@@ -419,9 +666,15 @@ def _shortfalls(
         if len(fixed) == len(sweep):
             break
         trial = _assign(
-            replace(profile, daily_study_minutes=budget), exams, state, now, held, layer
+            replace(profile, daily_study_minutes=budget),
+            exams,
+            state,
+            now,
+            held,
+            layer,
+            spread=spread,
         )
-        still = _missing_minutes(exams, tasks, trial, stuck, layer)
+        still = _missing_minutes(exams, tasks, trial.unscheduled, stuck, layer)
         fixed.update({id_: budget for id_ in sweep if id_ not in fixed and still[id_] == 0})
     return tuple(
         ExamShortfall(exam_id=id_, minutes=missing[id_], daily_minutes=fixed.get(id_))

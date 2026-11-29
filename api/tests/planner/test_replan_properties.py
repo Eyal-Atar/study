@@ -187,6 +187,114 @@ FINAL_C1 = _done_today_pair(TaskKind.SIMULATION, TaskKind.REVIEW)
 FINAL_C1_MIRROR = _done_today_pair(TaskKind.LEARN, TaskKind.SIMULATION)
 
 
+# Boards of plan_eval (S47 Task 8) on which a replan right after plan() moved blocks or
+# changed the report before plan() settled, shrunk by removing tasks while it still did.
+# A spec lists the tasks in input order: kind (L learn, P practice, R review,
+# S simulation, V simulation_review), minutes, focus, and "<n" for a prerequisite.
+_SPEC_KINDS = {
+    "L": TaskKind.LEARN,
+    "P": TaskKind.PRACTICE,
+    "R": TaskKind.REVIEW,
+    "S": TaskKind.SIMULATION,
+    "V": TaskKind.SIMULATION_REVIEW,
+}
+_EVAL_NOW = dt.datetime(2026, 11, 16, 8, 30, tzinfo=ZoneInfo("Asia/Jerusalem"))
+
+
+def _eval_board(
+    spec: str,
+    exam_date: dt.date,
+    difficulty: int,
+    *,
+    wake: dt.time,
+    sleep: dt.time,
+    daily: int,
+    windows: frozenset[StudyWindow],
+    rest: int,
+) -> ReplanScenario:
+    exam = Exam(id=_id(999), exam_date=exam_date, difficulty=difficulty)
+    tasks = []
+    for number, word in enumerate(spec.split()):
+        head, _, prerequisite = word.partition("<")
+        minutes, _, focus = head[1:].partition("f")
+        tasks.append(
+            Task(
+                id=_id(1000 + number),
+                exam_id=exam.id,
+                kind=_SPEC_KINDS[head[0]],
+                estimated_minutes=int(minutes),
+                focus=int(focus),
+                depends_on=_id(1000 + int(prerequisite)) if prerequisite else None,
+            )
+        )
+    profile = Profile(
+        timezone=ZoneInfo("Asia/Jerusalem"),
+        wake_time=wake,
+        sleep_time=sleep,
+        daily_study_minutes=daily,
+        study_windows=windows,
+        rest_days_before_exam=rest,
+        study_start_delay=dt.timedelta(hours=1),
+    )
+    return ReplanScenario(
+        profile=profile, exams=(exam,), tasks=tuple(tasks), existing_blocks=(), now=_EVAL_NOW
+    )
+
+
+# Board 49: a whole practice the plan reported, which the replan split into two parts.
+EVAL_49 = _eval_board(
+    "L90f5 L90f6 P90f7<1 L90f5 P90f6<3 L90f5 P90f6<5 L90f6 P90f7<7 L90f4 P90f5<9 "
+    "P90f7<2 P90f6<4 S180f9<12 V90f6<13 L90f5 P90f6<15 L90f6 P90f7<17 L90f5 P90f6<19 "
+    "L90f5 P90f6<21 L90f6 P90f7<23 L90f4 P90f5<25 P90f7<18 P90f6<20 S180f9<28 "
+    "V90f6<29 L90f5 P90f6<31 L90f6 P90f7<33 L90f5 P90f6<35 L90f5 P90f6<37 L90f6 "
+    "P90f7<39 L90f4 P90f5<41 P90f7<34 P90f6<36 S180f9<44 V90f6<45",
+    dt.date(2026, 12, 13),
+    3,
+    wake=dt.time(6, 30),
+    sleep=dt.time(23),
+    daily=240,
+    windows=frozenset({StudyWindow.MORNING, StudyWindow.NIGHT}),
+    rest=2,
+)
+# Board 54: the same blocks, and the reason went from not_enough_time to
+# dependency_too_late (the blocks that stay hold the task past its last day).
+EVAL_54 = _eval_board(
+    "L90f7 P90f8<0 L90f7<1 P90f8<2 L90f8<3 P90f8<4 L90f7<5 P90f8<6 L70f6<7 P70f6<8 "
+    "L90f7<9 P90f7<10 L70f6<11 L90f6<12 P90f7<13 L70f6<14 L90f7 P90f8<16 L90f7<17 "
+    "P90f8<18 L90f8<19 P90f8<20 L90f7<21 P90f8<22 L70f6<23 P70f6<24 L90f7<25 P90f7<26 "
+    "L70f6<27 L90f6<28 P90f7<29 L70f6<30",
+    dt.date(2026, 12, 18),
+    2,
+    wake=dt.time(7),
+    sleep=dt.time(23, 30),
+    daily=120,
+    windows=frozenset({StudyWindow.AFTERNOON, StudyWindow.NIGHT}),
+    rest=1,
+)
+# Board 197: a replan of the replan still added blocks (not shrunk: every task counts).
+EVAL_197 = _eval_board(
+    "V85f6 R60f4 L85f6<1 L85f6<2 P85f7<3 L60f6<3 P85f7<5 L90f8<3 P90f8<7 L85f7<7 "
+    "P85f7<9 V85f6 R60f4 L85f6<12 L85f6<13 P85f7<14 L60f6<14 P85f7<16 L90f8<14 "
+    "P90f8<18 L85f7<18 P85f7<20 P85f8<20 S90f9<22 V85f6<23 R60f4 L85f6<25 L85f6<26 "
+    "P85f7<27 L60f6<27 P85f7<29 L90f8<27 P90f8<31 L85f7<31 P85f7<33 P85f8<33 S90f9<35 "
+    "V85f6<36 R60f4 L85f6<38 L85f6<39 P85f7<40 L60f6<40 P85f7<42 L90f8<40 P90f8<44 "
+    "L85f7<44 P85f7<46 P85f8<46 S90f9<48 V85f6<49 R60f4 L85f6<51 L85f6<52 P85f7<53 "
+    "L60f6<53 P85f7<55 L90f8<53 P90f8<57 L85f7<57 P85f7<59 P85f8<59 S90f9<61 V85f6<62 "
+    "R60f4 L85f6<64 L85f6<65 P85f7<66 L60f6<66 P85f7<68 L90f8<66 P90f8<70 L85f7<70 "
+    "P85f7<72 P85f8<72 S90f9<74 V85f6<75 R60f4 L85f6<77 L85f6<78 P85f7<79 L60f6<79 "
+    "P85f7<81 L90f8<79 P90f8<83 L85f7<83 P85f7<85 P85f8<85 S90f9<87 V85f6<88 R60f4 "
+    "L85f6<90 L85f6<91 P85f7<92 L60f6<92 P85f7<94 L90f8<92 P90f8<96 L85f7<96 P85f7<98 "
+    "P85f8<98",
+    dt.date(2026, 12, 20),
+    1,
+    wake=dt.time(7),
+    sleep=dt.time(23, 30),
+    daily=360,
+    windows=frozenset({StudyWindow.MORNING, StudyWindow.NIGHT}),
+    rest=2,
+)
+
+
 class _Roles(NamedTuple):
     start: dt.datetime
     fixed: list[ExistingBlock]
@@ -581,6 +689,50 @@ def test_replanning_twice_moves_nothing(scenario: ReplanScenario) -> None:
     second = replan(*_applied(scenario, first, "replanned"))
     assert second.removed == ()
     assert _unscheduled_minutes(second) <= _unscheduled_minutes(first)
+
+
+def _report(result: PlanResult) -> list[tuple[UUID, int, str]]:
+    """The report as N4 compares it: each task with its minutes and its reason code."""
+    return sorted((item.task_id, item.minutes, item.reason.value) for item in result.unscheduled)
+
+
+def _settles(scenario: ReplanScenario, first: PlanResult, generation: str) -> None:
+    """N4: a replan of the stored result, at the same now and with nothing changed,
+    adds no block, removes none and gives the same report (reason codes included)."""
+    second = replan(*_applied(scenario, first, generation))
+    assert second.removed == ()
+    assert all(block.block_id is not None for block in second.blocks)
+    assert _report(second) == _report(first)
+
+
+@PROPERTY_SETTINGS
+@given(replan_scenarios())
+@example(FINDING_2)
+@example(FINDING_4)
+@example(FINAL_C1)
+@example(FINAL_C1_MIRROR)
+@example(EVAL_49)
+@example(EVAL_54)
+@example(EVAL_197)
+def test_a_replan_right_after_a_plan_changes_nothing(scenario: ReplanScenario) -> None:
+    """N4 (S47 Task 8): plan() settles, so a replan right after it has nothing to do.
+    With optional work too: the replan releases no optional block (test 7)."""
+    _settles(scenario, plan(*scenario), "planned")
+
+
+@PROPERTY_SETTINGS
+@given(replan_scenarios())
+@example(FINDING_2)
+@example(FINDING_4)
+@example(FINAL_C1)
+@example(FINAL_C1_MIRROR)
+@example(EVAL_49)
+@example(EVAL_54)
+@example(EVAL_197)
+def test_a_replan_right_after_a_replan_changes_nothing(scenario: ReplanScenario) -> None:
+    """N4 after a replan: stronger than test_replanning_twice_moves_nothing, which asks
+    only for no more minutes in the report."""
+    _settles(scenario, replan(*scenario), "replanned")
 
 
 @PROPERTY_SETTINGS

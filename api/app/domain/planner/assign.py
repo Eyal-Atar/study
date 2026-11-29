@@ -78,7 +78,6 @@ from app.domain.planner.model import (
     DayItem,
     DayPlan,
     Exam,
-    FillFallback,
     PlannerInputError,
     PlanWarning,
     Profile,
@@ -99,19 +98,6 @@ _OWN_STEPS: Final = (TaskKind.SIMULATION, TaskKind.SIMULATION_REVIEW)
 # What falls when an exam's core work is more than its days hold, kind by kind (S47).
 # review, learn, simulation, simulation_review and custom never fall.
 _FALL_ORDER: Final = (TaskKind.RECALL, TaskKind.PRACTICE, TaskKind.FINAL_REVIEW)
-
-
-# The kinds that never fall: the guard of assign_days (_prefer_base) compares the
-# minutes of these that each fill reports.
-_NEVER_FALL: Final = frozenset(
-    (
-        TaskKind.REVIEW,
-        TaskKind.LEARN,
-        TaskKind.SIMULATION,
-        TaskKind.SIMULATION_REVIEW,
-        TaskKind.CUSTOM,
-    )
-)
 
 
 # The phases of a whole plan (S47): learning ends at this percent of an exam's study
@@ -314,6 +300,9 @@ class _Context:
     # Day index -> the most new material (learn) a pace line puts on it once it holds an
     # item: NEW_MATERIAL_DAY_PERCENT of its planning capacity (_over_new_cap).
     new_cap: tuple[int, ...]
+    # Exams with no eligible day that have one once the busy time is put back (blocks
+    # fill their days): their tasks are not reported no_study_days (see assign_days).
+    days_without_busy: frozenset[UUID] = frozenset()
 
 
 @dataclass(slots=True)
@@ -351,6 +340,7 @@ def assign_days(
     held: Mapping[UUID, Collection[dt.date]] | None = None,
     optional_layer: Collection[UUID] | None = None,
     spread: bool = False,
+    busy_is_blocks: bool = False,
 ) -> DayAssignment:
     """Assign every todo task to study days, or report why it does not fit.
 
@@ -365,11 +355,15 @@ def assign_days(
     spread is for a whole plan (plan() passes it): when an exam's core work is more
     than its days hold, the less important core tasks lose their turn before the fill
     (see _demote), and the kept work spreads over the exam's phases along its pace
-    lines before the rescue pass (see the module docstring). When that leaves core work
-    in the report, the fill without spread is returned instead if it reports none, or
-    less of the kinds that never fall (_prefer_base), and its fallback says which
-    (FillFallback); otherwise fallback is None. Without spread, as for a single task
-    (place_task), the work goes in the next free place, in its order.
+    lines before the rescue pass (see the module docstring). Without spread, as for a
+    single task (place_task), the work goes in the next free place, in its order. The
+    result is always the fill asked for, and its fallback is None: the guard that
+    compares the two fills is plan()'s (step 15a of S47, from Task 8).
+
+    busy_is_blocks says that busy is only the time of blocks (plan() passes it): an exam
+    has no study days (no_study_days) only when it has none without that time either;
+    when blocks fill its days, its tasks get the next reason that applies, usually
+    not_enough_time. So plan() and a replan of its blocks give the same reason (N4).
     """
     _check_input(exams, tasks)
     # study_days rejects a naive now, even when there is nothing to plan.
@@ -400,36 +394,27 @@ def assign_days(
     # goes before it.) The others may have failed only because of it. Every rerun
     # excludes one more task, so this ends. A simulation is never multi-day, and
     # keeps the day it was given in every run.
-    result = _fill(context, profile, study, limits)
-    if not spread:
-        return result
-    # The guard (step 15a of S47): spreading changes which task is reported when one
-    # must be, never makes a report. Greedy filling is not monotonic, so when the
-    # spread fill reports core work, the fill without spread runs too, and wins when
-    # it reports no core work or less of the kinds that never fall.
-    spread_core, spread_fixed = _reported(context, result)
-    if not spread_core:
-        return result
-    base_context = _prepare(
-        profile,
-        exams,
-        tasks,
-        _new_days(study, limits),
-        dict(after or {}),
-        held or {},
-        optional_layer,
+    if busy_is_blocks and busy:
+        context = _with_days_without_busy(context, profile, exams, now)
+    return _fill(context, profile, study, limits)
+
+
+def _with_days_without_busy(
+    context: _Context, profile: Profile, exams: Sequence[Exam], now: dt.datetime
+) -> _Context:
+    """The context with days_without_busy: of the exams with no eligible day, those that
+    have one in the study days without the busy time (commitments and busy events still
+    count). Only computed when some exam has no eligible day."""
+    empty = [exam_id for exam_id, own in context.eligible.items() if not own]
+    if not empty:
+        return context
+    free = study_days(profile, exams, now)
+    found = frozenset(
+        exam_id
+        for exam_id in empty
+        if any(day.windows and day.date <= context.last_day[exam_id] for day in free)
     )
-    base = _fill(base_context, profile, study, limits)
-    base_core, base_fixed = _reported(base_context, base)
-    if _prefer_base(spread_core, spread_fixed, base_core, base_fixed):
-        # Never silent: the result says which condition returned the fill without spread.
-        reason = (
-            FillFallback.BASE_REPORTS_NONE
-            if base_core == 0
-            else FillFallback.BASE_REPORTS_LESS_FIXED
-        )
-        return replace(base, fallback=reason)
-    return result
+    return replace(context, days_without_busy=found)
 
 
 def _fill(
@@ -453,28 +438,6 @@ def _fill(
         ),
         warnings=_warnings(profile, study),
     )
-
-
-def _reported(context: _Context, assignment: DayAssignment) -> tuple[int, int]:
-    """The core minutes in the report (every tier but the optional layer), and of
-    those the minutes of the kinds that never fall."""
-    kinds = {task.id: task.kind for task in context.todo}
-    core = [
-        entry
-        for entry in assignment.unscheduled
-        if context.tier[entry.task_id] is not _Tier.OPTIONAL
-    ]
-    return (
-        sum(entry.minutes for entry in core),
-        sum(entry.minutes for entry in core if kinds[entry.task_id] in _NEVER_FALL),
-    )
-
-
-def _prefer_base(spread_core: int, spread_fixed: int, base_core: int, base_fixed: int) -> bool:
-    """Whether the fill without spread replaces the spread one, which reports core work:
-    when it reports none, or fewer minutes of the kinds that never fall (fixed). One
-    task that may fall reported for another is the trade spreading makes, and stays."""
-    return base_core == 0 or base_fixed < spread_fixed
 
 
 @dataclass(frozen=True, slots=True)
@@ -1543,7 +1506,7 @@ def _reason(
     if task.id in context.dependencies.in_cycle:
         return UnscheduledReason.DEPENDENCY_CYCLE, None
     eligible = context.eligible[task.exam_id]
-    if not eligible:
+    if not eligible and task.exam_id not in context.days_without_busy:
         return UnscheduledReason.NO_STUDY_DAYS, None
     prerequisite = context.dependencies.prerequisite.get(task.id)
     if prerequisite is not None:
