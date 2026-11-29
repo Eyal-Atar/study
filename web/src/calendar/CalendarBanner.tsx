@@ -167,6 +167,8 @@ export function CalendarBanner({ unplacedCount, expandTo, request = null, onRequ
     setHandled(request.id)
     const shown = request.row === 'review' ? count > 0 : unplacedCount > 0
     if (shown && request.focus === false) {
+      // A request with focus: false that finds another row open opens nothing, and is still taken
+      // (handled above): the page already marked the day, so it is not asked for again.
       if (open === null) setOpen(request.row)
     } else if (shown) {
       setOpen(request.row)

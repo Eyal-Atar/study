@@ -414,6 +414,38 @@ describe('the morning review opens by itself', () => {
     expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
   })
 
+  // Fix round 1: a calendar that stayed mounted (a PWA back from the background the next morning) holds
+  // yesterday's review in its cache. The new day may answer before the review does: the decision
+  // waits for a fresh GET /review, not the cached one.
+  it('a new day that answers before the review waits for the fresh review, and opens it', async () => {
+    const YESTERDAY = addDays(CAL_TODAY, -1)
+    const { fake, state, queryClient } = openCalendar('/calendar', { date: YESTERDAY, blocks: [LATER], review: [] })
+    await waitFor(() => {
+      expect(window.localStorage.getItem(KEY)).toBe(YESTERDAY)
+    })
+    let answer: (value: { blocks: typeof REVIEW }) => void = () => undefined
+    fake.on('GET /review', () => new Promise((resolve) => (answer = resolve)))
+    state.date = CAL_TODAY
+    act(() => {
+      void queryClient.invalidateQueries()
+    })
+    // The new day is in, with the review still on its way.
+    await waitFor(() => {
+      expect(queryClient.getQueryData<{ date: string }>(todayKey(USER_ID))?.date).toBe(CAL_TODAY)
+    })
+    expect(fake.calls('GET', '/review').length).toBeGreaterThan(1)
+    await aFrame()
+    expect(window.localStorage.getItem(KEY)).toBe(YESTERDAY)
+    expect(document.querySelector('[data-banner-row="review"]')).toBeNull()
+    act(() => {
+      answer({ blocks: REVIEW })
+    })
+    await waitFor(() => {
+      expect(toggle('review')).toHaveAttribute('aria-expanded', 'true')
+    })
+    expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
+  })
+
   it('an intent of Archi’s that waits goes first: the report opens, and the review stays closed', async () => {
     sendIntent('report')
     openCalendar('/calendar', { blocks: [LATER], review: REVIEW, unplaced: UNPLACED })

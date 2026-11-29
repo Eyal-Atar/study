@@ -226,7 +226,11 @@ export function CalendarPage() {
   // top of the banner (useAutoScroll), so it is on screen. It is not a Dialog: the closure sheet and the
   // celebration keep their own rules. The day is read here and written before the request is set, so
   // StrictMode's second run finds the day marked.
-  const reviewKnown = review.data !== undefined
+  // A fresh GET /review, not only a cached one: a calendar that stayed mounted (a PWA back from the
+  // background the next morning) holds yesterday's review, and the new day may answer before the
+  // review's refetch (on mount, focus or reconnect) does. While it is on its way, or after it failed,
+  // the decision waits.
+  const reviewKnown = review.data !== undefined && !review.isFetching && !review.isError
   const reviewCount = (review.data?.blocks ?? []).filter((block) => block.status === 'planned').length
   const requestWaiting = bannerRequest !== null
   useEffect(() => {
@@ -240,6 +244,7 @@ export function CalendarPage() {
       lastOpened: readReviewOpened(userId),
       waiting: intentWaiting || requestWaiting || modalOpen,
     })
+    // `today === undefined` is already a 'wait'; said again only so TypeScript knows `today` below.
     if (decision === 'wait' || today === undefined) return
     writeReviewOpened(userId, today)
     if (decision === 'mark') return
