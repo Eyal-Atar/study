@@ -24,5 +24,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["shots/app", "shots/scenes.ts", "shots/clock.ts"]
+  "include": ["shots/app", "shots/scenes.ts", "shots/scenes.test.ts", "shots/clock.ts"]
 }

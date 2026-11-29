@@ -4,6 +4,7 @@ import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { App } from '../../src/app/App'
 import { AppErrorBoundary } from '../../src/app/AppErrorBoundary'
+import { ConfigErrorScreen } from '../../src/pages/ConfigErrorScreen'
 import { AppProviders } from '../../src/app/AppProviders'
 import { createQueryClient } from '../../src/app/queryClient'
 import { routes } from '../../src/app/routes'
@@ -17,6 +18,10 @@ import './shots.css'
 // fake services, and without readEnv and the service worker. The scene comes from ?__shot=<id>.
 function createApp(scene: Scene): () => ReactNode {
   return () => {
+    // The screen src/main.tsx returns when readEnv finds the build's addresses wrong (it comes before initOnline).
+    if (scene.data?.includes('config-error') === true) {
+      return <ConfigErrorScreen problems={['VITE_SUPABASE_URL is missing', 'VITE_API_URL must be an absolute URL (got "api")']} />
+    }
     initOnline()
     const { auth, api, storage } = createShotServices(scene)
     const queryClient = createQueryClient()

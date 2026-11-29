@@ -13,6 +13,7 @@ import { THEME_STORAGE_KEY } from '../../src/theme/theme.ts'
 import { SHOTS_PORT } from '../port.ts'
 import { SCENES, THEMES, VIEWPORTS, shotUrl, type Scene, type Theme, type Viewport } from '../scenes.ts'
 import { USAGE, parseArgs, type ShotArgs } from './args.ts'
+import { ACTS } from './acts.ts'
 import { animationsDone, fail, launchChrome, sleep } from './browser.ts'
 import { consoleVerdict, offScaleText, overflowOf, smallTargets } from './checks.ts'
 import { collectPageFacts } from './inPage.ts'
@@ -51,6 +52,10 @@ async function settle(page: Page, scene: Scene): Promise<void> {
     await page.waitForSelector(scene.ready, { timeout: 20000 })
     return
   }
+  // A failed load is asked again twice (queryClient.ts, 1 s and 2 s later) before ErrorState shows: while it is a
+  // skeleton the text does not change, so wait for the alert itself. A scene that has none (the sign-in callback
+  // says it another way) just waits the 10 s out of this one wait and goes on.
+  if (scene.state === 'error') await page.waitForSelector('[role=alert]', { timeout: 10000 }).catch(() => undefined)
   let last = ''
   let stable = 0
   for (let i = 0; i < 40 && stable < 3; i++) {
@@ -59,6 +64,21 @@ async function settle(page: Page, scene: Scene): Promise<void> {
     stable = text === last ? stable + 1 : 0
     last = text
   }
+}
+
+// The page is ready as in a data scene; then the browser goes offline, and the shot waits for the notice of the
+// shell (AppShell shows it above every screen of an onboarded user, not in the onboarding and not outside the
+// shell), or a moment for a screen without it.
+async function goOffline(page: Page, context: BrowserContext, scene: Scene): Promise<void> {
+  await context.setOffline(true)
+  if (scene.user !== 'onboarded') {
+    await sleep(800)
+    return
+  }
+  await page.waitForSelector('[data-offline-notice]', { timeout: 3000 }).catch(() => {
+    throw new Error('OFFLINE NOTICE MISSING: [data-offline-notice] did not appear within 3 s of going offline')
+  })
+  await sleep(400)
 }
 
 const blankRow = (job: Job, files: string[]): ShotRow => ({
@@ -110,12 +130,15 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
       { key: THEME_STORAGE_KEY, theme, storage: scene.storage ?? {} },
     )
     const page = await context.newPage()
+    const ours = (url: string) => new URL(url).origin === BASE
     page.on('console', (message) => {
+      // A failed request of ours is recorded by the response and requestfailed handlers below; the browser's own line
+      // about it would count the same failure twice.
+      if (message.type() === 'error' && /^Failed to load resource/.test(message.text()) && ours(message.location().url)) return
       if (message.type() === 'error') errors.push(message.text())
       else if (message.type() === 'warning') warnings.push(message.text())
     })
     page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`))
-    const ours = (url: string) => new URL(url).origin === BASE
     page.on('requestfailed', (request) => {
       if (ours(request.url())) errors.push(`request failed: ${request.url()}`)
     })
@@ -125,6 +148,13 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
     await page.goto(BASE + shotUrl(scene), { waitUntil: 'load' })
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     await settle(page, scene)
+    if (scene.act !== undefined) {
+      const act = ACTS[scene.act]
+      if (act === undefined) throw new Error(`scene ${scene.id}: no act "${scene.act}" in shots/run/acts.ts`)
+      await act(page, viewport)
+      await sleep(300)
+    }
+    if (scene.state === 'offline') await goOffline(page, context, scene)
     await animationsDone(page)
     const facts = await page.evaluate(() => ({
       theme: document.documentElement.dataset.theme ?? '',
@@ -134,7 +164,7 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
     }))
     if (facts.theme !== theme) throw new Error(`THEME MISMATCH: <html data-theme> is "${facts.theme}", expected ${theme}`)
     if (facts.background === 'rgba(0, 0, 0, 0)') throw new Error('STYLES MISSING: <body> has no background')
-    const page_ = await page.evaluate(collectPageFacts)
+    const pageFacts = await page.evaluate(collectPageFacts)
     const dir = path.join(APP_DIR, theme)
     fs.mkdirSync(dir, { recursive: true })
     const file = path.join(dir, `${scene.id}-${String(size.width)}.png`)
@@ -152,17 +182,17 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
       files.push(greyFile)
     }
     const verdict = consoleVerdict(errors, scene.allowConsole)
-    const targets = smallTargets(page_.targets)
+    const targets = smallTargets(pageFacts.targets)
     return {
       ...blankRow(job, files),
       consoleErrors: verdict.failing,
       consoleAllowed: verdict.allowed,
       consoleWarnings: warnings,
-      overflow: overflowOf(page_),
+      overflow: overflowOf(pageFacts),
       smallTargets: targets.small,
       inlineLinks: targets.inline,
-      offScale: offScaleText(page_.texts),
-      contrast: page_.contrast,
+      offScale: offScaleText(pageFacts.texts),
+      contrast: pageFacts.contrast,
     }
   } catch (error) {
     const verdict = consoleVerdict(errors, scene.allowConsole)

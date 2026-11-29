@@ -15,8 +15,12 @@ export interface ShotServices {
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 
+// The fake API rejects a call no handler answers with a bare 404 not_found. A 404 that a scene means carries a
+// detail (server/problems.ts), so only the bare one is a missing handler.
 function isNoHandler(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { status?: unknown }).status === 404 && (error as { code?: unknown }).code === 'not_found'
+  if (typeof error !== 'object' || error === null) return false
+  const { status, code, details } = error as { status?: unknown; code?: unknown; details?: Record<string, unknown> }
+  return status === 404 && code === 'not_found' && details?.shots !== 'intended'
 }
 
 // The auth, API and storage of a scene. The API is the scene's fake server, wrapped so that a loading
@@ -27,9 +31,20 @@ export function createShotServices(scene: Scene): ShotServices {
   const session = fakeSession({ id: 'user-a', email: 'noa.levi@example.com' })
   session.user.user_metadata = { full_name: 'Noa Levi' }
   const auth = createFakeAuth(scene.user === 'signed-out' ? null : session)
+  const flags = new Set(scene.data ?? [])
+  // The sign-in callback while the session is still being read: it never finishes.
+  if (flags.has('auth-loading')) {
+    auth.client.getSession = () => new Promise(() => undefined)
+    auth.client.onAuthStateChange = () => ({ data: { subscription: { unsubscribe: () => undefined } } })
+  }
   const server = createShotServer(scene).api
 
   async function call(method: Method, path: string, send: () => Promise<unknown>): Promise<unknown> {
+    // The profile of the onboarding steps that read it: loading, or failing.
+    if (method === 'GET' && path === '/me') {
+      if (flags.has('me-loading')) return new Promise<never>(() => undefined)
+      if (flags.has('me-error')) throw problem(500, 'internal_error')
+    }
     if (method === 'GET' && path !== '/me') {
       if (scene.state === 'loading') return new Promise<never>(() => undefined)
       if (scene.state === 'error') throw problem(500, 'internal_error')

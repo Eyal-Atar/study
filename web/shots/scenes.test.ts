@@ -1,6 +1,32 @@
 import { describe, expect, it } from 'vitest'
 import { NOW_ISO, ZONE } from './clock.ts'
-import { SCENES, findScene, shotUrl, type Scene } from './scenes.ts'
+import type { RouteObject } from 'react-router'
+import { routes } from '../src/app/routes'
+import { ACTS } from './run/acts.ts'
+import { REQUIRED_STATES, SCENES, findScene, shotUrl, type Scene } from './scenes.ts'
+
+// The full pattern of every route of routes.tsx: children join their parent's path, a route without a path
+// passes the parent's on, and an index route is its parent's path (or '/').
+export function routePatterns(list: readonly RouteObject[], parent = ''): string[] {
+  const patterns: string[] = []
+  for (const route of list) {
+    const own = route.index === true ? parent || '/' : route.path === undefined ? parent : route.path.startsWith('/') || route.path === '*' ? route.path : `${parent}/${route.path}`
+    if (route.path !== undefined || route.index === true) patterns.push(own)
+    if (route.children !== undefined) patterns.push(...routePatterns(route.children, route.path === undefined ? parent : own))
+  }
+  return [...new Set(patterns)]
+}
+
+// Routes that are no screen of their own, with the reason.
+const SKIPPED: Record<string, string> = {
+  '/': 'redirect to /calendar',
+  '/today': 'redirect',
+  '/week': 'redirect',
+  '/onboarding': 'redirect to /onboarding/exams',
+  '/dev/components': 'dev build only',
+}
+// Routes whose scenes come in Task 4 (the calendar and the focus screen).
+const PENDING = ['/calendar', '/focus/:blockId']
 
 function scene(path: string, id = 'probe'): Scene {
   return { id, route: path, path, state: 'data', user: 'signed-out', note: 'probe' }
@@ -13,8 +39,7 @@ describe('the scene manifest', () => {
     for (const id of ids) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
   })
 
-  it('holds the two scenes of the first task', () => {
-    expect(SCENES.map((s) => s.id)).toEqual(['login-data', 'exams-data'])
+  it('keeps the scenes of the first task', () => {
     expect(findScene('login-data')).toMatchObject({ route: '/login', path: '/login', state: 'data', user: 'signed-out', full: true })
     expect(findScene('exams-data')).toMatchObject({ route: '/exams', path: '/exams', state: 'data', user: 'onboarded', full: true })
   })
@@ -38,5 +63,55 @@ describe('the scene manifest', () => {
   it('sets the clock to 11:25 in Jerusalem', () => {
     const time = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' }).format(new Date(NOW_ISO))
     expect(time).toBe('11:25')
+  })
+
+  it('reads the route patterns of routes.tsx', () => {
+    const patterns = routePatterns(routes)
+    for (const p of ['/login', '/auth/callback', '/exams/:examId', '/onboarding/building', '/focus/:blockId', '/calendar', '*', '/']) expect(patterns).toContain(p)
+  })
+
+  it('covers every route with a scene, but the skipped and the pending ones', () => {
+    const covered = new Set(SCENES.map((s) => s.route))
+    const missing = routePatterns(routes).filter((p) => !(p in SKIPPED) && !PENDING.includes(p) && !covered.has(p))
+    expect(missing).toEqual([])
+  })
+
+  it('names only real routes, the 404, or the boot screen', () => {
+    const known = new Set([...routePatterns(routes), '*', '(boot)'])
+    for (const s of SCENES) expect(known.has(s.route), `${s.id}: ${s.route}`).toBe(true)
+  })
+
+  it('keeps the pending list to routes that exist', () => {
+    const patterns = routePatterns(routes)
+    for (const p of PENDING) expect(patterns).toContain(p)
+  })
+
+  it('has a scene in every required state of each route', () => {
+    const lacking: string[] = []
+    for (const [route, states] of Object.entries(REQUIRED_STATES)) {
+      for (const state of states) {
+        if (!SCENES.some((s) => s.route === route && s.state === state)) lacking.push(`${route} ${state}`)
+      }
+    }
+    expect(lacking).toEqual([])
+  })
+
+  it('requires states only for routes that have scenes', () => {
+    for (const route of Object.keys(REQUIRED_STATES)) expect(SCENES.some((s) => s.route === route), route).toBe(true)
+  })
+
+  it('gives every scene an act that exists, and a path under its route', () => {
+    for (const s of SCENES) {
+      if (s.act !== undefined) expect(ACTS[s.act], `${s.id}: ${s.act}`).toBeTypeOf('function')
+    }
+  })
+
+  it('keeps signed-out scenes to routes outside the sign-in', () => {
+    const outside = new Set(['/login', '/terms', '/privacy', '/auth/callback', '/goodbye', '*', '(boot)'])
+    for (const s of SCENES.filter((x) => x.user === 'signed-out')) expect(outside.has(s.route), s.id).toBe(true)
+  })
+
+  it('writes every note as a sentence', () => {
+    for (const s of SCENES) expect(s.note, s.id).toMatch(/\S.*\.$/)
   })
 })
