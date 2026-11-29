@@ -18,8 +18,9 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from app.domain.planner import (
@@ -33,6 +34,7 @@ from app.domain.planner import (
     Interval,
     PlanResult,
     Profile,
+    StudyWindow,
     Task,
     TaskKind,
     TaskStatus,
@@ -211,8 +213,72 @@ def _moved(scenario: ReplanScenario, result: PlanResult) -> list[tuple[UUID, Int
     ]
 
 
+def _after_release() -> ReplanScenario:
+    """S47 Task 8 review: a split task's bites after an optional block makes room. One
+    window of 60 a day (06:00-07:00) and a budget of 60, study days October 25-31; each
+    candidate takes a day's only room. In the stable plan the optional candidates stay,
+    so October 25 is the split learn's last usable day and takes all 60 of it; the
+    release frees October 30 and 31, so 60 there is two bites on a day that is no
+    longer the last."""
+
+    def task(number: int, kind: TaskKind, minutes: int, **fields: object) -> Task:
+        return Task(
+            id=UUID(int=number),
+            exam_id=UUID(int=1),
+            kind=kind,
+            estimated_minutes=minutes,
+            focus=1,
+            **fields,  # type: ignore[arg-type]
+        )
+
+    def block(
+        number: int, task_id: int, day: int, hour: int, minutes: int, **fields: object
+    ) -> ExistingBlock:
+        start = dt.datetime(2026, 10, day, hour, tzinfo=dt.UTC)
+        return ExistingBlock(
+            id=UUID(int=number),
+            task_id=UUID(int=task_id),
+            interval=Interval(start, start + dt.timedelta(minutes=minutes)),
+            status=BlockStatus.PLANNED,
+            pinned=bool(fields.get("pinned", False)),
+        )
+
+    return ReplanScenario(
+        profile=Profile(
+            timezone=ZoneInfo("Asia/Jerusalem"),
+            wake_time=dt.time(0),
+            sleep_time=dt.time(7),
+            daily_study_minutes=60,
+            study_windows=frozenset({StudyWindow.MORNING}),
+            rest_days_before_exam=2,
+            study_start_delay=dt.timedelta(hours=1),
+        ),
+        exams=(Exam(id=UUID(int=1), exam_date=dt.date(2026, 11, 3), difficulty=1),),
+        tasks=(
+            task(10, TaskKind.LEARN, 30, status=TaskStatus.DONE),
+            task(11, TaskKind.SIMULATION_REVIEW, 30, optional=True),
+            task(12, TaskKind.RECALL, 30),
+            task(13, TaskKind.LEARN, 30, optional=True),
+            task(14, TaskKind.LEARN, 90, bite_minutes=30),
+            task(15, TaskKind.LEARN, 30),
+            task(16, TaskKind.LEARN, 30),
+        ),
+        existing_blocks=(
+            block(100, 16, 29, 4, 30),
+            block(101, 11, 30, 4, 30),
+            block(102, 13, 31, 4, 30),
+            block(103, 10, 25, 22, 45, pinned=True),
+        ),
+        now=dt.datetime(2026, 10, 24, 12, tzinfo=dt.UTC),
+    )
+
+
+AFTER_RELEASE = _after_release()
+
+
 @PROPERTY_SETTINGS
 @given(_bitten())
+@example(AFTER_RELEASE)
 def test_split_tasks_keep_their_bites_through_plan_and_replan(scenario: ReplanScenario) -> None:
     bites = _bites(scenario.tasks)
     profile = scenario.profile
