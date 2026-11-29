@@ -417,21 +417,76 @@ describe('FixedHoursStep', () => {
     }
   })
 
-  it('hours marked and not saved survive "Back" and the return, and nothing is sent', async () => {
+  it('"Back" saves the marked hours, goes to step 3, and they are no longer marked', async () => {
     const user = userEvent.setup()
     const { fake } = server()
     const router = renderStep(fake)
     await user.click(await yes())
     await user.click(screen.getByRole('button', { name: cellName(0, 10) }))
+    await user.click(screen.getByRole('button', { name: cellName(0, 11) }))
     await user.click(screen.getByRole('button', { name: en.common.back }))
     expect(await screen.findByText('schedule')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(STEP_PATHS.schedule)
+    expect(fake.calls('POST', '/commitments').map((c) => c.body)).toEqual([
+      {
+        title: en.commitments.defaultTitle,
+        kind: 'other',
+        weekday: 0,
+        start_time: '10:00',
+        end_time: '12:00',
+        valid_from: todayIn(BROWSER_ZONE),
+      },
+    ])
+    expect(markedCells().size).toBe(0)
+    expect(fake.calls('DELETE')).toHaveLength(0)
 
+    // Back on the step, what was saved is listed and in the week as saved, and "Yes" is chosen.
     await router.navigate(STEP_PATHS.fixedHours)
     expect(await yes()).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: cellName(0, 10) })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: cellName(0, 11) })).toHaveAttribute('aria-pressed', 'false')
+    expect(await screen.findByRole('button', { name: savedName(0, 10) })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: t.savedLabel })).toHaveTextContent(en.commitments.defaultTitle)
+  })
+
+  it('"Back" with a second range that fails still goes to step 3, keeps the first as saved and the second marked', async () => {
+    const user = userEvent.setup()
+    const { fake, state } = server()
+    const router = renderStep(fake)
+    state.postReply = (call) => ((call.body as CommitmentInput).weekday === 1 ? problem(0, 'network') : null)
+    await user.click(await yes())
+    await user.click(screen.getByRole('button', { name: cellName(0, 10) }))
+    await user.click(screen.getByRole('button', { name: cellName(1, 14) }))
+    await user.click(screen.getByRole('button', { name: en.common.back }))
+    expect(await screen.findByText('schedule')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(STEP_PATHS.schedule)
+    expect(fake.calls('POST', '/commitments')).toHaveLength(2)
+    expect(markedCells().size).toBe(1)
+    // Back on the step: the first range is listed and saved, the second is still marked.
+    await router.navigate(STEP_PATHS.fixedHours)
+    expect(await screen.findByRole('button', { name: savedName(0, 10) })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: cellName(1, 14) })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('list', { name: t.savedLabel })).toHaveTextContent(en.commitments.defaultTitle)
+  })
+
+  it('"Back" with nothing marked (no answer yet, or "Yes" with an empty week) sends nothing', async () => {
+    const user = userEvent.setup()
+    const { fake } = server()
+    renderStep(fake)
+    await yes()
+    await user.click(screen.getByRole('button', { name: en.common.back }))
+    expect(await screen.findByText('schedule')).toBeInTheDocument()
     expect(fake.calls('POST')).toHaveLength(0)
-    expect(fake.calls('PATCH')).toHaveLength(0)
+  })
+
+  it('pressing "Back" twice sends once', async () => {
+    const user = userEvent.setup()
+    const { fake } = server()
+    renderStep(fake)
+    await user.click(await yes())
+    await user.click(screen.getByRole('button', { name: cellName(0, 10) }))
+    const back = screen.getByRole('button', { name: en.common.back })
+    await user.dblClick(back)
+    expect(await screen.findByText('schedule')).toBeInTheDocument()
+    expect(fake.calls('POST', '/commitments')).toHaveLength(1)
   })
 
   it('"No, I’m flexible" forgets the marked hours', async () => {

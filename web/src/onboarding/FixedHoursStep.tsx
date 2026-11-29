@@ -59,10 +59,10 @@ function AnswerButton({ pressed, disabled, onPress, children }: { pressed: boole
 // Onboarding step 4 of 4 (S34 decisions 4–7, 19): the hours that are already taken. "No, I’m
 // flexible" goes on to the build at once. "Yes, I do" opens the small week, where the student marks
 // whole hours; exact hours go through the dialog, and a photo of the timetable through
-// TimetableImport. Both of those save at once; the marked hours are saved by "Build my plan".
+// TimetableImport. Both of those save at once; the marked hours are saved by "Build my plan" or by "Back".
 //
-// The marked hours live in the markedHours store, not in this component: "Back" saves nothing, and
-// they are still marked when the student returns (steps 1 and 3 count them too).
+// The marked hours live in the markedHours store, not in this component, so steps 1 and 3 count
+// them too. "Back" saves them (without building); hours whose sending failed stay marked.
 // Marked hours are sent one range at a time. Each range that went through moves from marked to
 // saved, so after a failure a second press sends only what is still marked, never a duplicate.
 // Before the build, the material deletes still waiting from step 2 are sent (flushDeletes): the
@@ -134,14 +134,12 @@ export function FixedHoursStep() {
     setMarkedCells(new Set([...markedCells()].filter((cell) => !done.has(cell))))
   }
 
-  // save: whether the marked hours are sent first. "No, I’m flexible" never sends them, whatever
-  // was marked before the student changed their mind.
-  async function leave(save: boolean) {
-    if (leaving || profile === undefined) return
-    setLeaving(true)
-    setProblem(null)
+  // Sends the marked ranges one at a time; true when every one went through. A failure sets the
+  // message and stops: what went through is saved already, the rest stays marked.
+  async function saveMarked(): Promise<boolean> {
+    if (profile === undefined) return false
     const today = todayIn(profile.timezone)
-    for (const range of save ? ranges : []) {
+    for (const range of ranges) {
       try {
         const answer = await create.mutateAsync({
           title: en.commitments.defaultTitle,
@@ -152,9 +150,21 @@ export function FixedHoursStep() {
         keep(answer.commitment)
       } catch (error) {
         setProblem({ title: t.saveFailed, text: errorMessage(error) })
-        setLeaving(false)
-        return
+        return false
       }
+    }
+    return true
+  }
+
+  // save: whether the marked hours are sent first. "No, I’m flexible" never sends them, whatever
+  // was marked before the student changed their mind.
+  async function leave(save: boolean) {
+    if (leaving || profile === undefined) return
+    setLeaving(true)
+    setProblem(null)
+    if (save && !(await saveMarked())) {
+      setLeaving(false)
+      return
     }
     // Every marked hour is saved now, or the student said they have none.
     clearMarkedCells()
@@ -164,6 +174,15 @@ export function FixedHoursStep() {
       return
     }
     await navigate(STEP_PATHS.building)
+  }
+
+  // "Back" keeps what the student marked, as "Build my plan" would, but builds nothing and sends no
+  // deletes. If sending fails, it goes back anyway: what went through is saved, the rest stays marked.
+  async function back() {
+    if (leaving) return
+    setLeaving(true)
+    if (chosen === 'yes' && ranges.length > 0 && (await saveMarked())) clearMarkedCells()
+    await navigate(STEP_PATHS.schedule)
   }
 
   async function removeGroup(group: CommitmentGroup) {
@@ -190,6 +209,7 @@ export function FixedHoursStep() {
       question={t.question}
       below={t.below}
       bare
+      onBack={() => void back()}
       primary={
         profile === undefined || saved === undefined ? null : (
           <Button className="flex-1 md:flex-none" isPending={leaving} onPress={() => void leave(true)}>
