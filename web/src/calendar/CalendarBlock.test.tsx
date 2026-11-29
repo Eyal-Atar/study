@@ -100,6 +100,11 @@ describe('CalendarBlock', () => {
     expect(el.tagName.toLowerCase()).toBe('div')
   })
 
+  it('changes colour and shadow with a transition that reduced motion removes', () => {
+    const { el } = setup(makeBlock())
+    expect(el).toHaveClass('transition-[color,background-color,border-color,box-shadow]', 'motion-reduce:transition-none')
+  })
+
   it('done: the check is pressed and the name is struck through', () => {
     const block = makeBlock({ status: 'done', state: 'done' })
     const { el } = setup(block)

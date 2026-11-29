@@ -12,6 +12,22 @@ function circleOf(button: HTMLElement): HTMLElement {
 }
 
 describe('CheckButton', () => {
+  it('pops only when turned done now, never when drawn done, and a second press still acts', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const { rerender } = render(<CheckButton isDone onChange={onChange} aria-label={NAME} />)
+    expect(circleOf(screen.getByRole('button', { name: NAME }))).not.toHaveClass('ui-check-pop')
+    rerender(<CheckButton isDone={false} onChange={onChange} aria-label={NAME} />)
+    expect(circleOf(screen.getByRole('button', { name: NAME }))).not.toHaveClass('ui-check-pop')
+    rerender(<CheckButton isDone onChange={onChange} aria-label={NAME} />)
+    const circle = circleOf(screen.getByRole('button', { name: NAME }))
+    expect(circle).toHaveClass('ui-check-pop')
+    await user.click(screen.getByRole('button', { name: NAME }))
+    expect(onChange).toHaveBeenCalledWith(false)
+    rerender(<CheckButton isDone={false} onChange={onChange} aria-label={NAME} />)
+    expect(circleOf(screen.getByRole('button', { name: NAME }))).not.toHaveClass('ui-check-pop')
+  })
+
   it('is a 44px button named by its aria-label, with the empty 22px box of the prototype while not done', () => {
     render(<CheckButton isDone={false} onChange={vi.fn()} aria-label={NAME} />)
     const button = screen.getByRole('button', { name: NAME })

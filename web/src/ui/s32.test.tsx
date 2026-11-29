@@ -8,6 +8,22 @@ import { CheckMarkIcon } from './icons'
 import { ProgressRing } from './ProgressRing'
 
 describe('BlockCheck', () => {
+  it('pops only when turned done now, never when drawn done, and a second press still acts', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const boxOf = () => screen.getByRole('button', { name: 'Done' }).firstElementChild
+    const { rerender } = render(<BlockCheck isDone onChange={onChange} aria-label="Done" />)
+    expect(boxOf()).not.toHaveClass('ui-check-pop')
+    rerender(<BlockCheck isDone={false} onChange={onChange} aria-label="Done" />)
+    expect(boxOf()).not.toHaveClass('ui-check-pop')
+    rerender(<BlockCheck isDone onChange={onChange} aria-label="Done" />)
+    expect(boxOf()).toHaveClass('ui-check-pop')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onChange).toHaveBeenCalledWith(false)
+    rerender(<BlockCheck isDone={false} onChange={onChange} aria-label="Done" />)
+    expect(boxOf()).not.toHaveClass('ui-check-pop')
+  })
+
   it('is a toggle button with the given name and the state of the block', () => {
     const { rerender } = render(<BlockCheck isDone={false} onChange={vi.fn()} aria-label="Done: Expectation practice" />)
     const button = screen.getByRole('button', { name: 'Done: Expectation practice' })

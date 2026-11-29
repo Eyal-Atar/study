@@ -1,6 +1,8 @@
 import { Check } from './icons'
 import { ToggleButton } from 'react-aria-components'
+import './motion.css'
 import { cx, FOCUS_RING, ICON_STROKE } from './styles'
+import { useTurnedOn } from './useTurnedOn'
 
 export interface CheckButtonProps {
   isDone: boolean
@@ -28,6 +30,7 @@ function circleColors(isDone: boolean, isHovered: boolean, isDisabled: boolean):
 // touch target, with the corners of a control, and the focus ring goes around that. It is a toggle button (aria-pressed)
 // and not a checkbox: pressing it acts at once, it is not a field of a form.
 export function CheckButton({ isDone, onChange, 'aria-label': label, isDisabled }: CheckButtonProps) {
+  const turned = useTurnedOn(isDone)
   return (
     <ToggleButton
       aria-label={label}
@@ -44,6 +47,7 @@ export function CheckButton({ isDone, onChange, 'aria-label': label, isDisabled 
           className={cx(
             'flex size-5.5 items-center justify-center rounded-[7px] border-2 transition-colors duration-(--duration-fast)',
             circleColors(isDone, isHovered, disabled),
+            turned && 'ui-check-pop',
           )}
         >
           {isDone ? <Check aria-hidden="true" size={14} strokeWidth={ICON_STROKE} /> : null}

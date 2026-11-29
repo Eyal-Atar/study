@@ -2,7 +2,7 @@ import { useId } from 'react'
 import type { ArchieEntrance, ArchieMood } from '../archie/Archie'
 import { Button } from '../ui/Button'
 import { ChevronRight } from '../ui/icons'
-import { ICON_STROKE } from '../ui/styles'
+import { cx, ICON_STROKE } from '../ui/styles'
 import { ArchiSays } from './ArchiSays'
 import type { Ghost } from './ghost'
 
@@ -60,11 +60,11 @@ export function Row({
       <div className="flex justify-end pb-1">
         <Button variant="quiet" {...aria} onPress={onToggle}>
           {label}
-          <ChevronRight aria-hidden="true" size={16} strokeWidth={ICON_STROKE} className={expanded ? 'rotate-90' : undefined} />
+          <ChevronRight aria-hidden="true" size={16} strokeWidth={ICON_STROKE} className={cx('motion-safe:transition-transform', expanded && 'rotate-90')} />
         </Button>
       </div>
       {expanded && shape.opensDialog !== true ? (
-        <div id={panelId} className="pb-3">
+        <div id={panelId} className="pb-3 motion-safe:transition-opacity motion-safe:duration-(--duration-slow) motion-safe:starting:opacity-0">
           {shape.panel}
         </div>
       ) : null}

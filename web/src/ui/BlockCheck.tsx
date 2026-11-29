@@ -1,6 +1,8 @@
 import { ToggleButton } from 'react-aria-components'
 import { CheckMarkIcon } from './icons'
+import './motion.css'
 import { cx, FOCUS_RING } from './styles'
+import { useTurnedOn } from './useTurnedOn'
 
 export interface BlockCheckProps {
   isDone: boolean
@@ -19,6 +21,7 @@ export interface BlockCheckProps {
 // button around it is 44px wide and as tall as the block's row. A press on it must neither start
 // a drag of the block nor open it, so pointer-down stops here.
 export function BlockCheck({ isDone, onChange, 'aria-label': label, isDisabled, dataId, className }: BlockCheckProps) {
+  const turned = useTurnedOn(isDone)
   return (
     <ToggleButton
       aria-label={label}
@@ -39,6 +42,7 @@ export function BlockCheck({ isDone, onChange, 'aria-label': label, isDisabled, 
         className={cx(
           'flex size-4 items-center justify-center rounded-[6px] border-2 transition-colors duration-(--duration-fast) motion-reduce:transition-none',
           isDone ? 'border-brand bg-brand' : 'border-current bg-surface',
+          turned && 'ui-check-pop',
         )}
       >
         {isDone ? <CheckMarkIcon size={12} className="text-on-brand" /> : null}

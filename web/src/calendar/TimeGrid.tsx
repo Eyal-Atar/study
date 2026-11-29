@@ -31,7 +31,7 @@ const FREE_DAY_HOURS = 4.5
 // The buttons of a swipe are touch targets even beside a short block.
 const SWIPE_MIN_PX = 44
 // A block on the move slides back to its place, unless the system asked for less motion.
-const SLIDE = 'transform, color, background-color, border-color'
+const SLIDE = 'transform, color, background-color, border-color, box-shadow'
 
 export interface TimeGridProps {
   days: string[]

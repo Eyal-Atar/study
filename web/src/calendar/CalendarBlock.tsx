@@ -149,7 +149,7 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
       className={cx(
         // pan-y: a finger scrolls the day over a block, and a sideways one is the block's (Task 8).
         'calendar-block absolute inset-x-[3px] cursor-pointer touch-pan-y select-none overflow-hidden rounded-[10px] border border-s-4 border-s-current ps-[7px] pe-0',
-        'transition-colors duration-(--duration-base) motion-reduce:transition-none',
+        'transition-[color,background-color,border-color,box-shadow] duration-(--duration-base) motion-reduce:transition-none',
         look.text,
         // The colour of the exam is the block's currentColor: the stripe, the icon and the check's square.
         color.text,

@@ -888,6 +888,7 @@ describe('motion and clean-up', () => {
     swipe(el, -80)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(el.style.transitionProperty).toContain('transform')
+    expect(el.style.transitionProperty).toContain('box-shadow')
   })
 
   it('every listener on document and window is removed, when a gesture ends and on unmount', async () => {

@@ -115,6 +115,20 @@ describe('CalendarBanner', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
+  it('the row arrow turns with a transition and the open panel fades in', async () => {
+    const { container } = setup()
+    await screen.findByText(en.review.title)
+    const toggle = rowToggle(container, 'review')
+    const arrow = toggle.querySelector('svg')
+    expect(arrow).toHaveClass('motion-safe:transition-transform')
+    expect(arrow).not.toHaveClass('rotate-90')
+    await userEvent.click(toggle)
+    expect(rowToggle(container, 'review').querySelector('svg')).toHaveClass('rotate-90', 'motion-safe:transition-transform')
+    const panelId = rowToggle(container, 'review').getAttribute('aria-controls')
+    const panel = panelId === null ? null : document.getElementById(panelId)
+    expect(panel).toHaveClass('motion-safe:starting:opacity-0', 'motion-safe:transition-opacity')
+  })
+
   it('shows the review row closed, then opens it', async () => {
     setup()
     expect(await screen.findByText(en.review.title)).toBeInTheDocument()

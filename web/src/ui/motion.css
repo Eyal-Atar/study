@@ -1,0 +1,34 @@
+/* The small motions of the base components (S41). Only for whoever did not ask the system for less;
+   durations and curves are the tokens of index.css. No colour here. */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A box that was just checked: it pops a little past its size and settles, and its mark comes in. */
+  .ui-check-pop {
+    animation: ui-check-pop var(--duration-slow) var(--ease-standard) 1;
+  }
+  .ui-check-pop > svg {
+    animation: ui-check-mark var(--duration-base) var(--ease-standard) 1 both;
+  }
+
+  @keyframes ui-check-pop {
+    0% {
+      scale: 0.8;
+    }
+    60% {
+      scale: 1.08;
+    }
+    100% {
+      scale: 1;
+    }
+  }
+  @keyframes ui-check-mark {
+    from {
+      opacity: 0;
+      scale: 0.4;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+}
