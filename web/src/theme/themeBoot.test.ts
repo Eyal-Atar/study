@@ -93,6 +93,7 @@ describe('THEME_BOOT_SCRIPT', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('SecurityError')
     })
+    store('day')
     stubMedia('dark')
     expect(runBoot).not.toThrow()
     expect(document.documentElement.dataset.theme).toBe('dusk')

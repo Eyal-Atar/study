@@ -1,7 +1,7 @@
 import { DARK_QUERY, THEME_CHOICES, THEME_COLOR, THEME_STORAGE_KEY } from './theme.ts'
 
 // The theme boot script (S43). React paints only after the modules have loaded, so without this a
-// student opening the app at 23:00 would see a flash of the light page before it turns dark. A
+// student whose device is in dark mode would see a flash of the light page before it turns dark. A
 // classic inline script in <head> runs while the page is parsed, before the first paint, and sets
 // <html data-theme> and the browser bar's colour. It cannot import theme.ts (it runs before the
 // bundle, and without it), so it is built here as a string from theme.ts's constants, and

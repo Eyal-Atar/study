@@ -255,6 +255,7 @@ describe('ThemeProvider', () => {
     act(() => {
       state().setChoice('day')
     })
+    expect(state().choice).toBe('day')
     expect(html().dataset.theme).toBe('day')
     expect(switching()).toBe(false)
   })

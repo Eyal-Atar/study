@@ -1,14 +1,13 @@
 // @vitest-environment node
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   DARK_QUERY,
   THEME_CHOICES,
   THEME_COLOR,
   THEME_STORAGE_KEY,
   isThemeChoice,
-  prefersDark,
   readChoice,
   resolveTheme,
   writeChoice,
@@ -31,37 +30,6 @@ describe('resolveTheme', () => {
     expect(DARK_QUERY).toBe('(prefers-color-scheme: dark)')
     expect(THEME_STORAGE_KEY).toBe('archi.theme')
     expect(THEME_CHOICES).toEqual(['auto', 'day', 'dusk'])
-  })
-})
-
-describe('prefersDark', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it('reads the dark query of the device', () => {
-    const asked: string[] = []
-    vi.stubGlobal('window', {
-      matchMedia: (query: string) => {
-        asked.push(query)
-        return { matches: true }
-      },
-    })
-    expect(prefersDark()).toBe(true)
-    expect(asked).toEqual([DARK_QUERY])
-    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
-    expect(prefersDark()).toBe(false)
-  })
-
-  it('is false without matchMedia, and when it throws', () => {
-    vi.stubGlobal('window', {})
-    expect(prefersDark()).toBe(false)
-    vi.stubGlobal('window', {
-      matchMedia: () => {
-        throw new Error('nope')
-      },
-    })
-    expect(prefersDark()).toBe(false)
   })
 })
 

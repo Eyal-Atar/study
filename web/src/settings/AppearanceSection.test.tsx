@@ -82,7 +82,7 @@ describe('AppearanceSection', () => {
     expect(within(card()).queryByText(t.autoNote)).not.toBeInTheDocument()
   })
 
-  it('Day at 21:30 turns the evening back to day, and says it stays on', async () => {
+  it('Day on a dark device turns it back to day, and says it stays on', async () => {
     const user = userEvent.setup()
     const { map } = open({ dark: true })
     expect(theme()).toBe('dusk')
@@ -90,7 +90,7 @@ describe('AppearanceSection', () => {
     expect(theme()).toBe('day')
     expect(map.get(THEME_STORAGE_KEY)).toBe('day')
     expect(within(card()).getByText(t.dayNote)).toBeInTheDocument()
-    expect(t.dayNote).toBe('I’ll keep Day on, whatever the hour.')
+    expect(t.dayNote).toBe('I’ll keep Day on, even when your device is in dark mode.')
   })
 
   it('a kept choice is shown as chosen', () => {

@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 // Dusk mode (S43, Auto changed in S56): which theme applies, and the student's choice on this device.
 // Auto follows the device's dark mode, not the clock. The dark query, the storage key and the
-// browser-bar colours are written only here: themeBoot.ts builds
-// the <head> script from them, and the app reads them from here. No React, no DOM beyond Storage.
+// browser-bar colours are written only here: themeBoot.ts builds the <head> script from them, and
+// the app reads them from here. No React, and no DOM beyond Storage (the provider reads matchMedia).
 // (The lib reference lets vite.config.ts, type-checked without the DOM lib, import this file.)
 
 export type ThemeChoice = 'auto' | 'day' | 'dusk'
@@ -24,16 +24,6 @@ export function isThemeChoice(value: unknown): value is ThemeChoice {
 export function resolveTheme(choice: ThemeChoice, prefersDark: boolean): Theme {
   if (choice !== 'auto') return choice
   return prefersDark ? 'dusk' : 'day'
-}
-
-// Whether the device is in dark mode now; false when it cannot say (no matchMedia throws a
-// TypeError here, and matchMedia itself may throw).
-export function prefersDark(): boolean {
-  try {
-    return window.matchMedia(DARK_QUERY).matches
-  } catch {
-    return false
-  }
 }
 
 // Anything but a known choice, a missing storage, or a throwing one (private browsing) is 'auto'.
