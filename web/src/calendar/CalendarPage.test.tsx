@@ -534,6 +534,34 @@ describe('the break', () => {
   })
 })
 
+describe('the break: how the tea arrives (S41)', () => {
+  const RUN = [
+    makeBlock({ id: 'b-run-1', task_id: 't-run-1', task_title: 'Run one', study_date: CAL_TODAY, status: 'done', state: 'done', starts_at: '2026-11-24T07:00:00Z', ends_at: '2026-11-24T08:30:00Z' }),
+    makeBlock({ id: 'b-run-2', task_id: 't-run-2', task_title: 'Run two', study_date: CAL_TODAY, status: 'done', state: 'done', starts_at: '2026-11-24T08:30:00Z', ends_at: '2026-11-24T09:00:00Z' }),
+    LATER,
+  ]
+
+  it('he sips, and the card rises in only with motion allowed', async () => {
+    openCalendar('/calendar', { blocks: RUN })
+    const card = (await screen.findByText(en.calendar.archi.breakTitle)).closest('[role="status"]') as HTMLElement
+    expect(card.querySelector('[data-mood="rest"]')).toHaveClass('archie-sip')
+    expect(card).toHaveClass('motion-safe:starting:opacity-0')
+    const motion = card.className.split(/\s+/).filter((c) => /^(motion-|transition|duration-|starting:|animate-)/.test(c) || c.includes('starting:'))
+    expect(motion.length).toBeGreaterThan(0)
+    expect(motion.every((c) => c.startsWith('motion-safe:'))).toBe(true)
+  })
+
+  it('with reduced motion he does not sip', async () => {
+    stubMedia({ reducedMotion: true })
+    openCalendar('/calendar', { blocks: RUN })
+    const card = (await screen.findByText(en.calendar.archi.breakTitle)).closest('[role="status"]') as HTMLElement
+    const frame = card.querySelector('[data-mood="rest"]')
+    expect(frame).not.toBeNull()
+    expect(frame).not.toHaveClass('archie-sip')
+    expect(frame).not.toHaveAttribute('data-entrance')
+  })
+})
+
 describe('the states of the screen', () => {
   it('a failed GET /today with no data is an error with a retry', async () => {
     const user = userEvent.setup()

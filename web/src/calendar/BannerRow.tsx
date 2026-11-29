@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { ArchieMood } from '../archie/Archie'
+import type { ArchieEntrance, ArchieMood } from '../archie/Archie'
 import { Button } from '../ui/Button'
 import { ChevronRight } from '../ui/icons'
 import { ICON_STROKE } from '../ui/styles'
@@ -32,6 +32,7 @@ export function Row({
   ref,
   name,
   mood,
+  entrance,
   onToggle,
   label,
   children,
@@ -40,6 +41,7 @@ export function Row({
   ref?: React.Ref<HTMLDivElement>
   name: BannerRow
   mood: ArchieMood
+  entrance?: ArchieEntrance | undefined
   onToggle: () => void
   label: string
   children: React.ReactNode
@@ -52,7 +54,7 @@ export function Row({
       : { 'aria-expanded': expanded, 'aria-controls': expanded ? panelId : undefined }
   return (
     <div ref={ref} data-banner-row={name} className="border-b border-sand px-3 pt-2">
-      <ArchiSays mood={mood} size="sm">
+      <ArchiSays mood={mood} size="sm" entrance={entrance}>
         {children}
       </ArchiSays>
       <div className="flex justify-end pb-1">

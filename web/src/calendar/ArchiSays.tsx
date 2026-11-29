@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Archie, type ArchieMood } from '../archie/Archie'
+import { Archie, type ArchieEntrance, type ArchieMood } from '../archie/Archie'
 import { MOOD_ART } from '../archie/moods'
 import { cx } from '../ui/styles'
 
@@ -11,7 +11,17 @@ const HEIGHT = { md: 92, sm: 50 } as const
 // on the lower edge of this row: no bubble, no frame and nothing painted behind him, so whatever
 // comes right under the row is what he stands on. His picture is named by its mood, since the
 // mood is part of what he says.
-export function ArchiSays({ mood, children, size = 'md' }: { mood: ArchieMood; children: ReactNode; size?: 'sm' | 'md' }) {
+export function ArchiSays({
+  mood,
+  children,
+  size = 'md',
+  entrance,
+}: {
+  mood: ArchieMood
+  children: ReactNode
+  size?: 'sm' | 'md'
+  entrance?: ArchieEntrance | undefined
+}) {
   const art = MOOD_ART[mood]
   // Archie fills the width of its place, at the proportions of the art: the width that makes it
   // exactly this tall.
@@ -19,7 +29,8 @@ export function ArchiSays({ mood, children, size = 'md' }: { mood: ArchieMood; c
   return (
     <div className={cx('flex items-end', size === 'md' ? 'gap-2.5 ps-1' : 'gap-2')}>
       <div data-archi-says="" className="shrink-0" style={{ width }}>
-        <Archie mood={mood} />
+        {/* A new mood is a new arrival: the gesture plays when he mounts. */}
+        <Archie key={mood} mood={mood} entrance={entrance} />
       </div>
       <p className={cx('min-w-0', size === 'md' ? 'pb-2.5 text-[17px] leading-[1.3] font-semibold' : 'pb-2')}>{children}</p>
     </div>

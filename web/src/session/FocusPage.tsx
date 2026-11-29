@@ -254,7 +254,7 @@ export function FocusPage() {
         {/* He stands on the line of the surface, with no backdrop and no frame (the audit, 3). */}
         <div className="flex w-full justify-center border-b border-line">
           <div className="w-[220px] lg:w-[260px]">
-            <Archie mood={moodOf(view)} size="scene" decorative />
+            <Archie key={moodOf(view)} mood={moodOf(view)} size="scene" decorative entrance={view === 'break' ? 'sip' : undefined} />
           </div>
         </div>
         {/* The one live region: its text changes only when the phase does, never each minute. */}

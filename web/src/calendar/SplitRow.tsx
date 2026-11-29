@@ -64,7 +64,8 @@ export function SplitRow({ expanded, onToggle, onPreview, offer, blocks, exams, 
   return (
     <Row
       name="split"
-      mood="wisdom"
+      mood="flow"
+      entrance="ponder"
       expanded={expanded}
       onToggle={onToggle}
       label={expanded ? en.calendar.side.banner.close : s.show}

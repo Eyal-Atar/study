@@ -86,8 +86,8 @@ function setup({
     ])
     .on('GET /exams/exam-old/tasks', [])
   const handlers = { onFreeTime: vi.fn(), onMarkBusy: vi.fn(), onDefer: vi.fn(), onOpenBlock: vi.fn() }
-  renderBoard(<Sidebar todayData={today} ahead={plan} exams={exams} tz={TZ} moment={moment} {...handlers} />, { api: fake.api })
-  return { fake, ...handlers }
+  const view = renderBoard(<Sidebar todayData={today} ahead={plan} exams={exams} tz={TZ} moment={moment} {...handlers} />, { api: fake.api })
+  return { fake, ...handlers, ...view }
 }
 
 describe('Sidebar: Archi and the card he stands on', () => {
@@ -348,4 +348,32 @@ describe('ArchiSays', () => {
     expect(screen.getByText(en.today.noBlocksToday)).toHaveClass('font-semibold')
     expect(screen.getByText(en.today.moreBlocks)).not.toHaveClass('font-semibold')
   })
+})
+
+// S41: the gesture he arrives with at a moment. A frame's gesture is chosen when he mounts, so a
+// re-render of the sidebar (it re-renders each minute) does not play it again.
+describe('Sidebar: Archi arrives with a gesture (S41)', () => {
+  const frame = (container: HTMLElement) => container.querySelector('[data-archi-says] [data-mood]')
+  const empty = () => makeToday([], { planned_minutes: 0, done_minutes: 0 })
+
+  it('on a rest day he sips his tea', () => {
+    const { container } = renderSidebar('restDay')
+    expect(frame(container)).toHaveClass('archie-sip')
+  })
+
+  it('when something did not fit he ponders', () => {
+    const { container } = renderSidebar('report')
+    expect(frame(container)).toHaveAttribute('data-entrance', 'ponder')
+  })
+
+  it.each(['morning', 'day'] as const)('in the moment %s he has no gesture, after the line is there', (moment) => {
+    const { container } = renderSidebar(moment)
+    expect(screen.getByRole('img', { name: en.archie.alt[moment === 'morning' ? 'intentions' : 'joy'] })).toBeInTheDocument()
+    expect(frame(container)).not.toHaveAttribute('data-entrance')
+  })
+
+  function renderSidebar(moment: ArchiMoment) {
+    const today = moment === 'restDay' || moment === 'report' ? empty() : makeToday([DONE, NEXT, LATER, SKIPPED], { planned_minutes: 195, done_minutes: 90 })
+    return setup({ today, plan: makePlan([TOMORROW]), moment })
+  }
 })

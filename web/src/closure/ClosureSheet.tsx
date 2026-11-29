@@ -172,7 +172,7 @@ export function ClosureSheet({ examId, pending, onClose, onShown, onDelete }: Cl
       // first one is the dialog's name as it opens.
       status = state.notice ?? (state.focus ? title : '')
       notice = state.notice !== null
-      figure = <SheetFigure mood="eureka" />
+      figure = <SheetFigure mood="eureka" entrance="hop" />
       const stats = statsText(item)
       const offersMoedB = item.options.includes('moed_b')
       body = (

@@ -402,6 +402,20 @@ describe('BuildingStep', () => {
       })
     })
 
+    it('while the job runs the ink is written at the pace of work, and not once it failed', async () => {
+      const running = server({ jobs: [jobFixture({ stage: 'validating', percent: 55 })] })
+      const first = open(running.fake, '/onboarding/building?job=j1')
+      await screen.findByRole('heading', { level: 1, name: en.building.title })
+      expect(first.container.querySelector('[data-part="motion"]')).toHaveAttribute('data-pace', 'work')
+      first.unmount()
+
+      const failed = server({ jobs: [jobFixture({ status: 'failed', error: 'analysis_invalid' })] })
+      const second = open(failed.fake, '/onboarding/building?job=j1')
+      await screen.findByRole('alert', { name: en.building.failedTitle })
+      expect(second.container.querySelector('[data-part="motion"]')).not.toBeNull()
+      expect(second.container.querySelector('[data-part="motion"]')).not.toHaveAttribute('data-pace')
+    })
+
     it('ready: eureka, one h1, no steps bar, the blocks and the days to the nearest exam', async () => {
       const { fake } = server({ jobs: [doneJob()] })
       fake.on('GET /exams', [

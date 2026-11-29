@@ -688,3 +688,29 @@ describe('CalendarBanner: the open offer follows the clock (S44 I1)', () => {
     expect(fake.calls('GET', '/split-offers')).toHaveLength(before)
   })
 })
+
+// S41: the gesture of a row. "Did not fit" and the split offer are things Archi thinks over: both are
+// `flow` and ponder; the review is not, and arrives with no gesture.
+describe('CalendarBanner: the rows ponder (S41)', () => {
+  const frameOf = (row: HTMLElement) => row.querySelector('[data-mood]')
+
+  it('the report row is flow and ponders; the review row has no gesture', async () => {
+    const { container } = setup({ unplacedCount: 1 })
+    await screen.findByText(en.calendar.side.banner.report(1))
+    await screen.findByText(en.review.title)
+    const report = container.querySelector<HTMLElement>('[data-banner-row="report"]')
+    const review = container.querySelector<HTMLElement>('[data-banner-row="review"]')
+    expect(frameOf(report as HTMLElement)).toHaveAttribute('data-mood', 'flow')
+    expect(frameOf(report as HTMLElement)).toHaveAttribute('data-entrance', 'ponder')
+    expect(frameOf(review as HTMLElement)).not.toHaveAttribute('data-entrance')
+  })
+
+  it('the split offer is flow and ponders', async () => {
+    const offer = makeSplitOffer()
+    const { container } = setup({}, [], [offer])
+    await screen.findByText(s.say(offer.task_title, 90, 30))
+    const frame = frameOf(splitRow(container))
+    expect(frame).toHaveAttribute('data-mood', 'flow')
+    expect(frame).toHaveAttribute('data-entrance', 'ponder')
+  })
+})

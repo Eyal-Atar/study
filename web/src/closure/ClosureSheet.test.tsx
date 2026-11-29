@@ -141,6 +141,18 @@ describe('ClosureSheet: the question', () => {
     expect(onShown).toHaveBeenCalledWith(FIRST)
   })
 
+  it('the question has his eureka hop, and the sheet that says what happened has none', async () => {
+    setup()
+    const u = user()
+    const sheet = await dialog(s.title('הסתברות'))
+    expect(document.querySelector('[data-mood="eureka"]')).toHaveClass('archie-hop')
+    await u.click(within(sheet).getByRole('button', { name: s.delete }))
+    await dialog(s.deleted('הסתברות'))
+    const frame = document.querySelector('[data-mood]')
+    expect(frame).not.toBeNull()
+    expect(frame).not.toHaveAttribute('data-entrance')
+  })
+
   it('offers Keep it as a memory and Delete it in a retake, not another retake', async () => {
     setup({ pending: [makeClosureItem({ options: ['done'], sitting: 2 })] })
     const sheet = await dialog(s.title('הסתברות'))

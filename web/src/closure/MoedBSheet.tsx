@@ -1,7 +1,7 @@
 import { parseDate } from '@internationalized/date'
 import { useEffect, useRef, useState } from 'react'
 import { Form } from 'react-aria-components'
-import { Archie } from '../archie/Archie'
+import { Archie, type ArchieEntrance } from '../archie/Archie'
 import { BloomSlot } from '../garden/BloomSlot'
 import { useToday } from '../exam/api'
 import { addDays } from '../exam/dates'
@@ -254,16 +254,20 @@ export function StatusLine({ text, shown }: { text: string; shown: boolean }) {
 // Archi standing on the top edge of the sheet, about 110px of him as in FreeTimeSheet.
 export function SheetFigure({
   mood,
+  entrance,
   bloom,
 }: {
   mood: 'eureka' | 'rest' | 'wisdom' | 'intentions'
+  // S41: the gesture he arrives with.
+  entrance?: ArchieEntrance | undefined
   // S33: the flower of the exam that just closed done, in place of Archi.
   bloom?: { examId: string; colorIndex: number }
 }) {
   if (bloom !== undefined) return <BloomSlot examId={bloom.examId} colorIndex={bloom.colorIndex} size={118} />
   return (
     <div className="w-[118px]">
-      <Archie mood={mood} decorative />
+      {/* A new mood is a new arrival: the question's hop does not stay on the state after it. */}
+      <Archie key={mood} mood={mood} decorative entrance={entrance} />
     </div>
   )
 }

@@ -59,11 +59,14 @@ export function BreakNotice({ todayBlocks, now, tz }: BreakNoticeProps) {
   const NextIcon = next === undefined ? null : KIND_ICON[next.task_kind]
   return (
     <div className="pointer-events-none fixed inset-x-4 top-40 z-40 flex justify-center lg:absolute lg:top-24">
-      <div role="status" className="pointer-events-auto w-full max-w-sm rounded-card bg-surface px-4 pb-3 shadow-raised">
+      <div
+        role="status"
+        className="pointer-events-auto w-full max-w-sm rounded-card bg-surface px-4 pb-3 shadow-raised motion-safe:transition-[opacity,translate] motion-safe:duration-(--duration-slow) motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0"
+      >
         <div className="flex items-end gap-3">
           {/* He rises above the card, standing on it, with no frame of his own. */}
           <div className="-mt-8 w-[170px] shrink-0">
-            <Archie mood="rest" decorative />
+            <Archie mood="rest" decorative entrance="sip" />
           </div>
           <p className="min-w-0 pb-3 text-body font-semibold">{en.calendar.archi.breakTitle}</p>
         </div>

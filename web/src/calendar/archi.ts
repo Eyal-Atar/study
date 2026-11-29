@@ -1,4 +1,4 @@
-import type { ArchieMood } from '../archie/Archie'
+import type { ArchieEntrance, ArchieMood } from '../archie/Archie'
 import type { Block } from '../board/types'
 import { en } from '../i18n/en'
 
@@ -46,6 +46,9 @@ export const MOMENT_MOOD: Record<ArchiMoment, ArchieMood> = {
   morning: 'intentions',
   day: 'joy',
 }
+
+// The gesture he arrives with at a moment (S41): tea on a rest day, a thought when something did not fit.
+export const MOMENT_ENTRANCE: Partial<Record<ArchiMoment, ArchieEntrance>> = { restDay: 'sip', report: 'ponder' }
 
 // 1-based day of the year, from a YYYY-MM-DD string in UTC (independent of the machine's timezone).
 export function dayOfYear(date: string): number {

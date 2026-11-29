@@ -542,6 +542,48 @@ describe('FocusPage, leaving', () => {
   })
 })
 
+describe('FocusPage, Archi at the break (S41)', () => {
+  const scene = () => document.querySelector('[data-size="scene"]')
+
+  async function reachBreak() {
+    writeSession(USER_ID, fullSession(NOW - 20 * MINUTE))
+    open([DONE_A, DONE_B, RUNNING, LATER])
+    await heading()
+    await user.click(screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) }))
+    await waitFor(() => {
+      expect(inMain().getByRole('status')).toHaveTextContent(en.calendar.archi.breakTitle)
+    })
+  }
+
+  it('in the break he sips his tea', async () => {
+    await reachBreak()
+    expect(scene()).toHaveAttribute('data-mood', 'rest')
+    expect(scene()).toHaveClass('archie-sip')
+  })
+
+  it('with reduced motion he does not sip', async () => {
+    stubMedia({ reducedMotion: true })
+    await reachBreak()
+    expect(scene()).toHaveAttribute('data-mood', 'rest')
+    expect(scene()).not.toHaveClass('archie-sip')
+  })
+
+  it.each([
+    ['full', () => {
+      writeSession(USER_ID, fullSession())
+    }],
+    ['five', () => {
+      writeSession(USER_ID, fiveSession())
+    }],
+  ])('in the %s view he has no gesture', async (_name, write) => {
+    write()
+    open([RUNNING, LATER])
+    await heading()
+    expect(scene()).not.toBeNull()
+    expect(scene()).not.toHaveAttribute('data-entrance')
+  })
+})
+
 describe('FocusPage, quiet', () => {
   it('with reduced motion nothing on the screen animates', async () => {
     stubMedia({ reducedMotion: true })

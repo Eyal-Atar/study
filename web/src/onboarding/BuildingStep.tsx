@@ -173,6 +173,8 @@ export function BuildingStep() {
 
   const ready = job.data?.status === 'done' && !job.isError ? job.data.result : null
   let body
+  // Only while the job is queued or running: the ink is written at the pace of work.
+  let working = false
   if (generate.isError) {
     body = (
       <GenerateFailure
@@ -235,11 +237,12 @@ export function BuildingStep() {
       />
     )
   } else {
+    working = true
     body = <Progress percent={job.data?.percent ?? 0} text={stageText(job.data)} stage={job.data?.stage} />
   }
 
   return (
-    <Frame title={en.building.title}>
+    <Frame title={en.building.title} working={working}>
       {body}
       {replan}
     </Frame>
@@ -258,14 +261,14 @@ function useDocumentTitle(title: string) {
 
 // The building screen of the prototype: Archi at his scroll, a line he stands on, then what he says.
 // No steps bar and no "Back": it is not a step.
-function Frame({ title, children }: { title: string; children: ReactNode }) {
+function Frame({ title, children, working = false }: { title: string; children: ReactNode; working?: boolean }) {
   useDocumentTitle(title)
   return (
     <div className="flex flex-col gap-3 pt-2">
       <div className="flex flex-col">
         <div className="flex justify-center border-b border-line">
           <div className="w-[330px] max-w-full">
-            <Archie mood="wisdom" size="scene" eager />
+            <Archie mood="wisdom" size="scene" eager working={working} />
           </div>
         </div>
         <h1 className="mt-5 font-display text-[2.5rem] leading-none font-bold tracking-[0.01em] text-balance break-words text-ink">{title}</h1>

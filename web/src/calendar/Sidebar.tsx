@@ -7,7 +7,7 @@ import { Button } from '../ui/Button'
 import { CalendarClock, FreeTimeIcon } from '../ui/icons'
 import { ProgressRing } from '../ui/ProgressRing'
 import { ICON_STROKE } from '../ui/styles'
-import { archiLine, MOMENT_MOOD, type ArchiMoment } from './archi'
+import { archiLine, MOMENT_ENTRANCE, MOMENT_MOOD, type ArchiMoment } from './archi'
 import { ArchiSays } from './ArchiSays'
 import { ExamsList, type SidebarExam } from './ExamsList'
 import { NextCard } from './NextCard'
@@ -78,7 +78,7 @@ export function Sidebar({
       </h2>
       {/* No gap between the two: Archi's feet are on the upper edge of the card. */}
       <div>
-        <ArchiSays mood={MOMENT_MOOD[moment]}>
+        <ArchiSays mood={MOMENT_MOOD[moment]} entrance={MOMENT_ENTRANCE[moment]}>
           {line}
           {noBlocksLine ? (
             <span className="mt-1 block text-small font-normal text-ink-muted">{en.today.noBlocksToday}</span>

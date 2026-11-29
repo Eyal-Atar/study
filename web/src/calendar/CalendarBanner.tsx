@@ -62,6 +62,7 @@ function ReportRow({ expanded, onToggle, count, scrollOnMount }: RowProps & { co
       ref={ref}
       name="report"
       mood="flow"
+      entrance="ponder"
       expanded={expanded}
       onToggle={onToggle}
       label={expanded ? en.calendar.side.banner.close : en.calendar.side.banner.details}
