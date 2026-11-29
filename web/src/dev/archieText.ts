@@ -19,6 +19,16 @@ export const archieText = {
   scene: 'scene: the same, centred, and never wider than the pixels of the art',
   avatars: 'avatar: head and shoulders, fading out below, no motion. 40px by default; the last two are joy at 64px (size-16) and at the 34px of the logo',
   says: 'Beside a line of text, as in a message from Archi (the avatar is decorative here)',
+  states: 'The six states (S41): each is a cut-out and the motion it arrives with, all made in code. Replay brings him in again.',
+  replay: 'Replay',
+  stateNames: {
+    idle: 'idle: the anchor’s avatar, breathing while he waits',
+    wave: 'wave: joy leans to each side twice, his base on the line',
+    writing: 'writing: wisdom at work, two ink lines one after the other',
+    eureka: 'eureka: one hop, with the halo and the sparks',
+    tea: 'tea: rest takes one deep breath over the cup, and steam rises',
+    thinking: 'thinking: flow, with three dots of a thought beside his head',
+  },
   moods: {
     intentions: 'intentions: drops, sprouts, a page and autumn leaves',
     eureka: 'eureka: a halo behind his head, sparks and gold flecks',

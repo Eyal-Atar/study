@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { en } from '../i18n/en'
@@ -6,7 +6,7 @@ import { createFakeAuth } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
 import { examColor } from '../ui/examColor'
 import { ARCHI_ICONS } from '../ui/icons'
-import { ARCHIE_SECTIONS } from './archieText'
+import { ARCHIE_SECTIONS, archieText } from './archieText'
 import { devText, SECTIONS } from './devText'
 import { sample } from './sampleContent'
 
@@ -225,12 +225,46 @@ describe('the components page (dev only)', { timeout: 15_000 }, () => {
     const archie = region('archie')
     const moods = ['intentions', 'eureka', 'wisdom', 'flow', 'rest', 'joy']
     // S39: everything twice, once on each background, to show that the character has none of its own.
-    const cards = archie.querySelectorAll('[data-size="card"]')
-    expect([...cards].map((card) => card.getAttribute('data-mood'))).toEqual([...moods, ...moods])
+    // The six states (S41) are cards too, and have their own test: only the moods are counted here.
+    const cards = [...archie.querySelectorAll('[data-size="card"]')].filter((card) => !card.closest('[data-archie-states]'))
+    expect(cards.map((card) => card.getAttribute('data-mood'))).toEqual([...moods, ...moods])
     expect(archie.querySelectorAll('[data-size="scene"]')).toHaveLength(12)
     expect(archie.querySelectorAll('[data-size="avatar"]').length).toBeGreaterThanOrEqual(12)
     // The scenes and the avatars of flow are named; the cards are decorative beside their captions.
     expect(within(archie).getAllByRole('img', { name: en.archie.alt.flow })).toHaveLength(4)
+  })
+
+  // S41: the six states of Archi, on each surface, each a cut-out with the motion it arrives with.
+  describe('the six states of Archi (S41)', () => {
+    it('shows the six states once on each surface', async () => {
+      await open()
+
+      const grids = region('archie').querySelectorAll('[data-archie-states]')
+      expect(grids).toHaveLength(2)
+      for (const grid of grids) {
+        // data-size marks each character (the motion layer inside one also carries data-mood).
+        expect(grid.querySelectorAll('[data-size]')).toHaveLength(6)
+      }
+    })
+
+    it('plays the wave of the joy card, and Replay brings it in again', async () => {
+      const user = userEvent.setup()
+      await open()
+      const grid = region('archie').querySelector('[data-archie-states]') as HTMLElement
+      const surface = grid.closest('[data-surface]') as HTMLElement
+
+      const wave = grid.querySelector('.archie-wave')
+      expect(wave).toBeInTheDocument()
+      // The gesture ends with its own animation, as it does in the browser.
+      // jsdom has no AnimationEvent, so React listens to the prefixed name too; send both.
+      fireEvent(wave as Element, new Event('webkitAnimationEnd', { bubbles: true }))
+      fireEvent(wave as Element, new Event('animationend', { bubbles: true }))
+      expect(grid.querySelector('.archie-wave')).not.toBeInTheDocument()
+
+      await user.click(within(surface).getByRole('button', { name: archieText.replay }))
+
+      expect(grid.querySelector('.archie-wave')).toBeInTheDocument()
+    })
   })
 
   // S39: Archi's own icons, all of them, by name, at three sizes.

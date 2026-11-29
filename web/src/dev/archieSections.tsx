@@ -1,10 +1,47 @@
+import { useState } from 'react'
 import { Archie } from '../archie/Archie'
 import { ARCHIE_MOODS } from '../archie/moods'
+import { Button } from '../ui/Button'
 import { cx } from '../ui/styles'
 import { archieText } from './archieText'
 import { Example, ROW, Section } from './Section'
 
 const t = archieText
+
+// The six states of Archi (S41): each a cut-out with the motion it arrives with. Replay remounts
+// them (a new key), so each gesture plays again, once per mount.
+function States() {
+  const [round, setRound] = useState(0)
+  return (
+    <div className="space-y-4">
+      <div>
+        <Button variant="secondary" onPress={() => { setRound((n) => n + 1) }}>
+          {t.replay}
+        </Button>
+      </div>
+      <div data-archie-states="" className="grid items-end gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <Example caption={t.stateNames.idle}>
+          <Archie key={round} mood="joy" size="avatar" decorative breathes className="size-[72px]" />
+        </Example>
+        <Example caption={t.stateNames.wave}>
+          <Archie key={round} mood="joy" size="card" decorative entrance="wave" />
+        </Example>
+        <Example caption={t.stateNames.writing}>
+          <Archie key={round} mood="wisdom" size="card" decorative working />
+        </Example>
+        <Example caption={t.stateNames.eureka}>
+          <Archie key={round} mood="eureka" size="card" decorative entrance="hop" />
+        </Example>
+        <Example caption={t.stateNames.tea}>
+          <Archie key={round} mood="rest" size="card" decorative entrance="sip" />
+        </Example>
+        <Example caption={t.stateNames.thinking}>
+          <Archie key={round} mood="flow" size="card" decorative entrance="ponder" />
+        </Example>
+      </div>
+    </div>
+  )
+}
 
 // The two things Archie stands on in the app. He has no background of his own (S39), so the same
 // three sizes are shown on each: what shows around him is the surface, and nothing else.
@@ -57,6 +94,9 @@ export function ArchieSection() {
                   </li>
                 ))}
               </ul>
+            </Example>
+            <Example caption={t.states}>
+              <States />
             </Example>
           </div>
         </Example>
