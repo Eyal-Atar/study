@@ -12,7 +12,9 @@
   no emoji and no character used as an icon (every icon is an inline SVG from web/src/ui/icons);
   Archi speaks in the first person and stands on the page with no background of his own.
   S40 (28 November 2026): Archi's anchor on every screen that has the navigation, the tasks bar
-  that ends before him, the toast above him, and the band of his sheet (the last one).
+  that ends before him, the toast above him, and the band of his sheet.
+  S41 (29 November 2026): the Motion band (the last one): the six states of Archi over the cut-outs,
+  a sheet rising on the spring, Done and the toast. All of it inside prefers-reduced-motion: no-preference.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -288,6 +290,93 @@ svg.i{flex:none;display:block}
 .report{margin:0 14px 10px;background:var(--warning-soft);border:1px solid #dcc591;border-radius:18px;padding:0 14px 14px}
 .review{margin:0 14px 10px;background:var(--surface);border:1px solid var(--sand);border-radius:18px;padding:0 14px 14px}
 .inner{background:var(--field);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+
+/* ---------- motion (S41, the last band) ----------
+   The durations and the spring of web/src/index.css, and the keyframes of web/src/archie/archie.css
+   and web/src/ui/motion.css, under the same names and numbers. Every animation sits inside
+   prefers-reduced-motion: no-preference; without it the band shows each state at rest, which is
+   what the product shows too. Here the states play once when the page opens and again on Replay;
+   in the product a gesture plays once for each arrival of Archi. */
+:root{
+  --duration-base:160ms;--duration-slow:240ms;--duration-ceremony:1500ms;--duration-gesture:400ms;--duration-spring:480ms;--duration-breath:7000ms;
+  --ease-standard:cubic-bezier(0.2,0,0,1);
+  --ease-spring:linear(0, 0.064 5%, 0.207 10%, 0.377 15%, 0.54 20%, 0.681 25%, 0.794 30%, 0.879 35%, 0.939 40%, 0.978 45%, 1.002 50%, 1.014 55%, 1.019 60%, 1.02 65%, 1.018 70%, 1.011 80%, 1.005 90%, 1);
+}
+.mreplay{display:flex;align-items:center;gap:12px;margin:-8px 0 22px;padding-left:10px}
+.mreplay button{font:inherit;font-size:14px;font-weight:500;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:8px}
+.mreplay button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.mreplay span{color:var(--muted);font-size:13.5px}
+.mstage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 34px;width:1240px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:26px 28px 24px}
+.mstate{display:flex;flex-direction:column;gap:8px;min-width:0}
+.mstate .ground{height:220px;display:flex;align-items:flex-end;gap:18px;border-bottom:1px solid var(--line);padding-left:8px}
+.mstate h3{font-size:16px;font-weight:600;margin-top:4px}
+.mstate h3 span{color:var(--muted);font-weight:400}
+.mstate p{color:var(--muted);font-size:13px;line-height:1.4}
+.mstate p b{color:var(--ink);font-weight:500}
+/* One frame of Archi: the cut-out at its width, and a container for the layer, which is placed in
+   percent of the frame and sized in units of the art (--archie-u: 9 pixels of the illustration). */
+.mframe{position:relative;container-type:inline-size;flex:none}
+.mframe > img{display:block;width:100%;height:auto;transform-origin:50% 100%}
+.mframe .fx{position:absolute;inset:0;pointer-events:none}
+.mframe .fx > *{position:absolute}
+.mframe .paper{filter:drop-shadow(0 1.5px 0 rgba(0,0,0,.28)) drop-shadow(0 3px 3px rgba(0,0,0,.18))}
+.mframe .ink{width:calc(10 * var(--archie-u));height:auto;left:45%;top:70.2%;opacity:.85}
+.mframe .ink.second{width:calc(8 * var(--archie-u));left:47%;top:74%}
+.mframe .ink path{stroke-dasharray:100;stroke-dashoffset:0}
+.mframe .dot{border-radius:50%;background:#c9a77c;aspect-ratio:1;opacity:0}
+.mframe .puff{left:49.9%;top:30%;width:calc(5 * var(--archie-u));opacity:0}
+.mframe .puff svg{display:block;width:100%;height:auto}
+/* The anchor's bust, cropped and masked as in .anchor, at 112px so the breath and the nod show. */
+.mbust{width:112px;height:112px;position:relative;overflow:hidden;flex:none;-webkit-mask-image:linear-gradient(to bottom,#000 62%,transparent 98%),linear-gradient(to right,transparent,#000 12%,#000 88%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to bottom,#000 62%,transparent 98%),linear-gradient(to right,transparent,#000 12%,#000 88%,transparent);mask-composite:intersect}
+.mbust img{position:absolute;max-width:none;width:246.31%;left:-77.09%;top:-4.59%;transform-origin:51.6% 45.6%;--archie-wave:4deg}
+/* The sheet on the phone, with its 1.5rem skirt: a bottom border in the surface colour that hangs
+   under the edge of the screen and fills the gap at the top of the overshoot. */
+.sheet.spring{bottom:-24px;border-bottom:24px solid var(--surface)}
+/* Done in a list, and the toast that answers it. */
+.mdone{width:390px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 14px 18px}
+.mdone .toast{position:static;margin-top:16px}
+
+@media (prefers-reduced-motion: no-preference){
+  .motion.play .m-breathe{animation:archie-breathe-bust var(--duration-breath) ease-in-out infinite}
+  .motion.play .m-breathe.m-nod{animation:archie-breathe-bust var(--duration-breath) ease-in-out infinite,archie-nod var(--duration-ceremony) ease-in-out 1}
+  .motion.play .mframe > img{animation:archie-breathe var(--duration-breath) ease-in-out infinite}
+  .motion.play .m-wave{animation:archie-wave var(--duration-ceremony) ease-in-out 1;transform-origin:50% 100%}
+  .motion.play .m-hop{animation:archie-hop var(--duration-gesture) var(--ease-standard) 1}
+  .motion.play .sheet .m-hop{animation-delay:var(--duration-slow)}
+  .motion.play .m-sip{animation:archie-sip var(--duration-ceremony) ease-in-out 1;transform-origin:50% 100%}
+  .motion.play .puff{animation:archie-steam var(--duration-ceremony) linear 1 forwards}
+  .motion.play .dot{animation:archie-thought calc(var(--duration-ceremony) * 0.6) var(--ease-standard) 1 both}
+  .motion.play .dot:nth-child(1){animation-delay:var(--duration-slow)}
+  .motion.play .dot:nth-child(2){animation-delay:calc(var(--duration-slow) * 1.75)}
+  .motion.play .dot:nth-child(3){animation-delay:calc(var(--duration-slow) * 2.5)}
+  .motion.play .ink path{animation:archie-ink calc(var(--duration-ceremony) * 2) linear infinite}
+  .motion.play .ink.second path{animation-delay:var(--duration-ceremony)}
+  .motion.play .ink.calm path{animation-duration:calc(var(--duration-ceremony) * 4)}
+  .motion.play .sheet.spring{animation:m-sheet-rise var(--duration-spring) var(--ease-spring) 1 both}
+  .motion.play .scrim{animation:m-fade var(--duration-slow) var(--ease-standard) 1 both}
+  .motion.play .m-check{animation:ui-check-pop var(--duration-slow) var(--ease-standard) 1}
+  .motion.play .m-check > svg{animation:ui-check-mark var(--duration-base) var(--ease-standard) 1 both}
+  .motion.play .mdone .toast{animation:m-toast-in var(--duration-slow) var(--ease-standard) 1 both;animation-delay:var(--duration-slow)}
+
+  @keyframes archie-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.014)}}
+  @keyframes archie-breathe-bust{0%,100%{scale:1}50%{scale:1.03}}
+  @keyframes archie-wave{0%,16%,100%{transform:skewX(0deg)}30%{transform:skewX(calc(var(--archie-wave) * -1))}46%{transform:skewX(calc(var(--archie-wave) * 0.8))}62%{transform:skewX(calc(var(--archie-wave) * -0.6))}78%{transform:skewX(calc(var(--archie-wave) * 0.3))}}
+  @keyframes archie-nod{0%,16%,100%{rotate:0deg}30%{rotate:calc(var(--archie-wave) * -1)}46%{rotate:calc(var(--archie-wave) * 0.8)}62%{rotate:calc(var(--archie-wave) * -0.6)}78%{rotate:calc(var(--archie-wave) * 0.3)}}
+  @keyframes archie-hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}}
+  @keyframes archie-sip{0%,16%,100%{scale:1}55%{scale:1.025}}
+  @keyframes archie-steam{0%{transform:translate(0,var(--from)) scaleY(var(--sy0));opacity:0}30%{opacity:var(--peak)}100%{transform:translate(var(--dx),var(--dy)) scaleY(var(--sy1));opacity:0}}
+  @keyframes archie-thought{0%{opacity:0;scale:.4}20%,70%{opacity:1;scale:1}100%{opacity:0;scale:1}}
+  @keyframes archie-ink{0%{stroke-dashoffset:100;opacity:1}60%,85%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+  @keyframes m-fade{from{opacity:0}to{opacity:1}}
+  @keyframes m-sheet-rise{from{translate:0 100%;opacity:0}to{translate:0 0;opacity:1}}
+  @keyframes ui-check-pop{0%{scale:.8}60%{scale:1.08}100%{scale:1}}
+  @keyframes ui-check-mark{from{opacity:0;scale:.4}to{opacity:1;scale:1}}
+  @keyframes m-toast-in{from{translate:0 8px;opacity:0}to{translate:0 0;opacity:1}}
+}
+/* As in archie.css: for whoever asked for less motion the layer is not drawn at all. */
+@media (prefers-reduced-motion: reduce){
+  .mframe .fx{display:none}
+}
 </style>
 </head>
 <body>
@@ -458,6 +547,29 @@ const askSheet=(mood,width,title,body)=>`${todayHead()}${strip(TODAY)}${dayView(
 const askCard=([i,b,s])=>`<div class="opt"><span class="tile">${icon(i,20)}</span><div><b>${b}</b><small>${s}</small></div>${icon('right',18,'margin-left:auto;color:var(--muted)')}</div>`;
 const askFoot=(pri,quiet)=>`<div style="display:flex;gap:8px;margin-top:16px"><span class="btn pri" style="flex:1">${pri}</span><span class="btn quiet">${quiet}</span></div>`;
 const ASK_CARDS=[['info','What’s on this screen','I’ll walk you through it.'],['lightbulb','A study tip','One small thing to try today.'],['freetime','I have free time now','I’ll see what I can bring forward to now.']];
+
+// Motion (S41). The width of each cut-out in the product (moods.ts): one unit of the layer is
+// 9 pixels of the art, so --archie-u is 900 / width of the frame's width (cqw), as in Archie.tsx.
+const ART_W={intentions:653,eureka:582,wisdom:892,flow:634,rest:900,joy:702};
+const mframe=(mood,w,cls='',style='',fx='')=>`<div class="mframe ${cls}" style="width:${w}px;--archie-u:${(900/ART_W[mood]).toFixed(4)}cqw;${style}"><img src="archie/cut/${mood}.png" alt="">${fx?`<div class="fx" aria-hidden="true">${fx}</div>`:''}</div>`;
+const mbust=(cls='')=>`<div class="mbust"><img class="${cls}" src="archie/cut/joy.png" alt=""></div>`;
+// The ink line of wisdom, near the brush tip (motionLayer.tsx, InkLine).
+const inkLine=cls=>`<svg class="ink ${cls}" viewBox="0 0 100 30" aria-hidden="true"><path d="M4 20C18 4 26 26 40 12S62 6 70 18S88 22 96 10" fill="none" stroke="#5a3d22" stroke-width="2.4" stroke-linecap="round" pathLength="100"/></svg>`;
+// The three dots of a thought beside the head of flow: [left, top, width in units], at least 3px.
+const THOUGHT=[[54.5,13.5,2.2],[58.5,9,3],[65,2.5,4]];
+const dots=THOUGHT.map(([x,y,s])=>`<span class="dot paper" style="left:${x}%;top:${y}%;width:max(calc(${s} * var(--archie-u)),3px)"></span>`).join('');
+// The one fuller curl of steam of the sip, from the cup in his hands (emitters.ts, sipPuff).
+const puff=`<span class="puff paper" style="--from:calc(1.1 * var(--archie-u));--dx:0px;--dy:calc(-9 * var(--archie-u));--peak:.9;--sy0:.5;--sy1:1.3"><svg viewBox="0 0 30 80"><path d="M15 78C4 60 26 50 15 34S6 12 16 2" fill="none" stroke="rgba(226,205,194,.95)" stroke-width="4.5" stroke-linecap="round"/></svg></span>`;
+const MSTATES=[
+ ['idle <span>any cut-out; the anchor is joy, avatar</span>','Wherever he stands with nothing happening. The anchor breathes 3% over 7 seconds inside its mask, while it is on the screen; every card and scene breathes 1.4%, with the layer of its mood (the layer is not drawn in this band, only the new pieces of S41). The logo does not move.',`${mbust('m-breathe')}${mframe('intentions',190)}`,'the drawing stands. He is still there, and that is what idle says.'],
+ ['wave <span>joy</span>','Sign-in and goodbye, step 1 of onboarding, his sheet when it opens in joy, and the anchor once for each load of the app. The figure leans to each side from its base (3° in a card, 1.5° in a scene), still for the first 16%, 1.5 seconds in all; the avatar tilts its head, 4°.',`${mframe('joy',200,'m-wave','--archie-wave:3deg')}${mbust('m-breathe m-nod')}`,'joy, smiling, the hand raised with the stone, and the sentence beside him.'],
+ ['writing <span>wisdom</span>','While the plan is being built: two ink lines, each written in 3 seconds, the second a beat after the first. On the focus screen the pace stays calm: one line every 6 seconds.',mframe('wisdom',290,'','',`${inkLine('')}${inkLine('second')}`),'the brush on the scroll, the title I’m building your plan, the progress bar and the steps.'],
+ ['eureka <span>eureka</span>','The celebration sheets, Your plan is ready, and now the question of the closure sheet. The frame rises 6px and lands, in 400ms; inside a sheet it waits 240ms for the sheet to arrive.',mframe('eureka',200,'m-hop'),'the drawing and the title of the sheet.'],
+ ['tea <span>rest</span>','The break notice after 90 minutes, the break on the focus screen, and the sidebar on a rest day. One deep breath from the mat (2.5% at 55%) and one fuller curl of steam from the cup, 1.5 seconds.',mframe('rest',300,'m-sip','',puff),'the cup in his hands, and the title of the break or the line of the rest day.'],
+ ['thinking <span>flow</span>','A task that did not fit, the offer to split a task, the sidebar at that moment, and his sheet when that is what he brings up. Three dots rise beside his head, one after the other, and are gone by 1.5 seconds.',mframe('flow',240,'','',dots),'raking the sand with his head bowed, and his sentence: what did not fit, or the offer to split.'],
+];
+// Today’s blocks, the second one just checked: only that box pops.
+const MDONE=BL.filter(b=>b[0]===TODAY).map((b,i)=>i===1?taskRow([...b.slice(0,6),1]).replace('class="check on"','class="check on m-check"'):taskRow(b)).join('');
 
 /* ============ the sections ============ */
 const diffs=['Very easy','Easy','Medium','Hard','Very hard'];
@@ -680,9 +792,27 @@ const sections=[
  ph(askSheet('joy',118,'What would you like to ask me?',`<p>This is where we’ll talk. It isn’t ready yet.</p>${askFoot('Close','Other things I can do')}`),
    'The conversation (Pro)','Where the conversation of the Pro tier will be (S20). Until then a marked placeholder: the sheet opens on it only for Pro, no one on the free tier reaches it, and Home has no card for it. Other things I can do goes to Home.'),
 ]],
+
+['s9','Motion','How Archi and the base components move (S41). Every motion is code over the six cut-outs: no new drawing, no animation file. Each state of Archi is a cut-out and one motion, asked for where he stands. Nothing waits for a motion, and the longest one ends at 1.5 seconds. With reduced motion nothing here moves, and each state is still told by the drawing and the words beside it.',[
+ `<div class="shot wide"><div class="mreplay"><button type="button" data-replay>Replay</button><span>Each state plays once when the page opens. The breath and the ink go on in a loop, as they do while Archi is on the screen.</span></div>
+  <div class="mstage">${MSTATES.map(([name,when,ground,still])=>`<div class="mstate"><div class="ground">${ground}</div><h3>${name}</h3><p>${when}</p><p><b>Without motion:</b> ${still}</p></div>`).join('')}</div>
+  <div class="cap">The six states<small>The same keyframes, durations and places as the product (archie.css, motionLayer.tsx). The wave leans the whole figure from its base, so his feet stay on the line; tea grows him from the mat; the thought dots rise beside his head. There is no blink: in every cut-out the eyes are closed or lowered.</small></div></div>`,
+
+ ph(`${todayHead()}${strip(TODAY)}${dayView(TODAY,44)}<div class="scrim"></div><div class="sheet spring"><div class="on-edge">${mframe('joy',118,'m-wave','--archie-wave:3deg')}</div><div class="grab"></div>
+   <div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:14px"><h3 style="flex:1">How can I help?</h3>${icon('x',20,'color:var(--muted);margin-top:3px')}</div>${ASK_CARDS.map(askCard).join('')}</div>`,
+   'A sheet rises on the phone','From its whole height below its place, in 480ms on the spring: it passes its place by 2% and settles. A 1.5rem skirt in the surface colour hangs under it, so no strip of the scrim opens at the top of the overshoot; at rest the skirt is off the screen. Archi on its edge waves here (joy); in the other moods he hops, 240ms after the sheet starts to rise. From md the window in the centre enters as before: 8px and a fade. A button in the sheet can be pressed while it rises. Without motion: the sheet is in its place at once.'),
+
+ `<div class="shot"><div class="mdone"><div class="b6" style="margin:0 0 10px 4px">Today’s blocks</div>${MDONE}
+   <div class="toast">${icon('check',18,'stroke-width:2.25')}<span class="num">Marked as done. +20 XP</span><b>Undo</b></div></div>
+  <div class="cap">Done, and the toast<small>The box fills (120ms) and pops: 0.8, then 1.08 at 60%, then its size, in 240ms; the check comes in over 160ms. Only a box the student has just checked pops: one already done when the list is drawn does not, and unchecking is quiet. The toast enters 8px up with a fade in 240ms, and has no exit; Undo can be pressed from its first frame. Without motion: the box is checked and the toast is there.</small></div></div>`,
+]],
 ];
 document.getElementById('nav').innerHTML=sections.map(([id,t])=>`<a href="#${id}">${t}</a>`).join('');
 document.getElementById('root').innerHTML=sections.map(([id,t,p,items])=>`<section class="band" id="${id}"><h2>${t}</h2><p>${p}</p><div class="shots">${items.join('')}</div></section>`).join('');
+// The motion band plays once on load, and again on Replay (the class is taken off and put back).
+const motionBand=document.querySelector('#s9 .shots');
+motionBand.classList.add('motion','play');
+motionBand.querySelector('[data-replay]').addEventListener('click',()=>{motionBand.classList.remove('play');void motionBand.offsetWidth;motionBand.classList.add('play')});
 </script>
 </body>
 </html>
