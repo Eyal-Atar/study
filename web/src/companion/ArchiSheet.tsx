@@ -4,8 +4,9 @@ import { en } from '../i18n/en'
 import { ActionCard } from '../ui/ActionCard'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { CalendarCheck, CircleAlert, FreeTimeIcon, Info, Lightbulb, ListChecks, type IconType } from '../ui/icons'
+import { CalendarCheck, CircleAlert, FreeTimeIcon, Info, Lightbulb, ListChecks, Lock, type IconType } from '../ui/icons'
 import { List } from '../ui/List'
+import { ICON_STROKE } from '../ui/styles'
 import type { ArchiIntent } from './intent'
 import type { Lead } from './lead'
 import type { ScreenKey } from './screenOf'
@@ -92,6 +93,26 @@ function leadOf(lead: Exclude<Lead, null>) {
         intent: 'day',
       } as const
   }
+}
+
+// The conversation of Pro, said ahead of time (S56): a row that tells the free tier it is coming. It
+// is not a control (no role, no focus, no chevron): there is nowhere to go and nothing to buy yet, and
+// a disabled button would not be read out at all. It is not in the cards, so no focus lands on it.
+function LockedCard({ title, description }: { title: string; description: string }) {
+  return (
+    <div
+      data-locked-card=""
+      className="flex min-h-touch w-full items-center gap-3 rounded-control border border-line bg-surface-muted p-3 text-start text-ink-muted"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-surface">
+        <Lock aria-hidden="true" size={20} strokeWidth={ICON_STROKE} />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="font-semibold">{title}</span>
+        <span className="text-small">{description}</span>
+      </span>
+    </div>
+  )
 }
 
 export interface ArchiSheetProps {
@@ -188,6 +209,7 @@ export function ArchiSheet({ tier, screen, lead, readOnly, today, onAct, onClose
               onPress={card.onPress}
             />
           ))}
+          {tier === 'free' ? <LockedCard title={t.home.pro.title} description={t.home.pro.description} /> : null}
         </div>
       )
       break

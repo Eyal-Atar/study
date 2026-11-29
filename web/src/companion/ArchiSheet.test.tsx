@@ -44,12 +44,31 @@ describe('ArchiSheet: home on the free tier', () => {
     expect(cards[2]).toHaveAccessibleDescription(c.home.freeTimeHint)
   })
 
-  it('has no entry to the conversation of Pro', () => {
+  it('has no way into the conversation of Pro: its row is locked, and nothing to press', () => {
     open()
-    expect(sheet()).not.toHaveTextContent(/\bTalk\b/i)
-    expect(sheet()).not.toHaveTextContent(/\bPro\b/)
     expect(within(sheet()).queryByRole('button', { name: c.coach.more })).not.toBeInTheDocument()
+    expect(within(sheet()).queryByRole('button', { name: c.home.pro.title })).not.toBeInTheDocument()
     expect(sheet()).not.toHaveTextContent(c.coach.title)
+  })
+
+  it('ends with the locked Pro row, which says Pro is coming and is not a control', () => {
+    open()
+    const rows = sheet().querySelectorAll('[data-locked-card]')
+    expect(rows).toHaveLength(1)
+    const row = rows[0] as HTMLElement
+    expect(row).toHaveTextContent(c.home.pro.title)
+    expect(row).toHaveTextContent(c.home.pro.description)
+    expect(row).not.toHaveAttribute('role')
+    expect(row).not.toHaveAttribute('tabindex')
+    expect(row.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    // The last thing in the body, after the three cards.
+    expect(row.previousElementSibling).toBe(card(en.calendar.side.freeTime))
+    expect(afterX()).toHaveLength(3)
+  })
+
+  it('shows the locked row read only too', () => {
+    open({ readOnly: true })
+    expect(sheet().querySelectorAll('[data-locked-card]')).toHaveLength(1)
   })
 
   it('takes no focus of its own as it opens: the dialog holds it, as every sheet does', () => {
@@ -256,6 +275,15 @@ describe('ArchiSheet: read only', () => {
 })
 
 describe('ArchiSheet: the Pro tier', () => {
+  it('has no locked row, in the conversation or in the things he can do', async () => {
+    const { user } = open({ tier: 'pro' })
+    expect(sheet().querySelector('[data-locked-card]')).toBeNull()
+    await user.click(card(c.coach.more))
+    expect(sheet()).toHaveAccessibleName(c.home.title)
+    expect(sheet().querySelector('[data-locked-card]')).toBeNull()
+    expect(sheet()).not.toHaveTextContent(c.home.pro.title)
+  })
+
   it('opens on the conversation, which says it is not ready yet', () => {
     open({ tier: 'pro' })
     expect(sheet()).toHaveAccessibleName(c.coach.title)

@@ -11,6 +11,8 @@ export const enCompanion = {
     tipHint: 'One small thing to try today.',
     freeTimeHint: 'I’ll see what I can bring forward to now.',
     freeTimeOffline: 'I can do this once you’re back online.',
+    // The locked row of the free tier (S56): Pro is coming, and there is nothing to press yet.
+    pro: { title: 'Talk with me', description: 'Coming with Pro. Soon you’ll be able to ask me anything here.' },
   },
   // What he brings up first. The sentences themselves are en.review.lead, en.calendar.side.banner.report
   // and en.garden.celebrate.dayTitle; the names of the first two cards are en.review.title and

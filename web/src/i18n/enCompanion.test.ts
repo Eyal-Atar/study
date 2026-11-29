@@ -17,6 +17,7 @@ const EXPECTED = {
     tipHint: 'One small thing to try today.',
     freeTimeHint: 'I’ll see what I can bring forward to now.',
     freeTimeOffline: 'I can do this once you’re back online.',
+    pro: { title: 'Talk with me', description: 'Coming with Pro. Soon you’ll be able to ask me anything here.' },
   },
   lead: {
     onCalendar: 'I’ll open it on your calendar.',
@@ -123,6 +124,7 @@ const isSentence = (key: string) =>
   key.endsWith('Hint') ||
   key === 'coach.body' ||
   key === 'home.freeTimeOffline' ||
+  key === 'home.pro.description' ||
   key === 'lead.onCalendar'
 const SENTENCES = ALL.filter(([key]) => isSentence(key))
 
@@ -131,6 +133,7 @@ const LABEL_KEYS = [
   'anchor',
   'home.screen',
   'home.tip',
+  'home.pro.title',
   'lead.day',
   'tip.title',
   'tip.another',
