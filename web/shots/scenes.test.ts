@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { NOW_ISO, ZONE } from './clock.ts'
+import { EVENING_ISO, NOW_ISO, ZONE } from './clock.ts'
 import type { RouteObject } from 'react-router'
 import { routes } from '../src/app/routes'
-import { ACTS } from './run/acts.ts'
+import { ACTS, parseAct } from './run/acts.ts'
 import { REQUIRED_STATES, SCENES, findScene, shotUrl, type Scene } from './scenes.ts'
 
 // The full pattern of every route of routes.tsx: children join their parent's path, a route without a path
@@ -25,8 +25,17 @@ const SKIPPED: Record<string, string> = {
   '/onboarding': 'redirect to /onboarding/exams',
   '/dev/components': 'dev build only',
 }
-// Routes whose scenes come in Task 4 (the calendar and the focus screen).
-const PENDING = ['/calendar', '/focus/:blockId']
+// Routes that have no scene yet: none.
+const PENDING: string[] = []
+
+// The path of a scene, without its query, against the pattern of its route: ':param' is one segment, and the
+// 404 and the boot screen take any path.
+function pathFitsRoute(route: string, path: string): boolean {
+  if (route === '*' || route === '(boot)') return true
+  const bare = path.split('?')[0] ?? ''
+  const pattern = route.split('/').map((part) => (part.startsWith(':') ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/')
+  return new RegExp(`^${pattern}$`).test(bare)
+}
 
 function scene(path: string, id = 'probe'): Scene {
   return { id, route: path, path, state: 'data', user: 'signed-out', note: 'probe' }
@@ -102,8 +111,31 @@ describe('the scene manifest', () => {
 
   it('gives every scene an act that exists, and a path under its route', () => {
     for (const s of SCENES) {
-      if (s.act !== undefined) expect(ACTS[s.act], `${s.id}: ${s.act}`).toBeTypeOf('function')
+      if (s.act !== undefined) expect(ACTS[parseAct(s.act).name], `${s.id}: ${s.act}`).toBeTypeOf('function')
+      expect(pathFitsRoute(s.route, s.path), `${s.id}: ${s.path} under ${s.route}`).toBe(true)
     }
+  })
+
+  it('tells a path under its route from one that is not', () => {
+    expect(pathFitsRoute('/focus/:blockId', '/focus/b7')).toBe(true)
+    expect(pathFitsRoute('/calendar', '/calendar?view=day')).toBe(true)
+    expect(pathFitsRoute('/focus/:blockId', '/focus')).toBe(false)
+    expect(pathFitsRoute('/exams', '/exams/e1')).toBe(false)
+  })
+
+  it('requires the states of the calendar and the focus screen', () => {
+    expect(REQUIRED_STATES['/calendar']).toEqual(['data', 'empty', 'loading', 'error', 'offline'])
+    expect(REQUIRED_STATES['/focus/:blockId']).toEqual(['data', 'loading', 'error', 'offline'])
+  })
+
+  it('opens a scene from the snapshot only offline', () => {
+    const fromSnapshot = SCENES.filter((s) => s.prepare === 'snapshot')
+    expect(fromSnapshot.length).toBeGreaterThan(0)
+    for (const s of fromSnapshot) expect(s.state, s.id).toBe('offline')
+  })
+
+  it('gives every evening scene the closure flag', () => {
+    for (const s of SCENES.filter((x) => x.clock === EVENING_ISO)) expect(s.data ?? [], s.id).toContain('closure')
   })
 
   it('keeps signed-out scenes to routes outside the sign-in', () => {

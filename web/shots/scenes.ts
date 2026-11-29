@@ -1,4 +1,4 @@
-import { EVENING_ISO } from './clock.ts'
+import { EVENING_ISO, TODAY } from './clock.ts'
 
 // The manifest of the screenshot machine: every scene is one screen in one state, shot in each theme and
 // viewport. Data only (no DOM, no Node): the browser harness (shots/app) and the runner (shots/run) both read it.
@@ -27,10 +27,14 @@ export interface Scene {
   storage?: Record<string, string>
   // prefers-reduced-motion: reduce.
   reduced?: boolean
-  // The name of an interaction in shots/run/acts.ts.
+  // The name of an interaction in shots/run/acts.ts, with an argument after the first ':' ('pressBlock:b7').
   act?: string
+  // 'snapshot': the page opens offline from the device snapshot that a calendar-data visit wrote (shoot.ts).
+  prepare?: 'snapshot'
   // A selector that says the page is ready; default: the page's text stopped changing.
   ready?: string
+  // State offline: a selector that says the page went offline; default: the shell's [data-offline-notice].
+  offlineReady?: string
   // Also a shot of the whole page height.
   full?: boolean
   // A console error that is expected, with the reason.
@@ -52,7 +56,7 @@ export const SHOT_PARAM = '__shot'
 // What this device already celebrated, so that a celebration sheet does not open by itself on the progress board
 // (the shape of celebrate/seen.ts): the day of the clock, level 2, and the three badges the demo student earned.
 const CELEBRATED = {
-  'archi.celebrated.user-a': JSON.stringify({ day: '2026-11-24', level: 2, badges: ['first_task', 'task_master_10', 'xp_1000'] }),
+  'archi.celebrated.user-a': JSON.stringify({ day: TODAY, level: 2, badges: ['first_task', 'task_master_10', 'xp_1000'] }),
 }
 
 // The states that every route must have a scene for; checked in scenes.test.ts. A screen that has no such
@@ -64,7 +68,17 @@ export const REQUIRED_STATES: Record<string, readonly StateKind[]> = {
   '/settings': ['data', 'loading', 'error', 'offline'],
   '/onboarding/exams': ['data', 'empty', 'loading', 'error', 'offline'],
   '/onboarding/materials': ['data', 'empty', 'loading', 'error'],
+  '/calendar': ['data', 'empty', 'loading', 'error', 'offline'],
+  '/focus/:blockId': ['data', 'loading', 'error', 'offline'],
 }
+
+// The closure sheets this device already opened by itself (the shape of closure/seen.ts), so that none covers what a
+// calendar shot is about.
+const CLOSURE_SEEN = { 'archi.closure.user-a': JSON.stringify(['e1:1', 'e2:1', 'e5:2']) }
+// The calendar's storage: nothing opens by itself.
+const CALM = { ...CELEBRATED, ...CLOSURE_SEEN }
+// The morning review was opened today already (S56 opens it by itself on the first visit of the day).
+const REVIEW_OPENED = { ...CALM, 'archi.reviewOpened.user-a': TODAY }
 
 // A scene with the defaults of this task: the path is the route, and a screen that can scroll also gets a shot of
 // its whole height.
@@ -73,6 +87,16 @@ function scene(id: string, route: string, state: StateKind, user: User, note: st
 }
 
 const EVENING = EVENING_ISO
+
+// A scene of the calendar, where nothing opens by itself unless the scene says so.
+function cal(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
+  return scene(id, '/calendar', state, 'onboarded', note, { storage: CALM, ...extra })
+}
+
+// A scene of the focus screen of b7, the next block of today. It does not scroll.
+function focus(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
+  return scene(id, '/focus/:blockId', state, 'onboarded', note, { path: '/focus/b7', storage: CALM, full: false, ...extra })
+}
 
 export const SCENES: readonly Scene[] = [
   // ---- Signed out ----
@@ -93,6 +117,8 @@ export const SCENES: readonly Scene[] = [
   scene('config-error', '(boot)', 'error', 'signed-out', 'The screen of a build that has no Supabase or API address.', {
     path: '/',
     data: ['config-error'],
+    // The screen has no alert: the list of problems says it is there.
+    ready: 'ul[dir=ltr] li',
     full: false,
   }),
 
@@ -174,6 +200,55 @@ export const SCENES: readonly Scene[] = [
   scene('settings-offline', '/settings', 'offline', 'onboarded', 'The settings after the browser went offline.'),
   scene('delete-account-data', '/settings/delete-account', 'data', 'onboarded', 'The page that asks to delete the account.'),
   scene('delete-account-offline', '/settings/delete-account', 'offline', 'onboarded', 'The delete-account page after the browser went offline.'),
+
+  // ---- Calendar: the prototype's week, today Tue 24 Nov at 11:25 (server/calendar.ts) ----
+  cal('calendar-data', 'data', 'The day on a phone and the week on a computer, with the now line at 11:25.'),
+  cal('calendar-day-desktop', 'data', 'The day view on a computer.', { path: '/calendar?view=day', viewports: ['desktop'] }),
+  cal('calendar-empty', 'empty', 'The calendar with no block and no busy time.', { data: ['empty'] }),
+  cal('calendar-loading', 'loading', 'The calendar while it loads.', { full: false }),
+  cal('calendar-error', 'error', 'The calendar when it could not load.', { full: false }),
+  cal('calendar-offline', 'offline', 'The calendar after the browser went offline: the notice above it.'),
+  cal('calendar-offline-start', 'offline', 'The calendar opened with no network, from the snapshot on the device.', {
+    prepare: 'snapshot',
+    ready: '[data-block-id]',
+  }),
+  cal('calendar-review', 'data', 'The morning review row: one block went by without a mark.', { data: ['review'], storage: REVIEW_OPENED }),
+  cal('calendar-review-open', 'data', 'The morning review, open.', { data: ['review'], storage: REVIEW_OPENED, act: 'openReview' }),
+  cal('calendar-report-open', 'data', 'The report of a task that did not fit, open.', { data: ['report'], act: 'openReport' }),
+  cal('calendar-block-actions', 'data', 'The actions sheet of the next block (12:00).', { act: 'pressBlock:b7', full: false }),
+  cal('calendar-free-time', 'data', 'The "I have free time now" sheet.', { act: 'freeTime', full: false }),
+  cal('calendar-busy-sheet', 'data', 'The sheet of a busy event: the wedding on Thursday.', {
+    path: '/calendar?date=2026-11-26',
+    act: 'pressBusy:ev-wedding',
+    full: false,
+  }),
+  cal('calendar-archi-sheet', 'data', 'The sheet of Archi from the calendar.', { act: 'openArchi', full: false }),
+  cal('calendar-archi-sheet-lead', 'data', 'The sheet of Archi when he has something to say: the morning review.', {
+    data: ['review'],
+    storage: REVIEW_OPENED,
+    act: 'openArchi',
+    viewports: ['phone'],
+    full: false,
+  }),
+  cal('calendar-split-row', 'data', 'The row that offers to split a block that was put off three times.', { data: ['split'] }),
+  cal('calendar-break', 'data', 'The break after 90 minutes in a row: Archi at his tea.', { data: ['break'] }),
+  cal('calendar-done-toast', 'data', 'The toast after Done on the 12:00 block.', { act: 'checkBlock:b7', full: false }),
+  cal('calendar-closure-sheet', 'data', 'The closure sheet that opens by itself on the evening of an exam.', {
+    data: ['closure', 'one'],
+    clock: EVENING,
+    storage: CELEBRATED,
+    ready: '[role=dialog]',
+    full: false,
+  }),
+  cal('calendar-reduced-motion', 'data', 'Done on the 12:00 block with reduced motion.', { reduced: true, act: 'checkBlock:b7', viewports: ['phone'], full: false }),
+
+  // ---- Focus ----
+  focus('focus-data', 'data', 'The focus screen of the next block (12:00), before it starts.'),
+  focus('focus-loading', 'loading', 'The focus screen while today loads.'),
+  focus('focus-error', 'error', 'The focus screen when today could not load.'),
+  // The bare frame has no offline notice: Done turns disabled instead.
+  focus('focus-offline', 'offline', 'The focus screen after the browser went offline: Done waits.', { offlineReady: 'button[data-disabled]' }),
+  focus('focus-missing', 'data', 'The focus screen of a block that does not exist.', { path: '/focus/nope', viewports: ['phone'] }),
 ]
 
 export function shotUrl(scene: Scene): string {

@@ -1,5 +1,6 @@
 import { createFakeApi, type FakeApi } from '../../../src/test/fakeApi'
 import type { Scene } from '../../scenes.ts'
+import { calendarRoutes } from './calendar.ts'
 import { closureRoutes } from './closure.ts'
 import { examsRoutes } from './exams.ts'
 import { meOf } from './me.ts'
@@ -28,5 +29,6 @@ export function createShotServer(scene: Scene): FakeApi {
   settingsRoutes(ctx)
   closureRoutes(ctx)
   progressRoutes(ctx)
+  calendarRoutes(ctx)
   return fake
 }

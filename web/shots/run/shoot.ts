@@ -10,10 +10,11 @@ import type { Browser, BrowserContext, Page } from 'playwright-core'
 import { build, preview, type PreviewServer } from 'vite'
 import { NOW_ISO, ZONE } from '../clock.ts'
 import { THEME_STORAGE_KEY } from '../../src/theme/theme.ts'
+import { SNAPSHOT_KEY } from '../../src/offline/snapshot.ts'
 import { SHOTS_PORT } from '../port.ts'
-import { SCENES, THEMES, VIEWPORTS, shotUrl, type Scene, type Theme, type Viewport } from '../scenes.ts'
+import { SCENES, THEMES, VIEWPORTS, findScene, shotUrl, type Scene, type Theme, type Viewport } from '../scenes.ts'
 import { USAGE, parseArgs, type ShotArgs } from './args.ts'
-import { ACTS } from './acts.ts'
+import { ACTS, parseAct } from './acts.ts'
 import { animationsDone, fail, launchChrome, sleep } from './browser.ts'
 import { consoleVerdict, offScaleText, overflowOf, smallTargets } from './checks.ts'
 import { collectPageFacts } from './inPage.ts'
@@ -46,16 +47,24 @@ function jobsOf(args: ShotArgs): Job[] {
   return jobs
 }
 
-// Ready when the scene's selector is there, or else when the page's text is the same three times in a row.
+// Ready when the scene's selector is there, or else when the page's text is the same three times in a row. A
+// selector that never comes fails the shot: what it would show is not what the scene is about.
 async function settle(page: Page, scene: Scene): Promise<void> {
   if (scene.ready !== undefined) {
-    await page.waitForSelector(scene.ready, { timeout: 20000 })
+    const ready = scene.ready
+    await page.waitForSelector(ready, { timeout: 20000 }).catch(() => {
+      throw new Error(`READY MISSING: ${ready} did not appear within 20 s`)
+    })
     return
   }
   // A failed load is asked again twice (queryClient.ts, 1 s and 2 s later) before ErrorState shows: while it is a
-  // skeleton the text does not change, so wait for the alert itself. A scene that has none (the sign-in callback
-  // says it another way) just waits the 10 s out of this one wait and goes on.
-  if (scene.state === 'error') await page.waitForSelector('[role=alert]', { timeout: 10000 }).catch(() => undefined)
+  // skeleton the text does not change, so wait for the alert itself. An error screen without one names its own
+  // `ready` selector.
+  if (scene.state === 'error') {
+    await page.waitForSelector('[role=alert]', { timeout: 10000 }).catch(() => {
+      throw new Error('ALERT MISSING: [role=alert] did not appear within 10 s (give the scene a ready selector if its screen has none)')
+    })
+  }
   let last = ''
   let stable = 0
   for (let i = 0; i < 40 && stable < 3; i++) {
@@ -66,17 +75,77 @@ async function settle(page: Page, scene: Scene): Promise<void> {
   }
 }
 
+interface ContextOptions {
+  scene: Scene
+  viewport: Viewport
+  theme: Theme
+  // The device snapshot to start from, with navigator.onLine false (a scene with prepare: 'snapshot').
+  snapshot?: string
+}
+
+// A browser context of one scene: the viewport, the frozen clock and zone, the theme and the scene's storage, all
+// set before any script of the page runs.
+async function newShotContext(browser: Browser, { scene, viewport, theme, snapshot }: ContextOptions): Promise<BrowserContext> {
+  const size = VIEWPORTS[viewport]
+  const context = await browser.newContext({
+    viewport: { width: size.width, height: size.height },
+    deviceScaleFactor: 1,
+    isMobile: size.mobile,
+    hasTouch: size.mobile,
+    timezoneId: ZONE,
+    locale: 'en-IL',
+    colorScheme: 'light',
+    reducedMotion: scene.reduced === true ? 'reduce' : 'no-preference',
+  })
+  await context.clock.setFixedTime(new Date(scene.clock ?? NOW_ISO))
+  const storage = snapshot === undefined ? (scene.storage ?? {}) : { ...scene.storage, [SNAPSHOT_KEY]: snapshot }
+  await context.addInitScript(
+    ({ key, theme: choice, storage: entries, offline }) => {
+      try {
+        window.localStorage.setItem(key, choice)
+        for (const [name, value] of Object.entries(entries)) window.localStorage.setItem(name, value)
+      } catch {
+        // No storage: the boot script falls back to Auto, and the theme check below fails the shot.
+      }
+      // The app starts with no network, as on a phone without reception, while the harness's own files still load.
+      if (offline) Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false })
+    },
+    { key: THEME_STORAGE_KEY, theme, storage, offline: snapshot !== undefined },
+  )
+  return context
+}
+
+// The snapshot that a visit to the calendar leaves on the device, in the same viewport and theme: the page is ready,
+// and then more than WRITE_DELAY_MS (1 s) passes so that the snapshot is written.
+async function snapshotOf(browser: Browser, target: Scene, viewport: Viewport, theme: Theme): Promise<string> {
+  const source = findScene('calendar-data')
+  if (source === undefined) throw new Error('SNAPSHOT MISSING: no calendar-data scene to write it')
+  const context = await newShotContext(browser, { scene: { ...source, clock: target.clock }, viewport, theme })
+  try {
+    const page = await context.newPage()
+    await page.goto(BASE + shotUrl(source), { waitUntil: 'load' })
+    await settle(page, source)
+    await sleep(1500)
+    const value = await page.evaluate((key) => window.localStorage.getItem(key), SNAPSHOT_KEY)
+    if (value === null) throw new Error(`SNAPSHOT MISSING: ${SNAPSHOT_KEY} was not written by calendar-data`)
+    return value
+  } finally {
+    await context.close().catch(() => undefined)
+  }
+}
+
 // The page is ready as in a data scene; then the browser goes offline, and the shot waits for the notice of the
 // shell (AppShell shows it above every screen of an onboarded user, not in the onboarding and not outside the
-// shell), or a moment for a screen without it.
+// shell) or the scene's own offlineReady selector, or a moment for a screen without either.
 async function goOffline(page: Page, context: BrowserContext, scene: Scene): Promise<void> {
   await context.setOffline(true)
-  if (scene.user !== 'onboarded') {
+  if (scene.user !== 'onboarded' && scene.offlineReady === undefined) {
     await sleep(800)
     return
   }
-  await page.waitForSelector('[data-offline-notice]', { timeout: 3000 }).catch(() => {
-    throw new Error('OFFLINE NOTICE MISSING: [data-offline-notice] did not appear within 3 s of going offline')
+  const mark = scene.offlineReady ?? '[data-offline-notice]'
+  await page.waitForSelector(mark, { timeout: 3000 }).catch(() => {
+    throw new Error(`OFFLINE MARK MISSING: ${mark} did not appear within 3 s of going offline`)
   })
   await sleep(400)
 }
@@ -107,28 +176,8 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
   const warnings: string[] = []
   let context: BrowserContext | null = null
   try {
-    context = await browser.newContext({
-      viewport: { width: size.width, height: size.height },
-      deviceScaleFactor: 1,
-      isMobile: size.mobile,
-      hasTouch: size.mobile,
-      timezoneId: ZONE,
-      locale: 'en-IL',
-      colorScheme: 'light',
-      reducedMotion: scene.reduced === true ? 'reduce' : 'no-preference',
-    })
-    await context.clock.setFixedTime(new Date(scene.clock ?? NOW_ISO))
-    await context.addInitScript(
-      ({ key, theme: choice, storage }) => {
-        try {
-          window.localStorage.setItem(key, choice)
-          for (const [name, value] of Object.entries(storage)) window.localStorage.setItem(name, value)
-        } catch {
-          // No storage: the boot script falls back to Auto, and the theme check below fails the shot.
-        }
-      },
-      { key: THEME_STORAGE_KEY, theme, storage: scene.storage ?? {} },
-    )
+    const snapshot = scene.prepare === 'snapshot' ? await snapshotOf(browser, scene, viewport, theme) : undefined
+    context = await newShotContext(browser, { scene, viewport, theme, snapshot })
     const page = await context.newPage()
     const ours = (url: string) => new URL(url).origin === BASE
     page.on('console', (message) => {
@@ -149,9 +198,10 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     await settle(page, scene)
     if (scene.act !== undefined) {
-      const act = ACTS[scene.act]
-      if (act === undefined) throw new Error(`scene ${scene.id}: no act "${scene.act}" in shots/run/acts.ts`)
-      await act(page, viewport)
+      const { name, arg } = parseAct(scene.act)
+      const act = ACTS[name]
+      if (act === undefined) throw new Error(`scene ${scene.id}: no act "${name}" in shots/run/acts.ts`)
+      await act(page, viewport, arg)
       await sleep(300)
     }
     if (scene.state === 'offline') await goOffline(page, context, scene)

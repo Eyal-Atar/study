@@ -59,7 +59,7 @@ export function onboardingRoutes(ctx: ShotContext): void {
           material('e1', 3, 'סריקה של דף נוסחאות.pdf', 'notes', { ingest_status: 'failed', ingest_error: 'pdf_unreadable', page_count: null, scanned_pages: null, ingested_at: null }),
         ]
       : [material('e1', 1, 'סיכום הרצאות 1-9.pdf', 'summary')],
-    e2: files ? [material('e2', 1, 'סילבוס אלגוריתמים.pdf', 'syllabus')] : [material('e2', 1, 'סילבוס אלגוריתמים.pdf', 'syllabus')],
+    e2: [material('e2', 1, 'סילבוס אלגוריתמים.pdf', 'syllabus')],
   }
   const empty = scene.state === 'empty' && files
   registerWorld(ctx, {
@@ -71,7 +71,6 @@ export function onboardingRoutes(ctx: ShotContext): void {
     blocks: [],
   })
 
-  // Step 4: a student who already saved busy times comes back to them.
   ctx.fake.on('POST /plans/generate', { job_id: JOB, created: true })
   const ids = exams.map((e) => e.id)
   if (has('job-failed')) ctx.fake.on(`GET /jobs/${JOB}`, job({ status: 'failed', error: 'ai_unavailable' }))

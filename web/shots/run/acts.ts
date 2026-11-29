@@ -5,7 +5,31 @@ import type { Viewport } from '../scenes.ts'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export type Act = (page: Page, viewport: Viewport) => Promise<void>
+// `arg` is what comes after the first ':' of scene.act: 'pressBlock:b7' runs pressBlock with 'b7'.
+export type Act = (page: Page, viewport: Viewport, arg?: string) => Promise<void>
+
+export function parseAct(act: string): { name: string; arg: string | undefined } {
+  const colon = act.indexOf(':')
+  return colon < 0 ? { name: act, arg: undefined } : { name: act.slice(0, colon), arg: act.slice(colon + 1) }
+}
+
+function needArg(name: string, arg: string | undefined): string {
+  if (arg === undefined || arg === '') throw new Error(`act ${name} needs an argument (${name}:<id>)`)
+  return arg
+}
+
+// The box of the first element of `selector`, scrolled to the middle of the screen.
+async function boxOf(page: Page, selector: string): Promise<{ x: number; y: number; width: number; height: number }> {
+  const element = await page.$(selector)
+  if (element === null) throw new Error(`no element ${selector}`)
+  await element.evaluate((el) => {
+    el.scrollIntoView({ block: 'center', inline: 'nearest' })
+  })
+  await sleep(250)
+  const box = await element.boundingBox()
+  if (box === null) throw new Error(`${selector} has no box`)
+  return box
+}
 
 // Clicks the first enabled element of `selector` whose text starts with `text`.
 export async function clickText(page: Page, selector: string, text: string): Promise<void> {
@@ -31,6 +55,17 @@ export async function openDialog(page: Page): Promise<void> {
   await sleep(900)
 }
 
+// A button that is on the computer's side panel, and inside the "Today’s blocks" sheet on a phone.
+async function clickSideAction(page: Page, viewport: Viewport, text: string): Promise<void> {
+  if (viewport === 'phone') {
+    await clickText(page, 'button', 'Today’s blocks')
+    await openDialog(page)
+    await clickText(page, '[role=dialog] button', text)
+  } else {
+    await clickText(page, 'aside button', text)
+  }
+}
+
 export const ACTS: Record<string, Act> = {
   // The fixed-hours question: "Yes, I do" opens the small week.
   answerYes: async (page) => {
@@ -53,6 +88,44 @@ export const ACTS: Record<string, Act> = {
   // The settings' busy times: "Add" opens the dialog.
   addCommitment: async (page) => {
     await clickText(page, 'main button', 'Add')
+    await openDialog(page)
+  },
+  // The calendar's morning review row: "Review" opens it.
+  openReview: async (page) => {
+    await clickText(page, '[data-banner-row=review] button', 'Review')
+    await sleep(600)
+  },
+  // The calendar's row of a task that did not fit: "Details" opens it.
+  openReport: async (page) => {
+    await clickText(page, '[data-banner-row=report] button', 'Details')
+    await sleep(600)
+  },
+  // A press on a block that misses its check (at the end of its first line) opens its actions sheet.
+  pressBlock: async (page, _viewport, arg) => {
+    const box = await boxOf(page, `[data-block-id="${needArg('pressBlock', arg)}"]`)
+    await page.mouse.click(box.x + 28, box.y + Math.min(12, box.height / 2))
+    await openDialog(page)
+  },
+  // A press on a busy time (a commitment or an event) opens its sheet.
+  pressBusy: async (page, _viewport, arg) => {
+    const box = await boxOf(page, `[data-busy-id="${needArg('pressBusy', arg)}"]`)
+    await page.mouse.click(box.x + 20, box.y + Math.min(12, box.height / 2))
+    await openDialog(page)
+  },
+  // The check of a block: Done, then the toast and the XP on their way.
+  checkBlock: async (page, _viewport, arg) => {
+    const box = await boxOf(page, `[data-check="${needArg('checkBlock', arg)}"]`)
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await sleep(500)
+  },
+  // "I have free time now" opens its sheet.
+  freeTime: async (page, viewport) => {
+    await clickSideAction(page, viewport, 'I have free time now')
+    await openDialog(page)
+  },
+  // Archi's anchor opens his sheet.
+  openArchi: async (page) => {
+    await page.click('[data-archi-anchor]')
     await openDialog(page)
   },
 }

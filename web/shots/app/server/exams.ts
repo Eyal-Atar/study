@@ -67,7 +67,8 @@ export function material(examId: string, n: number, filename: string, kind: Mate
   }
 }
 
-// A block of the plan at 09:00-10:30 Jerusalem (07:00Z in winter) of a day relative to TODAY.
+// A block of the plan on a day relative to TODAY: it starts at startHour:00 UTC (two hours later in Jerusalem in
+// winter) and lasts as long as its task's estimate.
 function block(id: string, e: Exam, t: ExamTask, offset: number, startHour: number, status: Block['status'] = 'planned'): Block {
   const date = addDays(TODAY, offset)
   const pad = (n: number) => String(n).padStart(2, '0')
