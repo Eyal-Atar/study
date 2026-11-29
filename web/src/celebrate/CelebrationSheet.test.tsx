@@ -82,3 +82,22 @@ describe('CelebrationSheet: a sheet taller than the screen', () => {
     expect(scroller).toContainElement(within(dialog).getByText(t.stageBody(3)))
   })
 })
+
+// The title of the celebration sheet is centred (S56): the only sheet with titleAlign="center".
+describe('CelebrationSheet: the title', () => {
+  it('is centred', () => {
+    render(
+      <CelebrationSheet
+        celebration={STAGE_AND_BADGE}
+        progress={undefined}
+        todayBlocks={[]}
+        tomorrowFirst={null}
+        gardenExams={[]}
+        tz="Asia/Jerusalem"
+        onClose={() => undefined}
+      />,
+    )
+    const heading = within(screen.getByRole('dialog')).getAllByRole('heading')[0]
+    expect(heading).toHaveClass('text-center')
+  })
+})

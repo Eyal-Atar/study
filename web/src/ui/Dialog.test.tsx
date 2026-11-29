@@ -348,3 +348,30 @@ describe('Dialog', () => {
     expect(screen.getByRole('heading', { name: title })).toHaveClass('break-words', 'min-w-0')
   })
 })
+
+// The title is centred only on the celebration sheets (titleAlign="center", S56). Its start side is
+// balanced by a spacer as wide as the close button, so the centre is the centre of the sheet.
+describe('Dialog titleAlign', () => {
+  it('by default the title is at the start, with no spacer', () => {
+    setup({ isDismissable: true })
+    const heading = screen.getByRole('heading', { name: 'Delete the exam' })
+    expect(heading).not.toHaveClass('text-center')
+    expect(screen.getByRole('dialog').querySelectorAll('[data-title-spacer]')).toHaveLength(0)
+  })
+
+  it('centred with a close button: the title is centred and one hidden spacer balances the close button', () => {
+    setup({ titleAlign: 'center', isDismissable: true })
+    const heading = screen.getByRole('heading', { name: 'Delete the exam' })
+    expect(heading).toHaveClass('text-center')
+    const spacers = screen.getByRole('dialog').querySelectorAll('[data-title-spacer]')
+    expect(spacers).toHaveLength(1)
+    expect(spacers[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(spacers[0]?.nextElementSibling).toBe(heading)
+  })
+
+  it('centred without a close button: the title is centred and there is no spacer', () => {
+    setup({ titleAlign: 'center', isDismissable: false })
+    expect(screen.getByRole('heading', { name: 'Delete the exam' })).toHaveClass('text-center')
+    expect(screen.getByRole('dialog').querySelectorAll('[data-title-spacer]')).toHaveLength(0)
+  })
+})

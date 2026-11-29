@@ -29,6 +29,10 @@ export interface DialogProps {
   // A picture (Archi) standing on the top edge of the sheet at the start side, outside the box
   // that scrolls, so it is never cut by it. Decorative: hidden from assistive technology.
   figure?: ReactNode
+  // Where the title sits. center: the celebration sheets only (S56). The close button keeps its
+  // place at the end, and a spacer as wide as it balances the start side, so the title is centred
+  // on the sheet.
+  titleAlign?: 'start' | 'center' | undefined
 }
 
 // The gap between the parts of the dialog. The form (when there is one) repeats it, so the layout
@@ -92,6 +96,7 @@ export function Dialog({
   children,
   footer,
   figure,
+  titleAlign = 'start',
 }: DialogProps) {
   const dismissable = isDismissable ?? role === 'dialog'
   // While it is open the toasts move to the top of the screen (toast.tsx), off the sheet's body.
@@ -115,7 +120,14 @@ export function Dialog({
         className={cx(COLUMN, 'p-card outline-none')}
       >
         <div className="flex items-start justify-between gap-2">
-          <Heading slot="title" className="min-w-0 break-words text-title font-semibold text-ink">
+          {titleAlign === 'center' && dismissable ? (
+            // Same width and negative margins as the close button, so the centre is the sheet's centre.
+            <span aria-hidden="true" data-title-spacer="" className="size-11 shrink-0 -ms-2 -mt-2" />
+          ) : null}
+          <Heading
+            slot="title"
+            className={cx('min-w-0 break-words text-title font-semibold text-ink', titleAlign === 'center' && 'flex-1 text-center')}
+          >
             {title}
           </Heading>
           {dismissable ? (

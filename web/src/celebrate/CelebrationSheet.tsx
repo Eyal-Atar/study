@@ -78,6 +78,7 @@ export function CelebrationSheet({ celebration, progress, todayBlocks, tomorrowF
     <Dialog
       title={<span className="font-display text-[2.5rem] leading-none font-bold">{title}</span>}
       isOpen
+      titleAlign="center"
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
