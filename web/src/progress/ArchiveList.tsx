@@ -1,7 +1,10 @@
 import { useId } from 'react'
+import { useNavigate } from 'react-router'
+import { useClosureActions } from '../closure/closureActions'
 import { durationText } from '../board/time'
 import { longDate, todayIn } from '../exam/dates'
 import { en } from '../i18n/en'
+import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ExamInitial } from '../ui/ExamMark'
 import { List, ListRow } from '../ui/List'
@@ -23,6 +26,8 @@ function closedLine(exam: ArchivedExam, timeZone: string): string {
 // `archive`; nothing of it is here.
 export function ArchiveList({ archive, timeZone }: { archive: ArchivedExam[]; timeZone: string }) {
   const titleId = useId()
+  const navigate = useNavigate()
+  const actions = useClosureActions()
   if (archive.length === 0) return null
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
@@ -42,6 +47,26 @@ export function ArchiveList({ archive, timeZone }: { archive: ArchivedExam[]; ti
                   <span>{closedLine(exam, timeZone)}</span>
                   <span>{t.summary(durationText(exam.studied_minutes), exam.completion_percent)}</span>
                 </span>
+              }
+              trailing={
+                exam.sitting === 1 ? (
+                  <Button
+                    variant="secondary"
+                    aria-label={t.retakeLabel(exam.name)}
+                    isPending={actions.closing(exam.exam_id)}
+                    onPress={() => {
+                      // false: the hook keeps its own toast ("kept open", with the Undo).
+                      actions.close({ exam_id: exam.exam_id, exam_name: exam.name }, 'moed_b', {
+                        onSuccess: () => {
+                          void navigate(`/exams/${exam.exam_id}`)
+                          return false
+                        },
+                      })
+                    }}
+                  >
+                    {t.retake}
+                  </Button>
+                ) : undefined
               }
             />
           ))}

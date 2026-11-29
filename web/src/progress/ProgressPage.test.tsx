@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeArchived } from '../garden/testFixtures'
 import { isolate } from '../i18n/bidi'
 import { en } from '../i18n/en'
+import { makeCloseResult } from '../test/closureFixtures'
 import { taskFixture } from '../test/examFixtures'
 import { examFixture } from '../test/onboardingFixtures'
 import { createFakeApi, problem } from '../test/fakeApi'
@@ -280,6 +281,27 @@ describe('the progress board', () => {
       expect(within(first).getByText('21 hours studied, 86% of the plan')).toBeInTheDocument()
       expect(within(second).getByRole('link', { name: 'Algorithms' })).toHaveAttribute('href', '/exams/exam-2')
       expect(within(second).getByText('Retake. Closed on 20 November 2026')).toBeInTheDocument()
+    })
+
+    it('a retake button on an exam of the first sitting only', async () => {
+      setup(makeProgress({ archive: [archived(), archived({ exam_id: 'exam-2', name: 'Algorithms', sitting: 2 })] }))
+      const list = await screen.findByRole('list', { name: closed.title })
+      expect(within(list).getByRole('button', { name: closed.retakeLabel('הסתברות') })).toHaveTextContent(closed.retake)
+      expect(within(list).queryByRole('button', { name: closed.retakeLabel('Algorithms') })).not.toBeInTheDocument()
+      expect(within(list).getAllByRole('button')).toHaveLength(1)
+    })
+
+    it('the retake button opens the exam for a retake, goes to its screen and keeps the Undo toast', async () => {
+      const user = userEvent.setup()
+      const { fake, router } = setup(makeProgress({ archive: [archived()] }))
+      fake.on('POST /exams/exam-1/close', makeCloseResult({ event: null, exam: { ...makeCloseResult().exam, state: 'waiting_moed_b' } }))
+      await user.click(await screen.findByRole('button', { name: closed.retakeLabel('הסתברות') }))
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/exams/exam-1')
+      })
+      expect(fake.calls('POST', '/exams/exam-1/close').map((x) => x.body)).toEqual([{ outcome: 'moed_b' }])
+      expect(await screen.findByText(en.closure.sheet.kept('הסתברות'))).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: en.common.undo })).toBeInTheDocument()
     })
 
     it('the day of the closure is the profile’s day, not UTC’s', async () => {

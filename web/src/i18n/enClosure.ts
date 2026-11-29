@@ -122,6 +122,9 @@ export const enClosure = {
   progress: {
     title: 'Archive',
     closedOn: (date: string) => `Closed on ${date}`,
+    // The button of a done exam of the first sitting: opens it for a retake (S56).
+    retake: 'Retake',
+    retakeLabel: (name: string) => `Retake: ${isolate(name)}`,
     // studied from durationText.
     summary: (studied: string, percent: number) => `${studied} studied, ${String(percent)}% of the plan`,
   },

@@ -399,13 +399,49 @@ def test_an_active_exam_cannot_be_closed(
     assert scalar(db, "SELECT count(*) FROM app.plan_versions WHERE user_id = %s", user.id) == 0
 
 
-def test_a_done_exam_cannot_be_closed_again(
+def test_a_done_exam_cannot_be_closed_done_again(
     api: TestClient, user: ApiUser, db: psycopg.Connection
 ) -> None:
     exam = insert_exam(db, user.id, exam_date="2026-11-15")
     assert _close(api, user, exam, "done").status_code == 200
-    for outcome in ("done", "moed_b"):
-        assert _close(api, user, exam, outcome).status_code == 409
+    assert _close(api, user, exam, "done").status_code == 409
+
+
+def test_a_done_exam_of_the_first_sitting_can_be_opened_for_a_retake_and_undo_returns_it(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-15")
+    done = _close(api, user, exam, "done")
+    assert done.status_code == 200, done.text
+    closed_at = _exam(db, exam)[1]
+    clock.advance(hours=2)
+
+    retake = _close(api, user, exam, "moed_b")
+
+    assert retake.status_code == 200, retake.text
+    body = retake.json()
+    assert body["exam"]["state"] == "waiting_moed_b"
+    assert body["version_id"]
+    assert _ids(_closures(api, user)["waiting"]) == [str(exam)]
+
+    assert _undo(api, user, body["version_id"]).status_code == 200
+    row = _exam(db, exam)
+    assert row[0] == "done"
+    assert row[1] == closed_at
+    assert _closures(api, user) == {"pending": [], "waiting": []}
+
+
+def test_a_done_exam_of_the_second_sitting_cannot_be_opened_for_a_retake(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-15")
+    db.execute(
+        "UPDATE app.exams SET sitting = 2, first_exam_date = '2026-11-01' WHERE id = %s", (exam,)
+    )
+    assert _close(api, user, exam, "done").status_code == 200
+    response = _close(api, user, exam, "moed_b")
+    assert response.status_code == 409
+    assert response.json()["code"] == "invalid_state"
 
 
 def test_another_users_or_a_deleted_exam_is_not_found(

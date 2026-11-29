@@ -105,7 +105,7 @@ def test_an_unknown_closure_is_rejected() -> None:
         (ExamState.WAITING_MOED_B, 1, (Outcome.DONE,)),
         (ExamState.ACTIVE, 1, ()),
         (ExamState.ACTIVE, 2, ()),
-        (ExamState.DONE, 1, ()),
+        (ExamState.DONE, 1, (Outcome.MOED_B,)),
         (ExamState.DONE, 2, ()),
     ],
 )

@@ -53,11 +53,16 @@ def exam_state(
 
 
 def closure_options(state: ExamState, sitting: int) -> tuple[Outcome, ...]:
-    """What the user may decide now. There is no Moed C, so a second sitting only closes."""
+    """What the user may decide now. There is no Moed C, so a second sitting only closes.
+
+    A done exam of the first sitting can still be opened for a retake (S56).
+    """
     if state is ExamState.PENDING:
         return (Outcome.DONE, Outcome.MOED_B) if sitting == 1 else (Outcome.DONE,)
     if state is ExamState.WAITING_MOED_B:
         return (Outcome.DONE,)
+    if state is ExamState.DONE and sitting == 1:
+        return (Outcome.MOED_B,)
     return ()
 
 

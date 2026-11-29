@@ -140,6 +140,7 @@ const NAMED: [string, string][] = [
   ['archived.say', archived.say(EXAM)],
   ['moedB.undone', moedB.undone(EXAM)],
   ['moedB.done', moedB.done(2, [EXAM])],
+  ['progress.retakeLabel', progress.retakeLabel(EXAM)],
 ]
 
 describe('enClosure: user content', () => {
@@ -216,6 +217,7 @@ const OTHERS: [string, string][] = [
   ['progress.title', progress.title],
   ['progress.closedOn', progress.closedOn('16 November 2026')],
   ['progress.summary', progress.summary('21 hours', 86)],
+  ['progress.retake', progress.retake],
 ]
 
 const EMOJI = /[\p{Extended_Pictographic}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1FAFF}]|\u{FE0F}/u
@@ -270,6 +272,7 @@ describe('enClosure: Archi’s voice', () => {
       'exam.moedALine': ['16 November 2026', 55],
       'progress.closedOn': ['16 November 2026'],
       'progress.summary': ['21 hours', 86],
+      'progress.retakeLabel': [EXAM],
     }
     const functions = Object.entries(enClosure).flatMap(([group, values]) =>
       Object.entries(values as Record<string, unknown>)
@@ -317,6 +320,7 @@ const CLOSURE_ARGS: Record<string, unknown[]> = {
   'exam.moedALine': ['16 November 2026', 55],
   'progress.closedOn': ['16 November 2026'],
   'progress.summary': ['21 hours', 86],
+  'progress.retakeLabel': ['X'],
 }
 
 describe('enClosure: the student never reads Moed (S45b)', () => {
