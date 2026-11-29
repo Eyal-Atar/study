@@ -2,12 +2,33 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { en } from '../i18n/en'
 import { cx } from '../ui/styles'
 import './archie.css'
-import { EMITTERS, type Particle } from './emitters'
+import { EMITTERS, sipPuff, type Particle, type Spawn } from './emitters'
 import { MOOD_ART, type ArchieMood } from './moods'
 import { MotionLayer } from './motionLayer'
 
 export type { ArchieMood } from './moods'
 export type ArchieSize = 'avatar' | 'card' | 'scene'
+// One gesture when he arrives (S41). Each belongs to the cuts it was made for, and anywhere else
+// it simply does not play:
+// - hop: every cut, card and scene. The whole frame rises and lands (S33).
+// - wave: joy and eureka, the two that stand alone on a line. A card or a scene leans to each
+//   side from its base; an avatar tilts its head.
+// - sip: rest, card and scene. One deep breath over the cup, and one fuller curl of steam.
+// - ponder: flow, card and scene. Three dots of a thought beside his head.
+export type ArchieEntrance = 'hop' | 'wave' | 'sip' | 'ponder'
+
+const GESTURE_MOODS: Record<ArchieEntrance, readonly ArchieMood[] | 'all'> = {
+  hop: 'all',
+  wave: ['joy', 'eureka'],
+  sip: ['rest'],
+  ponder: ['flow'],
+}
+
+function allowedGesture(entrance: ArchieEntrance | undefined, mood: ArchieMood): ArchieEntrance | null {
+  if (!entrance) return null
+  const moods = GESTURE_MOODS[entrance]
+  return moods === 'all' || moods.includes(mood) ? entrance : null
+}
 
 // Archie, the cut-paper zen character (S31, decision 23; S39: no sky, no frame, no circle). This
 // file is the one place that knows the character's assets: a later change of the art (final
@@ -15,7 +36,8 @@ export type ArchieSize = 'avatar' | 'card' | 'scene'
 //
 // One component for the six moods and the three sizes. In all of them the cut-out is transparent
 // and sits on whatever surface is behind it; nothing here paints a background or clips a shape.
-// - avatar: the head and shoulders, fading out below, no motion. 40px unless className sizes it.
+// - avatar: the head and shoulders, fading out below. 40px unless className sizes it. Still,
+//   unless the place that shows it asks it to breathe or to tilt its head hello (S41).
 // - card: the whole cut-out at the width of its place, with the motion layer of its mood.
 // - scene: the same, centred, and never wider than the pixels of the art.
 // The illustration is never redrawn: everything that moves is a layer over it (motionLayer.tsx),
@@ -74,16 +96,17 @@ function useParticles(mood: ArchieMood, playing: boolean) {
   const [particles, setParticles] = useState<Particle[]>([])
   const nextId = useRef(0)
 
+  const add = useCallback((spawn: Spawn) => {
+    const particle = { ...spawn, id: nextId.current++ }
+    setParticles((current) => [...current.slice(-(MAX_PARTICLES - 1)), particle])
+  }, [])
+
   useEffect(() => {
     if (!playing) return
-    const emit = (make: () => Omit<Particle, 'id'>) => {
-      const particle = { ...make(), id: nextId.current++ }
-      setParticles((current) => [...current.slice(-(MAX_PARTICLES - 1)), particle])
-    }
     const timers = EMITTERS[mood].map(([interval, make]) => {
-      emit(make)
+      add(make())
       return window.setInterval(() => {
-        if (!document.hidden) emit(make)
+        if (!document.hidden) add(make())
       }, interval)
     })
     return () => {
@@ -91,7 +114,7 @@ function useParticles(mood: ArchieMood, playing: boolean) {
         window.clearInterval(timer)
       })
     }
-  }, [mood, playing])
+  }, [mood, playing, add])
 
   // A new mood starts with nothing in the air.
   const [shownMood, setShownMood] = useState(mood)
@@ -104,7 +127,7 @@ function useParticles(mood: ArchieMood, playing: boolean) {
     setParticles((current) => current.filter((particle) => particle.id !== id))
   }, [])
 
-  return [particles, remove] as const
+  return [particles, remove, add] as const
 }
 
 // The width the illustration takes on screen, for the browser's choice between the two files.
@@ -137,12 +160,16 @@ function Illustration({ mood, size, decorative, eager = false, style, className 
 
 // The avatar's image: scaled so the bust square of the mood is as wide as the box, and moved so
 // that square is the box. Percent of the box (a square), so it follows any size the className
-// gives.
+// gives. What moves it (a breath, a tilt of the head) moves from the middle of the base of that
+// square, in percent of the image: the bust grows and leans from where it fades out.
 function avatarStyle(mood: ArchieMood): CSSProperties {
   const { bust, width, height } = MOOD_ART[mood]
   const imageWidth = 100 / bust.size
   const imageHeight = imageWidth * (height / width)
+  const originX = (bust.x + bust.size / 2) * 100
+  const originY = (bust.y + (bust.size * width) / height) * 100
   return {
+    transformOrigin: `${originX.toFixed(2)}% ${originY.toFixed(2)}%`,
     position: 'absolute',
     maxWidth: 'none',
     width: `${imageWidth.toFixed(2)}%`,
@@ -169,23 +196,54 @@ function frameStyle(mood: ArchieMood, size: 'card' | 'scene'): FrameStyle {
   }
 }
 
-function Frame({ mood, size, decorative, eager, entrance, className }: { mood: ArchieMood; size: 'card' | 'scene'; decorative: boolean; eager: boolean; entrance?: 'hop'; className?: string }) {
+function Frame({
+  mood,
+  size,
+  decorative,
+  eager,
+  entrance,
+  working,
+  className,
+}: {
+  mood: ArchieMood
+  size: 'card' | 'scene'
+  decorative: boolean
+  eager: boolean
+  entrance?: ArchieEntrance
+  working: boolean
+  className?: string
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
   const playing = useInView(ref, !reduced)
-  // The hop plays once, on arrival: the class goes off when the frame's own animation ends (the
-  // particles' animationend bubbles up here too, so only the frame itself counts).
-  const [hopping, setHopping] = useState(entrance === 'hop')
-  const [particles, removeParticle] = useParticles(mood, playing)
+  // The gesture of his arrival, chosen once, when he mounts. It plays once: it is over when the
+  // frame's own animation ends (hop, wave, sip), or the last dot of the thought (ponder). The
+  // particles' animationend bubbles up here too, and never ends a gesture.
+  const [gesture, setGesture] = useState(() => allowedGesture(entrance, mood))
+  const shown = reduced ? null : gesture
+  const [particles, removeParticle, addParticle] = useParticles(mood, playing)
+
+  // The sip: one more curl of steam when the layer first plays, once for each mount (the ref
+  // holds through StrictMode's second run of the effect).
+  const puffed = useRef(false)
+  useEffect(() => {
+    if (!playing || gesture !== 'sip' || puffed.current) return
+    puffed.current = true
+    addParticle(sipPuff())
+  }, [playing, gesture, addParticle])
+
   return (
     <div
       ref={ref}
       data-mood={mood}
       data-size={size}
+      data-entrance={shown ?? undefined}
       style={frameStyle(mood, size)}
-      className={cx('archie-frame relative w-full', size === 'scene' && 'mx-auto', hopping && !reduced && 'archie-hop', className)}
+      className={cx('archie-frame relative w-full', size === 'scene' && 'mx-auto', shown && shown !== 'ponder' && `archie-${shown}`, className)}
       onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget) setHopping(false)
+        const own = event.target === event.currentTarget
+        const lastDot = event.target instanceof Element && event.target.matches('[data-thought="last"]')
+        if (own || lastDot) setGesture(null)
       }}
     >
       {/* In the flow, at the proportions of its own file: the frame is exactly as tall as he is. */}
@@ -196,8 +254,63 @@ function Frame({ mood, size, decorative, eager, entrance, className }: { mood: A
         eager={eager}
         className={cx('block h-auto w-full', playing && 'archie-breathe')}
       />
-      <MotionLayer mood={mood} playing={playing} particles={particles} onParticleDone={removeParticle} />
+      <MotionLayer
+        mood={mood}
+        playing={playing}
+        particles={particles}
+        onParticleDone={removeParticle}
+        pace={working && mood === 'wisdom' ? 'work' : undefined}
+        thought={shown === 'ponder'}
+      />
     </div>
+  )
+}
+
+function Avatar({
+  mood,
+  decorative,
+  eager,
+  entrance,
+  breathes,
+  className,
+}: {
+  mood: ArchieMood
+  decorative: boolean
+  eager: boolean
+  entrance?: ArchieEntrance
+  breathes: boolean
+  className?: string
+}) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const reduced = useReducedMotion()
+  const playing = useInView(ref, breathes && !reduced)
+  // The only gesture of an avatar: a tilt of the head, chosen once, when it mounts.
+  const [waving, setWaving] = useState(() => allowedGesture(entrance, mood) === 'wave')
+  const tilting = waving && !reduced
+  return (
+    // overflow-hidden cuts the image to the bust square, and no edge of that square shows: its
+    // top and sides are in the transparent part of the cut-out, and archie.css fades the rest.
+    <span
+      ref={ref}
+      data-mood={mood}
+      data-size="avatar"
+      data-breathes={breathes ? '' : undefined}
+      data-entrance={tilting ? 'wave' : undefined}
+      className={cx('archie-avatar relative inline-block shrink-0 overflow-hidden', className)}
+      // The breath is a loop and never ends, so the only animation that ends here is the tilt.
+      onAnimationEnd={() => {
+        setWaving(false)
+      }}
+    >
+      <Illustration
+        mood={mood}
+        size="avatar"
+        decorative={decorative}
+        eager={eager}
+        style={avatarStyle(mood)}
+        className={cx(playing && 'archie-breathe-bust', tilting && 'archie-wave') || undefined}
+      />
+    </span>
   )
 }
 
@@ -207,6 +320,8 @@ export function Archie({
   decorative = false,
   eager = false,
   entrance,
+  breathes = false,
+  working = false,
   className,
 }: {
   mood: ArchieMood
@@ -214,19 +329,17 @@ export function Archie({
   decorative?: boolean
   // For an Archie that is always on the first screen (the logo): load at once, not lazily.
   eager?: boolean
-  // 'hop': one small jump when he arrives (card and scene; an avatar stands still). Not played
-  // for someone who asked for less motion.
-  entrance?: 'hop'
+  // One gesture when he arrives, for the cuts and sizes it belongs to (ArchieEntrance). Chosen
+  // when he mounts, played once, and never for someone who asked for less motion.
+  entrance?: ArchieEntrance
+  // Only an avatar: the bust breathes in a loop for as long as it is on screen (the anchor).
+  breathes?: boolean
+  // Only wisdom, card and scene: the ink is written at the pace of work.
+  working?: boolean
   className?: string
 }) {
   if (size === 'avatar') {
-    return (
-      // overflow-hidden cuts the image to the bust square, and no edge of that square shows: its
-      // top and sides are in the transparent part of the cut-out, and archie.css fades the rest.
-      <span data-mood={mood} data-size="avatar" className={cx('archie-avatar relative inline-block shrink-0 overflow-hidden', className)}>
-        <Illustration mood={mood} size="avatar" decorative={decorative} eager={eager} style={avatarStyle(mood)} />
-      </span>
-    )
+    return <Avatar mood={mood} decorative={decorative} eager={eager} entrance={entrance} breathes={breathes} className={className} />
   }
-  return <Frame mood={mood} size={size} decorative={decorative} eager={eager} entrance={entrance} className={className} />
+  return <Frame mood={mood} size={size} decorative={decorative} eager={eager} entrance={entrance} working={working} className={className} />
 }

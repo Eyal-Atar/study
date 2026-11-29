@@ -4,6 +4,8 @@ import { en } from '../i18n/en'
 import { Archie, type ArchieMood, type ArchieSize } from './Archie'
 import { MOOD_ART } from './moods'
 
+type Entrance = NonNullable<Parameters<typeof Archie>[0]['entrance']>
+
 const MOODS: ArchieMood[] = ['intentions', 'eureka', 'wisdom', 'flow', 'rest', 'joy']
 const SIZES: ArchieSize[] = ['avatar', 'card', 'scene']
 
@@ -331,5 +333,332 @@ describe('Archie', () => {
       const { container } = render(<Archie mood="joy" size="avatar" entrance="hop" />)
       expect(container.firstElementChild).not.toHaveClass('archie-hop')
     })
+  })
+})
+
+// jsdom has no AnimationEvent, so React listens to the prefixed name here; send both.
+function endAnimation(el: Element) {
+  fireEvent(el, new Event('webkitAnimationEnd', { bubbles: true }))
+  fireEvent(el, new Event('animationend', { bubbles: true }))
+}
+
+function avatarOf(container: HTMLElement) {
+  const span = container.firstElementChild as HTMLElement
+  const img = span.querySelector('img')
+  if (!img) throw new Error('no image')
+  return { span, img }
+}
+
+// S41 Task 2: the six states. Everything that moves him is asked for in props and built here.
+describe('Archie in motion (S41)', () => {
+  describe('an avatar that breathes', () => {
+    it('breathes only while it is on screen', () => {
+      const { container } = render(<Archie mood="joy" size="avatar" breathes />)
+      const { span, img } = avatarOf(container)
+
+      expect(span).toHaveAttribute('data-breathes')
+      expect(img).not.toHaveClass('archie-breathe-bust')
+
+      setInView(span, true)
+      expect(img).toHaveClass('archie-breathe-bust')
+
+      setInView(span, false)
+      expect(img).not.toHaveClass('archie-breathe-bust')
+    })
+
+    it('without breathes it stands still, also on screen', () => {
+      const { container } = render(<Archie mood="joy" size="avatar" />)
+      const { span, img } = avatarOf(container)
+
+      setInView(span, true)
+
+      expect(span).not.toHaveAttribute('data-breathes')
+      expect(img).not.toHaveClass('archie-breathe-bust')
+    })
+
+    it('does not breathe for someone who asked for reduced motion', () => {
+      mockReducedMotion(true)
+      const { container } = render(<Archie mood="joy" size="avatar" breathes />)
+      const { span, img } = avatarOf(container)
+
+      setInView(span, true)
+
+      expect(img).not.toHaveClass('archie-breathe-bust')
+    })
+
+    it('moves from the middle of the base of its bust', () => {
+      const { container } = render(<Archie mood="joy" size="avatar" />)
+
+      expect(avatarOf(container).img.style.transformOrigin).toBe('51.60% 45.58%')
+    })
+  })
+
+  describe('entrance="wave"', () => {
+    it.each(['joy', 'eureka'] as const)('an avatar of %s tilts its head once', (mood) => {
+      const { container } = render(<Archie mood={mood} size="avatar" entrance="wave" />)
+      const { span, img } = avatarOf(container)
+      expect(img).toHaveClass('archie-wave')
+      expect(span).toHaveAttribute('data-entrance', 'wave')
+
+      endAnimation(img)
+
+      expect(img).not.toHaveClass('archie-wave')
+      expect(span).not.toHaveAttribute('data-entrance')
+    })
+
+    it('an avatar keeps breathing after the tilt', () => {
+      const { container } = render(<Archie mood="joy" size="avatar" entrance="wave" breathes />)
+      const { span, img } = avatarOf(container)
+      setInView(span, true)
+      expect(img).toHaveClass('archie-wave', 'archie-breathe-bust')
+
+      endAnimation(img)
+
+      expect(img).not.toHaveClass('archie-wave')
+      expect(img).toHaveClass('archie-breathe-bust')
+    })
+
+    it('an avatar does not tilt for someone who asked for reduced motion', () => {
+      mockReducedMotion(true)
+      const { container } = render(<Archie mood="joy" size="avatar" entrance="wave" />)
+      const { span, img } = avatarOf(container)
+
+      expect(img).not.toHaveClass('archie-wave')
+      expect(span).not.toHaveAttribute('data-entrance')
+    })
+
+    it.each(['hop', 'sip', 'ponder'] as const)('an avatar ignores %s', (entrance) => {
+      for (const mood of MOODS) {
+        const { container, unmount } = render(<Archie mood={mood} size="avatar" entrance={entrance} />)
+        const { span, img } = avatarOf(container)
+
+        expect(span).not.toHaveAttribute('data-entrance')
+        expect(img.className).toBe('')
+        unmount()
+      }
+    })
+
+    it('an avatar with scenery (rest) does not tilt', () => {
+      const { container } = render(<Archie mood="rest" size="avatar" entrance="wave" />)
+      const { span, img } = avatarOf(container)
+
+      expect(img).not.toHaveClass('archie-wave')
+      expect(span).not.toHaveAttribute('data-entrance')
+    })
+
+    const STANDING = (['card', 'scene'] as const).flatMap((size) => (['joy', 'eureka'] as const).map((mood) => [size, mood] as const))
+
+    it.each(STANDING)('a %s of %s leans once, until the animation of the frame itself ends', (size, mood) => {
+      const { container } = render(<Archie mood={mood} size={size} entrance="wave" />)
+      const frame = container.firstElementChild as HTMLElement
+      expect(frame).toHaveClass('archie-wave')
+      expect(frame).toHaveAttribute('data-entrance', 'wave')
+      expect(frame).not.toHaveClass('archie-hop')
+
+      // A particle that ends its way bubbles its animationend up to the frame: not the end of the wave.
+      setInView(frame, true)
+      const particle = frame.querySelector('.archie-p')
+      if (!particle) throw new Error('no particle')
+      endAnimation(particle)
+      expect(frame).toHaveClass('archie-wave')
+
+      endAnimation(frame)
+      expect(frame).not.toHaveClass('archie-wave')
+      expect(frame).not.toHaveAttribute('data-entrance')
+    })
+
+    it('a card does not lean for someone who asked for reduced motion', () => {
+      mockReducedMotion(true)
+      const { container } = render(<Archie mood="joy" entrance="wave" />)
+      const frame = container.firstElementChild as HTMLElement
+
+      expect(frame).not.toHaveClass('archie-wave')
+      expect(frame).not.toHaveAttribute('data-entrance')
+    })
+
+    it.each(['wisdom', 'intentions', 'flow', 'rest'] as const)('a cut with scenery (%s) does not lean', (mood) => {
+      const { container } = render(<Archie mood={mood} entrance="wave" />)
+      const frame = container.firstElementChild as HTMLElement
+
+      expect(frame).not.toHaveClass('archie-wave')
+      expect(frame).not.toHaveAttribute('data-entrance')
+    })
+  })
+
+  describe('entrance="sip"', () => {
+    it.each(['card', 'scene'] as const)('a %s of rest takes one breath over the cup, with one more curl of steam', (size) => {
+      const { container, rerender } = render(<Archie mood="rest" size={size} entrance="sip" />)
+      const frame = container.firstElementChild as HTMLElement
+      expect(frame).toHaveClass('archie-sip')
+      expect(frame).toHaveAttribute('data-entrance', 'sip')
+      expect(frame.querySelectorAll('.archie-steam')).toHaveLength(0)
+
+      // The two cups steam at once, and the sip adds its own curl.
+      setInView(frame, true)
+      expect(frame.querySelectorAll('.archie-steam')).toHaveLength(3)
+
+      rerender(<Archie mood="rest" size={size} entrance="sip" />)
+      expect(frame.querySelectorAll('.archie-steam')).toHaveLength(3)
+
+      // Leaving the screen and coming back starts the cups again, not the sip.
+      setInView(frame, false)
+      setInView(frame, true)
+      expect(frame.querySelectorAll('.archie-steam')).toHaveLength(5)
+
+      endAnimation(frame)
+      expect(frame).not.toHaveClass('archie-sip')
+      expect(frame).not.toHaveAttribute('data-entrance')
+    })
+
+    it('the curl of the sip goes like every particle, when its animation ends', () => {
+      const { container } = render(<Archie mood="rest" entrance="sip" />)
+      const frame = container.firstElementChild as HTMLElement
+      setInView(frame, true)
+      const steam = [...frame.querySelectorAll('.archie-steam')]
+      const puff = steam.find((el) => (el as HTMLElement).style.animationDuration === '1500ms')
+      if (!puff) throw new Error('no curl of the sip')
+
+      endAnimation(puff)
+
+      expect(frame.querySelectorAll('.archie-steam')).toHaveLength(2)
+      expect(frame).toHaveClass('archie-sip')
+    })
+
+    it('without sip the two cups steam alone', () => {
+      const { container } = render(<Archie mood="rest" />)
+      const frame = container.firstElementChild as HTMLElement
+
+      setInView(frame, true)
+
+      expect(frame.querySelectorAll('.archie-steam')).toHaveLength(2)
+      expect(frame).not.toHaveClass('archie-sip')
+    })
+
+    it('no sip and no extra steam for someone who asked for reduced motion', () => {
+      mockReducedMotion(true)
+      const { container } = render(<Archie mood="rest" entrance="sip" />)
+      const frame = container.firstElementChild as HTMLElement
+
+      setInView(frame, true)
+
+      expect(frame).not.toHaveClass('archie-sip')
+      expect(frame).not.toHaveAttribute('data-entrance')
+      expect(frame.querySelectorAll('.archie-steam')).toHaveLength(0)
+    })
+
+    it('only rest sips', () => {
+      const { container } = render(<Archie mood="joy" entrance="sip" />)
+      const frame = container.firstElementChild as HTMLElement
+
+      setInView(frame, true)
+
+      expect(frame).not.toHaveClass('archie-sip')
+      expect(frame).not.toHaveAttribute('data-entrance')
+      expect(frame.querySelectorAll('.archie-steam')).toHaveLength(0)
+    })
+  })
+
+  describe('entrance="ponder"', () => {
+    it.each(['card', 'scene'] as const)('a %s of flow shows three dots of a thought, gone when the last one ends', (size) => {
+      const { container } = render(<Archie mood="flow" size={size} entrance="ponder" />)
+      const frame = container.firstElementChild as HTMLElement
+      expect(frame).toHaveAttribute('data-entrance', 'ponder')
+      expect(classesOf(frame).filter((name) => /^archie-(hop|wave|sip|ponder)$/.test(name))).toEqual([])
+
+      const thought = motionLayer(container)?.querySelector<HTMLElement>('[data-part="thought"]')
+      if (!thought) throw new Error('no thought')
+      expect(thought).toHaveClass('archie-thought')
+      const dots = [...thought.children] as HTMLElement[]
+      expect(dots).toHaveLength(3)
+      expect(dots.map((dot) => [dot.style.left, dot.style.top])).toEqual([
+        ['53%', '15%'],
+        ['58.5%', '9%'],
+        ['65%', '2.5%'],
+      ])
+      expect(dots.map((dot) => dot.style.width)).toEqual([
+        'calc(2.20 * var(--archie-u))',
+        'calc(3.00 * var(--archie-u))',
+        'calc(4.00 * var(--archie-u))',
+      ])
+      for (const dot of dots) expect(dot).toHaveClass('archie-paper')
+      expect(dots.map((dot) => dot.getAttribute('data-thought'))).toEqual([null, null, 'last'])
+
+      // The first dots end before the last: the thought is still there.
+      endAnimation(dots[0] as HTMLElement)
+      endAnimation(dots[1] as HTMLElement)
+      expect(frame).toHaveAttribute('data-entrance', 'ponder')
+      expect(container.querySelector('[data-part="thought"]')).not.toBeNull()
+
+      endAnimation(dots[2] as HTMLElement)
+      expect(frame).not.toHaveAttribute('data-entrance')
+      expect(container.querySelector('[data-part="thought"]')).toBeNull()
+    })
+
+    it('no dots for someone who asked for reduced motion', () => {
+      mockReducedMotion(true)
+      const { container } = render(<Archie mood="flow" entrance="ponder" />)
+
+      expect(container.firstElementChild).not.toHaveAttribute('data-entrance')
+      expect(container.querySelector('[data-part="thought"]')).toBeNull()
+    })
+
+    it('only flow ponders', () => {
+      const { container } = render(<Archie mood="joy" entrance="ponder" />)
+
+      expect(container.firstElementChild).not.toHaveAttribute('data-entrance')
+      expect(container.querySelector('[data-part="thought"]')).toBeNull()
+    })
+
+    it('without ponder flow has no dots', () => {
+      const { container } = render(<Archie mood="flow" />)
+
+      expect(container.querySelector('[data-part="thought"]')).toBeNull()
+    })
+  })
+
+  describe('working', () => {
+    it.each(['card', 'scene'] as const)('a %s of wisdom writes at the pace of work: two lines of ink', (size) => {
+      const { container } = render(<Archie mood="wisdom" size={size} working />)
+      const layer = motionLayer(container)
+
+      expect(layer).toHaveAttribute('data-pace', 'work')
+      const lines = [...(layer?.querySelectorAll('.archie-ink') ?? [])]
+      expect(lines).toHaveLength(2)
+      expect(lines[0]).not.toHaveClass('archie-ink--second')
+      expect(lines[1]).toHaveClass('archie-ink--second')
+      expect(lines[1]?.getAttribute('viewBox')).toBe(lines[0]?.getAttribute('viewBox'))
+      expect(lines[1]?.querySelector('path')?.getAttribute('d')).toBe(lines[0]?.querySelector('path')?.getAttribute('d'))
+    })
+
+    it('without working he writes one calm line', () => {
+      const { container } = render(<Archie mood="wisdom" />)
+      const layer = motionLayer(container)
+
+      expect(layer).not.toHaveAttribute('data-pace')
+      expect(layer?.querySelectorAll('.archie-ink')).toHaveLength(1)
+    })
+
+    it('only wisdom works', () => {
+      const { container } = render(<Archie mood="joy" working />)
+
+      expect(motionLayer(container)).not.toHaveAttribute('data-pace')
+    })
+
+    it('an avatar ignores it', () => {
+      const { container } = render(<Archie mood="wisdom" size="avatar" working />)
+
+      expect(container.querySelector('[data-pace]')).toBeNull()
+      expect(avatarOf(container).img.className).toBe('')
+    })
+  })
+
+  it('a gesture is chosen when he arrives: a later entrance does not start one', () => {
+    const { container, rerender } = render(<Archie mood="joy" />)
+    const entrance: Entrance = 'wave'
+
+    rerender(<Archie mood="joy" entrance={entrance} />)
+
+    expect(container.firstElementChild).not.toHaveClass('archie-wave')
+    expect(container.firstElementChild).not.toHaveAttribute('data-entrance')
   })
 })

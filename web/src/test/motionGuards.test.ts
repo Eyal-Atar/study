@@ -170,13 +170,11 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
   // literal it has today and why. A declaration is exempt only when it names the animation as a
   // whole token and its literal is exactly the pinned one; a new animation may not join this list.
   const LEGACY_RAW_DURATION: [string, string, string][] = [
-    ['archie-breathe', '7s', 'the breath of the first drawing, before the token --duration-breath'],
     ['archie-sprout', '5.2s', 'the sprout of the flow mood'],
     ['archie-turn', '40s', 'the slow turn of the wisdom mood'],
     ['archie-glow-stone', '2.6s', 'the glow of the stone'],
     ['archie-glow-hand', '2.4s', 'the glow of the hand'],
     ['archie-ink', '6s', 'the ink of the flow mood'],
-    ['archie-hop', '400ms', 'the hop, before the token --duration-gesture'],
   ]
   // A whole name: not part of a longer one (archie-breathe is not inside archie-breathe-bust).
   const token = (word: string) => new RegExp(`(?<![\\w-])${word}(?![\\w-])`)
@@ -204,14 +202,26 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(rawDeclarations(inside('animation:\n    archie-wave\n    400ms\n    ease-in-out;'))).toHaveLength(1)
     expect(rawDeclarations(`${SAFE} { .a { animation: archie-wave 400ms } }`)).toHaveLength(1)
 
-    // the pinned exceptions: exact name token and exact literal, nothing else
+    // the pinned exceptions: exact name token and exact literal, nothing else. Shown on a list of
+    // its own (the hop and the breath as they were pinned before Task 2 gave them tokens), so the
+    // samples do not depend on what is still pinned.
+    const sample: [string, string, string][] = [
+      ['archie-breathe', '7s', 'sample'],
+      ['archie-hop', '400ms', 'sample'],
+    ]
+    expect(rawDeclarations(inside('animation: archie-hop 400ms var(--ease-standard) 1'), sample)).toHaveLength(0)
+    expect(rawDeclarations(inside('animation: archie-hop 900ms'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-breathe-bust 7s'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-breathe 7s ease-in-out infinite'), sample)).toHaveLength(0)
+    expect(rawDeclarations(inside('animation: archie-hop 400ms, archie-wave 400ms'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation:\n    archie-hop\n    900ms;'), sample)).toHaveLength(1)
+
+    // Since Task 2 the hop and the breath take their time from tokens: no longer exceptions.
     const pinned = LEGACY_RAW_DURATION
-    expect(rawDeclarations(inside('animation: archie-hop 400ms var(--ease-standard) 1'), pinned)).toHaveLength(0)
-    expect(rawDeclarations(inside('animation: archie-hop 900ms'), pinned)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation: archie-breathe-bust 7s'), pinned)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation: archie-breathe 7s ease-in-out infinite'), pinned)).toHaveLength(0)
-    expect(rawDeclarations(inside('animation: archie-hop 400ms, archie-wave 400ms'), pinned)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation:\n    archie-hop\n    900ms;'), pinned)).toHaveLength(1)
+    expect(pinned.map(([n]) => n)).not.toContain('archie-hop')
+    expect(pinned.map(([n]) => n)).not.toContain('archie-breathe')
+    expect(rawDeclarations(inside('animation: archie-hop 400ms var(--ease-standard) 1'), pinned)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: archie-breathe 7s ease-in-out infinite'), pinned)).toHaveLength(1)
 
     const files = CSS.filter((file) => ['archie/archie.css', 'ui/motion.css'].includes(file.name))
     expect(files.map((file) => file.name)).toContain('archie/archie.css')
@@ -224,6 +234,11 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     for (const [animation, time] of LEGACY_RAW_DURATION) {
       expect(declarations.some((decl) => token(animation).test(decl) && decl.includes(time))).toBe(true)
     }
+  })
+
+  it('the gestures of Archi are the first to use --duration-ceremony', () => {
+    const archie = CSS.find((file) => file.name === 'archie/archie.css')?.css ?? ''
+    expect(archie).toContain('var(--duration-ceremony)')
   })
 
   it('Element.animate stays in the two files that already use it', () => {

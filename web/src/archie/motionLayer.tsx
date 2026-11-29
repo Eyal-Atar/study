@@ -91,7 +91,47 @@ const SPROUTS = [
   [89.6, 75.2, 40, 3.8],
 ] as const
 
-function Statics({ mood }: { mood: ArchieMood }): ReactNode {
+function InkLine({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 100 30" className={className}>
+      <path
+        d="M4 20C18 4 26 26 40 12S62 6 70 18S88 22 96 10"
+        fill="none"
+        stroke="#5a3d22"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        pathLength={100}
+      />
+    </svg>
+  )
+}
+
+// thinking (S41): three dots of a thought rising beside the head of flow, each bigger than the
+// one before, in the tan of his paper. [left, top, width in units], percent of the frame of flow.
+const THOUGHT = [
+  [53, 15, 2.2],
+  [58.5, 9, 3],
+  [65, 2.5, 4],
+] as const
+const THOUGHT_PAPER = '#c9a77c'
+
+// The last dot ends last (archie.css): its animationend is the end of the gesture, so it is marked.
+function Thought() {
+  return (
+    <span data-part="thought" className="archie-thought">
+      {THOUGHT.map(([x, y, size], i) => (
+        <span
+          key={i}
+          data-thought={i === THOUGHT.length - 1 ? 'last' : undefined}
+          className="archie-paper"
+          style={at(x, y, units(size), { backgroundColor: THOUGHT_PAPER })}
+        />
+      ))}
+    </span>
+  )
+}
+
+function Statics({ mood, pace }: { mood: ArchieMood; pace?: 'work' }): ReactNode {
   switch (mood) {
     case 'intentions':
       return SPROUTS.map(([x, y, r, size], i) => (
@@ -118,18 +158,13 @@ function Statics({ mood }: { mood: ArchieMood }): ReactNode {
         </>
       )
     case 'wisdom':
-      // An ink line being written on the scroll, near the brush tip.
+      // An ink line being written on the scroll, near the brush tip. At the pace of work (S41) a
+      // second, shorter line follows it lower on the scroll.
       return (
-        <svg viewBox="0 0 100 30" className="archie-ink">
-          <path
-            d="M4 20C18 4 26 26 40 12S62 6 70 18S88 22 96 10"
-            fill="none"
-            stroke="#5a3d22"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            pathLength={100}
-          />
-        </svg>
+        <>
+          <InkLine className="archie-ink" />
+          {pace === 'work' && <InkLine className="archie-ink archie-ink--second" />}
+        </>
       )
     case 'flow':
       // The willow leaves hung from the branch above him, and the branch was painted on the
@@ -165,9 +200,15 @@ export function MotionLayer({
   playing,
   particles,
   onParticleDone,
+  pace,
+  thought = false,
 }: {
   mood: ArchieMood
   playing: boolean
+  // 'work': the ink of wisdom at the pace of work (two lines, each written in half the time).
+  pace?: 'work'
+  // The dots of a thought, for as long as the gesture plays (Archie.tsx takes them away).
+  thought?: boolean
   particles: readonly Particle[]
   onParticleDone: (id: number) => void
 }) {
@@ -177,9 +218,11 @@ export function MotionLayer({
       data-part="motion"
       data-mood={mood}
       data-playing={playing ? '' : undefined}
+      data-pace={pace}
       className="archie-fx pointer-events-none absolute inset-0"
     >
-      <Statics mood={mood} />
+      <Statics mood={mood} pace={pace} />
+      {thought && <Thought />}
       <div data-part="particles">
         {particles.map((particle) => (
           <ParticleView key={particle.id} particle={particle} onDone={onParticleDone} />

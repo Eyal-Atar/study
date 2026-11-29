@@ -42,7 +42,7 @@
     transform-origin: 50% 100%;
   }
   .archie-frame > img.archie-breathe {
-    animation: archie-breathe 7s ease-in-out infinite;
+    animation: archie-breathe var(--duration-breath) ease-in-out infinite;
   }
 
   .archie-fx > *,
@@ -133,6 +133,12 @@
     stroke-dashoffset: 100;
     animation: archie-ink 6s linear infinite;
   }
+  /* The second line, when he writes at the pace of work (S41): shorter, lower on the scroll. */
+  .archie-ink--second {
+    left: 47%;
+    top: 74%;
+    width: calc(8 * var(--archie-u));
+  }
 
   /* --- The particles ---------------------------------------------------------------------- */
 
@@ -184,7 +190,7 @@
 
   /* The entrance of S33 (entrance="hop"): the whole frame rises 6px and lands, once. */
   .archie-frame.archie-hop {
-    animation: archie-hop 400ms var(--ease-standard) 1;
+    animation: archie-hop var(--duration-gesture) var(--ease-standard) 1;
   }
   @keyframes archie-hop {
     0%,
@@ -358,6 +364,154 @@
     100% {
       transform: scale(1.9);
       opacity: 0;
+    }
+  }
+
+  /* S41: the six states. Everything here is for whoever did not ask the system for less motion. */
+
+  /* How far he leans in a wave: less the bigger he stands, so the head travels about the same. */
+  .archie-frame[data-size='card'] {
+    --archie-wave: 3deg;
+  }
+  .archie-frame[data-size='scene'] {
+    --archie-wave: 1.5deg;
+  }
+  .archie-avatar {
+    --archie-wave: 4deg;
+  }
+
+  /* The dots of a thought, beside his head (flow): placed by percent of the frame, like every
+     piece of the layer. Invisible until they play. */
+  .archie-thought {
+    inset: 0;
+  }
+  .archie-thought > span {
+    position: absolute;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* idle, for an avatar that asks for it (the anchor): the bust breathes inside its mask. */
+    .archie-avatar > img.archie-breathe-bust {
+      animation: archie-breathe-bust var(--duration-breath) ease-in-out infinite;
+    }
+
+    /* wave: a figure cut with no scenery (joy, eureka) leans to each side twice, its base on the
+       line it stands on; an avatar tilts its head. The first 16% is still: a sheet has landed. */
+    .archie-frame.archie-wave {
+      transform-origin: 50% 100%;
+      animation: archie-wave var(--duration-ceremony) ease-in-out 1;
+    }
+    .archie-avatar > img.archie-wave {
+      animation: archie-nod var(--duration-ceremony) ease-in-out 1;
+    }
+    .archie-avatar > img.archie-breathe-bust.archie-wave {
+      animation:
+        archie-breathe-bust var(--duration-breath) ease-in-out infinite,
+        archie-nod var(--duration-ceremony) ease-in-out 1;
+    }
+
+    /* tea: one deep breath over the cup, from the mat up. */
+    .archie-frame.archie-sip {
+      transform-origin: 50% 100%;
+      animation: archie-sip var(--duration-ceremony) ease-in-out 1;
+    }
+
+    /* thinking: three dots rise one after the other, and all are gone by --duration-ceremony. */
+    .archie-thought > span {
+      animation: archie-thought calc(var(--duration-ceremony) * 0.6) var(--ease-standard) 1 both;
+    }
+    .archie-thought > span:nth-child(1) {
+      animation-delay: var(--duration-slow);
+    }
+    .archie-thought > span:nth-child(2) {
+      animation-delay: calc(var(--duration-slow) * 1.75);
+    }
+    .archie-thought > span:nth-child(3) {
+      animation-delay: calc(var(--duration-slow) * 2.5);
+    }
+
+    /* writing, at work: each line is written in half the time, and a second line follows the first. */
+    .archie-fx[data-pace='work'] .archie-ink path {
+      animation-duration: calc(var(--duration-ceremony) * 2);
+    }
+    .archie-fx[data-pace='work'] .archie-ink--second path {
+      animation-delay: var(--duration-ceremony);
+    }
+
+    @keyframes archie-breathe-bust {
+      0%,
+      100% {
+        scale: 1;
+      }
+      50% {
+        scale: 1.03;
+      }
+    }
+    @keyframes archie-wave {
+      0%,
+      16%,
+      100% {
+        transform: skewX(0deg);
+      }
+      30% {
+        transform: skewX(calc(var(--archie-wave) * -1));
+      }
+      46% {
+        transform: skewX(calc(var(--archie-wave) * 0.8));
+      }
+      62% {
+        transform: skewX(calc(var(--archie-wave) * -0.6));
+      }
+      78% {
+        transform: skewX(calc(var(--archie-wave) * 0.3));
+      }
+    }
+    @keyframes archie-nod {
+      0%,
+      16%,
+      100% {
+        rotate: 0deg;
+      }
+      30% {
+        rotate: calc(var(--archie-wave) * -1);
+      }
+      46% {
+        rotate: calc(var(--archie-wave) * 0.8);
+      }
+      62% {
+        rotate: calc(var(--archie-wave) * -0.6);
+      }
+      78% {
+        rotate: calc(var(--archie-wave) * 0.3);
+      }
+    }
+    @keyframes archie-sip {
+      0%,
+      16%,
+      100% {
+        scale: 1;
+      }
+      55% {
+        scale: 1.025;
+      }
+    }
+    @keyframes archie-thought {
+      0% {
+        opacity: 0;
+        scale: 0.4;
+      }
+      20%,
+      70% {
+        opacity: 1;
+        scale: 1;
+      }
+      100% {
+        opacity: 0;
+        scale: 1;
+      }
     }
   }
 

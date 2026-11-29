@@ -100,6 +100,13 @@ const SMOKE = ['#8f8780', '#a69e96', '#7a726c'] as const
 const STEAM = 'rgba(226, 205, 194, 0.95)'
 const PETALS = ['#e7a7b4', '#ecb4bf', '#d98a9a', '#b0683c'] as const
 
+// --duration-ceremony of index.css, for the one puff of the sip (a particle's duration is set from here).
+export const CEREMONY_MS = 1500
+
+// The sip (S41): one fuller curl of steam from the cup in his hands.
+export const sipPuff = (): Spawn =>
+  curl('steam', STEAM, 49.9, 30, 5, CEREMONY_MS, { dx: 0, dy: -9, r: 0, from: 1.1, peak: 0.9, scaleFrom: 0.5, scaleTo: 1.3 })
+
 export const EMITTERS: Record<ArchieMood, readonly Emitter[]> = {
   intentions: [
     // Water drops from the end of the spout into the open book in the pot. The water of the
