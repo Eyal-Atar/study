@@ -84,11 +84,12 @@ export function Sidebar({
             <span className="mt-1 block text-small font-normal text-ink-muted">{en.today.noBlocksToday}</span>
           ) : null}
         </ArchiSays>
-        {next !== undefined ? <NextCard block={next} tz={tz} onDefer={onDefer} readOnly={readOnly} /> : null}
+        {next !== undefined ? <NextCard block={next} tz={tz} today={today} onDefer={onDefer} readOnly={readOnly} /> : null}
         {later !== undefined ? (
           <NextCard
             block={later}
             tz={tz}
+            today={today}
             when={en.today.nextAt(dayLabel(later.study_date, today), formatTime(later.starts_at, tz))}
             onDefer={onDefer}
             readOnly={readOnly}
