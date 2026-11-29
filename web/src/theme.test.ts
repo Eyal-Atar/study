@@ -155,7 +155,7 @@ const COLOR_NAMES = [
     'field', 'sky-from', 'sky-to', 'sky', 'now',
     'now-text', 'danger', 'danger-soft', 'success', 'success-soft', 'warning', 'warning-soft', 'inverse',
     'on-inverse', 'inverse-action', 'inverse-success', 'inverse-danger',
-    ...EXAM.flatMap((n) => [`exam-${n}`, `exam-${n}-soft`, `exam-${n}-line`]),
+    ...EXAM.flatMap((n) => [`exam-${n}`, `exam-${n}-soft`, `exam-${n}-line`, `exam-${n}-bar`, `exam-${n}-bar-line`]),
     'busy', 'busy-soft', 'busy-line', 'scrim', 'track', 'pebble',
 ]
 
@@ -582,5 +582,24 @@ describe('dusk: the rules outside the block', () => {
     const lines = css.split('\n').filter((l) => l.includes('radial-gradient'))
     expect(lines.length).toBeGreaterThan(0)
     for (const l of lines) expect(l.startsWith(":root[data-theme='dusk'] body")).toBe(true)
+  })
+})
+
+// The planned bar of the exam timeline (S56 Task 2): by day it is the soft fill and the line it was,
+// so the day does not change; in the evening the soft fill was nearly the surface, so the bar is the
+// line colour with the strong colour as its border.
+describe('the planned bar of the exam timeline', () => {
+  it.each(EXAM)('by day exam-%s-bar is exam-%s-soft and its bar-line is exam-%s-line', (n) => {
+    expect(color(`exam-${n}-bar`)).toBe(color(`exam-${n}-soft`))
+    expect(color(`exam-${n}-bar-line`)).toBe(color(`exam-${n}-line`))
+  })
+
+  it.each(EXAM)('in the evening exam-%s-bar is the evening line and its bar-line the strong colour', (n) => {
+    expect(duskColor(`exam-${n}-bar`)).toBe(duskColor(`exam-${n}-line`))
+    expect(duskColor(`exam-${n}-bar-line`)).toBe(duskColor(`exam-${n}`))
+  })
+
+  it.each(EXAM)('in the evening the bar-line of exam-%s stands 3:1 on surface (part of a component)', (n) => {
+    expect(contrast(duskColor(`exam-${n}-bar-line`), duskColor('surface'))).toBeGreaterThanOrEqual(3)
   })
 })

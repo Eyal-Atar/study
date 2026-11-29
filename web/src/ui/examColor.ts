@@ -17,6 +17,8 @@ export interface ExamColorClasses {
   borderStrong: string
   /** The strong colour as an SVG fill. */
   fill: string
+  /** The planned bar of the exam timeline: the soft fill by day, a brighter one in Dusk. */
+  bar: string
 }
 
 const TABLE: readonly ExamColorClasses[] = [
@@ -27,6 +29,7 @@ const TABLE: readonly ExamColorClasses[] = [
     line: 'border-exam-0-line',
     borderStrong: 'border-exam-0',
     fill: 'fill-exam-0',
+    bar: 'bg-exam-0-bar border-exam-0-bar-line',
   },
   {
     solid: 'bg-exam-1',
@@ -35,6 +38,7 @@ const TABLE: readonly ExamColorClasses[] = [
     line: 'border-exam-1-line',
     borderStrong: 'border-exam-1',
     fill: 'fill-exam-1',
+    bar: 'bg-exam-1-bar border-exam-1-bar-line',
   },
   {
     solid: 'bg-exam-2',
@@ -43,6 +47,7 @@ const TABLE: readonly ExamColorClasses[] = [
     line: 'border-exam-2-line',
     borderStrong: 'border-exam-2',
     fill: 'fill-exam-2',
+    bar: 'bg-exam-2-bar border-exam-2-bar-line',
   },
   {
     solid: 'bg-exam-3',
@@ -51,6 +56,7 @@ const TABLE: readonly ExamColorClasses[] = [
     line: 'border-exam-3-line',
     borderStrong: 'border-exam-3',
     fill: 'fill-exam-3',
+    bar: 'bg-exam-3-bar border-exam-3-bar-line',
   },
   {
     solid: 'bg-exam-4',
@@ -59,6 +65,7 @@ const TABLE: readonly ExamColorClasses[] = [
     line: 'border-exam-4-line',
     borderStrong: 'border-exam-4',
     fill: 'fill-exam-4',
+    bar: 'bg-exam-4-bar border-exam-4-bar-line',
   },
   {
     solid: 'bg-exam-5',
@@ -67,6 +74,7 @@ const TABLE: readonly ExamColorClasses[] = [
     line: 'border-exam-5-line',
     borderStrong: 'border-exam-5',
     fill: 'fill-exam-5',
+    bar: 'bg-exam-5-bar border-exam-5-bar-line',
   },
   {
     solid: 'bg-exam-6',
@@ -75,6 +83,7 @@ const TABLE: readonly ExamColorClasses[] = [
     line: 'border-exam-6-line',
     borderStrong: 'border-exam-6',
     fill: 'fill-exam-6',
+    bar: 'bg-exam-6-bar border-exam-6-bar-line',
   },
   {
     solid: 'bg-exam-7',
@@ -83,6 +92,7 @@ const TABLE: readonly ExamColorClasses[] = [
     line: 'border-exam-7-line',
     borderStrong: 'border-exam-7',
     fill: 'fill-exam-7',
+    bar: 'bg-exam-7-bar border-exam-7-bar-line',
   },
 ]
 

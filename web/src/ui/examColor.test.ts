@@ -19,6 +19,7 @@ describe('examColor', () => {
       line: `border-exam-${String(n)}-line`,
       borderStrong: `border-exam-${String(n)}`,
       fill: `fill-exam-${String(n)}`,
+      bar: `bg-exam-${String(n)}-bar border-exam-${String(n)}-bar-line`,
     })
   })
 

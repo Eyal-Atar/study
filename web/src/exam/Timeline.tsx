@@ -41,7 +41,7 @@ function dayLabel(info: DayInfo): string {
 }
 
 function Day({ info, max, colour }: { info: DayInfo; max: number; colour: ReturnType<typeof examColor> }) {
-  const planned = cx(PLANNED_BASE, colour.soft, colour.line)
+  const planned = cx(PLANNED_BASE, colour.bar)
   const plannedPx = info.planned === 0 ? 0 : Math.max(BAR_MIN_PX, Math.round((info.planned / max) * BAR_MAX_PX))
   const donePx = info.planned === 0 ? 0 : Math.round((info.done / info.planned) * plannedPx)
   return (
@@ -84,7 +84,7 @@ function Legend({ colour }: { colour: ReturnType<typeof examColor> }) {
   return (
     <span aria-hidden="true" data-legend="" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-muted">
       <span className={item}>
-        <span className={cx('size-3 rounded-badge', PLANNED_BASE, colour.soft, colour.line)} />
+        <span className={cx('size-3 rounded-badge', PLANNED_BASE, colour.bar)} />
         {t.legendPlanned}
       </span>
       <span className={item}>

@@ -178,6 +178,23 @@
   --color-exam-7: #7a5236;
   --color-exam-7-soft: #f1e6dc;
   --color-exam-7-line: #d2b49c;
+  /* The planned bar of the exam timeline: the soft fill by day, a brighter one in Dusk. */
+  --color-exam-0-bar: #eef0d9;
+  --color-exam-0-bar-line: #c9cf9c;
+  --color-exam-1-bar: #f8e6dc;
+  --color-exam-1-bar-line: #e8b79d;
+  --color-exam-2-bar: #e2ebf2;
+  --color-exam-2-bar-line: #a9c0d2;
+  --color-exam-3-bar: #f1e3ec;
+  --color-exam-3-bar-line: #d2aec6;
+  --color-exam-4-bar: #f7ecd2;
+  --color-exam-4-bar-line: #e2c78a;
+  --color-exam-5-bar: #dcefe9;
+  --color-exam-5-bar-line: #9dcdc0;
+  --color-exam-6-bar: #f7e2e6;
+  --color-exam-6-bar-line: #e2aab5;
+  --color-exam-7-bar: #f1e6dc;
+  --color-exam-7-bar-line: #d2b49c;
 
   /* Busy time: a time the user is not free (a commitment, an event from the calendar), not a task.
      The calendar scope draws it hatched, beside the blocks. -soft is its fill, a neutral stone
@@ -387,6 +404,23 @@
   --color-exam-7: #d0a682;
   --color-exam-7-soft: #33261c;
   --color-exam-7-line: #574131;
+  /* The planned bar of the exam timeline: the soft fill by day, a brighter one in Dusk. */
+  --color-exam-0-bar: #4a5128;
+  --color-exam-0-bar-line: #b5c36e;
+  --color-exam-1-bar: #63392a;
+  --color-exam-1-bar-line: #e8946d;
+  --color-exam-2-bar: #34495b;
+  --color-exam-2-bar-line: #94b6d1;
+  --color-exam-3-bar: #573a4e;
+  --color-exam-3-bar-line: #cf9cc0;
+  --color-exam-4-bar: #5c4a1f;
+  --color-exam-4-bar-line: #dcb558;
+  --color-exam-5-bar: #2a5249;
+  --color-exam-5-bar-line: #7cc6b3;
+  --color-exam-6-bar: #633844;
+  --color-exam-6-bar-line: #e494a5;
+  --color-exam-7-bar: #574131;
+  --color-exam-7-bar-line: #d0a682;
 
   /* Behind a dialog: nearly black and heavier, because the page is dark already. */
   --color-scrim: #080604;

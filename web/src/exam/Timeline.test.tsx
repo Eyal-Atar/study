@@ -66,7 +66,7 @@ describe('Timeline', () => {
     show()
     const today = dayItem(TODAY)
     const planned = today.querySelector('[data-mark="planned"]')
-    expect(planned).toHaveClass('border', COLOR.soft, COLOR.line, 'justify-end')
+    expect(planned).toHaveClass('border', COLOR.bar, 'justify-end')
     const done = planned?.querySelector('[data-mark="done"]')
     expect(done).toHaveClass('bg-success')
     // 45 of 90 minutes: half of the bar.
@@ -114,7 +114,7 @@ describe('Timeline', () => {
     ])
     // Each word has its sign beside it: two swatches and two icons.
     expect(legend?.querySelectorAll('svg')).toHaveLength(2)
-    expect(legend?.querySelector(`.${COLOR.line}`)).not.toBeNull()
+    expect(legend?.querySelector(`.${COLOR.bar.split(' ').join('.')}`)).not.toBeNull()
     expect(legend?.querySelector('.bg-success')).not.toBeNull()
   })
 
