@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApi } from '../api/ApiContext'
 import { ApiError } from '../api/client'
 import { boardKey, useBoardUserId } from '../board/api'
@@ -7,7 +7,7 @@ import { en } from '../i18n/en'
 import { useReadOnly } from '../offline/useReadOnly'
 import { progressKey } from '../progress/api'
 import { useToast } from '../ui/useToast'
-import { readPending, removePending, usePendingCount } from './pendingDone'
+import { applyPending, readPending, removePending, usePendingCount } from './pendingDone'
 
 // Sends the Done presses kept on the device without a network (S56 Task 11), once writes work again:
 // a network and a session. One at a time and in order; the server's complete is idempotent, and a
@@ -27,6 +27,23 @@ export function PendingDoneSync() {
   // while the run was still going and so was skipped.
   const again = useRef(false)
   const [tick, setTick] = useState(0)
+  // Whose session it is now: a run started for one user stops when another takes over.
+  const currentUser = useRef(userId)
+  useLayoutEffect(() => {
+    currentUser.current = userId
+  }, [userId])
+
+  // While a Done waits, the board shows it done: what the cache holds now (a restored snapshot,
+  // before the first paint) and every board answer that lands before the queue is sent.
+  useLayoutEffect(() => {
+    if (userId === null || count === 0) return
+    applyPending(queryClient, userId)
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'success') return
+      const key = (event.query as { queryKey: readonly unknown[] }).queryKey
+      if (key[0] === 'board' && key[1] === userId) applyPending(queryClient, userId)
+    })
+  }, [userId, count, queryClient])
 
   useEffect(() => {
     if (running.current) {
@@ -40,6 +57,7 @@ export function PendingDoneSync() {
       let sent = 0
       try {
         for (const { blockId } of readPending(userId)) {
+          if (currentUser.current !== userId) break
           try {
             await api.post(`/blocks/${encodeURIComponent(blockId)}/complete`)
             sent += 1
@@ -47,11 +65,13 @@ export function PendingDoneSync() {
             if (!(error instanceof ApiError && error.code === 'not_found')) break
           }
           removePending(userId, blockId)
+          if (currentUser.current !== userId) break
         }
       } finally {
         running.current = false
       }
-      if (sent > 0) {
+      // Another user's cache and screen now: nothing of this run is theirs to hear about.
+      if (sent > 0 && currentUser.current === userId) {
         void queryClient.invalidateQueries({ queryKey: boardKey(userId) })
         void queryClient.invalidateQueries({ queryKey: progressKey(userId) })
         toast.show({ text: en.offline.doneSent(sent), tone: 'success' })

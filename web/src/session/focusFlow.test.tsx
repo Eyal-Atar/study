@@ -290,4 +290,42 @@ describe('Done on the focus screen without a network (S56 Task 11)', () => {
     expect(readPending(USER_ID)).toEqual([])
     expect(state.blocks.find((b) => b.id === RUNNING.id)?.status).toBe('done')
   })
+
+  it('started offline (auth offline, the snapshot restored): Done, then another refresh offline, and the block is still done', async () => {
+    // A visit with a network: the calendar is saved on the device, and a focus is started.
+    const first = open()
+    await user.click(await runningBlock())
+    await user.click((await sheet()).getByRole('button', { name: en.focus.startLabel(blockName(RUNNING)) }))
+    await heading(RUNNING)
+    act(() => {
+      vi.advanceTimersByTime(WRITE_DELAY_MS)
+    })
+    first.unmount()
+
+    // Refresh without a network: the token cannot be refreshed, auth is 'offline', and the snapshot
+    // is not written while it is.
+    onlineManager.setOnline(false)
+    const offlineAuth = () => createFakeAuth(null)
+    let queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    expect(restoreSnapshot(queryClient)).toBe(USER_ID)
+    const second = renderRoute(focusPath(RUNNING.id), { auth: offlineAuth(), api: first.fake.api, queryClient })
+    await heading(RUNNING)
+    await user.click(screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) }))
+    await waitFor(() => {
+      expect(second.router.state.location.pathname).toBe('/calendar')
+    })
+    act(() => {
+      vi.advanceTimersByTime(WRITE_DELAY_MS)
+    })
+    second.unmount()
+
+    // And again, still without a network.
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    expect(restoreSnapshot(queryClient)).toBe(USER_ID)
+    renderRoute('/calendar', { auth: offlineAuth(), api: first.fake.api, queryClient })
+    expect(await screen.findAllByRole('button', { name: en.board.uncompleteLabel(blockName(RUNNING)) })).not.toHaveLength(0)
+    expect(queryClient.getQueryData<Today>(todayKey(USER_ID))?.blocks.find((b) => b.id === RUNNING.id)?.status).toBe('done')
+    expect(readPending(USER_ID).map((i) => i.blockId)).toEqual([RUNNING.id])
+    expect(first.fake.calls('POST')).toEqual([])
+  })
 })

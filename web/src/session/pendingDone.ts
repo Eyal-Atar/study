@@ -1,5 +1,8 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useSyncExternalStore } from 'react'
-import { useBoardUserId } from '../board/api'
+import { replaceBlock } from '../board/actions'
+import { boardKey, useBoardUserId } from '../board/api'
+import type { Block } from '../board/types'
 
 // The one write that waits for the network (S56, Eyal's decision of 29.11): Done on the focus screen
 // without a network is kept here, on the device, and PendingDoneSync sends it once the connection is
@@ -113,6 +116,28 @@ export function clearPending(userId: string, storage: Pick<Storage, 'removeItem'
     // Nothing was written there either: every write to it failed into memory.
   }
   notify()
+}
+
+function markDone(block: Block): Block {
+  return { ...block, status: 'done', state: 'done' }
+}
+
+// Every board answer in the cache shows the waiting blocks done: a snapshot restored while auth is
+// offline (when no snapshot is written, so the Done in it is still planned), and a today or plan
+// answer that comes before the queue is sent. Only a query with a waiting block not yet done is
+// written, so calling it from a cache listener does not loop; its time stays, so its staleness does.
+export function applyPending(client: QueryClient, userId: string): void {
+  const waiting = new Set(readPending(userId).map((i) => i.blockId))
+  if (waiting.size === 0) return
+  for (const query of client.getQueryCache().findAll({ queryKey: boardKey(userId) })) {
+    const before: unknown = query.state.data
+    if (typeof before !== 'object' || before === null || !Array.isArray((before as { blocks?: unknown }).blocks)) continue
+    let data = before
+    for (const block of (before as { blocks: Block[] }).blocks) {
+      if (waiting.has(block.id) && block.status !== 'done') data = replaceBlock(data, block.id, markDone) as object
+    }
+    if (data !== before) client.setQueryData(query.queryKey, data, { updatedAt: query.state.dataUpdatedAt })
+  }
 }
 
 // How many Done presses of the signed-in user wait for the network; follows other tabs too.

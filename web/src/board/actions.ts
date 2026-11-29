@@ -123,10 +123,10 @@ function minutesIf(block: Block, status: Block['status']): number {
   return block.status === status ? blockMinutes(block) : 0
 }
 
-// One board answer with the block `id` replaced by `next(block)`. In "today" its minutes move with
+// One board answer with the block `id` replaced by `next(block)` (also the Done queue's, session/pendingDone.ts). In "today" its minutes move with
 // it: out of planned or done by what it was, into them by what it is now. The change is relative,
 // so the totals stay right whatever else changed in the cache in between.
-function replaceBlock(data: unknown, id: string, next: (block: Block) => Block): unknown {
+export function replaceBlock(data: unknown, id: string, next: (block: Block) => Block): unknown {
   if (!hasBlocks(data)) return data
   const index = data.blocks.findIndex((b) => b.id === id)
   const before = data.blocks[index]

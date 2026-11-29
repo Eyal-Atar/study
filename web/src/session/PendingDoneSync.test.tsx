@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiContext } from '../api/ApiContext'
 import { ApiError } from '../api/client'
 import { AuthContext, type AuthState } from '../auth/AuthContext'
-import { boardKey } from '../board/api'
+import { boardKey, planKey, todayKey } from '../board/api'
+import type { Plan, Today } from '../board/types'
 import { en } from '../i18n/en'
 import { progressKey } from '../progress/api'
 import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
 import { fakeSession } from '../test/fakeAuth'
+import { makeBlock, makePlan, makeToday } from '../test/boardFixtures'
 import { ToastProvider, ToastRegion } from '../ui/toast'
 import { addPending, readPending } from './pendingDone'
 import { PendingDoneSync } from './PendingDoneSync'
@@ -219,5 +221,92 @@ describe('PendingDoneSync', () => {
     expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
     expect(fake.calls('POST')).toHaveLength(1)
     expect(readPending(UID)).toEqual([])
+  })
+
+  it('stops when the user changes during a run: nothing more is sent, no toast, the rest stays in the queue', async () => {
+    onlineManager.setOnline(false)
+    addPending(UID, 'b1', 1)
+    addPending(UID, 'b2', 2)
+    let release: () => void = () => undefined
+    const fake = createFakeApi().on(
+      { method: 'POST', path: COMPLETE },
+      () =>
+        new Promise((resolve) => {
+          release = () => {
+            resolve({})
+          }
+        }),
+    )
+    const { setAuth } = harness(fake)
+    setOnline(true)
+    await waitFor(() => {
+      expect(fake.calls('POST')).toHaveLength(1)
+    })
+
+    setAuth({ status: 'signed_in', session: fakeSession({ id: 'user-b' }) })
+    await act(async () => {
+      release()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(fake.calls('POST')).toHaveLength(1)
+    expect(readPending(UID).map((i) => i.blockId)).toEqual(['b2'])
+    expect(screen.queryByText(en.offline.doneSent(1))).not.toBeInTheDocument()
+  })
+})
+
+describe('PendingDoneSync, the board while a Done waits (fix round 1)', () => {
+  const B1 = makeBlock({ id: 'b1', status: 'planned', state: 'upcoming' })
+  const B2 = makeBlock({ id: 'b2', status: 'planned', state: 'upcoming' })
+
+  it('marks the waiting block done in what the cache already holds (a restored snapshot)', () => {
+    onlineManager.setOnline(false)
+    addPending(UID, 'b1', 1)
+    const fake = fakeServer()
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(todayKey(UID), makeToday([B1, B2], { planned_minutes: 120, done_minutes: 0 }))
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ApiContext value={fake.api}>
+          <AuthContext value={{ status: 'offline', userId: UID, signInWithGoogle: () => Promise.resolve(), signOut: () => Promise.resolve() }}>
+            <ToastProvider>
+              <PendingDoneSync />
+            </ToastProvider>
+          </AuthContext>
+        </ApiContext>
+      </QueryClientProvider>,
+    )
+
+    const today = queryClient.getQueryData<Today>(todayKey(UID))
+    expect(today?.blocks.find((b) => b.id === 'b1')).toMatchObject({ status: 'done', state: 'done' })
+    expect(today?.blocks.find((b) => b.id === 'b2')).toMatchObject({ status: 'planned' })
+    expect(today?.done_minutes).toBe(60)
+    expect(today?.planned_minutes).toBe(60)
+  })
+
+  it('marks it done in a today or plan answer that comes before the queue is sent (no flash back to planned)', () => {
+    onlineManager.setOnline(false)
+    addPending(UID, 'b1', 1)
+    const { queryClient } = harness(fakeServer())
+
+    act(() => {
+      queryClient.setQueryData(todayKey(UID), makeToday([B1, B2]))
+      queryClient.setQueryData(planKey(UID, '2026-11-24', '2026-11-30'), makePlan([B1, B2]))
+    })
+    expect(queryClient.getQueryData<Today>(todayKey(UID))?.blocks.find((b) => b.id === 'b1')?.status).toBe('done')
+    expect(queryClient.getQueryData<Plan>(planKey(UID, '2026-11-24', '2026-11-30'))?.blocks.find((b) => b.id === 'b1')?.status).toBe(
+      'done',
+    )
+    expect(queryClient.getQueryData<Plan>(planKey(UID, '2026-11-24', '2026-11-30'))?.blocks.find((b) => b.id === 'b2')?.status).toBe(
+      'planned',
+    )
+  })
+
+  it('leaves the board alone once nothing waits', () => {
+    const { queryClient } = harness(createFakeApi())
+    act(() => {
+      queryClient.setQueryData(todayKey(UID), makeToday([B1]))
+    })
+    expect(queryClient.getQueryData<Today>(todayKey(UID))?.blocks[0]?.status).toBe('planned')
   })
 })
