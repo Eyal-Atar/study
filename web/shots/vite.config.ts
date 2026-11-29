@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { PRODUCT_NAME } from '../src/product.ts'
 import { fillThemeBoot } from '../src/theme/themeBoot.ts'
+import { SHOTS_PORT } from './port.ts'
 
 // The build of the screenshot machine: the real routes and stylesheet (web/src) over fake auth, API and
 // storage (shots/app). Not part of the product build: web/vite.config.ts never sees this folder.
@@ -40,5 +41,5 @@ export default defineConfig({
     emptyOutDir: true,
     chunkSizeWarningLimit: 5000,
   },
-  preview: { host: '127.0.0.1', port: Number(process.env.SHOTS_PORT ?? 4258), strictPort: true },
+  preview: { host: '127.0.0.1', port: SHOTS_PORT, strictPort: true },
 })

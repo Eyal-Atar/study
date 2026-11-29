@@ -3,7 +3,7 @@ import { parseArgs } from './args.ts'
 
 describe('parseArgs', () => {
   it('shoots every theme and viewport with four workers by default', () => {
-    expect(parseArgs([])).toEqual({ match: '', theme: 'both', viewport: 'both', build: true, workers: 4 })
+    expect(parseArgs([])).toEqual({ match: '', theme: 'both', viewport: 'both', build: true, workers: 4, grey: false })
   })
 
   it('reads a theme and a part of a scene id', () => {
@@ -12,6 +12,10 @@ describe('parseArgs', () => {
 
   it('reads the viewport, --no-build and the workers', () => {
     expect(parseArgs(['--viewport', 'phone', '--no-build', '--workers', '2'])).toMatchObject({ viewport: 'phone', build: false, workers: 2 })
+  })
+
+  it('reads --grey', () => {
+    expect(parseArgs(['--grey'])).toMatchObject({ grey: true })
   })
 
   it('refuses a theme it does not know', () => {

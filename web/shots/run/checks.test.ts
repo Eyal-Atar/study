@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import type { TargetFact, TextFact } from './inPage.ts'
+import { consoleVerdict, offScaleText, overflowOf, smallTargets } from './checks.ts'
+
+const target = (over: Partial<TargetFact>): TargetFact => ({
+  desc: 'button.x "Go"',
+  w: 44,
+  h: 44,
+  pseudo: [],
+  label: null,
+  inline: false,
+  disabled: false,
+  ...over,
+})
+const text = (size: number, family = 'Rubik', weight = 400): TextFact => ({ desc: `p "t${String(size)}"`, size, family, weight })
+
+describe('smallTargets', () => {
+  it('flags a 40x40 button', () => {
+    const { small } = smallTargets([target({ w: 40, h: 40 })])
+    expect(small).toHaveLength(1)
+    expect(small[0]).toMatchObject({ w: 40, h: 40, disabled: false })
+  })
+
+  it('counts a pseudo-element of 44x44 on a 24x24 button as the target', () => {
+    expect(smallTargets([target({ w: 24, h: 24, pseudo: [{ w: 44, h: 44 }] })]).small).toHaveLength(0)
+  })
+
+  it('counts the label of a 1x1 checkbox', () => {
+    expect(smallTargets([target({ w: 1, h: 1, label: { w: 300, h: 48 } })]).small).toHaveLength(0)
+  })
+
+  it('takes the larger size on each axis separately', () => {
+    const { small } = smallTargets([target({ w: 24, h: 24, pseudo: [{ w: 44, h: 10 }] })])
+    expect(small[0]).toMatchObject({ w: 44, h: 24 })
+  })
+
+  it('lists an inline link of 20px apart, not as small', () => {
+    const result = smallTargets([target({ w: 80, h: 20, inline: true })])
+    expect(result.small).toHaveLength(0)
+    expect(result.inline).toHaveLength(1)
+  })
+
+  it('counts a disabled target and marks it', () => {
+    expect(smallTargets([target({ w: 30, h: 30, disabled: true })]).small[0]?.disabled).toBe(true)
+  })
+})
+
+describe('offScaleText', () => {
+  it('flags 13.5px', () => {
+    expect(offScaleText([text(13.5)])).toEqual([{ size: 13.5, count: 1, examples: ['p "t13.5"'] }])
+  })
+
+  it('accepts the scale and rounds to 0.1px', () => {
+    expect(offScaleText([12, 14, 16, 20, 26, 16.04].map((s) => text(s)))).toEqual([])
+  })
+
+  it('accepts Amatic SC from 24px and flags it below', () => {
+    expect(offScaleText([text(40, 'Amatic SC', 700)])).toEqual([])
+    expect(offScaleText([text(20, 'Amatic SC', 700)])).toEqual([])
+    expect(offScaleText([text(22, 'Amatic SC', 700)]).map((r) => r.size)).toEqual([22])
+  })
+
+  it('accepts the 30px logo only in Amatic SC', () => {
+    expect(offScaleText([text(30, 'Amatic SC', 700)])).toEqual([])
+    expect(offScaleText([text(30)]).map((r) => r.size)).toEqual([30])
+  })
+
+  it('groups by size and keeps three examples', () => {
+    const rows = offScaleText([1, 2, 3, 4, 5].map(() => text(13)))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ size: 13, count: 5 })
+    expect(rows[0]?.examples).toHaveLength(3)
+  })
+})
+
+describe('overflowOf', () => {
+  it('reports the scroll and its size', () => {
+    expect(overflowOf({ scrollWidth: 420, clientWidth: 390, offscreen: ['div.wide'] })).toEqual({ scroll: true, px: 30, elements: ['div.wide'] })
+    expect(overflowOf({ scrollWidth: 390, clientWidth: 390, offscreen: [] })).toEqual({ scroll: false, px: 0, elements: [] })
+  })
+})
+
+describe('consoleVerdict', () => {
+  it('allows what an allowConsole pattern matches', () => {
+    const verdict = consoleVerdict(['Warning: x', 'boom'], [{ pattern: '^boom$', why: 'expected' }])
+    expect(verdict.allowed).toEqual(['boom'])
+    expect(verdict.failing).toEqual(['Warning: x'])
+  })
+
+  it('fails everything without an allow list', () => {
+    expect(consoleVerdict(['a', 'b'], undefined)).toEqual({ allowed: [], failing: ['a', 'b'] })
+  })
+})

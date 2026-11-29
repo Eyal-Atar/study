@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* The screenshot machine (web/shots) is not product code: its words must not generate product CSS. */
+@source not "../shots";
+
 /*
   The design language of the app, as Tailwind theme variables. S25 set it ("paper"); S31 redesigned
   it around a calendar, after the approved prototype docs/archive/design/calendar-prototype.html

@@ -77,5 +77,9 @@
 | טיפוסים | `npm run typecheck` |
 | build | `npm run build` |
 | ה-build עם service worker (בדיקת PWA ו-Push) | `npm run build && npm run preview` (פורט 5173) |
+| צילום כל המסכים (בלי חשבון ובלי שרת) | `npm run shots` (`-- --filter <id> --theme day\|dusk --viewport phone\|desktop --grey`; הפלט והדוח ב-`web/.shots/app/`, מחוץ ל-git; נכשל על שגיאת קונסול; `SHOTS_STRICT=1` גם על גלילה אופקית ויעד קטן מ-44px; צריך Google Chrome ב-`/Applications`) |
+| צילום ההדמיה להשוואה | `npm run shots:prototype` (`web/.shots/prototype/`) |
+
+מסך או מצב חדש מוסיפים כ-scene ב-`web/shots/scenes.ts` (הבדיקה `scenes.test.ts` דורשת scene לכל route).
 
 ב-`web/.npmrc` מוגדר `min-release-age=7`: גרסה צעירה מ-7 ימים לא מותקנת (הגנת supply-chain), וזה מעכב גם תיקוני אבטחה; לתיקון דחוף מוסיפים את החבילה הבודדת ל-`web/.npmrc` בשורה `min-release-age-exclude=<pkg>` (ואם היא נעולה לחבילות אחיות שיצאו איתה, גם אותן, בשורה נוספת כמו `min-release-age-exclude[]=@typescript-eslint/*`), מתקינים ומסירים את השורה אחר כך, וכותבים בקומיט למה. `devEngines` עוצר Node או npm בגרסה אחרת.

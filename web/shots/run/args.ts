@@ -9,9 +9,11 @@ export interface ShotArgs {
   viewport: Choice<'phone' | 'desktop'>
   build: boolean
   workers: number
+  // Also a grey copy of each shot, for the hierarchy check.
+  grey: boolean
 }
 
-export const USAGE = 'usage: npm run shots -- [--filter <text>] [--theme day|dusk|both] [--viewport phone|desktop|both] [--no-build] [--workers <n>]'
+export const USAGE = 'usage: npm run shots -- [--filter <text>] [--theme day|dusk|both] [--viewport phone|desktop|both] [--no-build] [--workers <n>] [--grey]'
 
 function oneOf<T extends string>(flag: string, value: string, allowed: readonly T[]): T {
   if (!(allowed as readonly string[]).includes(value)) throw new Error(`${flag} must be ${allowed.join(', ')} (got "${value}")`)
@@ -19,11 +21,12 @@ function oneOf<T extends string>(flag: string, value: string, allowed: readonly 
 }
 
 export function parseArgs(argv: readonly string[]): ShotArgs {
-  const args: ShotArgs = { match: '', theme: 'both', viewport: 'both', build: true, workers: 4 }
+  const args: ShotArgs = { match: '', theme: 'both', viewport: 'both', build: true, workers: 4, grey: false }
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i] ?? ''
-    if (flag === '--no-build') {
-      args.build = false
+    if (flag === '--no-build' || flag === '--grey') {
+      if (flag === '--grey') args.grey = true
+      else args.build = false
       continue
     }
     const value = argv[i + 1]
