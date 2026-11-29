@@ -34,24 +34,35 @@ budget and room allow. Otherwise a task with fewer days than bites would never
 finish, and a multi-day task that never finishes is placed whole or not at all.
 
 Optional tasks (Task.optional, S47) are the student's buffer. The day loop runs
-two passes, each over all the days from the first: the core pass, then the optional
-pass (see `optional_layer` in dependencies: an optional task that a core task waits
-for is core). In the core pass, the core work that lost its turn (with spread, see
-_demote) comes right after its own exam's kept work, before any later exam. The
-optional pass also offers what is left of the core work first. So an optional task
-never takes room that core work could use, and one that finds no room is reported
-as optional_no_time, not as a shortage.
+its passes (_Pass) each over all the days from the first: the rescue pass over the
+core work, then the optional pass (see `optional_layer` in dependencies: an optional
+task that a core task waits for is core). In the rescue pass, the core work that lost
+its turn (with spread, see _demote) comes right after its own exam's kept work, before
+any later exam. The optional pass also offers what is left of the core work first. So
+an optional task never takes room that core work could use, and one that finds no
+room is reported as optional_no_time, not as a shortage.
+
+A whole plan (spread, S47) spreads each exam's work over its study days: those of
+its eligible days with a planning capacity of MIN_PART_MINUTES or more. They are cut
+into three phases (_phase_bounds): learning, then practice and the simulations, then
+the final review. Before the rescue pass, the paced pass goes day by day over the
+kept work, and each class of work goes in only when its pace line reaches it
+(_due); then the final reviews the paced pass left go on the latest day that holds
+them (_rescue_finals). The rescue pass is the fill without spread: it places what
+the paced passes left on any day with room, so nothing is reported that it could
+place.
 """
 
 import datetime as dt
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from enum import IntEnum
+from enum import Enum, IntEnum, StrEnum
 from types import MappingProxyType
 from typing import Final
 from uuid import UUID
 
 from app.domain.planner.availability import day_windows, last_study_day, study_days
+from app.domain.planner.budget import _share_day
 from app.domain.planner.capacity import (
     MIN_PART_MINUTES,
     day_fits,
@@ -102,6 +113,12 @@ _NEVER_FALL: Final = frozenset(
 )
 
 
+# The phases of a whole plan (S47): learning ends at this percent of an exam's study
+# days, practice at this one; the final review takes the rest.
+PHASE_LEARN_END_PERCENT: Final = 50
+PHASE_PRACTICE_END_PERCENT: Final = 80
+
+
 class _Tier(IntEnum):
     """The layers of the todo tasks, in the order a pass offers them."""
 
@@ -110,12 +127,51 @@ class _Tier(IntEnum):
     OPTIONAL = 2
 
 
-# The passes of the day loop, each over all the days from the first, each by the last
-# tier it offers (a pass offers that tier and what is left of the tiers before it):
-# the core pass (each exam's kept work, then right after it the exam's work that fell,
-# then the next exam), and the optional pass (what is left of each exam's core work,
-# then its optional work).
-_PASSES: Final = (_Tier.DEMOTED, _Tier.OPTIONAL)
+class _Pass(Enum):
+    """The passes of the day loop. Each but FINALS_BACK goes over all the days from the
+    first; a pass is not a tier: kept work has two passes with spread."""
+
+    PACED = "paced"  # with spread: kept work whose pace line reached it (_fill_day_paced)
+    FINALS_BACK = "finals_back"  # with spread: kept final reviews, latest day first
+    RESCUE = "rescue"  # each exam's kept work, right after it its work that fell
+    OPTIONAL = "optional"  # what is left of each exam's core work, then its optional work
+
+
+_SPREAD_PASSES: Final = (_Pass.PACED, _Pass.FINALS_BACK, _Pass.RESCUE, _Pass.OPTIONAL)
+_PLAIN_PASSES: Final = (_Pass.RESCUE, _Pass.OPTIONAL)
+
+# The tiers each pass that fills day by day offers, in that order.
+_OFFERED: Final[Mapping[_Pass, tuple[_Tier, ...]]] = MappingProxyType(
+    {
+        _Pass.PACED: (_Tier.KEPT,),
+        _Pass.RESCUE: (_Tier.KEPT, _Tier.DEMOTED),
+        _Pass.OPTIONAL: (_Tier.KEPT, _Tier.DEMOTED, _Tier.OPTIONAL),
+    }
+)
+
+
+class _Class(StrEnum):
+    """The classes of work that pace lines follow, and recall, which waits for its gap."""
+
+    LEARN = "L"  # new material: review, learn
+    PRACTICE = "P"  # practice, custom
+    FINAL = "F"  # final review
+    RECALL = "R"
+
+
+_CLASS: Final[Mapping[TaskKind, _Class]] = MappingProxyType(
+    {
+        TaskKind.REVIEW: _Class.LEARN,
+        TaskKind.LEARN: _Class.LEARN,
+        TaskKind.PRACTICE: _Class.PRACTICE,
+        TaskKind.CUSTOM: _Class.PRACTICE,
+        TaskKind.FINAL_REVIEW: _Class.FINAL,
+        TaskKind.RECALL: _Class.RECALL,
+    }
+)
+
+# The order of an exam's kept work in the rescue pass, with spread (step 13 of S47).
+_RESCUE_ORDER: Final = (_Class.LEARN, _Class.FINAL, _Class.PRACTICE, _Class.RECALL)
 
 
 @dataclass(slots=True)
@@ -190,14 +246,18 @@ class _ExamTasks:
     # Per tier, indexed by _Tier:
     # its simulation reviews, in input order;
     reviews: tuple[tuple[Task, ...], ...]
-    # the rest but simulations: kept by (phase, input position), demoted in the reverse
-    # of the order they fell (the last to fall goes first), optional from the heaviest
-    # topic (topic_weight, none counting as 0) and then by input position.
+    # the rest but simulations: kept by (phase, input position), or with spread by
+    # (_RESCUE_ORDER, input position); demoted in the reverse of the order they fell (the
+    # last to fall goes first); optional from the heaviest topic (topic_weight, none
+    # counting as 0) and then by input position.
     others: tuple[tuple[Task, ...], ...]
-    # What the pass of each tier offers, indexed by _Tier: the reviews and the others of
-    # that tier and of every tier before it, what is left of the earlier tiers first.
-    offered_reviews: tuple[tuple[Task, ...], ...]
-    offered_others: tuple[tuple[Task, ...], ...]
+    # What each pass that fills day by day offers, but the paced one: the reviews and
+    # the others of each tier in _OFFERED, in that order.
+    offered_reviews: Mapping[_Pass, tuple[Task, ...]]
+    offered_others: Mapping[_Pass, tuple[Task, ...]]
+    # The kept tasks of each class, for the paced pass: in input order, the final
+    # reviews from the lightest topic, so the heaviest goes closest to the exam.
+    by_class: Mapping[_Class, tuple[Task, ...]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +293,10 @@ class _Context:
     after: Mapping[UUID, dt.date]
     # Tasks in after whose exam has no eligible day after that day.
     no_day_after: frozenset[UUID]
+    spread: bool  # a whole plan: the passes are _SPREAD_PASSES
+    # (exam, class) -> the minutes of the class due by the end of each day index
+    # (_lines); an exam's class with no kept minutes has none.
+    lines: Mapping[tuple[UUID, str], tuple[int, ...]]
 
 
 @dataclass(slots=True)
@@ -248,6 +312,8 @@ class _Progress:
     finished: dict[UUID, int] = field(default_factory=dict)
     started: dict[UUID, Task] = field(default_factory=dict)  # unfinished, in start order
     last: dict[UUID, int] = field(default_factory=dict)  # task -> its latest day so far
+    # (exam, class) -> the minutes of the class placed so far, parts included.
+    class_minutes: dict[tuple[UUID, str], int] = field(default_factory=dict)
 
 
 def assign_days(
@@ -276,10 +342,11 @@ def assign_days(
 
     spread is for a whole plan (plan() passes it): when an exam's core work is more
     than its days hold, the less important core tasks lose their turn before the fill
-    (see _demote). When that leaves core work in the report, the fill without spread
-    is returned instead if it reports none, or less of the kinds that never fall
-    (_prefer_base). Without spread, as for a single task (place_task), the work goes
-    in the next free place, in its order.
+    (see _demote), and the kept work spreads over the exam's phases along its pace
+    lines before the rescue pass (see the module docstring). When that leaves core work
+    in the report, the fill without spread is returned instead if it reports none, or
+    less of the kinds that never fall (_prefer_base). Without spread, as for a single
+    task (place_task), the work goes in the next free place, in its order.
     """
     _check_input(exams, tasks)
     # study_days rejects a naive now, even when there is nothing to plan.
@@ -405,14 +472,20 @@ def _new_days(study: Sequence[StudyDay], limits: _Limits) -> list[_Day]:
 def _run_days(
     context: _Context, study: Sequence[StudyDay], limits: _Limits, excluded: frozenset[UUID]
 ) -> tuple[list[_Day], _Progress]:
-    """One run of the day loop, never placing the excluded tasks: each pass of _PASSES
-    over all the days, from the first."""
+    """One run of the day loop, never placing the excluded tasks: its passes in order,
+    each but FINALS_BACK over all the days from the first."""
     days = _new_days(study, limits)
     progress = _Progress(excluded=excluded)
     active = [day for day in days if day.windows]
-    for tier in _PASSES:
+    for pass_ in _SPREAD_PASSES if context.spread else _PLAIN_PASSES:
+        if pass_ is _Pass.FINALS_BACK:
+            _rescue_finals(context, progress, active)
+            continue
         for day in active:
-            _fill_day(context, progress, day, tier)
+            if pass_ is _Pass.PACED:
+                _fill_day_paced(context, progress, day)
+            else:
+                _fill_day(context, progress, day, pass_)
     return days, progress
 
 
@@ -454,7 +527,10 @@ def _prepare(
     todo = tuple(task for task in tasks if task.status is TaskStatus.TODO)
     dependencies = resolve_dependencies(tasks)
     optional = find_optional_layer(tasks) if layer is None else frozenset(layer)
-    demoted = _demote(ranked, todo, optional, dependencies, days, last_day) if spread else ()
+    capacity = [planning_capacity(day.windows, day.limit) for day in days]
+    demoted = (
+        _demote(ranked, todo, optional, dependencies, days, last_day, capacity) if spread else ()
+    )
     fallen = frozenset(demoted)
     tier = {
         task.id: (
@@ -493,7 +569,25 @@ def _prepare(
         task.id for task in todo if _is_multi_day(task, [days[index] for index in usable(task)])
     )
     simulations = [task for task in todo if task.kind is TaskKind.SIMULATION]
-    reserved = _reserve_simulations(ranked, todo, days, eligible, dependencies, usable, tier)
+    # An exam's study days, and its phases on them (spread only).
+    positions = {
+        exam.id: tuple(index for index in eligible[exam.id] if capacity[index] >= MIN_PART_MINUTES)
+        for exam in ranked
+    }
+    bounds = {exam_id: _phase_bounds(len(own)) for exam_id, own in positions.items()}
+    # With spread, an exam's simulations spread from its second phase: from the position
+    # among its eligible days of its study day b1.
+    first = {
+        exam_id: eligible[exam_id].index(own[bounds[exam_id][0]])
+        for exam_id, own in positions.items()
+        if spread and bounds[exam_id][0] < len(own)
+    }
+    reserved = _reserve_simulations(ranked, todo, days, eligible, dependencies, usable, tier, first)
+    lines = (
+        _lines(ranked, todo, tier, dependencies, capacity, positions, bounds, reserved)
+        if spread
+        else {}
+    )
     return _Context(
         todo=todo,
         simulations=tuple(
@@ -502,7 +596,7 @@ def _prepare(
                 key=lambda kept: kept[0],
             )
         ),
-        exams=tuple(_exam_tasks(exam.id, todo, tier, demoted) for exam in ranked),
+        exams=tuple(_exam_tasks(exam.id, todo, tier, demoted, spread) for exam in ranked),
         tier=MappingProxyType(tier),
         demoted=demoted,
         rank=rank,
@@ -529,11 +623,17 @@ def _prepare(
             if task.id in after
             and not any(days[index].date > after[task.id] for index in eligible[task.exam_id])
         ),
+        spread=spread,
+        lines=MappingProxyType(lines),
     )
 
 
 def _exam_tasks(
-    exam_id: UUID, todo: Sequence[Task], tier: Mapping[UUID, _Tier], demoted: Sequence[UUID]
+    exam_id: UUID,
+    todo: Sequence[Task],
+    tier: Mapping[UUID, _Tier],
+    demoted: Sequence[UUID],
+    spread: bool,
 ) -> _ExamTasks:
     tasks = [task for task in todo if task.exam_id == exam_id]
     fell = {task_id: position for position, task_id in enumerate(demoted)}
@@ -545,6 +645,8 @@ def _exam_tasks(
             return tuple(sorted(own, key=lambda task: -(task.topic_weight or 0)))
         if level is _Tier.DEMOTED:
             return tuple(sorted(own, key=lambda task: -fell[task.id]))
+        if spread:
+            return tuple(sorted(own, key=lambda task: _RESCUE_ORDER.index(_CLASS[task.kind])))
         return tuple(sorted(own, key=_phase))
 
     reviews = tuple(
@@ -556,18 +658,29 @@ def _exam_tasks(
         for level in _Tier
     )
     rest = tuple(others(level) for level in _Tier)
+    kept = [task for task in tasks if tier[task.id] is _Tier.KEPT]
+    by_class = {cls: tuple(task for task in kept if _CLASS.get(task.kind) is cls) for cls in _Class}
+    by_class[_Class.FINAL] = tuple(
+        sorted(by_class[_Class.FINAL], key=lambda task: task.topic_weight or 0)
+    )
     return _ExamTasks(
         exam_id=exam_id,
         reviews=reviews,
         others=rest,
-        offered_reviews=_up_to(reviews),
-        offered_others=_up_to(rest),
+        offered_reviews=MappingProxyType(
+            {
+                pass_: tuple(task for level in _OFFERED[pass_] for task in reviews[level])
+                for pass_ in (_Pass.RESCUE, _Pass.OPTIONAL)
+            }
+        ),
+        offered_others=MappingProxyType(
+            {
+                pass_: tuple(task for level in _OFFERED[pass_] for task in rest[level])
+                for pass_ in (_Pass.RESCUE, _Pass.OPTIONAL)
+            }
+        ),
+        by_class=MappingProxyType(by_class),
     )
-
-
-def _up_to(by_tier: Sequence[tuple[Task, ...]]) -> tuple[tuple[Task, ...], ...]:
-    """Per tier, its tasks after those of every tier before it."""
-    return tuple(tuple(task for tasks in by_tier[: level + 1] for task in tasks) for level in _Tier)
 
 
 def _demote(
@@ -577,14 +690,16 @@ def _demote(
     dependencies: Dependencies,
     days: Sequence[_Day],
     last_day: Mapping[UUID, dt.date],
+    capacity: Sequence[int],
 ) -> tuple[UUID, ...]:
     """The core tasks that lose their turn, in the order they fall (step 5 of S47).
 
     Exam by exam in rank order, demand is the core minutes of the exam and of every
-    exam before it, and supply the planning capacity of the days up to the exam's last
-    study day. While demand is more than supply, the exam's next task in the drop order
-    falls: recall, then practice, then final review, each from the lowest topic weight
-    (none counting as 0), the later in the input first on a tie. A task falls only once
+    exam before it, and supply the planning capacity (capacity, by day index) of the
+    days up to the exam's last study day. While demand is more than supply, the exam's
+    next task in the drop order falls: recall, then practice, then final review, each
+    from the lowest topic weight (none counting as 0), the later in the input first on
+    a tie. A task falls only once
     every task that waits for it fell or is optional, so kept work never waits for work
     that lost its turn. When nothing of the exam is left to fall, the next exam goes on.
 
@@ -592,7 +707,6 @@ def _demote(
     reported only if no room is left for it. The capacity is an estimate, so it may
     still go in.
     """
-    capacity = {day.index: planning_capacity(day.windows, day.limit) for day in days}
     position = {task.id: index for index, task in enumerate(todo)}
     waiting: dict[UUID, list[UUID]] = {}
     for task_id, prerequisite in dependencies.prerequisite.items():
@@ -633,6 +747,125 @@ def _demote(
     return tuple(fallen)
 
 
+def _phase_bounds(count: int) -> tuple[int, int]:
+    """(b1, b2) for an exam with count study days: learning is the positions [0, b1),
+    practice [b1, b2), the final review [b2, count). From three days on, each phase
+    keeps at least one day."""
+    b1 = -(-count * PHASE_LEARN_END_PERCENT // 100)
+    b2 = -(-count * PHASE_PRACTICE_END_PERCENT // 100)
+    if count >= 3:
+        b2 = min(b2, count - 1)
+        b1 = max(1, min(b1, b2 - 1))
+    return b1, b2
+
+
+def _line(count: int, zone: Sequence[int], shares: Sequence[int], total: int) -> tuple[int, ...]:
+    """A pace line over count days: the minutes due by the end of each day. 0 before
+    the zone (its day indices, in order), total after it, and inside it total times
+    the share of the zone's days so far (shares, by day index), rounded up; total from
+    the zone's start when its days have no share."""
+    weight = sum(shares[index] for index in zone)
+    members = frozenset(zone)
+    line: list[int] = []
+    so_far = 0
+    for index in range(count):
+        if not zone or index > zone[-1]:
+            line.append(total)
+        elif index < zone[0]:
+            line.append(0)
+        else:
+            if index in members:
+                so_far += shares[index]
+            line.append(total if weight == 0 else -(-total * so_far // weight))
+    return tuple(line)
+
+
+def _lines(
+    ranked: Sequence[Exam],
+    todo: Sequence[Task],
+    tier: Mapping[UUID, _Tier],
+    dependencies: Dependencies,
+    capacity: Sequence[int],
+    positions: Mapping[UUID, tuple[int, ...]],
+    bounds: Mapping[UUID, tuple[int, int]],
+    reserved: Mapping[UUID, int],
+) -> dict[tuple[UUID, str], tuple[int, ...]]:
+    """The pace lines of each exam's kept learning, practice and final review (step 8
+    of S47), on its study days (positions) and phases (bounds).
+
+    Each day's capacity is shared by difficulty (_share_day, as exam_budgets does) among
+    the exams it is a study day of that have core work. Learning follows its share over
+    the first phase, practice over the first two. The final review's zone starts at b2
+    (or on the last study day when there is no third phase) and grows back day by day
+    while the free room of its days is less than its minutes: free room is the exam's
+    share less the kept simulation kept for that day and less that simulation's review
+    on the study day after it. Its line follows that free room."""
+    count = len(capacity)
+    totals: dict[tuple[UUID, _Class], int] = {}
+    working: set[UUID] = set()
+    for task in todo:
+        if task.id in dependencies.in_cycle or tier[task.id] is _Tier.OPTIONAL:
+            continue
+        working.add(task.exam_id)
+        cls = _CLASS.get(task.kind)
+        if tier[task.id] is _Tier.KEPT and cls is not None and cls is not _Class.RECALL:
+            totals[(task.exam_id, cls)] = totals.get((task.exam_id, cls), 0) + (
+                task.estimated_minutes
+            )
+    shares = {exam.id: [0] * count for exam in ranked}
+    members = {exam_id: frozenset(own) for exam_id, own in positions.items()}
+    for index in range(count):
+        sharing = [exam for exam in ranked if exam.id in working and index in members[exam.id]]
+        if sharing:
+            split = _share_day(capacity[index], [exam.difficulty for exam in sharing])
+            for exam, minutes in zip(sharing, split, strict=True):
+                shares[exam.id][index] = minutes
+    lines: dict[tuple[UUID, str], tuple[int, ...]] = {}
+    for exam in ranked:
+        own, (b1, b2), share = positions[exam.id], bounds[exam.id], shares[exam.id]
+        if not own:
+            continue
+        for cls, zone in ((_Class.LEARN, own[:b1]), (_Class.PRACTICE, own[:b2])):
+            total = totals.get((exam.id, cls), 0)
+            if total:
+                lines[(exam.id, cls)] = _line(count, zone, share, total)
+        total = totals.get((exam.id, _Class.FINAL), 0)
+        if total:
+            free = _free_room(exam.id, todo, tier, dependencies, own, share, reserved)
+            start = min(b2, len(own) - 1)
+            while start > 0 and sum(free[index] for index in own[start:]) < total:
+                start -= 1
+            lines[(exam.id, _Class.FINAL)] = _line(count, own[start:], free, total)
+    return lines
+
+
+def _free_room(
+    exam_id: UUID,
+    todo: Sequence[Task],
+    tier: Mapping[UUID, _Tier],
+    dependencies: Dependencies,
+    own: Sequence[int],
+    share: Sequence[int],
+    reserved: Mapping[UUID, int],
+) -> list[int]:
+    """By day index, the exam's share less its kept simulation kept for that day and
+    less that simulation's review on the exam's next study day after it."""
+    taken = [0] * len(share)
+    for task in todo:
+        if task.exam_id != exam_id or tier[task.id] is not _Tier.KEPT:
+            continue
+        if task.kind is TaskKind.SIMULATION and task.id in reserved:
+            taken[reserved[task.id]] += task.estimated_minutes
+        elif task.kind is TaskKind.SIMULATION_REVIEW:
+            # reserved holds only simulations.
+            simulation = dependencies.prerequisite.get(task.id)
+            if simulation is not None and simulation in reserved:
+                later = [index for index in own if index > reserved[simulation]]
+                if later:
+                    taken[later[0]] += task.estimated_minutes
+    return [max(0, minutes - taken[index]) for index, minutes in enumerate(share)]
+
+
 def _waits(todo: Sequence[Task], dependencies: Dependencies) -> dict[UUID, int]:
     """Task -> the calendar days it waits after its prerequisite's last day, for each
     task that waits at least one (wait_days)."""
@@ -655,11 +888,14 @@ def _reserve_simulations(
     dependencies: Dependencies,
     usable: Callable[[Task], tuple[int, ...]],
     tier: Mapping[UUID, _Tier],
+    first: Mapping[UUID, int],
 ) -> dict[UUID, int]:
     """A day of its own for each simulation that can have one: simulation -> day index.
 
-    The simulations of an exam spread evenly over its eligible days, in input order.
-    The last one aims at the last of them, or at the one before when a task of its
+    The simulations of an exam spread evenly over its eligible days, in input order,
+    from the position among them that first gives (with spread, the exam's second
+    phase; without it, the first day). The last one aims at the last of them, or at
+    the one before when a task of its
     layer waits for it (its review, say), so that task gets a later day too. When the
     aimed day is already kept or cannot hold the simulation, the search goes forward,
     then back, then to the last day. The search skips the days a simulation may not
@@ -691,6 +927,7 @@ def _reserve_simulations(
                     and layer(task.id) is level
                 ],
                 eligible[exam.id],
+                first.get(exam.id, 0),
                 days,
                 usable,
                 awaiting,
@@ -703,6 +940,7 @@ def _reserve_simulations(
 def _reserve_exam(
     simulations: Sequence[Task],
     candidates: Sequence[int],
+    first: int,
     days: Sequence[_Day],
     usable: Callable[[Task], tuple[int, ...]],
     awaiting: Collection[UUID],
@@ -710,15 +948,18 @@ def _reserve_exam(
     kept: set[int],
 ) -> None:
     """Reserve days for one exam's simulations of one tier (see _reserve_simulations):
-    candidates are the exam's eligible days, awaiting the tasks a task of the tier
-    waits for; reserved and kept take the days chosen."""
+    candidates are the exam's eligible days, the spread starts at their position first,
+    awaiting are the tasks a task of the tier waits for; reserved and kept take the
+    days chosen."""
     if not simulations or not candidates:
         return
     awaited = simulations[-1].id in awaiting
     end = len(candidates) - (2 if awaited and len(candidates) >= 2 else 1)
+    start = min(first, end)
     count = len(simulations)
     for number, simulation in enumerate(simulations, start=1):
-        target = (number * (end + 1) + count - 1) // count - 1  # ceil(n * (end + 1) / k) - 1
+        # start + ceil(n * (end - start + 1) / k) - 1
+        target = start + (number * (end - start + 1) + count - 1) // count - 1
         allowed = usable(simulation)
         for position in _search_order(target, end, len(candidates)):
             index = candidates[position]
@@ -780,22 +1021,97 @@ def _is_multi_day(task: Task, eligible: Sequence[_Day]) -> bool:
     )
 
 
-def _fill_day(context: _Context, progress: _Progress, day: _Day, tier: _Tier) -> None:
-    """The day's simulation of the tier first, then the rest by deadline. After each
+def _fill_day(context: _Context, progress: _Progress, day: _Day, pass_: _Pass) -> None:
+    """The day's simulation the pass offers first, then the rest by deadline. After each
     task it places, the search starts over: that task may make others ready."""
-    _place_simulation(context, progress, day, tier)
-    while (choice := _next_task(context, progress, day, tier)) is not None:
+    _place_simulation(context, progress, day, pass_)
+    while (choice := _next_task(context, progress, day, pass_)) is not None:
         task, minutes = choice
         _place(progress, day, task, minutes)
 
 
-def _place_simulation(context: _Context, progress: _Progress, day: _Day, tier: _Tier) -> None:
-    """At most one simulation a day, before anything else of the pass: tier by tier up
-    to the pass's own (what is left of the earlier tiers first), the tier's one kept
-    for today, or else its first whose day passed before it was ready."""
-    for level in _Tier:
-        if level > tier:
-            return
+def _fill_day_paced(context: _Context, progress: _Progress, day: _Day) -> None:
+    """The paced pass on one day (step 10 of S47): the day's kept simulation first, then
+    what is due, exam by exam (_next_due), until nothing is."""
+    _place_simulation(context, progress, day, _Pass.PACED)
+    while (choice := _next_due(context, progress, day)) is not None:
+        task, minutes = choice
+        _place(progress, day, task, minutes)
+
+
+def _next_due(context: _Context, progress: _Progress, day: _Day) -> tuple[Task, int] | None:
+    """The first kept task that has minutes to place today in the paced pass, exam by
+    exam in rank order: the exam's ready reviews, its started multi-day tasks, a ready
+    recall, and then the learning, final review and practice that their lines reached.
+    Practice goes only on a day after its prerequisite's last day, so a topic's learning
+    and practice meet on two days."""
+    for exam in context.exams:
+        choice = (
+            _first_fitting(context, progress, day, exam.reviews[_Tier.KEPT])
+            or _next_part(context, progress, day, exam.exam_id)
+            or _first_fitting(context, progress, day, exam.by_class[_Class.RECALL])
+            or _due(context, progress, day, exam, _Class.LEARN)
+            or _due(context, progress, day, exam, _Class.FINAL)
+            or _due(context, progress, day, exam, _Class.PRACTICE)
+        )
+        if choice is not None:
+            return choice
+    return None
+
+
+def _due(
+    context: _Context, progress: _Progress, day: _Day, exam: _ExamTasks, cls: _Class
+) -> tuple[Task, int] | None:
+    """The exam's next task of the class, with its minutes today, if the class's line
+    reached it.
+
+    The next task is the first in order that is ready and goes in today. With done the
+    minutes of the class placed so far, and m what it would place today, it is due when
+    done is 0 and the line is above 0, or when 2 * done + m <= 2 * line: the line
+    reached its middle. Otherwise the class waits for a later day; it does not try a
+    smaller task. (A rule of "while behind the line" pulls each task to the start of
+    its stretch, and the last one ends well before the zone does.)"""
+    line = context.lines.get((exam.exam_id, cls))
+    if line is None:
+        return None
+    reached = line[day.index]
+    done = progress.class_minutes.get((exam.exam_id, cls), 0)
+    if done >= reached:
+        return None
+    strict = cls is _Class.PRACTICE
+    for task in exam.by_class[cls]:
+        if not _is_candidate(context, progress, day, task, strict=strict):
+            continue
+        minutes = _fitting_minutes(context, day, task)
+        if not minutes:
+            continue
+        if done > 0 and 2 * done + minutes > 2 * reached:
+            return None
+        return task, minutes
+    return None
+
+
+def _rescue_finals(context: _Context, progress: _Progress, active: Sequence[_Day]) -> None:
+    """The kept final reviews the paced pass left, with no prerequisite and not
+    multi-day, each on the latest day that holds it, from the heaviest topic (step 11
+    of S47): they overflow back from the last phase, not to the start of the window."""
+    for exam in context.exams:
+        for day in reversed(active):
+            for task in reversed(exam.by_class[_Class.FINAL]):
+                if (
+                    task.id not in context.dependencies.prerequisite
+                    and task.id not in context.multi_day
+                    and _is_candidate(context, progress, day, task)
+                    and day.fits(task.estimated_minutes)
+                ):
+                    _place(progress, day, task, task.estimated_minutes)
+
+
+def _place_simulation(context: _Context, progress: _Progress, day: _Day, pass_: _Pass) -> None:
+    """At most one simulation a day, before anything else of the pass: tier by tier of
+    those the pass offers (what is left of the earlier tiers first), the tier's one
+    kept for today, or else its first whose day passed before it was ready."""
+    for level in _OFFERED[pass_]:
         own = [
             (index, task) for index, task in context.simulations if context.tier[task.id] is level
         ]
@@ -810,20 +1126,20 @@ def _place_simulation(context: _Context, progress: _Progress, day: _Day, tier: _
 
 
 def _next_task(
-    context: _Context, progress: _Progress, day: _Day, tier: _Tier
+    context: _Context, progress: _Progress, day: _Day, pass_: _Pass
 ) -> tuple[Task, int] | None:
     """The first task that has minutes to place today, exam by exam in rank order:
     the exam's ready reviews, then its started multi-day tasks (of any tier), then its
     other tasks.
 
     A pass offers its own tier and what is left of the tiers before it, those first:
-    a task whose prerequisite finishes only in a later pass is offered there too, so
-    it is not reported while a day has room for it."""
+    a task that an earlier pass left, or whose prerequisite finishes only in a later
+    pass, is offered there too, so it is not reported while a day has room for it."""
     for exam in context.exams:
         choice = (
-            _first_fitting(context, progress, day, exam.offered_reviews[tier])
+            _first_fitting(context, progress, day, exam.offered_reviews[pass_])
             or _next_part(context, progress, day, exam.exam_id)
-            or _first_fitting(context, progress, day, exam.offered_others[tier])
+            or _first_fitting(context, progress, day, exam.offered_others[pass_])
         )
         if choice is not None:
             return choice
@@ -867,7 +1183,10 @@ def _first_fitting(
     return None
 
 
-def _is_candidate(context: _Context, progress: _Progress, day: _Day, task: Task) -> bool:
+def _is_candidate(
+    context: _Context, progress: _Progress, day: _Day, task: Task, *, strict: bool = False
+) -> bool:
+    """Whether the task may start today (strict: see _is_ready)."""
     return (
         task.id not in progress.placed
         and task.id not in progress.excluded
@@ -875,7 +1194,7 @@ def _is_candidate(context: _Context, progress: _Progress, day: _Day, task: Task)
         and _is_eligible(day, context.last_day[task.exam_id])
         and _is_after(context, task, day)
         and not _is_held(context, task, day)
-        and _is_ready(context, progress, task, day.index)
+        and _is_ready(context, progress, task, day.index, strict=strict)
     )
 
 
@@ -904,18 +1223,22 @@ def _fitting_minutes(context: _Context, day: _Day, task: Task) -> int:
     return task.estimated_minutes if day.fits(task.estimated_minutes) else 0
 
 
-def _is_ready(context: _Context, progress: _Progress, task: Task, index: int) -> bool:
+def _is_ready(
+    context: _Context, progress: _Progress, task: Task, index: int, *, strict: bool = False
+) -> bool:
     """Whether the task's prerequisite, if it has one, was completed at least as many
     calendar days before day index as the task waits: by that day for a task that
-    waits none, on an earlier day for one that waits one."""
+    waits none, on an earlier day for one that waits one. strict waits at least one."""
     prerequisite = context.dependencies.prerequisite.get(task.id)
     if prerequisite is None:
         return True
     finished = progress.finished.get(prerequisite)
     if finished is None:
         return False
-    waited = (context.dates[index] - context.dates[finished]).days
-    return waited >= context.wait.get(task.id, 0)
+    wait = context.wait.get(task.id, 0)
+    if strict:
+        wait = max(wait, 1)
+    return (context.dates[index] - context.dates[finished]).days >= wait
 
 
 def _place(progress: _Progress, day: _Day, task: Task, minutes: int) -> None:
@@ -923,6 +1246,10 @@ def _place(progress: _Progress, day: _Day, task: Task, minutes: int) -> None:
         DayItem(task_id=task.id, minutes=minutes),
         simulation=task.kind is TaskKind.SIMULATION,
     )
+    cls = _CLASS.get(task.kind)
+    if cls is not None:
+        key = (task.exam_id, cls)
+        progress.class_minutes[key] = progress.class_minutes.get(key, 0) + minutes
     placed = progress.placed.get(task.id, 0) + minutes
     progress.placed[task.id] = placed
     last = max(progress.last.get(task.id, day.index), day.index)

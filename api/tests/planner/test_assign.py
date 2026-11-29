@@ -817,61 +817,30 @@ def test_the_exam_whose_days_run_short_loses_its_work() -> None:
     profile = _wide_profile(120)
     assert _context([early, late], tasks, profile).demoted == (late_recall.id,)
     result = assign_days(profile, [early, late], tasks, NOW, spread=True)
+    # With pacing: the ready recall goes first on November 1 (the early learning no
+    # longer fits there), and the late practice is due; the early learning goes next day.
     assert by_day(result) == {
-        nov(1): [(early_learn.id, 120)],
-        nov(2): [(early_recall.id, 30), (late_practice.id, 90)],
+        nov(1): [(early_recall.id, 30), (late_practice.id, 90)],
+        nov(2): [(early_learn.id, 120)],
         nov(3): [(late_learn.id, 120)],
     }
     assert result.unscheduled == (unscheduled(late_recall, UnscheduledReason.NOT_ENOUGH_TIME),)
 
 
-@pytest.mark.parametrize("spread", [False, True])
-def test_a_later_pass_offers_what_is_left_of_the_tiers_before_it(spread: bool) -> None:
+def test_a_later_pass_offers_what_is_left_of_the_tiers_before_it() -> None:
     """A pass of a layer also offers what is left of the layers before it, so a core
     task whose prerequisite finishes only in a later pass is placed there, not reported.
 
-    # The board relies on a quirk of day_fits (logged bug): a simulation that leaves
-    # under 30 minutes of its window removes that window and its reserve, so room grows.
-    # Task 6's rescue pass makes an earlier-tier task placeable without it; rebuild this
-    # test on such a board then.
-
-    long gets 100 on November 1, and its last 50 does not go in on November 2 in the
-    core pass: room is 40 after first. In the optional pass the optional simulation
-    goes first on November 2, in the window of 60, which leaves under 30 of it, so that
-    window and its reserve leave the count, and room grows to 50. long finishes there,
-    and its dependent, a core task, goes on November 3: the optional pass offers it."""
-    first_exam = make_exam(nov(4), difficulty=5)  # study days November 1-2
-    long_exam = make_exam(nov(4), difficulty=3)  # the same days, ranked after
-    dependent_exam = make_exam(nov(5))  # November 1-3
-    first = make_task(first_exam, 30)
-    simulation = make_task(first_exam, 30, TaskKind.SIMULATION, optional=True)
-    long = make_task(long_exam, 150)
-    dependent = make_task(dependent_exam, 60, depends_on=long.id)
-    busy = [
-        Interval(Z(2026, 11, 1, 8, 40), Z(2026, 11, 1, 15)),  # November 1: a window of 100
-        Interval(Z(2026, 11, 2, 8), Z(2026, 11, 2, 13, 10)),  # November 2: 60 and 110
-    ]
-    profile = make_profile(daily_study_minutes=300)
-    exams = [first_exam, long_exam, dependent_exam]
-    assert [[w.minutes for w in day.windows] for day in study_days(profile, exams, NOW, busy)] == [
-        [100],
-        [60, 110],
-        [480],
-    ]
-    result = assign_days(
-        profile,
-        exams,
-        [first, simulation, long, dependent],
-        NOW,
-        busy,
-        after={first.id: nov(1)},
-        spread=spread,
-    )
-    assert by_day(result) == {
-        nov(1): [(long.id, 100)],
-        nov(2): [(first.id, 30), (simulation.id, 30), (long.id, 50)],
-        nov(3): [(dependent.id, 60)],
-    }
+    With spread, the kept work has two passes. In the paced one, practice waits a day
+    after its prerequisite, and the exam has one day: practice is left, and so is
+    custom, which waits for it. The rescue pass offers what the paced pass left: practice
+    goes in, and custom after it, the same day."""
+    exam = make_exam(nov(3))  # one study day, November 1
+    learn = make_task(exam, 60)
+    practice = make_task(exam, 60, TaskKind.PRACTICE, depends_on=learn.id)
+    custom = make_task(exam, 60, TaskKind.CUSTOM, depends_on=practice.id)
+    result = assign_days(make_profile(), [exam], [learn, practice, custom], NOW, spread=True)
+    assert by_day(result) == {nov(1): [(learn.id, 60), (practice.id, 60), (custom.id, 60)]}
     assert result.unscheduled == ()
 
 
@@ -889,12 +858,32 @@ def _review_board(
 
 
 @pytest.mark.parametrize("b_kind", [TaskKind.LEARN, TaskKind.PRACTICE])
-def test_a_task_that_fell_goes_before_a_later_exams_work(b_kind: TaskKind) -> None:
+def test_a_task_that_fell_goes_before_a_later_exams_work(
+    b_kind: TaskKind, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A task that fell is offered right after the kept work of its own exam, before
-    any later exam: the later exam's work does not take the earlier exam's last day."""
+    any later exam: the later exam's work does not take the earlier exam's last day.
+
+    With pacing, this board needs the guard: B's work is due on November 1 (B's first
+    phase is that day), so the paced pass puts it there next to A's learning, and A's
+    practice, which fell, finds no room. The fill without spread reports nothing, so it
+    is returned."""
     profile, exams, tasks = _review_board(b_kind)
     learn, practice, b_learn = tasks
     assert _context(exams, tasks, profile).demoted == (practice.id,)
+
+    spread_fill = _spread_fill(exams, tasks, profile)
+    assert by_day(spread_fill) == {nov(1): [(learn.id, 140), (b_learn.id, 120)]}
+    assert spread_fill.unscheduled == (unscheduled(practice, UnscheduledReason.NOT_ENOUGH_TIME),)
+
+    calls: list[bool] = []
+    real = assign_module._prefer_base
+
+    def counted(*args: int) -> bool:
+        calls.append(real(*args))
+        return calls[-1]
+
+    monkeypatch.setattr(assign_module, "_prefer_base", counted)
     for spread in (False, True):
         result = assign_days(profile, exams, tasks, NOW, spread=spread)
         assert by_day(result) == {
@@ -902,6 +891,45 @@ def test_a_task_that_fell_goes_before_a_later_exams_work(b_kind: TaskKind) -> No
             nov(2): [(b_learn.id, 120)],
         }
         assert result.unscheduled == ()
+    assert calls == [True]
+
+
+def _spread_fill(exams: Sequence[Exam], tasks: Sequence[Task], profile: Profile) -> DayAssignment:
+    """The fill with spread alone, without the guard of assign_days."""
+    limits = assign_module._Limits(
+        daily=profile.daily_study_minutes, used=MappingProxyType({}), simulation_days=frozenset()
+    )
+    study = study_days(profile, exams, NOW)
+    return assign_module._fill(_context(exams, tasks, profile), profile, study, limits)
+
+
+def test_the_rescue_pass_offers_an_exams_fallen_work_before_a_later_exams_kept_work() -> None:
+    """Step 13 of S47, where the guard changes nothing: both exams have one day,
+    November 1, and both fills report B's custom. A's practice fell (400 for 390); in
+    the rescue pass it comes before B's custom, which the paced pass left (it waits a day
+    after B's learning there). Both go in only one at a time, so A's practice goes in
+    and B's custom is reported. Offering every exam's kept work first would put the
+    custom in and report A's practice."""
+    a = make_exam(nov(3), difficulty=5)
+    b = make_exam(nov(3), difficulty=3)  # ranked after A
+    a_learn = make_task(a, 160)
+    a_practice = make_task(a, 240, TaskKind.PRACTICE, depends_on=a_learn.id)
+    b_learn = make_task(b, 30)
+    b_custom = make_task(b, 60, TaskKind.CUSTOM, depends_on=b_learn.id)
+    tasks = [a_learn, a_practice, b_learn, b_custom]
+    profile = make_profile(daily_study_minutes=480)  # one window of 480: capacity 390
+    assert planning_capacity([480], 480) == 390
+    assert day_fits([480], [160, 30, 240]) and day_fits([480], [160, 30, 60])
+    assert not day_fits([480], [160, 30, 240, 60])
+    assert _context([a, b], tasks, profile).demoted == (a_practice.id,)
+    expected = {nov(1): [(a_learn.id, 160), (b_learn.id, 30), (a_practice.id, 240)]}
+    reported = (unscheduled(b_custom, UnscheduledReason.NOT_ENOUGH_TIME),)
+    spread_fill = _spread_fill([a, b], tasks, profile)
+    assert by_day(spread_fill) == expected
+    assert spread_fill.unscheduled == reported
+    result = assign_days(profile, [a, b], tasks, NOW, spread=True)
+    assert by_day(result) == expected
+    assert result.unscheduled == reported
 
 
 @pytest.mark.parametrize(
