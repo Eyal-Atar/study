@@ -115,6 +115,17 @@ describe('ArchiLead', () => {
     expect(place.className).not.toMatch(/transition|duration|opacity|animate|starting/)
   })
 
+  it('he waves when asked to (entrance="wave", joy), and makes no gesture without the prop; the 200ms fade stays', () => {
+    mockReducedMotion(false)
+    const { container, unmount } = render(<ArchiLead mood="joy" question={QUESTION} entrance="wave" />)
+    expect(archiPlace(container).querySelector('.archie-frame')).toHaveClass('archie-wave')
+    expect(archiPlace(container)).toHaveClass('motion-safe:duration-200')
+    unmount()
+    const plain = render(<ArchiLead mood="joy" question={QUESTION} />)
+    expect(archiPlace(plain.container).querySelector('.archie-frame')).not.toHaveClass('archie-wave')
+    expect(archiPlace(plain.container)).toHaveClass('motion-safe:duration-200')
+  })
+
   it('the question never waits for him: the heading carries no motion in either case', () => {
     mockReducedMotion(false)
     render(<ArchiLead mood="joy" question={QUESTION} context={CONTEXT} />)

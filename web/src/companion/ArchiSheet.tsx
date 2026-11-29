@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Archie, type ArchieMood } from '../archie/Archie'
+import { Archie, type ArchieEntrance, type ArchieMood } from '../archie/Archie'
 import { en } from '../i18n/en'
 import { ActionCard } from '../ui/ActionCard'
 import { Button } from '../ui/Button'
@@ -43,6 +43,9 @@ interface State {
 }
 
 type SheetMood = Exclude<ArchieMood, 'rest'>
+
+// How he arrives, by the mood he opens in: a wave for joy, a thought for flow, a hop for the rest.
+const SHEET_ENTRANCE: Record<SheetMood, ArchieEntrance> = { joy: 'wave', flow: 'ponder', intentions: 'hop', wisdom: 'hop', eureka: 'hop' }
 
 // About 110px of Archi in every mood: the cut-outs have different proportions, so the width differs.
 const FIGURE_WIDTH: Record<SheetMood, number> = { joy: 118, intentions: 112, flow: 138, wisdom: 156, eureka: 118 }
@@ -266,10 +269,10 @@ export function ArchiSheet({ tier, screen, lead, readOnly, today, onAct, onClose
       figure={
         <div style={{ width: FIGURE_WIDTH[mood] }}>
           {/*
-            The hop is "he arrived", not "you turned a page": only the Archi the sheet opens with
+            His entrance is "he arrived", not "you turned a page": only the Archi the sheet opens with
             gets it. A new mood is a new Archi, standing still; the same mood stays as it is.
           */}
-          <Archie key={mood} mood={mood} decorative entrance={arrived ? undefined : 'hop'} />
+          <Archie key={mood} mood={mood} decorative entrance={arrived ? undefined : SHEET_ENTRANCE[mood]} />
         </div>
       }
       footer={footer}

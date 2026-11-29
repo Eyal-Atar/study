@@ -192,7 +192,7 @@ export function ExamsStep() {
   )
 
   return (
-    <OnboardingLayout step={1} mood="joy" question={t.title} primary={primary}>
+    <OnboardingLayout step={1} mood="joy" entrance="wave" question={t.title} primary={primary}>
       {/* As in the prototype, his sentence of context opens the card: beside him there is room
           for the greeting and the question only. */}
       <p className="text-small text-ink-muted">{t.intro}</p>

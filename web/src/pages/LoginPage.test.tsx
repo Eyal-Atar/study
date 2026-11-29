@@ -1,9 +1,30 @@
 import { screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
+
+// prefers-reduced-motion as the system answers it; every other query is false.
+function mockReducedMotion(reduce: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: reduce && query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  )
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('LoginPage', () => {
   it('starts Google sign-in, with the account chooser and a redirect to the callback route', async () => {
@@ -85,5 +106,19 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/')
     })
+  })
+
+  it('Archi waves as the screen comes up, and stands still for someone who asked for less motion', async () => {
+    mockReducedMotion(false)
+    const { unmount } = renderRoute('/login', { auth: createFakeAuth(null) })
+    const frame = (await screen.findByRole('img', { name: en.archie.alt.joy })).closest('.archie-frame')
+    expect(frame).toHaveClass('archie-wave')
+    unmount()
+
+    mockReducedMotion(true)
+    renderRoute('/login', { auth: createFakeAuth(null) })
+    const calm = (await screen.findByRole('img', { name: en.archie.alt.joy })).closest('.archie-frame')
+    expect(calm).not.toBeNull()
+    expect(calm).not.toHaveClass('archie-wave')
   })
 })

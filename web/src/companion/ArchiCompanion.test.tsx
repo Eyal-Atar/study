@@ -1,7 +1,8 @@
 import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetGreeting } from '../archie/greeting'
 import { reviewKey } from '../board/api'
 import { en } from '../i18n/en'
 import { examsKey, type Exam } from '../onboarding/api'
@@ -81,6 +82,10 @@ async function nextFrame() {
   })
 }
 
+beforeEach(() => {
+  resetGreeting()
+})
+
 afterEach(() => {
   vi.mocked(sendIntent).mockClear()
   onlineManager.setOnline(true)
@@ -107,6 +112,29 @@ describe('the anchor', () => {
     expect(button.querySelector('.archie-fx')).toBeNull()
     expect(button.querySelector('.archie-breathe')).toBeNull()
     expect(button.querySelector('.archie-hop')).toBeNull()
+  })
+
+  it('breathes while he waits, and greets with one tilt of the head on the first load of the app (renderRoute is StrictMode)', async () => {
+    open('/exams')
+    const button = await anchor()
+    expect(button.querySelector('[data-size="avatar"][data-breathes]')).not.toBeNull()
+    // The positive marker: the tilt is on him.
+    await waitFor(() => {
+      expect(button.querySelector('[data-entrance="wave"]')).not.toBeNull()
+    })
+  })
+
+  it('greets once for each load of the app: a second mount after the first stands without the tilt', async () => {
+    const first = open('/exams')
+    const firstButton = await anchor()
+    expect(firstButton.querySelector('[data-entrance="wave"]')).not.toBeNull()
+    first.unmount()
+
+    open('/exams')
+    const secondButton = await anchor()
+    // He is there and breathing (the positive marker) and has no gesture.
+    expect(secondButton.querySelector('[data-size="avatar"][data-breathes]')).not.toBeNull()
+    expect(secondButton.querySelector('[data-entrance]')).toBeNull()
   })
 
   it('is not mounted as a closed dialog: the sheet is in the tree only while it is open', async () => {

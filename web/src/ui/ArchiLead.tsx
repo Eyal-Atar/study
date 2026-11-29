@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Archie, type ArchieMood } from '../archie/Archie'
+import { Archie, type ArchieEntrance, type ArchieMood } from '../archie/Archie'
 import { prefersReducedMotion } from './reducedMotion'
 import { cx } from './styles'
 
@@ -13,6 +13,8 @@ export interface ArchiLeadProps {
   below?: string | undefined
   // 1 on a screen he opens (the default). 2 or 3 where the screen already has its heading.
   headingLevel?: 1 | 2 | 3 | undefined
+  // The gesture he makes as he arrives (the first onboarding step waves).
+  entrance?: ArchieEntrance | undefined
 }
 
 // How wide each cut-out stands beside his question. The cut-outs have different proportions, so
@@ -42,7 +44,7 @@ const HEADINGS = { 1: 'h1', 2: 'h2', 3: 'h3' } as const
 // The question is on the page at once, in his handwriting (font-display from 24px only: here 34px,
 // the .q of the prototype). Only Archi himself fades in, and never for someone who asked the
 // system for less motion.
-export function ArchiLead({ mood, question, context, below, headingLevel = 1 }: ArchiLeadProps) {
+export function ArchiLead({ mood, question, context, below, headingLevel = 1, entrance }: ArchiLeadProps) {
   const [enters] = useState(() => !prefersReducedMotion())
   const Heading = HEADINGS[headingLevel]
   return (
@@ -56,7 +58,7 @@ export function ArchiLead({ mood, question, context, below, headingLevel = 1 }: 
           className={cx('max-w-[45%] shrink-0', WIDTHS[mood], enters && ENTRANCE)}
         >
           {/* Always at the top of its screen, so it loads with the page and not lazily. */}
-          <Archie mood={mood} size="card" eager />
+          <Archie mood={mood} size="card" eager entrance={entrance} />
         </div>
         <div className="min-w-0 flex-1 pb-3">
           <Heading className="font-display text-[2.125rem] leading-none font-bold tracking-[0.01em] text-balance break-words text-ink">

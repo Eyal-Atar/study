@@ -23,7 +23,7 @@ export function LoginPage() {
     <main className="mx-auto grid min-h-dvh w-full max-w-5xl content-center gap-8 px-page py-10 lg:grid-cols-2 lg:items-center lg:gap-16">
       <div className="border-b border-line pb-6 lg:border-b-0 lg:pb-0">
         <div className="mx-auto w-full max-w-xs lg:max-w-md">
-          <Archie mood="joy" size="scene" eager />
+          <Archie mood="joy" size="scene" eager entrance="wave" />
         </div>
       </div>
       <div className="flex flex-col gap-6 text-center lg:text-start">

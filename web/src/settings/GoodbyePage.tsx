@@ -12,7 +12,7 @@ export function GoodbyePage() {
     <StandalonePage>
       <div className="space-y-section">
         <div className="mx-auto w-full max-w-xs">
-          <Archie mood="joy" size="scene" eager />
+          <Archie mood="joy" size="scene" eager entrance="wave" />
         </div>
         <PageHeader title={t.title} />
         <p className="max-w-prose text-body text-ink-muted">{t.body}</p>

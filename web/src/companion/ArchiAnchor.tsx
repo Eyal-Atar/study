@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { Button } from 'react-aria-components'
 import { Archie } from '../archie/Archie'
+import { hasGreeted, markGreeted } from '../archie/greeting'
 import { en } from '../i18n/en'
 import { cx, FOCUS_RING } from '../ui/styles'
 
@@ -23,10 +25,14 @@ import { cx, FOCUS_RING } from '../ui/styles'
   navigation, so the lower arc of the ring is not hidden under it; no sheet is open then (a sheet
   holds the focus), and a toast stays above him.
 
-  Where S41 joins: his waiting animation will live in Archie.tsx, for the avatar size. This file
-  does not change for it.
+  S41: he breathes while he waits, and tilts his head once for each load of the app. Both are Archie's own (archie/), asked for by a prop: this file holds no motion.
 */
 export function ArchiAnchor({ onPress }: { onPress: () => void }) {
+  // Read once, pure; marked in an effect, so StrictMode's second render reads the same answer.
+  const [greets] = useState(() => !hasGreeted())
+  useEffect(() => {
+    markGreeted()
+  }, [])
   return (
     <Button
       aria-label={en.companion.anchor}
@@ -38,7 +44,7 @@ export function ArchiAnchor({ onPress }: { onPress: () => void }) {
         FOCUS_RING,
       )}
     >
-      <Archie mood="joy" size="avatar" decorative eager className="size-14 lg:size-[72px]" />
+      <Archie mood="joy" size="avatar" decorative eager breathes entrance={greets ? 'wave' : undefined} className="size-14 lg:size-[72px]" />
     </Button>
   )
 }

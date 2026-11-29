@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // test/sourceGuards.test.ts), so a later scope cannot bring back what the decision ruled out:
 // 1. no blue background: the sky colours stay in the garden;
 // 2. no frame around the anchor: he stands on the screen as he is;
-// 3. no motion in companion/: his waiting animation belongs to S41, inside Archie.tsx.
+// 3. no motion code in companion/: his motion lives in archie/ (S41), and companion asks for it through Archie's props.
 
 const SRC = join(process.cwd(), 'src')
 
@@ -62,5 +62,13 @@ describe('the guards of Archi’s presence (S40)', () => {
     expect(COMPANION.filter((file) => MOTION.test(file.code)).map((file) => file.name)).toEqual([])
     const all = filesUnder(join(SRC, 'companion')).map(name)
     expect(all.filter((file) => file.endsWith('.css'))).toEqual([])
+  })
+
+  it('the anchor asks Archie for its motion by props', () => {
+    const anchor = COMPANION.find((file) => file.name === 'companion/ArchiAnchor.tsx')
+    expect(anchor).toBeDefined()
+    expect(anchor?.code).toMatch(/\bbreathes\b/)
+    expect(anchor?.code).toMatch(/entrance=\{/)
+    expect(anchor?.code).not.toMatch(/@keyframes|animate-|transition|\.animate\(/)
   })
 })

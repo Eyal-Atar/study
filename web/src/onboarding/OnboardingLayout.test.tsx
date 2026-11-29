@@ -244,6 +244,25 @@ describe('OnboardingLayout', () => {
     expect(heading.className).not.toMatch(/transition|starting|animate/)
   })
 
+  it('passes his entrance on to Archi: a wave when asked, none by default', () => {
+    mockReducedMotion(false)
+    const waving = renderAt(
+      STEP_PATHS.exams,
+      <OnboardingLayout step={1} mood="joy" question={QUESTION} entrance="wave" primary={null}>
+        <p>Content</p>
+      </OnboardingLayout>,
+    )
+    expect(waving.container.querySelector('.archie-frame')).toHaveClass('archie-wave')
+    waving.unmount()
+    const still = renderAt(
+      STEP_PATHS.exams,
+      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={null}>
+        <p>Content</p>
+      </OnboardingLayout>,
+    )
+    expect(still.container.querySelector('.archie-frame')).not.toHaveClass('archie-wave')
+  })
+
   it('with reduced motion the step is simply there: no transition and no entrance', () => {
     mockReducedMotion(true)
     const { container } = renderAt(

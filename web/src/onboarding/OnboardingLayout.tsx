@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import type { ArchieMood } from '../archie/Archie'
+import type { ArchieEntrance, ArchieMood } from '../archie/Archie'
 import { en } from '../i18n/en'
 import { ArchiLead } from '../ui/ArchiLead'
 import { Card } from '../ui/Card'
@@ -35,6 +35,8 @@ export interface OnboardingLayoutProps {
   // What "Back" does, for a step with something to finish before it is left. Without it "Back"
   // goes to the step before. null: this screen has no "Back".
   onBack?: (() => void) | null | undefined
+  // The gesture Archi makes as the step comes up (the first step waves).
+  entrance?: ArchieEntrance | undefined
 }
 
 // Where "Back" leads from each step. The first step has nowhere to go back to.
@@ -70,6 +72,7 @@ export function OnboardingLayout({
   secondary,
   bare = false,
   onBack,
+  entrance,
 }: OnboardingLayoutProps) {
   const navigate = useNavigate()
   const [enters] = useState(() => !prefersReducedMotion())
@@ -116,7 +119,7 @@ export function OnboardingLayout({
 
       <div>
         {/* He brings no space under him: what comes next is the ground under his feet. */}
-        <ArchiLead mood={mood} question={question} context={context} below={below} />
+        <ArchiLead mood={mood} question={question} context={context} below={below} entrance={entrance} />
         <div data-part="answer" data-entering={enters ? '' : undefined} className={enters ? ENTRANCE : undefined}>
           {recap === undefined ? null : (
             <div className="mb-2">

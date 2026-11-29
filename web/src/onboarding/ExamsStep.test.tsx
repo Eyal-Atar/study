@@ -169,6 +169,12 @@ describe('ExamsStep', () => {
     expect(screen.getByRole('textbox', { name: t.name })).toBeInTheDocument()
   })
 
+  it('Archi waves at the first step: "Hi, I’m Archi" comes with the greeting', async () => {
+    renderExams(examsApi([]))
+    const archi = await screen.findByRole('img', { name: en.archie.alt.joy })
+    expect(archi.closest('.archie-frame')).toHaveClass('archie-wave')
+  })
+
   it('Archi leads the real screen: he stands before his question, which is its only h1', async () => {
     const exam: Exam = { id: 'e1', name: 'שפת C', exam_date: daysFromToday(20).iso, difficulty: 3, created_at: '2026-11-16T08:00:00Z', color_index: 0 }
     renderExams(examsApi([exam]))

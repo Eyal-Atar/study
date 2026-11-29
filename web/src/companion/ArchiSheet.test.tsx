@@ -364,39 +364,61 @@ describe('ArchiSheet: Archi on the edge', () => {
     expect(frame()?.parentElement).toHaveStyle({ width: '156px' })
   })
 
-  it('he hops once, as the sheet opens; a view that changes his mood brings no second hop', async () => {
+  it('he waves once, as the sheet opens in joy; a view that changes his mood brings no second gesture', async () => {
     const { user } = open()
-    expect(frame()).toHaveClass('archie-hop')
+    expect(frame()).toHaveClass('archie-wave')
+    expect(frame()).not.toHaveClass('archie-hop')
     await user.click(card(c.home.tip))
     expect(frame()).toHaveAttribute('data-mood', 'wisdom')
+    expect(frame()).not.toHaveClass('archie-wave')
     expect(frame()).not.toHaveClass('archie-hop')
     await user.click(card(en.common.back))
     expect(frame()).toHaveAttribute('data-mood', 'joy')
+    expect(frame()).not.toHaveClass('archie-wave')
     expect(frame()).not.toHaveClass('archie-hop')
   })
 
-  it('a view in the same mood keeps the same Archi, and the hop that ended does not come back', async () => {
+  it('a view in the same mood keeps the same Archi, and the wave that ended does not come back', async () => {
     const { user } = open()
     const first = frame()
     if (first === null) throw new Error('no Archi on the edge')
-    // The browser ends the hop by itself; jsdom runs no animation, so the test ends it. jsdom has
+    expect(first).toHaveClass('archie-wave')
+    // The browser ends the gesture by itself; jsdom runs no animation, so the test ends it. jsdom has
     // no AnimationEvent either, so React listens to the prefixed name here; send both.
     fireEvent(first, new Event('webkitAnimationEnd', { bubbles: true }))
     fireEvent(first, new Event('animationend', { bubbles: true }))
-    expect(first).not.toHaveClass('archie-hop')
+    expect(first).not.toHaveClass('archie-wave')
     await user.click(card(c.home.screen))
     expect(frame()).toBe(first)
-    expect(frame()).not.toHaveClass('archie-hop')
+    expect(frame()).not.toHaveClass('archie-wave')
     await user.click(card(en.common.back))
-    expect(frame()).not.toHaveClass('archie-hop')
+    expect(frame()).not.toHaveClass('archie-wave')
   })
 
-  it('on the Pro tier he hops on the conversation, and not again on home', async () => {
+  it('on the Pro tier he waves on the conversation, and makes no gesture on the other things he can do', async () => {
     const { user } = open({ tier: 'pro', lead: { kind: 'day' } })
-    expect(frame()).toHaveClass('archie-hop')
+    expect(frame()).toHaveAttribute('data-mood', 'joy')
+    expect(frame()).toHaveClass('archie-wave')
     await user.click(card(c.coach.more))
     expect(frame()).toHaveAttribute('data-mood', 'eureka')
     expect(frame()).not.toHaveClass('archie-hop')
+    expect(frame()).not.toHaveClass('archie-wave')
+  })
+
+  it.each([
+    { lead: { kind: 'review', count: 2 }, mood: 'intentions', hop: true },
+    { lead: { kind: 'day' }, mood: 'eureka', hop: true },
+    { lead: { kind: 'report', count: 1 }, mood: 'flow', hop: false },
+  ] as const)('opens on the $lead.kind lead in $mood with the gesture of that mood', ({ lead, mood, hop }) => {
+    open({ lead })
+    expect(frame()).toHaveAttribute('data-mood', mood)
+    if (hop) {
+      expect(frame()).toHaveClass('archie-hop')
+    } else {
+      // The thought is the dots of the layer: the frame itself carries no gesture class.
+      expect(frame()).toHaveAttribute('data-entrance', 'ponder')
+      expect(frame()).not.toHaveClass('archie-hop')
+    }
   })
 })
 
