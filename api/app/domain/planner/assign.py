@@ -122,6 +122,9 @@ PHASE_PRACTICE_END_PERCENT: Final = 80
 # In the paced pass, the learning a pace line places takes at most this percent of a
 # day's planning capacity, so a day with other work is not a wall of one topic (S47).
 NEW_MATERIAL_DAY_PERCENT: Final = 60
+# The cap is off: on the realistic boards it still reports core work that the fill
+# without it places (S47 Task 7, fix round 1). The bank decides whether it ships (Task 18).
+NEW_MATERIAL_CAP_ENABLED: Final = False
 
 
 class _Tier(IntEnum):
@@ -1210,9 +1213,11 @@ def _due(
     which keeps its own, faster line. When nothing is pulled, the next task of the
     class is tried, as for any task that is not ready.
 
-    A learn the line places stays within the day's cap on new material (_over_new_cap);
-    when it would go over it, the next learn that fits is tried, as for a task that does
-    not go in. What a line pulls is not capped: something waits for it."""
+    A learn the line places stays within the day's cap on new material (_over_new_cap)
+    while the line is not behind it: only when done + m > line, so learning on pace or
+    ahead of it. When it would go over the cap, the next learn that fits is tried, as for
+    a task that does not go in. A learn the line is already past (done + m <= line) is
+    not held back, and what a line pulls is not capped: something waits for both."""
     line = context.lines.get((exam.exam_id, cls))
     if line is None:
         return None
@@ -1237,7 +1242,7 @@ def _due(
             continue
         if done > 0 and 2 * done + minutes > 2 * reached:
             return None
-        if _over_new_cap(context, day, task, minutes):
+        if done + minutes > reached and _over_new_cap(context, day, task, minutes):
             continue  # the cap is room: a later, shorter learn may still go in
         return task, minutes, True
     return None
@@ -1245,11 +1250,17 @@ def _due(
 
 def _over_new_cap(context: _Context, day: _Day, task: Task, minutes: int) -> bool:
     """Whether a learn of these minutes would take the day's new material over its cap
-    (NEW_MATERIAL_DAY_PERCENT of its capacity). Only a pace line follows it (_due): the
-    cap never blocks the first item of a day, nor a pull, a part of a started task, or a
-    later pass, so it moves learning to another day but never reports it."""
+    (NEW_MATERIAL_DAY_PERCENT of its capacity), when NEW_MATERIAL_CAP_ENABLED.
+
+    Only a pace line follows it (_due), and only for a learn the line is not behind
+    (done + m > line): never for the first item of a day, a pull, a part of a started
+    task, or a later pass. The rescue pass ignores it, but that does not make it free:
+    a learn it holds back sits later, and its dependents (practice, simulation chains,
+    recalls with gaps) can run out of days. Measured on the 200 realistic boards, it
+    still reports core work the fill without it places, hence off by default."""
     return (
-        task.kind is TaskKind.LEARN
+        NEW_MATERIAL_CAP_ENABLED
+        and task.kind is TaskKind.LEARN
         and bool(day.items)
         and day.new + minutes > context.new_cap[day.index]
     )

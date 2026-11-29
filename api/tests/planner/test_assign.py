@@ -857,9 +857,7 @@ def _review_board(
     return profile, [a, b], [learn, practice, b_learn]
 
 
-# B's work is a review, not a learn: the cap on a day's learning (S47 Task 7) would
-# keep a learn off November 1, and the board would not need the guard.
-@pytest.mark.parametrize("b_kind", [TaskKind.REVIEW, TaskKind.PRACTICE])
+@pytest.mark.parametrize("b_kind", [TaskKind.LEARN, TaskKind.PRACTICE])
 def test_a_task_that_fell_goes_before_a_later_exams_work(
     b_kind: TaskKind, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -14,7 +14,6 @@ from app.domain.planner import (
     Interval,
     PlannerInputError,
     Profile,
-    TaskKind,
     TaskStatus,
     UnscheduledReason,
     busy_intervals,
@@ -39,9 +38,7 @@ def is_free(profile: Profile, interval: Interval) -> bool:
 def test_an_event_moves_the_block_it_covers() -> None:
     profile = make_profile()
     exam = make_exam(nov(5))
-    # Reviews, not learns: a whole plan caps a day's learning (S47), and both blocks
-    # stay on November 1.
-    a, b = make_task(exam, 120, TaskKind.REVIEW), make_task(exam, 60, TaskKind.REVIEW)
+    a, b = make_task(exam, 120), make_task(exam, 60)
     existing = board(profile, [exam], [a, b])
     [old] = of(existing, b)
     assert old.interval == at(9, 30, 10, 30)
@@ -86,9 +83,7 @@ def test_done_and_past_blocks_stay() -> None:
 def test_tasks_are_placed_again_in_the_order_of_their_released_blocks() -> None:
     profile = make_profile()
     exam = make_exam(nov(5))
-    # Reviews, not learns: a whole plan caps a day's learning (S47), and all three
-    # blocks stay on November 1.
-    a, b, c = (make_task(exam, 60, TaskKind.REVIEW) for _ in range(3))
+    a, b, c = make_task(exam, 60), make_task(exam, 60), make_task(exam, 60)
     existing = board(profile, [exam], [a, b, c])
     # The event covers all of November 1: every block is released.
     event = Interval(Z(2026, 11, 1, 5), Z(2026, 11, 1, 21))

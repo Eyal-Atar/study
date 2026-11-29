@@ -38,9 +38,7 @@ def intervals(result: PlanResult, task: Task) -> list[tuple[int, int, object]]:
 def test_a_new_task_takes_the_next_free_slot() -> None:
     profile = make_profile()
     exam = make_exam(nov(5))
-    # Reviews, not learns: a whole plan caps a day's learning (S47), and both blocks
-    # stay on November 1.
-    a, b = make_task(exam, 120, TaskKind.REVIEW), make_task(exam, 60, TaskKind.REVIEW)
+    a, b = make_task(exam, 120), make_task(exam, 60)
     existing = board(profile, [exam], [a, b])
     assert [block.interval for block in existing] == [span(7, 9), at(9, 30, 10, 30)]
     c = make_task(exam, 60)

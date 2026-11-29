@@ -5,7 +5,6 @@ from dataclasses import replace
 from app.domain.planner import (
     PlanResult,
     Task,
-    TaskKind,
     UnscheduledReason,
     assign_days,
     place_task,
@@ -166,9 +165,7 @@ def test_a_dependent_comes_after_the_last_bite() -> None:
 def test_placing_a_split_task_moves_no_other_block() -> None:
     profile = make_profile()
     exam = make_exam(nov(5))
-    # Reviews, not learns: a whole plan caps a day's learning (S47), and a and b stay
-    # on November 1.
-    a, b, c = (make_task(exam, minutes, TaskKind.REVIEW) for minutes in (90, 60, 120))
+    a, b, c = make_task(exam, 90), make_task(exam, 60), make_task(exam, 120)
     existing = board(profile, [exam], [a, b, c])
     assert [block.interval for block in of(existing, a)] == [at(7, 0, 8, 30)]
     others = [block for block in existing if block.task_id != a.id]
