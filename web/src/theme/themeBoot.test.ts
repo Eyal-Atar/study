@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { THEME_COLOR, THEME_STORAGE_KEY, readChoice, resolveTheme } from './theme'
+import { DARK_QUERY, THEME_COLOR, THEME_STORAGE_KEY, readChoice, resolveTheme } from './theme'
 import { THEME_BOOT_SCRIPT, fillThemeBoot } from './themeBoot'
 
 function runBoot(): void {
@@ -17,58 +17,86 @@ function store(value: string | null): void {
   else localStorage.setItem(THEME_STORAGE_KEY, value)
 }
 
+type Media = 'dark' | 'light' | 'throws' | 'none'
+
+function stubMedia(kind: Media): void {
+  if (kind === 'none') {
+    vi.stubGlobal('matchMedia', undefined)
+    return
+  }
+  vi.stubGlobal('matchMedia', (query: string) => {
+    if (kind === 'throws') throw new Error('nope')
+    return { matches: kind === 'dark' && query === DARK_QUERY }
+  })
+}
+
 describe('THEME_BOOT_SCRIPT', () => {
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] })
     document.documentElement.removeAttribute('data-theme')
     document.head.replaceChildren()
     localStorage.clear()
   })
   afterEach(() => {
-    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     localStorage.clear()
     document.head.replaceChildren()
     document.documentElement.removeAttribute('data-theme')
   })
 
-  // Every minute of the day, so the boundary minutes (05:59, 06:00, 18:59, 19:00) are covered, and
-  // stored values an older or corrupted write could leave behind.
-  it('agrees with resolveTheme at every minute of the day, for every stored value', () => {
+  // Every device mode, and stored values an older or corrupted write could leave behind.
+  it('agrees with resolveTheme for every device mode and every stored value', () => {
     const stored = ['auto', 'day', 'dusk', null, 'garbage', '', 'Dusk', ' dusk', '"dusk"', 'toString']
-    let checked = 0
-    for (let minute = 0; minute < 24 * 60; minute++) {
-      vi.setSystemTime(new Date(2026, 10, 25, Math.floor(minute / 60), minute % 60, 30))
+    const modes: Media[] = ['dark', 'light', 'throws', 'none']
+    for (const mode of modes) {
+      stubMedia(mode)
       for (const value of stored) {
         store(value)
         document.documentElement.removeAttribute('data-theme')
         runBoot()
-        expect(document.documentElement.dataset.theme, `${String(value)} at minute ${String(minute)}`).toBe(
-          resolveTheme(readChoice(localStorage), new Date()),
+        expect(document.documentElement.dataset.theme, `${String(value)} with ${mode}`).toBe(
+          resolveTheme(readChoice(localStorage), mode === 'dark'),
         )
-        checked++
       }
     }
-    expect(checked).toBe(1440 * stored.length)
   })
 
-  it('sets dusk at 23:00 with auto, and day at noon', () => {
-    vi.setSystemTime(new Date(2026, 10, 25, 23, 0))
+  it('sets dusk for auto when the device is dark, and day when it is light', () => {
+    stubMedia('dark')
     runBoot()
     expect(document.documentElement.getAttribute('data-theme')).toBe('dusk')
-    vi.setSystemTime(new Date(2026, 10, 25, 12, 0))
+    stubMedia('light')
     runBoot()
     expect(document.documentElement.getAttribute('data-theme')).toBe('day')
+  })
+
+  it('a fixed choice ignores the device', () => {
+    stubMedia('dark')
+    store('day')
+    runBoot()
+    expect(document.documentElement.dataset.theme).toBe('day')
+    stubMedia('light')
+    store('dusk')
+    runBoot()
+    expect(document.documentElement.dataset.theme).toBe('dusk')
+  })
+
+  it('is day for auto, without throwing, when matchMedia throws or is missing', () => {
+    for (const mode of ['throws', 'none'] as const) {
+      stubMedia(mode)
+      expect(runBoot).not.toThrow()
+      expect(document.documentElement.dataset.theme).toBe('day')
+    }
   })
 
   it('falls back to auto, without throwing, when localStorage.getItem throws', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('SecurityError')
     })
-    store('day')
-    vi.setSystemTime(new Date(2026, 10, 25, 21, 30))
+    stubMedia('dark')
     expect(runBoot).not.toThrow()
     expect(document.documentElement.dataset.theme).toBe('dusk')
-    vi.setSystemTime(new Date(2026, 10, 25, 9, 0))
+    stubMedia('light')
     expect(runBoot).not.toThrow()
     expect(document.documentElement.dataset.theme).toBe('day')
   })
@@ -78,10 +106,10 @@ describe('THEME_BOOT_SCRIPT', () => {
     meta.name = 'theme-color'
     meta.content = THEME_COLOR.day
     document.head.append(meta)
-    vi.setSystemTime(new Date(2026, 10, 25, 22, 0))
+    stubMedia('dark')
     runBoot()
     expect(meta.content).toBe(THEME_COLOR.dusk)
-    vi.setSystemTime(new Date(2026, 10, 25, 10, 0))
+    stubMedia('light')
     runBoot()
     expect(meta.content).toBe(THEME_COLOR.day)
     meta.remove()

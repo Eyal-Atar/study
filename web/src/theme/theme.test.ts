@@ -1,82 +1,67 @@
 // @vitest-environment node
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  DAY_STARTS_MIN,
-  DUSK_STARTS_MIN,
+  DARK_QUERY,
   THEME_CHOICES,
   THEME_COLOR,
   THEME_STORAGE_KEY,
-  clockOf,
   isThemeChoice,
-  nextSwitchAt,
+  prefersDark,
   readChoice,
   resolveTheme,
   writeChoice,
 } from './theme'
 
-// Local time, built field by field, so the result does not depend on process.env.TZ.
-function at(h: number, mi: number, s = 0): Date {
-  return new Date(2026, 10, 25, h, mi, s)
-}
-
 describe('resolveTheme', () => {
-  it.each([
-    [5, 59, 'dusk'],
-    [6, 0, 'day'],
-    [18, 59, 'day'],
-    [19, 0, 'dusk'],
-    [0, 30, 'dusk'],
-    [12, 0, 'day'],
-    [23, 59, 'dusk'],
-    [0, 0, 'dusk'],
-  ] as const)('auto at %i:%i is %s', (h, mi, theme) => {
-    expect(resolveTheme('auto', at(h, mi))).toBe(theme)
+  it('auto follows the device: dusk in dark mode, day in light mode', () => {
+    expect(resolveTheme('auto', true)).toBe('dusk')
+    expect(resolveTheme('auto', false)).toBe('day')
   })
 
-  it('day and dusk are themselves at every hour', () => {
-    for (let h = 0; h < 24; h++) {
-      expect(resolveTheme('day', at(h, 0))).toBe('day')
-      expect(resolveTheme('dusk', at(h, 0))).toBe('dusk')
+  it('day and dusk are themselves in both device modes', () => {
+    for (const dark of [true, false]) {
+      expect(resolveTheme('day', dark)).toBe('day')
+      expect(resolveTheme('dusk', dark)).toBe('dusk')
     }
   })
 
-  it('has the hours of the plan', () => {
-    expect(DUSK_STARTS_MIN).toBe(1140)
-    expect(DAY_STARTS_MIN).toBe(360)
+  it('has the query, the key and the choices of the plan', () => {
+    expect(DARK_QUERY).toBe('(prefers-color-scheme: dark)')
     expect(THEME_STORAGE_KEY).toBe('archi.theme')
     expect(THEME_CHOICES).toEqual(['auto', 'day', 'dusk'])
   })
 })
 
-describe('nextSwitchAt', () => {
-  it('from 12:00 is 19:00 of the same day', () => {
-    expect(nextSwitchAt(at(12, 0))).toEqual(at(19, 0))
+describe('prefersDark', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
-  it('from 19:00 exactly is 06:00 of the next day', () => {
-    expect(nextSwitchAt(at(19, 0))).toEqual(new Date(2026, 10, 26, 6, 0))
+  it('reads the dark query of the device', () => {
+    const asked: string[] = []
+    vi.stubGlobal('window', {
+      matchMedia: (query: string) => {
+        asked.push(query)
+        return { matches: true }
+      },
+    })
+    expect(prefersDark()).toBe(true)
+    expect(asked).toEqual([DARK_QUERY])
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+    expect(prefersDark()).toBe(false)
   })
 
-  it('from 02:00 is 06:00 of the same day', () => {
-    expect(nextSwitchAt(at(2, 0))).toEqual(at(6, 0))
-  })
-
-  it('from 05:59:59 is 06:00 of the same day', () => {
-    expect(nextSwitchAt(at(5, 59, 59))).toEqual(at(6, 0))
-  })
-
-  it('crosses the end of a month', () => {
-    expect(nextSwitchAt(new Date(2026, 10, 30, 20, 0))).toEqual(new Date(2026, 11, 1, 6, 0))
-  })
-})
-
-describe('clockOf', () => {
-  it('writes minutes after midnight as a 24-hour clock', () => {
-    expect(clockOf(1140)).toBe('19:00')
-    expect(clockOf(360)).toBe('06:00')
-    expect(clockOf(0)).toBe('00:00')
+  it('is false without matchMedia, and when it throws', () => {
+    vi.stubGlobal('window', {})
+    expect(prefersDark()).toBe(false)
+    vi.stubGlobal('window', {
+      matchMedia: () => {
+        throw new Error('nope')
+      },
+    })
+    expect(prefersDark()).toBe(false)
   })
 })
 

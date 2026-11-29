@@ -1,12 +1,12 @@
-import { DAY_STARTS_MIN, DUSK_STARTS_MIN, THEME_CHOICES, THEME_COLOR, THEME_STORAGE_KEY } from './theme.ts'
+import { DARK_QUERY, THEME_CHOICES, THEME_COLOR, THEME_STORAGE_KEY } from './theme.ts'
 
 // The theme boot script (S43). React paints only after the modules have loaded, so without this a
 // student opening the app at 23:00 would see a flash of the light page before it turns dark. A
 // classic inline script in <head> runs while the page is parsed, before the first paint, and sets
 // <html data-theme> and the browser bar's colour. It cannot import theme.ts (it runs before the
 // bundle, and without it), so it is built here as a string from theme.ts's constants, and
-// vite.config.ts writes it into index.html in place of %THEME_BOOT%. themeBoot.test.ts runs it at
-// every minute of the day and checks it against resolveTheme(). ES5 only: old browsers parse it too.
+// vite.config.ts writes it into index.html in place of %THEME_BOOT%. themeBoot.test.ts runs it with
+// a fake dark mode and checks it against resolveTheme(). ES5 only: old browsers parse it too.
 
 // JSON is a valid JS literal; "<" is escaped so a value can never close the <script>.
 function literal(value: unknown): string {
@@ -22,9 +22,9 @@ export const THEME_BOOT_SCRIPT: string = [
   `    c = window.localStorage.getItem(${literal(THEME_STORAGE_KEY)})`,
   '  } catch (e) {}',
   "  if (typeof c !== 'string' || choices.indexOf(c) === -1) c = 'auto'",
-  '  var now = new Date()',
-  '  var m = now.getHours() * 60 + now.getMinutes()',
-  `  var t = c === 'auto' ? (m >= ${String(DUSK_STARTS_MIN)} || m < ${String(DAY_STARTS_MIN)} ? 'dusk' : 'day') : c`,
+  '  var d = false',
+  `  try { d = !!(window.matchMedia && window.matchMedia(${literal(DARK_QUERY)}).matches) } catch (e) {}`,
+  "  var t = c === 'auto' ? (d ? 'dusk' : 'day') : c",
   "  document.documentElement.setAttribute('data-theme', t)",
   "  var meta = document.querySelector('meta[name=\"theme-color\"]')",
   "  if (meta) meta.setAttribute('content', colors[t])",

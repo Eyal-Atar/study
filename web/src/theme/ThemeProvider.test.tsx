@@ -4,9 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THEME_STORAGE_KEY, type ThemeChoice } from './theme'
 import { THEME_SWITCH_MS, ThemeProvider, useTheme, type ThemeState } from './ThemeProvider'
 
-// The clock is always frozen: 25 Nov 2026, local time, at the hour each test sets.
-function at(hours: number, minutes = 0, seconds = 0): Date {
-  return new Date(2026, 10, 25, hours, minutes, seconds)
+// A fake dark-mode query: matches can be changed, and change listeners are called by hand.
+function fakeMedia(initial: boolean) {
+  const listeners = new Set<EventListener>()
+  const media = {
+    matches: initial,
+    addEventListener: (_type: string, fn: EventListener) => {
+      listeners.add(fn)
+    },
+    removeEventListener: (_type: string, fn: EventListener) => {
+      listeners.delete(fn)
+    },
+  }
+  const set = (matches: boolean, notify = true) => {
+    media.matches = matches
+    if (notify) for (const fn of [...listeners]) fn(new Event('change'))
+  }
+  return { media, set, count: () => listeners.size }
 }
 
 // A device storage behind getItem / setItem, as the provider uses it.
@@ -31,7 +45,7 @@ function memoryStorage(initial?: ThemeChoice, { throwOnWrite = false } = {}) {
   return { storage, map }
 }
 
-function setup(storage: Storage | null) {
+function setup(storage: Storage | null, media: ReturnType<typeof fakeMedia>['media'] | null = null) {
   const holder: { state?: ThemeState } = {}
   function Grab() {
     holder.state = useTheme()
@@ -39,7 +53,7 @@ function setup(storage: Storage | null) {
   }
   const result = render(
     <StrictMode>
-      <ThemeProvider storage={storage}>
+      <ThemeProvider storage={storage} media={media}>
         <Grab />
       </ThemeProvider>
     </StrictMode>,
@@ -68,7 +82,6 @@ function stubReducedMotion(reduce: boolean) {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  vi.setSystemTime(at(12))
   visibility = 'visible'
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
   const tag = document.createElement('meta')
@@ -88,17 +101,18 @@ afterEach(() => {
 })
 
 describe('ThemeProvider', () => {
-  it('at 12:00 with nothing stored the choice is auto and the theme day', () => {
-    const { state } = setup(memoryStorage().storage)
+  it('with nothing stored the choice is auto, and a light device gives day', () => {
+    const { media } = fakeMedia(false)
+    const { state } = setup(memoryStorage().storage, media)
     expect(state().choice).toBe('auto')
     expect(state().theme).toBe('day')
     expect(html().dataset.theme).toBe('day')
     expect(meta()?.content).toBe('#4f7a3a')
   })
 
-  it('at 21:30 with auto the theme is dusk, and so is the browser bar, with no switching on load', () => {
-    vi.setSystemTime(at(21, 30))
-    const { state } = setup(memoryStorage('auto').storage)
+  it('auto on a dark device is dusk, and so is the browser bar, with no switching on load', () => {
+    const { media } = fakeMedia(true)
+    const { state } = setup(memoryStorage('auto').storage, media)
     expect(state().theme).toBe('dusk')
     expect(html().dataset.theme).toBe('dusk')
     expect(meta()?.content).toBe('#1b1612')
@@ -107,28 +121,47 @@ describe('ThemeProvider', () => {
 
   it('without a meta theme-color it still sets data-theme', () => {
     meta()?.remove()
-    vi.setSystemTime(at(21, 30))
-    setup(memoryStorage().storage)
+    const { media } = fakeMedia(true)
+    setup(memoryStorage().storage, media)
     expect(html().dataset.theme).toBe('dusk')
   })
 
-  it('switches to dusk at 19:00 (a second after the boundary) and fades for 400ms', () => {
-    vi.setSystemTime(at(18, 59, 30))
-    const { state } = setup(memoryStorage().storage)
+  it('media null (no matchMedia) is day', () => {
+    const { state } = setup(memoryStorage().storage, null)
     expect(state().theme).toBe('day')
+  })
+
+  it('undefined media reads window.matchMedia for the dark query', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-color-scheme: dark)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    const holder: { state?: ThemeState } = {}
+    function Grab() {
+      holder.state = useTheme()
+      return null
+    }
+    render(
+      <ThemeProvider storage={null}>
+        <Grab />
+      </ThemeProvider>,
+    )
+    expect(holder.state?.theme).toBe('dusk')
+  })
+
+  it('a change of the device to light turns auto to day, with a 400ms fade', () => {
+    const fake = fakeMedia(true)
+    const { state } = setup(memoryStorage().storage, fake.media)
+    expect(state().theme).toBe('dusk')
     expect(switching()).toBe(false)
 
     act(() => {
-      vi.advanceTimersByTime(30_000)
+      fake.set(false)
     })
+    expect(state().theme).toBe('day')
     expect(html().dataset.theme).toBe('day')
-
-    act(() => {
-      vi.advanceTimersByTime(1_000)
-    })
-    expect(state().theme).toBe('dusk')
-    expect(html().dataset.theme).toBe('dusk')
-    expect(meta()?.content).toBe('#1b1612')
+    expect(meta()?.content).toBe('#4f7a3a')
     expect(switching()).toBe(true)
 
     act(() => {
@@ -139,39 +172,26 @@ describe('ThemeProvider', () => {
       vi.advanceTimersByTime(1)
     })
     expect(switching()).toBe(false)
-  })
 
-  it('after 19:00 it arms the next switch, and is day again at 06:00', () => {
-    vi.setSystemTime(at(18, 59, 30))
-    setup(memoryStorage().storage)
     act(() => {
-      vi.advanceTimersByTime(31_000)
+      fake.set(true)
     })
     expect(html().dataset.theme).toBe('dusk')
-    // 19:00:01 → 06:00:01 tomorrow is 11 hours.
-    act(() => {
-      vi.advanceTimersByTime(11 * 3600_000 - 1)
-    })
-    expect(html().dataset.theme).toBe('dusk')
-    act(() => {
-      vi.advanceTimersByTime(1)
-    })
-    expect(html().dataset.theme).toBe('day')
   })
 
-  it('with reduced motion the same switch never sets data-theme-switching', () => {
+  it('with reduced motion the same change never sets data-theme-switching', () => {
     stubReducedMotion(true)
-    vi.setSystemTime(at(18, 59, 30))
+    const fake = fakeMedia(true)
     const observed: boolean[] = []
     const observer = new MutationObserver(() => {
       observed.push(switching())
     })
     observer.observe(html(), { attributes: true })
-    setup(memoryStorage().storage)
+    setup(memoryStorage().storage, fake.media)
     act(() => {
-      vi.advanceTimersByTime(31_000)
+      fake.set(false)
     })
-    expect(html().dataset.theme).toBe('dusk')
+    expect(html().dataset.theme).toBe('day')
     expect(switching()).toBe(false)
     act(() => {
       vi.advanceTimersByTime(THEME_SWITCH_MS)
@@ -182,7 +202,7 @@ describe('ThemeProvider', () => {
 
   it('without reduced motion the stubbed media query lets the fade run', () => {
     stubReducedMotion(false)
-    const { state } = setup(memoryStorage().storage)
+    const { state } = setup(memoryStorage().storage, fakeMedia(false).media)
     act(() => {
       state().setChoice('dusk')
     })
@@ -190,7 +210,7 @@ describe('ThemeProvider', () => {
   })
 
   it('a second switch during the fade restarts its 400ms', () => {
-    const { state } = setup(memoryStorage().storage)
+    const { state } = setup(memoryStorage().storage, fakeMedia(false).media)
     act(() => {
       state().setChoice('dusk')
     })
@@ -211,9 +231,9 @@ describe('ThemeProvider', () => {
     expect(switching()).toBe(false)
   })
 
-  it('setChoice stores the choice and applies it at once', () => {
+  it('setChoice stores the choice and applies it at once; auto goes back to the device', () => {
     const { storage, map } = memoryStorage()
-    const { state } = setup(storage)
+    const { state } = setup(storage, fakeMedia(false).media)
     act(() => {
       state().setChoice('dusk')
     })
@@ -230,41 +250,53 @@ describe('ThemeProvider', () => {
     expect(map.get(THEME_STORAGE_KEY)).toBe('auto')
   })
 
-  it('choosing day at 12:00, when it is already day, does not fade', () => {
-    const { state } = setup(memoryStorage().storage)
+  it('choosing day on a light device, when it is already day, does not fade', () => {
+    const { state } = setup(memoryStorage().storage, fakeMedia(false).media)
     act(() => {
       state().setChoice('day')
     })
-    expect(state().choice).toBe('day')
     expect(html().dataset.theme).toBe('day')
     expect(switching()).toBe(false)
   })
 
-  it('with day chosen there is no clock: at 19:00:30 it is still day', () => {
-    vi.setSystemTime(at(18, 59, 30))
-    setup(memoryStorage('day').storage)
+  it('a fixed dusk does not answer the device: no listener, no timer', () => {
+    const fake = fakeMedia(false)
+    setup(memoryStorage('dusk').storage, fake.media)
+    expect(fake.count()).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
     act(() => {
-      vi.advanceTimersByTime(60_000)
+      fake.set(true)
+      fake.set(false)
+    })
+    expect(html().dataset.theme).toBe('dusk')
+  })
+
+  it('a fixed day does not answer the device either', () => {
+    const fake = fakeMedia(true)
+    setup(memoryStorage('day').storage, fake.media)
+    act(() => {
+      fake.set(false)
+      fake.set(true)
     })
     expect(html().dataset.theme).toBe('day')
   })
 
-  it('choosing auto after day arms the clock again', () => {
-    vi.setSystemTime(at(18, 59, 30))
-    const { state } = setup(memoryStorage('day').storage)
+  it('choosing auto after day listens to the device again', () => {
+    const fake = fakeMedia(false)
+    const { state } = setup(memoryStorage('day').storage, fake.media)
     act(() => {
       state().setChoice('auto')
     })
+    expect(fake.count()).toBe(1)
     act(() => {
-      vi.advanceTimersByTime(31_000)
+      fake.set(true)
     })
     expect(html().dataset.theme).toBe('dusk')
   })
 
   it('a choice made in another tab applies here; another key changes nothing', () => {
     const { storage, map } = memoryStorage()
-    const { state } = setup(storage)
+    const { state } = setup(storage, fakeMedia(false).media)
 
     map.set('archi.lastInterrupt', 'x')
     act(() => {
@@ -284,7 +316,7 @@ describe('ThemeProvider', () => {
   // so this tab goes back to Auto too.
   it('storage cleared in another tab brings this one back to auto', () => {
     const { storage, map } = memoryStorage()
-    const { state } = setup(storage)
+    const { state } = setup(storage, fakeMedia(false).media)
     act(() => {
       state().setChoice('dusk')
     })
@@ -299,7 +331,7 @@ describe('ThemeProvider', () => {
   })
 
   it('setChoice works pulled out of the state, as a plain function', () => {
-    const { state } = setup(memoryStorage().storage)
+    const { state } = setup(memoryStorage().storage, fakeMedia(false).media)
     const { setChoice } = state()
     act(() => {
       setChoice('dusk')
@@ -307,15 +339,12 @@ describe('ThemeProvider', () => {
     expect(html().dataset.theme).toBe('dusk')
   })
 
-  it('a tab hidden across 19:00 is dusk as soon as it is shown again', () => {
-    vi.setSystemTime(at(18, 59, 30))
-    setup(memoryStorage().storage)
+  it('a tab shown again, or focused, works the theme out from media.matches', () => {
+    const fake = fakeMedia(false)
+    setup(memoryStorage().storage, fake.media)
     visibility = 'hidden'
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    // The clock jumps past the boundary while the throttled timer has not run.
-    vi.setSystemTime(at(20, 15))
+    // The device changed while no change event reached the tab.
+    fake.set(true, false)
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
@@ -327,18 +356,7 @@ describe('ThemeProvider', () => {
     })
     expect(html().dataset.theme).toBe('dusk')
 
-    // The clock was armed again from the new time: the next switch is 06:00 tomorrow.
-    act(() => {
-      vi.advanceTimersByTime(9 * 3600_000 + 45 * 60_000 + 1_000)
-    })
-    expect(html().dataset.theme).toBe('day')
-  })
-
-  it('focus after the computer slept past 06:00 brings day back', () => {
-    vi.setSystemTime(at(23))
-    setup(memoryStorage().storage)
-    expect(html().dataset.theme).toBe('dusk')
-    vi.setSystemTime(at(7, 30))
+    fake.set(false, false)
     act(() => {
       window.dispatchEvent(new Event('focus'))
     })
@@ -346,7 +364,7 @@ describe('ThemeProvider', () => {
   })
 
   it('when storage throws on write, setChoice still switches the theme', () => {
-    const { state } = setup(memoryStorage(undefined, { throwOnWrite: true }).storage)
+    const { state } = setup(memoryStorage(undefined, { throwOnWrite: true }).storage, fakeMedia(false).media)
     expect(() => {
       act(() => {
         state().setChoice('dusk')
@@ -357,7 +375,7 @@ describe('ThemeProvider', () => {
   })
 
   it('works with no storage at all', () => {
-    const { state } = setup(null)
+    const { state } = setup(null, fakeMedia(false).media)
     expect(state().choice).toBe('auto')
     act(() => {
       state().setChoice('dusk')
@@ -365,45 +383,32 @@ describe('ThemeProvider', () => {
     expect(html().dataset.theme).toBe('dusk')
   })
 
-  it('takes the clock from the now prop', () => {
-    const holder: { state?: ThemeState } = {}
-    function Grab() {
-      holder.state = useTheme()
-      return null
-    }
-    render(
-      <ThemeProvider storage={null} now={() => at(22)}>
-        <Grab />
-      </ThemeProvider>,
-    )
-    expect(holder.state?.theme).toBe('dusk')
-  })
-
   it('unmount leaves no timer and no listener, and keeps data-theme', () => {
-    vi.setSystemTime(at(18, 59, 30))
+    const fake = fakeMedia(true)
     const { storage, map } = memoryStorage()
-    const { state, unmount } = setup(storage)
+    const { state, unmount } = setup(storage, fake.media)
     act(() => {
-      state().setChoice('dusk')
+      state().setChoice('day')
     })
     act(() => {
       state().setChoice('auto')
     })
-    // The auto clock and the fade are both pending.
-    expect(vi.getTimerCount()).toBe(2)
+    // The device listener and the fade are both pending.
+    expect(fake.count()).toBe(1)
+    expect(vi.getTimerCount()).toBe(1)
 
     unmount()
+    expect(fake.count()).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
-    expect(html().dataset.theme).toBe('day')
+    expect(html().dataset.theme).toBe('dusk')
     expect(switching()).toBe(false)
 
-    map.set(THEME_STORAGE_KEY, 'dusk')
-    window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: 'dusk' }))
-    vi.setSystemTime(at(20))
+    map.set(THEME_STORAGE_KEY, 'day')
+    window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: 'day' }))
+    fake.set(false, false)
     document.dispatchEvent(new Event('visibilitychange'))
     window.dispatchEvent(new Event('focus'))
-    expect(html().dataset.theme).toBe('day')
-    expect(vi.getTimerCount()).toBe(0)
+    expect(html().dataset.theme).toBe('dusk')
   })
 
   it('useTheme throws outside ThemeProvider', () => {

@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { prefersReducedMotion } from '../ui/reducedMotion'
 import {
+  DARK_QUERY,
   THEME_COLOR,
   THEME_STORAGE_KEY,
   deviceStorage,
-  nextSwitchAt,
   readChoice,
   resolveTheme,
   writeChoice,
@@ -13,15 +13,22 @@ import {
 } from './theme'
 
 // Dusk mode (S43) while the app is open. The <head> script (themeBoot.ts) has already put the right
-// data-theme on <html> before the first paint; this keeps it right afterwards: at 19:00 and 06:00
-// under Auto, when the student picks another choice, and when another tab does.
+// data-theme on <html> before the first paint; this keeps it right afterwards: when the device
+// changes its dark mode under Auto, when the student picks another choice, and when another tab does.
 
 // How long <html> carries data-theme-switching, so the colours fade. Equal to --duration-theme in
 // index.css.
 export const THEME_SWITCH_MS = 400
-// The clock wakes a second after the boundary, so a timer that fires a hair early still lands on
-// the new side of it.
-const AFTER_BOUNDARY_MS = 1000
+
+// The device's dark-mode query, or null where there is no matchMedia.
+type DarkMedia = Pick<MediaQueryList, 'matches' | 'addEventListener' | 'removeEventListener'>
+function deviceMedia(): DarkMedia | null {
+  try {
+    return window.matchMedia(DARK_QUERY)
+  } catch {
+    return null
+  }
+}
 
 export interface ThemeState {
   choice: ThemeChoice
@@ -33,28 +40,28 @@ const ThemeContext = createContext<ThemeState | null>(null)
 
 export function ThemeProvider({
   children,
-  now = () => new Date(),
+  media: mediaProp,
   storage: storageProp,
 }: {
   children: ReactNode
-  now?: () => Date
+  media?: DarkMedia | null
   storage?: Storage | null
 }) {
   // Read once: undefined means the device's own storage, null means none.
   const [storage] = useState(() => (storageProp === undefined ? deviceStorage() : storageProp))
-  // The clock is read through a ref, so a new `now` on each render does not re-arm the timer.
-  const nowRef = useRef(now)
-  useLayoutEffect(() => {
-    nowRef.current = now
-  })
+  // Read once: undefined means the device's own query, null means none.
+  const [media] = useState(() => (mediaProp === undefined ? deviceMedia() : mediaProp))
 
   const [choice, setChoiceState] = useState<ThemeChoice>(() => readChoice(storage))
-  const [theme, setTheme] = useState<Theme>(() => resolveTheme(choice, now()))
+  const [theme, setTheme] = useState<Theme>(() => resolveTheme(choice, media?.matches ?? false))
 
-  const apply = useCallback((next: ThemeChoice) => {
-    setChoiceState(next)
-    setTheme(resolveTheme(next, nowRef.current()))
-  }, [])
+  const apply = useCallback(
+    (next: ThemeChoice) => {
+      setChoiceState(next)
+      setTheme(resolveTheme(next, media?.matches ?? false))
+    },
+    [media],
+  )
 
   const setChoice = useCallback(
     (next: ThemeChoice) => {
@@ -76,30 +83,27 @@ export function ThemeProvider({
     }
   }, [storage, apply])
 
-  // The clock, only under Auto: one timeout to the next boundary, armed again each time it fires.
-  // A timer in a background tab or a sleeping computer runs late, so coming back (visible, focus)
-  // works the theme out at once and arms the clock again from the real time.
+  // The device, only under Auto: its dark mode changing works the theme out again. A sleeping
+  // computer or a hidden tab may have missed the change, so coming back (visible, focus) reads it
+  // again too.
   useEffect(() => {
     if (choice !== 'auto') return
-    let timer: ReturnType<typeof setTimeout> | undefined
     const sync = () => {
-      clearTimeout(timer)
-      const at = nowRef.current()
-      setTheme(resolveTheme('auto', at))
-      timer = setTimeout(sync, nextSwitchAt(at).getTime() - at.getTime() + AFTER_BOUNDARY_MS)
+      setTheme(resolveTheme('auto', media?.matches ?? false))
     }
     const onVisibility = () => {
       if (document.visibilityState === 'visible') sync()
     }
     sync()
+    media?.addEventListener('change', sync)
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('focus', sync)
     return () => {
-      clearTimeout(timer)
+      media?.removeEventListener('change', sync)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('focus', sync)
     }
-  }, [choice])
+  }, [choice, media])
 
   // Put the theme on the document. The first time (the boot script's theme) without a fade; after
   // that a change fades for THEME_SWITCH_MS, unless the student asked for reduced motion.

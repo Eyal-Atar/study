@@ -8,9 +8,9 @@ import { AppearanceSection } from './AppearanceSection'
 
 const t = en.settingsScreen.appearance
 
-// 25 Nov 2026, local time, at the hour a test asks for.
-function at(hours: number, minutes = 0): Date {
-  return new Date(2026, 10, 25, hours, minutes)
+// A fake dark-mode query of the device.
+function deviceMedia(dark: boolean) {
+  return { matches: dark, addEventListener: () => undefined, removeEventListener: () => undefined }
 }
 
 // The device storage behind getItem / setItem, as the provider uses it.
@@ -34,10 +34,10 @@ function memoryStorage(initial?: ThemeChoice) {
   return { storage, map }
 }
 
-function open({ hour = 12, minute = 0, initial }: { hour?: number; minute?: number; initial?: ThemeChoice } = {}) {
+function open({ dark = false, initial }: { dark?: boolean; initial?: ThemeChoice } = {}) {
   const { storage, map } = memoryStorage(initial)
   render(
-    <ThemeProvider storage={storage} now={() => at(hour, minute)}>
+    <ThemeProvider storage={storage} media={deviceMedia(dark)}>
       <AppearanceSection />
     </ThemeProvider>,
   )
@@ -54,15 +54,15 @@ afterEach(() => {
 })
 
 describe('AppearanceSection', () => {
-  it('is the Appearance card: Archi’s intro, then Auto, Day and Dusk, with Auto chosen and its hours', () => {
+  it('is the Appearance card: Archi’s intro, then Auto, Day and Dusk, with Auto chosen and what it follows', () => {
     open()
     expect(within(card()).getByRole('heading', { level: 2, name: t.title })).toBeInTheDocument()
     expect(within(card()).getByText(t.intro)).toBeInTheDocument()
     const radios = within(group()).getAllByRole('radio')
     expect(radios.map((r) => r.textContent)).toEqual([t.auto, t.day, t.dusk])
     expect(radio(t.auto)).toHaveAttribute('aria-checked', 'true')
-    expect(within(card()).getByText(t.autoNote('19:00', '06:00'))).toBeInTheDocument()
-    expect(t.autoNote('19:00', '06:00')).toBe('I switch to Dusk at 19:00 and back to Day at 06:00.')
+    expect(within(card()).getByText(t.autoNote)).toBeInTheDocument()
+    expect(t.autoNote).toBe('I follow your device: Dusk when it’s in dark mode, Day when it’s in light mode.')
   })
 
   it('every option is a 44px target', () => {
@@ -72,19 +72,19 @@ describe('AppearanceSection', () => {
 
   it('Dusk applies at once, is kept on the device, and says it stays on', async () => {
     const user = userEvent.setup()
-    const { map } = open({ hour: 12 })
+    const { map } = open({ dark: false })
     expect(theme()).toBe('day')
     await user.click(radio(t.dusk))
     expect(theme()).toBe('dusk')
     expect(map.get(THEME_STORAGE_KEY)).toBe('dusk')
     expect(radio(t.dusk)).toHaveAttribute('aria-checked', 'true')
     expect(within(card()).getByText(t.duskNote)).toBeInTheDocument()
-    expect(within(card()).queryByText(t.autoNote('19:00', '06:00'))).not.toBeInTheDocument()
+    expect(within(card()).queryByText(t.autoNote)).not.toBeInTheDocument()
   })
 
   it('Day at 21:30 turns the evening back to day, and says it stays on', async () => {
     const user = userEvent.setup()
-    const { map } = open({ hour: 21, minute: 30 })
+    const { map } = open({ dark: true })
     expect(theme()).toBe('dusk')
     await user.click(radio(t.day))
     expect(theme()).toBe('day')
@@ -104,7 +104,7 @@ describe('AppearanceSection', () => {
   // into it.
   it('keyboard: Tab reaches the group on Auto, the right arrow moves to Day, and Space applies it', async () => {
     const user = userEvent.setup()
-    const { map } = open({ hour: 21, minute: 30 })
+    const { map } = open({ dark: true })
     await user.tab()
     expect(radio(t.auto)).toHaveFocus()
     await user.keyboard('{ArrowRight}')

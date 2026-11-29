@@ -1,5 +1,5 @@
 import { en } from '../i18n/en'
-import { clockOf, DAY_STARTS_MIN, DUSK_STARTS_MIN, THEME_CHOICES, type ThemeChoice } from '../theme/theme'
+import { THEME_CHOICES, type ThemeChoice } from '../theme/theme'
 import { useTheme } from '../theme/ThemeProvider'
 import { Card } from '../ui/Card'
 import { SegmentedControl } from '../ui/SegmentedControl'
@@ -8,12 +8,11 @@ const t = en.settingsScreen.appearance
 
 const OPTIONS = THEME_CHOICES.map((id) => ({ id, label: t[id] }))
 
-// What the chosen option means, under it: the hours of Auto come from the rule itself, so the text
-// can never say a different hour than the one the theme switches at.
+// What the chosen option means, under it.
 function noteOf(choice: ThemeChoice): string {
   if (choice === 'day') return t.dayNote
   if (choice === 'dusk') return t.duskNote
-  return t.autoNote(clockOf(DUSK_STARTS_MIN), clockOf(DAY_STARTS_MIN))
+  return t.autoNote
 }
 
 // S43: Auto, Day or Dusk. A SegmentedControl, since a choice applies at once and is not part of the
