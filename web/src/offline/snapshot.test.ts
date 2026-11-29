@@ -2,7 +2,6 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearSnapshot,
-  MAX_AGE_MS,
   MAX_SNAPSHOT_CHARS,
   readSnapshotOwner,
   restoreSnapshot,
@@ -182,14 +181,27 @@ describe('snapshot', () => {
     fresh.clear()
   })
 
-  it('does not load a snapshot older than MAX_AGE_MS, and deletes it', () => {
+  it('loads a snapshot whose newest data is 30 days old, with its owner and data in the cache', () => {
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000
+    startSnapshot(client, () => 'u1')
+    client.setQueryData(['me', 'u1'], { name: 'kept' }, { updatedAt: thirtyDaysAgo })
+    vi.advanceTimersByTime(WRITE_DELAY_MS)
+    const fresh = new QueryClient()
+    expect(restoreSnapshot(fresh)).toBe('u1')
+    expect(fresh.getQueryData(['me', 'u1'])).toEqual({ name: 'kept' })
+    expect(readSnapshotOwner()).toBe('u1')
+    fresh.clear()
+  })
+
+  it('keeps a restored snapshot cached for longer than a week while nothing observes it', () => {
     startSnapshot(client, () => 'u1')
     client.setQueryData(['me', 'u1'], 1)
     vi.advanceTimersByTime(WRITE_DELAY_MS)
     const fresh = new QueryClient()
-    expect(restoreSnapshot(fresh, Date.now() + MAX_AGE_MS + 1)).toBeNull()
-    expect(fresh.getQueryData(['me', 'u1'])).toBeUndefined()
-    expect(localStorage.getItem(SNAPSHOT_KEY)).toBeNull()
+    restoreSnapshot(fresh)
+    vi.advanceTimersByTime(8 * 24 * 60 * 60 * 1000)
+    expect(fresh.getQueryData(['me', 'u1'])).toBe(1)
+    expect(localStorage.getItem(SNAPSHOT_KEY)).not.toBeNull()
     fresh.clear()
   })
 

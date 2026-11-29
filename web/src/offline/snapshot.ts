@@ -8,7 +8,6 @@ export const SNAPSHOT_KEY = 'studyflow.offline.v1'
 const VERSION = 1
 export const WRITE_DELAY_MS = 1000
 export const MAX_SNAPSHOT_CHARS = 2_000_000
-export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 export const MAX_PLAN_RANGES = 4
 
 type Stored = { version: number; userId: string; state: DehydratedState }
@@ -91,21 +90,19 @@ function parse(raw: string): Stored | null {
 }
 
 // Loads the snapshot into the client, synchronously, so the first render already has the calendar.
-// Returns the owner's userId, or null (and deletes the key) when it is missing, broken, of another
-// version or older than MAX_AGE_MS (measured from its newest dataUpdatedAt).
-export function restoreSnapshot(client: QueryClient, now: number = Date.now()): string | null {
+// Returns the owner's userId, or null (and deletes the key) when it is missing, broken or of another
+// version. There is no age limit: the saved calendar stays until sign-out (AuthProvider clears it).
+export function restoreSnapshot(client: QueryClient): string | null {
   try {
     const raw = localStorage.getItem(SNAPSHOT_KEY)
     if (raw === null) return null
     const stored = parse(raw)
-    const newest = stored === null ? 0 : Math.max(0, ...stored.state.queries.map((q) => q.state.dataUpdatedAt))
-    if (stored === null || now - newest > MAX_AGE_MS) {
+    if (stored === null) {
       clearSnapshot()
       return null
     }
-    // gcTime of the whole max age: an unobserved week must survive a long offline session. Observers
-    // cannot shorten it (query-core's updateGcTime keeps the longest).
-    hydrate(client, stored.state, { defaultOptions: { queries: { gcTime: MAX_AGE_MS } } })
+    // a saved calendar lives until sign-out (S56). Observers cannot shorten it (query-core's updateGcTime keeps the longest).
+    hydrate(client, stored.state, { defaultOptions: { queries: { gcTime: Infinity } } })
     return stored.userId
   } catch {
     clearSnapshot()
