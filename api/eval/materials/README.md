@@ -12,7 +12,7 @@
 
 ## `past-exams/` (S57, הורד ב-29.11.2026)
 
-16 קובצי PDF, לפי נושא. אייל אישר כל מקור לפני ההורדה. בדיקת העשן
+34 קובצי PDF, לפי נושא: 16 מהרשת הפתוחה ו-18 מאתר הקבצים של חיפה. אייל אישר כל מקור לפני ההורדה. בדיקת העשן
 (`uv run python eval/pdf_smoke.py eval/materials/past-exams`) קוראת את כולם.
 
 הקבצים של MIT OpenCourseWare ברישיון CC BY-NC-SA. כל השאר גלויים באתרי הקורסים
@@ -35,4 +35,27 @@
 | `c/umb-cs240-sample-final.pdf` | אנגלית | UMass Boston CS240, מבחן סופי לדוגמה עם מפתח תשובות | `cs.umb.edu/~ramin/cs240/sample_final.pdf` |
 | `microeconomics/mit-14.01-f23-final.pdf` | אנגלית | MIT 14.01, סתיו 2023, מבחן סופי עם פתרונות | `ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2023` |
 
-חסר: מבחן בשפת C בעברית (לא נמצא ברשת קובץ זמין).
+### מאתר הקבצים של סטודנטי מדעי המחשב בחיפה (`haifa-*`, 18 קבצים)
+
+הורדו ב-29.11.2026 מ-`cis-haifa.com/site/`, בתיקייה Mandatory courses / Year B. האתר דורש
+כניסה עם החשבון של אייל, ואייל ביקש את ההורדה. הקורסים הם הקורסים שלו בסמסטר א' תשפ"ז.
+הקבצים בזכויות היוצרים של המרצים, לשימוש מקומי בלבד. האתר חוסם גלישה אוטומטית מהירה, לכן
+פותחים בו תיקיות לאט.
+
+| קובץ | קורס באתר / מרצה | מה |
+| --- | --- | --- |
+| `algorithms/haifa-yuri-2026-a.pdf`, `-sol.pdf` | Design and Analysis of Algorithms / yuri | 2026 מועד א' ופתרון |
+| `algorithms/haifa-yuri-2026-b.pdf`, `-sol.pdf` | Design and Analysis of Algorithms / yuri | 2026 מועד ב' ופתרון |
+| `algorithms/haifa-ilan-2025-a.pdf`, `-sol.pdf` | Design and Analysis of Algorithms / ilan | 2025 מועד א' ופתרון |
+| `probability/haifa-dan-2026-a.pdf`, `-sol.pdf` | Probability for CS / Dan | 2026 מועד א' ופתרון |
+| `probability/haifa-dan-2026-mid.pdf`, `-sol.pdf` | Probability for CS / Dan | 2026 בוחן אמצע ופתרון |
+| `probability/haifa-or-2024-a.pdf`, `-sol.pdf` | Probability for CS / Or | 2024 מועד א' ופתרון |
+| `c/haifa-baruh-c-mock.pdf`, `-sol.pdf` | Workshop in C and CPP / Baruh | מבחן דמה ב-C ופתרון (הועלה 7.9.2026) |
+| `c/haifa-baruh-c-quiz-a.pdf`, `-sol.pdf` | Workshop in C and CPP / Baruh | בוחן C גרסה א' ופתרון |
+| `c/haifa-dan-2024-semb-a.pdf`, `-sol.pdf` | Workshop in C and CPP / Dan | 2024 סמסטר ב' מועד א' ופתרון |
+
+7 מהם סרוקים בלי שכבת טקסט (בדיקת העשן מראה `scanned` בכל העמודים): באלגוריתמים
+`yuri-2026-a`, `yuri-2026-a-sol`, `yuri-2026-b`, `ilan-2025-a` ו-`ilan-2025-a-sol`, וב-C שני
+הקבצים של `dan-2024-semb-a`. הם בודקים את מסלול העמודים הסרוקים.
+
+חסר: מבחן בשפת C בעברית מהרשת הפתוחה (לא נמצא; המבחנים של חיפה ב-C ממלאים את החסר).
