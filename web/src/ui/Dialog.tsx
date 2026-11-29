@@ -47,15 +47,21 @@ const OVERLAY =
 // One component, two shapes. Below md it is a sheet attached to the bottom, like the sheet of the
 // prototype: the larger corners of a sheet on top only, no border, the upward shadow of a sheet, a
 // small grab handle, and the safe area of the phone under it. From md it is a centred window that
-// floats like a menu: the corners of a card, a line and the shadow of what floats. It enters with a
-// fade and 8px of movement; Tailwind 4 writes translate-y-* to the `translate` property, which is
-// why that is the property in transition.
+// floats like a menu: the corners of a card, a line and the shadow of what floats.
+// Below md the sheet enters from its whole height under its place, on the spring (S41:
+// --duration-spring on --ease-spring, which overshoots by 2%); from md it enters with a fade and 8px
+// of movement, 240ms. The exit is the short one in both: 8px and a fade. Tailwind 4 writes
+// translate-y-* to the `translate` property, which is why that is the property in transition.
+// The skirt (max-md:-mb-4 and a 1rem bottom border in the surface colour) hangs under the edge of
+// the scrim: at the peak of the overshoot the sheet is up to 14px above its place, and the skirt
+// fills the gap, so no strip of the scrim opens under it. At rest it is off the screen; a border is
+// not scrollable space, and the safe area stays inside the box, under the last control.
 // The height limit is 85% of the same visual viewport (the variable is inherited from the overlay):
 // 85dvh ignores the keyboard, and would push the top of a long sheet off the screen.
 // The shape (what the eye sees) and the box that scrolls are one element, unless the dialog has a
 // figure: then the shape is the frame the figure stands on, and the box that scrolls is inside it.
 const SHAPE =
-  'w-full rounded-t-sheet bg-surface shadow-sheet md:max-w-md md:rounded-card md:border md:border-line md:shadow-overlay transition-[translate,opacity] duration-(--duration-slow) data-[entering]:translate-y-2 data-[entering]:opacity-0 data-[exiting]:translate-y-2 data-[exiting]:opacity-0'
+  'w-full rounded-t-sheet bg-surface shadow-sheet max-md:-mb-4 max-md:border-b-[1rem] max-md:border-surface md:max-w-md md:rounded-card md:border md:border-line md:shadow-overlay transition-[translate,opacity] duration-(--duration-spring) ease-(--ease-spring) md:duration-(--duration-slow) md:ease-standard data-[entering]:translate-y-full data-[entering]:opacity-0 md:data-[entering]:translate-y-2 data-[exiting]:translate-y-2 data-[exiting]:opacity-0 data-[exiting]:duration-(--duration-slow) data-[exiting]:ease-standard'
 const SCROLLER = 'max-h-[calc(var(--visual-viewport-height)*0.85)] overflow-y-auto pb-[env(safe-area-inset-bottom)]'
 const MODAL = cx(SCROLLER, SHAPE)
 const FIGURE = 'pointer-events-none absolute bottom-full start-4'

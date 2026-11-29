@@ -152,6 +152,21 @@ describe('toast', () => {
     expect(close).not.toHaveClass('text-ink-muted')
   })
 
+  it('enters by @starting-style, only where motion is welcome, and can be pressed from its first frame', () => {
+    const toast = setup()
+    act(() => {
+      toast.show({ text: 'Saved', action: { label: en.common.undo, onAction: vi.fn() } })
+    })
+    const item = screen.getByRole('alertdialog')
+    expect(item).toHaveClass('motion-safe:starting:opacity-0', 'motion-safe:starting:translate-y-2')
+    expect(item).toHaveClass('motion-safe:transition-[opacity,translate]', 'motion-safe:duration-(--duration-slow)')
+    for (const name of item.className.split(/\s+/).filter((c) => /transition|duration|starting/.test(c))) {
+      expect(name.startsWith('motion-safe:')).toBe(true)
+    }
+    expect(item).not.toHaveClass('pointer-events-none')
+    expect(screen.getByRole('button', { name: en.common.undo })).toBeEnabled()
+  })
+
   it('floats with the one shadow and card corners, above the bottom bar of the phone', () => {
     const toast = setup()
     act(() => {

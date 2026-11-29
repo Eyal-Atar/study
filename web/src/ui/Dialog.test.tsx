@@ -186,6 +186,37 @@ describe('Dialog', () => {
     expect(overlayOf(dialog)).toHaveClass('items-end', 'md:items-center', 'bg-scrim/(--scrim-opacity)')
   })
 
+  // S41: the sheet rises its whole height on the spring below md; from md the window keeps the
+  // short fade. The skirt (a 1rem bottom border in the surface colour, pulled down by the same
+  // margin) fills the gap that the overshoot of the spring would open over the scrim.
+  const SPRING = [
+    'duration-(--duration-spring)',
+    'ease-(--ease-spring)',
+    'data-[entering]:translate-y-full',
+    'md:data-[entering]:translate-y-2',
+    'md:duration-(--duration-slow)',
+    'md:ease-standard',
+    'data-[exiting]:duration-(--duration-slow)',
+    'data-[exiting]:ease-standard',
+    'max-md:-mb-4',
+    'max-md:border-b-[1rem]',
+    'max-md:border-surface',
+  ]
+
+  it('below md the sheet rises its whole height on the spring; from md it keeps the short fade', () => {
+    setup()
+    const modal = screen.getByRole('dialog').parentElement as HTMLElement
+    expect(modal).toHaveClass(...SPRING)
+    expect(modal).not.toHaveClass('data-[entering]:translate-y-2')
+  })
+
+  it('a sheet with a figure has the same spring and skirt on the frame the figure stands on', () => {
+    setup({ figure: <span data-testid="figure">Archi</span> })
+    const frame = screen.getByRole('dialog').parentElement?.parentElement as HTMLElement
+    expect(frame).toHaveClass(...SPRING)
+    expect(frame).not.toHaveClass('data-[entering]:translate-y-2')
+  })
+
   it('the scrim is as high as the visible viewport, so the sheet sits above the on-screen keyboard', () => {
     setup()
     const dialog = screen.getByRole('dialog')

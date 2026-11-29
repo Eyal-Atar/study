@@ -65,8 +65,9 @@ const TONES: Record<NonNullable<Content['options']['tone']>, { icon: IconType | 
 // top of the screen instead, inside the safe area, so it never covers the sheet's body; nothing else
 // about the toasts changes, and Undo stays pressable (S33 fix wave 4).
 // A toast floats, so it is one of the few things with the shadow. It has no border: the dark is
-// its edge on any background. React Aria's toast (1.22) has no
-// data-entering state, so it appears without an enter animation rather than with a hand-made one.
+// its edge on any background. React Aria's toast (1.22) has no data-entering state, so it enters by
+// @starting-style (S41): 8px up and a fade in --duration-slow, only where motion is welcome. A
+// browser without it shows the toast at once. It has no exit.
 export function ToastRegion({ lifted = false }: { lifted?: boolean }) {
   const { queue } = useToastContext()
   const top = useModalOpen()
@@ -88,7 +89,7 @@ export function ToastRegion({ lifted = false }: { lifted?: boolean }) {
         return (
           <AriaToast
             toast={toast}
-            className={cx('flex min-h-14 items-center gap-2 rounded-button bg-inverse px-4 py-2 text-on-inverse shadow-overlay', FOCUS_RING)}
+            className={cx('flex min-h-14 items-center gap-2 rounded-button bg-inverse px-4 py-2 text-on-inverse shadow-overlay motion-safe:transition-[opacity,translate] motion-safe:duration-(--duration-slow) motion-safe:starting:opacity-0 motion-safe:starting:translate-y-2', FOCUS_RING)}
           >
             {Icon === null ? null : (
               <Icon aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className={cx('shrink-0', tone.iconColor)} />
