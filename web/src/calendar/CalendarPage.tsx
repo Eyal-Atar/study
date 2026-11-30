@@ -230,7 +230,10 @@ export function CalendarPage() {
   // background the next morning) holds yesterday's review, and the new day may answer before the
   // review's refetch (on mount, focus or reconnect) does. While it is on its way, or after it failed,
   // the decision waits.
+  // The same for GET /today (S56 final round): the saved calendar has no age limit, so the cached
+  // day may be yesterday's. A day that is on its way, or whose refetch failed, decides nothing.
   const reviewKnown = review.data !== undefined && !review.isFetching && !review.isError
+  const freshToday = data.today.isFetching || data.today.isError ? undefined : today
   const reviewCount = (review.data?.blocks ?? []).filter((block) => block.status === 'planned').length
   const requestWaiting = bannerRequest !== null
   useEffect(() => {
@@ -238,19 +241,19 @@ export function CalendarPage() {
     const decision = shouldAutoOpenReview({
       desktop,
       readOnly,
-      today,
+      today: freshToday,
       reviewKnown,
       reviewCount,
       lastOpened: readReviewOpened(userId),
       waiting: intentWaiting || requestWaiting || modalOpen,
     })
-    // `today === undefined` is already a 'wait'; said again only so TypeScript knows `today` below.
-    if (decision === 'wait' || today === undefined) return
-    writeReviewOpened(userId, today)
+    // `freshToday === undefined` is already a 'wait'; said again only so TypeScript knows it below.
+    if (decision === 'wait' || freshToday === undefined) return
+    writeReviewOpened(userId, freshToday)
     if (decision === 'mark') return
     requestCount.current += 1
     setBannerRequest({ row: 'review', id: requestCount.current, focus: false })
-  }, [userId, planKnown, desktop, readOnly, today, reviewKnown, reviewCount, intentWaiting, requestWaiting, modalOpen])
+  }, [userId, planKnown, desktop, readOnly, freshToday, reviewKnown, reviewCount, intentWaiting, requestWaiting, modalOpen])
 
   // The closure sheet opens by itself (plan decisions 1–2): the first pending exam whose sheet this
   // device has not shown yet, once the calendar has its day and no other sheet is open, the phone's

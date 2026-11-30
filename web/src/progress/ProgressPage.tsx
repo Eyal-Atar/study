@@ -22,9 +22,10 @@ export function ProgressPage() {
   const timeZone = useProfileTimezone()
   // The one extra request of this screen (S56): which of the 14 days have a block in the plan, for
   // the tea cups of the day strip. Asked only once the days are known; until it answers (or if it
-  // fails) the strip shows empty leaves, as before.
+  // fails) the strip shows empty leaves, as before. Not saved on the device (S56 final round): the
+  // saved calendar keeps a few plan ranges, and these 14 days would push one of its weeks out.
   const days = progress.data?.days
-  const plan = usePlan(days?.[0]?.date, days?.[days.length - 1]?.date, { enabled: days !== undefined })
+  const plan = usePlan(days?.[0]?.date, days?.[days.length - 1]?.date, { enabled: days !== undefined, saved: false })
   const planned = useMemo(
     () => (plan.data === undefined ? null : new Set(plan.data.blocks.map((b) => b.study_date))),
     [plan.data],

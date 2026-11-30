@@ -12,7 +12,9 @@ import { applyPending, readPending, removePending, usePendingCount } from './pen
 // Sends the Done presses kept on the device without a network (S56 Task 11), once writes work again:
 // a network and a session. One at a time and in order; the server's complete is idempotent, and a
 // block it no longer has (404) has nothing left to send. Any other failure stops the run, and the
-// next time the condition holds it starts again from what is left. No celebration and no Undo after
+// next time the condition holds it starts again from what is left; a failure that is not the
+// network (one 500) is also tried again when the window comes back into focus or the page is
+// visible again (S56 final round), through the same one-run guard. No celebration and no Undo after
 // it (planner's decisions 11–12): one toast says how many went.
 export function PendingDoneSync() {
   const readOnly = useReadOnly()
@@ -44,6 +46,20 @@ export function PendingDoneSync() {
       if (key[0] === 'board' && key[1] === userId) applyPending(queryClient, userId)
     })
   }, [userId, count, queryClient])
+
+  // The window back with the student: look again. A run under way ignores it (the guard below).
+  useEffect(() => {
+    if (count === 0) return
+    const look = () => {
+      if (document.visibilityState === 'visible') setTick((t) => t + 1)
+    }
+    window.addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      window.removeEventListener('focus', look)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [count])
 
   useEffect(() => {
     if (running.current) {

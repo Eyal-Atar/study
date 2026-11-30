@@ -51,10 +51,13 @@ export function useToday(): UseQueryResult<Today, ApiError> {
 // Without a range the server shows seven days from today.
 // `enabled: false` holds the request back (the calendar's week, until the week is known);
 // `keepPrevious` keeps the last range's answer on screen while the next range loads.
+// `saved: false` keeps the range out of the calendar saved on the device (offline/snapshot.ts keeps
+// only MAX_PLAN_RANGES ranges, and one that is not the calendar's would push a week out): its key
+// ends in 'unsaved', still under the board, so every board change refreshes it as before.
 export function usePlan(
   from?: string,
   to?: string,
-  { enabled = true, keepPrevious = false }: { enabled?: boolean; keepPrevious?: boolean } = {},
+  { enabled = true, keepPrevious = false, saved = true }: { enabled?: boolean; keepPrevious?: boolean; saved?: boolean } = {},
 ): UseQueryResult<Plan, ApiError> {
   const api = useApi()
   const userId = useBoardUserId()
@@ -62,7 +65,7 @@ export function usePlan(
     // A query held back has a key of its own: with no range yet (the calendar's week before
     // GET /today answers) it would otherwise share the cache of the no-range query, and show (and
     // later keep, as keepPrevious's placeholder) the seven days from today as if they were the week.
-    queryKey: enabled ? planKey(userId, from, to) : [...planKey(userId, from, to), 'waiting'],
+    queryKey: [...planKey(userId, from, to), ...(saved ? [] : ['unsaved']), ...(enabled ? [] : ['waiting'])],
     queryFn: ({ signal }) => {
       const params = new URLSearchParams()
       if (from !== undefined) params.set('from', from)

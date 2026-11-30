@@ -1,10 +1,13 @@
+import { QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { planKey } from '../board/api'
 import { makeArchived } from '../garden/testFixtures'
 import { isolate } from '../i18n/bidi'
 import { en } from '../i18n/en'
+import { SNAPSHOT_KEY, startSnapshot, WRITE_DELAY_MS } from '../offline/snapshot'
 import { makeCloseResult } from '../test/closureFixtures'
 import { taskFixture } from '../test/examFixtures'
 import { examFixture } from '../test/onboardingFixtures'
@@ -429,6 +432,47 @@ describe('the progress board', () => {
       expect(await screen.findByText(t.days.summary(5, 14))).toBeInTheDocument()
       expect(container.querySelector('[data-day=rest]')).toBeNull()
       expect(container.querySelector('[data-day=open]')).not.toBeNull()
+    })
+
+    // Final fix round (M3): the 14 days are not a calendar range. The saved calendar keeps
+    // MAX_PLAN_RANGES plan ranges, the newest first, and this one must not push a week out of it.
+    it('leaves the saved calendar ranges alone: the 14 days are not saved', async () => {
+      window.localStorage.removeItem(SNAPSHOT_KEY)
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const weeks = [
+        planKey(USER_ID),
+        planKey(USER_ID, '2026-11-15', '2026-11-21'),
+        planKey(USER_ID, '2026-11-22', '2026-11-28'),
+        planKey(USER_ID, '2026-11-08', '2026-11-14'),
+      ]
+      const fake = createFakeApi()
+        .on('GET /me', makeMe('Asia/Jerusalem'))
+        .on('GET /progress', makeProgress())
+        .on('GET /exams', [])
+        .on({ method: 'GET', path: /^\/plan/ }, makePlan([makeBlock({ study_date: '2026-11-14' })]))
+      const { container } = renderBoard(<ProgressPage />, { api: fake.api, queryClient })
+      await waitFor(() => {
+        expect(container.querySelectorAll('[data-day=rest]').length).toBeGreaterThan(0)
+      })
+      // The calendar's ranges, older than the 14 days (the auth provider starts on an empty cache),
+      // and a write that comes after them.
+      const stop = startSnapshot(queryClient, () => USER_ID)
+      window.localStorage.removeItem(SNAPSHOT_KEY)
+      act(() => {
+        weeks.forEach((key, i) => queryClient.setQueryData(key, makePlan([]), { updatedAt: Date.now() - 60_000 + i }))
+      })
+      await waitFor(
+        () => {
+          expect(window.localStorage.getItem(SNAPSHOT_KEY)).not.toBeNull()
+        },
+        { timeout: WRITE_DELAY_MS * 3 },
+      )
+      stop()
+      const saved = JSON.parse(window.localStorage.getItem(SNAPSHOT_KEY) ?? '{}') as { state: { queries: { queryKey: unknown[] }[] } }
+      const plans = saved.state.queries.map((q) => q.queryKey).filter((key) => key[2] === 'plan')
+      expect(plans).toHaveLength(weeks.length)
+      expect(plans).toEqual(expect.arrayContaining(weeks.map((key) => [...key])))
+      window.localStorage.removeItem(SNAPSHOT_KEY)
     })
 
     it('shows no tea cup when the plan fails', async () => {

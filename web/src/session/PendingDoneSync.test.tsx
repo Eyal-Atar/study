@@ -155,6 +155,80 @@ describe('PendingDoneSync', () => {
     expect(readPending(UID).map((i) => i.blockId)).toEqual(['b1'])
   })
 
+  // Final fix round (M1): a failure that is not the network (one 500) is tried again when the
+  // window comes back to the student: on focus, or when the page is visible again.
+  it('after a 500, the window coming back into focus tries it again, once', async () => {
+    addPending(UID, 'b1', 1)
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, problem(500, 'internal'))
+    harness(fake)
+    await waitFor(() => {
+      expect(fake.calls('POST')).toHaveLength(1)
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    let release: () => void = () => undefined
+    fake.on(
+      { method: 'POST', path: COMPLETE },
+      () =>
+        new Promise((resolve) => {
+          release = () => {
+            resolve({})
+          }
+        }),
+    )
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => {
+      expect(fake.calls('POST')).toHaveLength(2)
+    })
+    // Focus again while the run is still going: no second run.
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {
+      release()
+      await Promise.resolve()
+    })
+    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    expect(fake.calls('POST')).toHaveLength(2)
+    expect(readPending(UID)).toEqual([])
+  })
+
+  it('after a 500, the page becoming visible tries it again; a hidden page does not', async () => {
+    addPending(UID, 'b1', 1)
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, problem(500, 'internal'))
+    harness(fake)
+    await waitFor(() => {
+      expect(fake.calls('POST')).toHaveLength(1)
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    fake.on({ method: 'POST', path: COMPLETE }, {})
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(fake.calls('POST')).toHaveLength(1)
+
+    visibility.mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    expect(fake.calls('POST')).toHaveLength(2)
+    expect(readPending(UID)).toEqual([])
+    visibility.mockRestore()
+  })
+
   it('does not send while auth is offline, even with a network, and sends once signed in', async () => {
     addPending(UID, 'b1', 1)
     const fake = fakeServer()

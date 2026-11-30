@@ -15,7 +15,7 @@ type Stored = { version: number; userId: string; state: DehydratedState }
 const BOARD_PARTS = new Set(['today', 'progress', 'exams'])
 
 function isPlanKey(key: readonly unknown[]): boolean {
-  // ['board', uid, 'plan', from, to]; a longer key (a '...waiting' variant) is not saved.
+  // ['board', uid, 'plan', from, to]; a longer key (a '...waiting' or '...unsaved' variant) is not saved.
   return key[0] === 'board' && key[2] === 'plan' && key.length === 5 && key[key.length - 1] !== 'waiting'
 }
 

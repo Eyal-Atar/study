@@ -96,8 +96,10 @@ function leadOf(lead: Exclude<Lead, null>) {
 }
 
 // The conversation of Pro, said ahead of time (S56): a row that tells the free tier it is coming. It
-// is not a control (no role, no focus, no chevron): there is nowhere to go and nothing to buy yet, and
-// a disabled button would not be read out at all. It is not in the cards, so no focus lands on it.
+// is not a control (no role, no focus, no chevron): there is nowhere to go and nothing to buy yet. A
+// disabled button would still be announced, as a button that is unavailable, which promises an action
+// the student cannot take; plain text reads as what it is, news. It is not in the cards, so no focus
+// lands on it.
 function LockedCard({ title, description }: { title: string; description: string }) {
   return (
     <div

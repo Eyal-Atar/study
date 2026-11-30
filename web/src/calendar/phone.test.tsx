@@ -446,6 +446,50 @@ describe('the morning review opens by itself', () => {
     expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
   })
 
+  // Final fix round (M2): the saved calendar has no age limit, so GET /today in the cache may be
+  // yesterday's. A fresh review that answers while today is still on its way must not decide for
+  // yesterday: the decision waits for today too.
+  it('a cached today of yesterday that is refetching waits, even with a fresh review, until the new day answers', async () => {
+    const YESTERDAY = addDays(CAL_TODAY, -1)
+    // Yesterday's block, so the grid of the cached day has something on it.
+    const EARLIER = makeBlock({ id: 'b-earlier', task_id: 't-earlier', task_title: 'Block earlier', study_date: YESTERDAY, starts_at: '2026-11-23T12:00:00Z', ends_at: '2026-11-23T13:00:00Z' })
+    onlineManager.setOnline(false)
+    window.localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ version: 1, userId: USER_ID, state: { mutations: [], queries: [] } }))
+    const { fake, queryClient } = openCalendar('/calendar', { blocks: [LATER], review: REVIEW })
+    const sunday = '2026-11-22'
+    const saturday = '2026-11-28'
+    act(() => {
+      queryClient.setQueryData(todayKey(USER_ID), makeToday([EARLIER], { date: YESTERDAY, day_starts_at: `${YESTERDAY}T06:00:00Z`, day_ends_at: `${YESTERDAY}T21:00:00Z` }))
+      queryClient.setQueryData(planKey(USER_ID, sunday, saturday), makePlan([LATER], { from: sunday, to: saturday }))
+      queryClient.setQueryData(planKey(USER_ID), makePlan([LATER], { from: CAL_TODAY, to: addDays(CAL_TODAY, 6) }))
+      queryClient.setQueryData(meKey(USER_ID), makeMe(CAL_TZ))
+      queryClient.setQueryData(progressKey(USER_ID), makeProgress())
+      queryClient.setQueryData(examsKey(USER_ID), [makeExam()])
+    })
+    await gridSettled()
+    let answerToday: (value: unknown) => void = () => undefined
+    fake.on('GET /today', () => new Promise((resolve) => (answerToday = resolve)))
+    act(() => {
+      onlineManager.setOnline(true)
+      void queryClient.invalidateQueries()
+    })
+    // The review is fresh, and today is still yesterday's, on its way.
+    await waitFor(() => {
+      expect(queryClient.getQueryState(reviewKey(USER_ID))?.fetchStatus).toBe('idle')
+      expect(queryClient.getQueryData(reviewKey(USER_ID))).toEqual({ blocks: REVIEW })
+    })
+    expect(queryClient.getQueryState(todayKey(USER_ID))?.fetchStatus).toBe('fetching')
+    await aFrame()
+    expect(window.localStorage.getItem(KEY)).toBeNull()
+    act(() => {
+      answerToday(makeToday([LATER], { date: CAL_TODAY, day_starts_at: `${CAL_TODAY}T06:00:00Z`, day_ends_at: `${CAL_TODAY}T21:00:00Z` }))
+    })
+    await waitFor(() => {
+      expect(toggle('review')).toHaveAttribute('aria-expanded', 'true')
+    })
+    expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
+  })
+
   it('an intent of Archi’s that waits goes first: the report opens, and the review stays closed', async () => {
     sendIntent('report')
     openCalendar('/calendar', { blocks: [LATER], review: REVIEW, unplaced: UNPLACED })
