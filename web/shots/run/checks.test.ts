@@ -12,7 +12,7 @@ const target = (over: Partial<TargetFact>): TargetFact => ({
   disabled: false,
   ...over,
 })
-const text = (size: number, family = 'Rubik', weight = 400): TextFact => ({ desc: `p "t${String(size)}"`, size, family, weight, exception: false })
+const text = (size: number, family = 'Rubik', weight = 400): TextFact => ({ desc: `p "t${String(size)}"`, size, family, weight, exception: null })
 
 describe('smallTargets', () => {
   it('flags a 40x40 button', () => {
@@ -93,7 +93,7 @@ describe('consoleVerdict', () => {
 })
 
 describe('documented exceptions (S58)', () => {
-  const timer = (): TextFact => ({ ...text(44, 'Rubik', 600), exception: true })
+  const timer = (): TextFact => ({ ...text(44, 'Rubik', 600), exception: 'timer' })
 
   it('offScaleText skips a size marked as a documented exception', () => {
     expect(offScaleText([timer()])).toEqual([])
@@ -104,7 +104,19 @@ describe('documented exceptions (S58)', () => {
   })
 
   it('documentedExceptions groups the marked texts by size', () => {
-    expect(documentedExceptions([timer(), text(13.5), text(44)])).toEqual([{ size: 44, count: 1, examples: ['p "t44"'] }])
+    expect(documentedExceptions([timer(), text(13.5), text(44)])).toEqual([{ size: 44, count: 1, examples: ['p "t44"'], name: 'timer' }])
     expect(documentedExceptions([text(13.5)])).toEqual([])
+  })
+
+  it('a marked element whose size is not the documented one is off-scale, and not documented', () => {
+    const wrong: TextFact = { ...text(30, 'Rubik', 600), exception: 'timer' }
+    expect(offScaleText([wrong]).map((r) => r.size)).toEqual([30])
+    expect(documentedExceptions([wrong])).toEqual([])
+  })
+
+  it('a marked element with an unknown name is off-scale, and not documented', () => {
+    const unknown: TextFact = { ...text(44, 'Rubik', 600), exception: 'banner' }
+    expect(offScaleText([unknown]).map((r) => r.size)).toEqual([44])
+    expect(documentedExceptions([unknown])).toEqual([])
   })
 })

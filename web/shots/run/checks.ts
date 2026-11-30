@@ -10,6 +10,8 @@ export interface OffScaleSize {
   size: number
   count: number
   examples: string[]
+  // Only on a documented exception: the name in data-scale-exception.
+  name?: string
 }
 
 export interface Overflow {
@@ -37,11 +39,17 @@ export function smallTargets(targets: readonly TargetFact[], min = 44): { small:
 
 const SCALE = [12, 14, 16, 20, 26]
 
+// The documented exceptions (design-language section 12): the name an element carries in data-scale-exception, and the one size it may have.
+export const DOCUMENTED: Record<string, number> = { timer: 44 }
+
+// An element marked with a known name at its documented size.
+const documented = (t: TextFact) => t.exception !== null && DOCUMENTED[t.exception] === Math.round(t.size * 10) / 10
+
 // Sizes outside the text scale (design-language section 3). Exceptions: the 30px logo and Amatic SC from 24px, which are Amatic SC.
 export function offScaleText(texts: readonly TextFact[]): OffScaleSize[] {
   const bySize = new Map<number, OffScaleSize>()
   for (const t of texts) {
-    if (t.exception) continue
+    if (documented(t)) continue
     const size = Math.round(t.size * 10) / 10
     if (SCALE.includes(size)) continue
     const amatic = t.family === 'Amatic SC'
@@ -58,9 +66,9 @@ export function offScaleText(texts: readonly TextFact[]): OffScaleSize[] {
 export function documentedExceptions(texts: readonly TextFact[]): OffScaleSize[] {
   const bySize = new Map<number, OffScaleSize>()
   for (const t of texts) {
-    if (!t.exception) continue
+    if (!documented(t)) continue
     const size = Math.round(t.size * 10) / 10
-    const entry = bySize.get(size) ?? { size, count: 0, examples: [] }
+    const entry = bySize.get(size) ?? { size, count: 0, examples: [], name: t.exception ?? '' }
     entry.count++
     if (entry.examples.length < 3) entry.examples.push(t.desc)
     bySize.set(size, entry)

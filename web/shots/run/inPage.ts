@@ -22,8 +22,8 @@ export interface TextFact {
   size: number
   family: string
   weight: number
-  // Inside an element marked data-scale-exception: a size the design language documents (section 12).
-  exception: boolean
+  // The value of data-scale-exception on the element itself (null when unmarked): a size the design language documents (section 12).
+  exception: string | null
 }
 
 export interface ContrastRow {
@@ -159,7 +159,7 @@ export function collectPageFacts(): PageFacts {
       size: parseFloat(cs.fontSize),
       family: (cs.fontFamily.split(',')[0] ?? '').trim().replace(/^["']|["']$/g, ''),
       weight: Number(cs.fontWeight),
-      exception: el.closest('[data-scale-exception]') !== null,
+      exception: el.getAttribute('data-scale-exception'),
     })
   }
 

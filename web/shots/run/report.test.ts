@@ -77,11 +77,12 @@ describe('formatReport, documented sizes (S58)', () => {
   const meta = { date: 'd', commit: 'c', theme: 'day', viewport: 'both', filter: '' }
 
   it('has a documented sizes column and a detail line for a marked size, and it does not fail the run', () => {
-    const marked = row({ documented: [{ size: 44, count: 1, examples: ['span "65"'] }] })
+    const marked = row({ documented: [{ size: 44, count: 1, examples: ['span "65"'], name: 'timer' }] })
     const report = formatReport([marked], meta)
     expect(report).toContain('| off-scale sizes | documented sizes | contrast fails |')
+    expect(report).toContain('Documented sizes: 1')
     expect(report).toContain('| 0 | 1 | 0 |')
-    expect(report).toContain('- documented size: 44px, 1 elements: span "65"')
+    expect(report).toContain('- documented size: 44px timer, 1 elements: span "65"')
     expect(exitCode([marked], { strict: true })).toBe(0)
   })
 })

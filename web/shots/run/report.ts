@@ -58,6 +58,7 @@ export function formatReport(rows: readonly ShotRow[], meta: ReportMeta): string
     `Shots with horizontal scroll: ${String(rows.filter((r) => r.overflow.scroll).length)}`,
     `Small targets (under 44px): ${String(sum(live))}`,
     `Off-scale text sizes: ${String(sum((r) => r.offScale.length))}`,
+    `Documented sizes: ${String(sum((r) => r.documented.length))}`,
     `Text below the contrast threshold: ${String(sum((r) => r.contrast.fail.length))}`,
     '',
     '| scene | viewport | theme | file | errors | warnings | overflow px | small targets | off-scale sizes | documented sizes | contrast fails |',
@@ -90,7 +91,7 @@ export function formatReport(rows: readonly ShotRow[], meta: ReportMeta): string
     for (const t of r.smallTargets) lines.push(`- small target${t.disabled ? ' (disabled)' : ''}: ${t.desc} ${sizeOf(t)}`)
     for (const t of r.inlineLinks) lines.push(`- inline link, WCAG exception: ${t.desc} ${sizeOf(t)}`)
     for (const s of r.offScale) lines.push(`- off-scale size ${String(s.size)}px, ${String(s.count)} elements: ${s.examples.join('; ')}`)
-    for (const s of r.documented) lines.push(`- documented size: ${String(s.size)}px, ${String(s.count)} elements: ${s.examples.join('; ')}`)
+    for (const s of r.documented) lines.push(`- documented size: ${String(s.size)}px${s.name === undefined ? '' : ` ${s.name}`}, ${String(s.count)} elements: ${s.examples.join('; ')}`)
     for (const c of r.contrast.fail) lines.push(`- contrast ${c.ratio.toFixed(2)} < ${String(c.need)}: "${c.text}" ${c.el} ${c.fg} on ${c.bg} ${c.size} ${c.note}`.trimEnd())
   }
   return lines.join('\n') + '\n'
