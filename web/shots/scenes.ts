@@ -217,6 +217,12 @@ export const SCENES: readonly Scene[] = [
   }),
   cal('calendar-review', 'data', 'The morning review row: one block went by without a mark.', { data: ['review'], storage: REVIEW_OPENED }),
   cal('calendar-review-open', 'data', 'The morning review, open.', { data: ['review'], storage: REVIEW_OPENED, act: 'openReview' }),
+  // No reviewOpened key: on a phone the row opens by itself on the first visit of the day (S56).
+  cal('calendar-review-auto', 'data', 'The morning review row opening by itself on a phone, on the first visit of the day.', {
+    data: ['review'],
+    viewports: ['phone'],
+    ready: '[data-banner-row=review] button[aria-expanded=true]',
+  }),
   cal('calendar-report-open', 'data', 'The report of a task that did not fit, open.', { data: ['report'], act: 'openReport' }),
   cal('calendar-block-actions', 'data', 'The actions sheet of the next block (12:00).', { act: 'pressBlock:b7', full: false }),
   cal('calendar-free-time', 'data', 'The "I have free time now" sheet.', { act: 'freeTime', full: false }),
@@ -249,8 +255,11 @@ export const SCENES: readonly Scene[] = [
   focus('focus-data', 'data', 'The focus screen of the next block (12:00), before it starts.'),
   focus('focus-loading', 'loading', 'The focus screen while today loads.'),
   focus('focus-error', 'error', 'The focus screen when today could not load.'),
-  // The bare frame has no offline notice: Done turns disabled instead.
-  focus('focus-offline', 'offline', 'The focus screen after the browser went offline: Done waits.', { offlineReady: 'button[data-disabled]' }),
+  // The bare frame has no offline notice. Since S56 Done stays active offline and a line under it says it will be
+  // sent once the connection is back (en.offline.focusDone); the shot waits for that line.
+  focus('focus-offline', 'offline', 'The focus screen after the browser went offline: Done is queued.', {
+    offlineReady: 'p:has-text("once the connection is back")',
+  }),
   focus('focus-missing', 'data', 'The focus screen of a block that does not exist.', { path: '/focus/nope', viewports: ['phone'] }),
 ]
 
