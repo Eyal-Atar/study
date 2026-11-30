@@ -10,6 +10,7 @@ import { meKey, useMe, useUserId } from '../api/me'
 import { daysBetween, todayIn } from '../exam/dates'
 import { codeText, shortfallText } from '../i18n/codes'
 import { en } from '../i18n/en'
+import { RemindersOffer } from '../notifications/RemindersOffer'
 import { ReplanOffer } from '../plan/ReplanOffer'
 import { progressKey } from '../progress/api'
 import { Button } from '../ui/Button'
@@ -24,7 +25,8 @@ import { prefersReducedMotion } from '../ui/reducedMotion'
 import { cx, ICON_STROKE } from '../ui/styles'
 import { UserText } from '../ui/UserText'
 import { forgetJob, rememberJob } from './activeJob'
-import { materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from './api'
+import { byExamDate, materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from './api'
+import { buildMinutes } from './buildTime'
 import { clearMarkedCells } from './markedHours'
 import { STEP_PATHS } from './steps'
 import type { Exam, GenerateResult, Job, Material } from './types'
@@ -43,23 +45,29 @@ function ingesting(materials: Material[] | undefined): boolean {
   return materials?.some((m) => m.ingest_status === 'queued' || m.ingest_status === 'processing') ?? false
 }
 
-// True once every material of every exam is ready or failed. The worker can wait by itself
+// The materials of every exam, read always (they are in the cache after step 2): their count gives the
+// time range. `settled` is true once every material is ready or failed. The worker can wait by itself
 // (materials_processing), but its retry waits 30 and 60 seconds, and the web sees the materials every
-// 2 seconds. A list that fails to load does not block: the worker still waits for it.
-function useMaterialsSettled(exams: Exam[] | undefined, examsDone: boolean): boolean {
+// 2 seconds; with a job already running (`polling` false) there is nothing to wait for, so no poll.
+// A list that fails to load does not block: the worker still waits for it.
+// `files` counts every file that did not fail, of the lists loaded so far.
+function useMaterials(exams: Exam[] | undefined, examsDone: boolean, polling: boolean): { settled: boolean; files: number } {
   const api = useApi()
   const userId = useUserId()
-  const settled = useQueries({
+  const { settled, files } = useQueries({
     queries: (exams ?? []).map((exam) => ({
       queryKey: materialsKey(userId, exam.id),
       queryFn: ({ signal }: { signal: AbortSignal }) => api.get<Material[]>(`/exams/${exam.id}/materials`, { signal }),
       enabled: userId !== null,
       refetchInterval: (query: { state: { data: Material[] | undefined } }) =>
-        ingesting(query.state.data) ? POLL_INTERVAL_MS : false,
+        polling && ingesting(query.state.data) ? POLL_INTERVAL_MS : false,
     })),
-    combine: (results) => results.every((r) => r.isError || (r.isSuccess && !ingesting(r.data))),
+    combine: (results) => ({
+      settled: results.every((r) => r.isError || (r.isSuccess && !ingesting(r.data))),
+      files: results.reduce((sum, r) => sum + (r.data?.filter((m) => m.ingest_status !== 'failed').length ?? 0), 0),
+    }),
   })
-  return examsDone && settled
+  return { settled: examsDone && settled, files }
 }
 
 function stageText(job: Job<GenerateResult> | undefined): string {
@@ -77,8 +85,9 @@ export function BuildingStep() {
   const [params, setParams] = useSearchParams()
   const jobId = params.get('job')
   const exams = useExams()
-  // With ?job= the job is already running: nothing to wait for.
-  const settled = useMaterialsSettled(jobId === null ? exams.data : undefined, !exams.isPending)
+  // With ?job= the job is already running: nothing to wait for, but the files still give the time range.
+  const { settled, files } = useMaterials(exams.data, !exams.isPending, jobId === null)
+  const minutes = buildMinutes(files)
   const generate = useGenerate()
   const job = useJob(jobId)
   const navigate = useNavigate()
@@ -175,6 +184,8 @@ export function BuildingStep() {
   let body
   // Only while the job is queued or running: the ink is written at the pace of work.
   let working = false
+  // The time range and "I'll keep working" are said only while waiting or working, not over a failure.
+  let waiting = false
   if (generate.isError) {
     body = (
       <GenerateFailure
@@ -187,6 +198,7 @@ export function BuildingStep() {
       />
     )
   } else if (jobId === null) {
+    waiting = true
     body = <Progress percent={0} text={settled ? en.building.starting : en.building.waitingMaterials} stage={null} />
   } else if (job.isError) {
     body = (
@@ -238,12 +250,15 @@ export function BuildingStep() {
     )
   } else {
     working = true
+    waiting = true
     body = <Progress percent={job.data?.percent ?? 0} text={stageText(job.data)} stage={job.data?.stage} />
   }
 
   return (
-    <Frame title={en.building.title} working={working}>
+    <Frame title={en.building.title} intro={waiting ? en.building.intro(minutes.min, minutes.max) : undefined} working={working}>
       {body}
+      {/* Only while the job runs: not on a failure, and the ready plan has its own screen. */}
+      {working ? <RemindersOffer /> : null}
       {replan}
     </Frame>
   )
@@ -259,20 +274,21 @@ function useDocumentTitle(title: string) {
   }, [title])
 }
 
-// The building screen of the prototype: Archi at his scroll, a line he stands on, then what he says.
+// The building screen of the prototype: Archi at his scroll, a line he stands on, then what he says
+// (the time range, only while waiting or working: never over a failure).
 // No steps bar and no "Back": it is not a step.
-function Frame({ title, children, working = false }: { title: string; children: ReactNode; working?: boolean }) {
+function Frame({ title, intro, children, working = false }: { title: string; intro?: string | undefined; children: ReactNode; working?: boolean }) {
   useDocumentTitle(title)
   return (
     <div className="flex flex-col gap-3 pt-2">
-      <div className="flex flex-col">
+      <div className="flex flex-col pb-4">
         <div className="flex justify-center border-b border-line">
           <div className="w-[330px] max-w-full">
             <Archie mood="wisdom" size="scene" eager working={working} />
           </div>
         </div>
         <h1 className="mt-5 font-display text-[2.5rem] leading-none font-bold tracking-[0.01em] text-balance break-words text-ink">{title}</h1>
-        <p className="mt-2 mb-4 text-body text-ink-muted">{en.building.intro}</p>
+        {intro === undefined ? null : <p className="mt-2 text-body text-ink-muted">{intro}</p>}
       </div>
       {children}
     </div>
@@ -434,6 +450,13 @@ function Summary({ result, exams }: { result: GenerateResult; exams: Exam[] }) {
   const byId = new Map(exams.map((exam) => [exam.id, exam]))
   const examName = (id: string) => byId.get(id)?.name ?? en.building.unknownExam
   const anyFailed = result.exams.some((exam) => exam.status === 'failed')
+  // By exam date, as steps 1 and 2 list them; an exam the list does not know goes last.
+  const ordered = [...result.exams].sort((a, b) => {
+    const left = byId.get(a.exam_id)
+    const right = byId.get(b.exam_id)
+    if (left === undefined || right === undefined) return Number(left === undefined) - Number(right === undefined)
+    return byExamDate(left, right)
+  })
   const { plan } = result
   return (
     <div className="flex flex-col gap-section">
@@ -446,7 +469,7 @@ function Summary({ result, exams }: { result: GenerateResult; exams: Exam[] }) {
 
       <section className="border-t border-line pt-1">
         <List aria-label={en.building.examsTitle}>
-          {result.exams.map((exam) => (
+          {ordered.map((exam) => (
             <ListRow
               key={exam.exam_id}
               leading={<span aria-hidden="true" className={cx('block size-2.5 rounded-[3px]', examColor(byId.get(exam.exam_id)?.color_index).solid)} />}

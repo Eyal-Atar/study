@@ -88,7 +88,11 @@ function failureText(error: unknown, fallback: string): string {
   return error instanceof ApiError ? errorMessage(error) : fallback
 }
 
-function Toggle({ vapidPublicKey }: { vapidPublicKey: string }) {
+// Exported as DeviceReminderToggle for RemindersOffer (S58), so the build screen turns reminders on
+// exactly as the settings do. `onEnabled` only tells the caller; the toggle behaves the same without it.
+export { Toggle as DeviceReminderToggle }
+
+function Toggle({ vapidPublicKey, onEnabled }: { vapidPublicKey: string; onEnabled?: () => void }) {
   const userId = useUserId()
   const { known } = usePushState()
   const toast = useToast()
@@ -148,6 +152,7 @@ function Toggle({ vapidPublicKey }: { vapidPublicKey: string }) {
         }
         setDevice('on')
         toast.show({ text: en.notifications.enabled, tone: 'success' })
+        onEnabled?.()
       } finally {
         setBusy(false)
       }

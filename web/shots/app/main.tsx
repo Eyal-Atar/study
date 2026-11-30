@@ -14,6 +14,10 @@ import { SCENES, SHOT_PARAM, findScene, type Scene } from '../scenes.ts'
 import { createShotServices } from './services.ts'
 import './shots.css'
 
+// A made-up VAPID public key (65 bytes, base64url) for the scenes with 'push': reminders count as set up on this
+// site, so the reminders offer can show. Nothing is ever subscribed with it in a shot.
+const SHOT_VAPID_KEY = 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A'
+
 // The browser entry of the screenshot machine: src/main.tsx's wiring, in the same order, with the scene's
 // fake services, and without readEnv and the service worker. The scene comes from ?__shot=<id>.
 function createApp(scene: Scene): () => ReactNode {
@@ -28,7 +32,7 @@ function createApp(scene: Scene): () => ReactNode {
     restoreSnapshot(queryClient)
     const router = createBrowserRouter(routes)
     return (
-      <AppProviders auth={auth} api={api} storage={storage} queryClient={queryClient}>
+      <AppProviders auth={auth} api={api} storage={storage} queryClient={queryClient} vapidPublicKey={scene.data?.includes('push') === true ? SHOT_VAPID_KEY : null}>
         <RouterProvider router={router} />
       </AppProviders>
     )

@@ -151,6 +151,14 @@ export const SCENES: readonly Scene[] = [
   scene('onboarding-building-data', '/onboarding/building', 'data', 'onboarding', 'The build while the job is running.', {
     path: '/onboarding/building?job=j1',
   }),
+  // S58 (O1): the reminders offer under the stages. The harness gives the app a made-up VAPID key ('push'); the page
+  // never asks for permission or subscribes. With no service worker, the check of this browser's subscription gives
+  // up after 3 seconds, so the shot waits for the button.
+  scene('onboarding-building-reminders', '/onboarding/building', 'data', 'onboarding', 'The build while the job is running, with the reminders offer.', {
+    path: '/onboarding/building?job=j1',
+    data: ['push'],
+    ready: '[data-part="reminders-offer"] button',
+  }),
   scene('onboarding-building-error', '/onboarding/building', 'error', 'onboarding', 'The build after the job failed.', {
     path: '/onboarding/building?job=j1',
     data: ['job-failed'],

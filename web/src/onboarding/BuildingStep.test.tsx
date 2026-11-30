@@ -8,6 +8,7 @@ import { en } from '../i18n/en'
 import { progressKey } from '../progress/api'
 import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
+import { VAPID_KEY, installFakePush, type FakePush } from '../notifications/fakePush'
 import { renderRoute } from '../test/renderRoute'
 import {
   COMPLETED_AT,
@@ -133,7 +134,90 @@ describe('BuildingStep', () => {
     expect(within(stages).getByText(en.building.stages.analyzing).closest('li')).toHaveAttribute('aria-current', 'step')
     expect(within(stages).getByText(en.building.stages.reading_materials).closest('li')).not.toHaveAttribute('aria-current')
     expect(generateCalls(fake)).toHaveLength(0)
-    expect(fake.calls('GET', /\/materials$/)).toHaveLength(0)
+  })
+
+  it('with ?job= the time range counts the files of every exam that did not fail, and the lists are read once, without polling', async () => {
+    const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 40 })] })
+    fake.on('GET /exams/e1/materials', [material('ready')])
+    fake.on('GET /exams/e2/materials', [
+      { ...material('processing'), id: 'm2', exam_id: 'e2' },
+      { ...material('failed'), id: 'm3', exam_id: 'e2' },
+    ])
+    open(fake, '/onboarding/building?job=j1')
+
+    expect(await screen.findByText(en.building.intro(2, 4))).toBeInTheDocument()
+    expect(screen.getByText(/This usually takes 2–4 minutes\./)).toBeInTheDocument()
+    const reads = fake.calls('GET', /\/materials$/).length
+    // A file still processing would poll every 2 seconds without ?job=; with a job running it does not.
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    expect(fake.calls('GET', /\/materials$/).length).toBe(reads)
+    expect(generateCalls(fake)).toHaveLength(0)
+  })
+
+  describe('the reminders offer while waiting', () => {
+    let push: FakePush | null = null
+    afterEach(() => {
+      push?.restore()
+      push = null
+    })
+
+    function openWithPush(fake: FakeApi, vapidPublicKey: string | null) {
+      push = installFakePush()
+      return renderRoute('/onboarding/building?job=j1', { auth: createFakeAuth(fakeSession()), api: fake.api, vapidPublicKey })
+    }
+
+    it('with reminders set up and supported: the offer under the stages while the job runs', async () => {
+      const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 40 })] })
+      openWithPush(fake, VAPID_KEY)
+
+      const offer = await screen.findByText(en.building.remindWhileWaiting)
+      expect(screen.getByRole('button', { name: en.notifications.enable })).toBeInTheDocument()
+      const stages = screen.getByRole('list', { name: en.onboardingFlow.build.stagesLabel })
+      expect(stages.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('without a VAPID key: no offer and no empty card', async () => {
+      const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 40 })] })
+      const { container } = openWithPush(fake, null)
+
+      await screen.findByRole('list', { name: en.onboardingFlow.build.stagesLabel })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(screen.queryByText(en.building.remindWhileWaiting)).not.toBeInTheDocument()
+      expect(container.querySelector('[data-part="reminders-offer"]')).toBeNull()
+    })
+
+    it('not after the job failed, and not on the ready plan', async () => {
+      const failed = server({ jobs: [jobFixture({ status: 'failed', error: 'analysis_invalid' })] })
+      const first = openWithPush(failed.fake, VAPID_KEY)
+      await screen.findByRole('alert', { name: en.building.failedTitle })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(screen.queryByText(en.building.remindWhileWaiting)).not.toBeInTheDocument()
+      // Nor the time range and "I’ll keep working" over a failure.
+      expect(screen.queryByText(/This usually takes/)).not.toBeInTheDocument()
+      first.unmount()
+      push?.restore()
+
+      const done = server({ jobs: [jobFixture({ status: 'done', percent: 100, result: resultFixture({ blocks: 46 }) })] })
+      openWithPush(done.fake, VAPID_KEY)
+      await screen.findByRole('heading', { name: en.building.doneTitle })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(screen.queryByText(en.building.remindWhileWaiting)).not.toBeInTheDocument()
+    })
+  })
+
+  it('the ready summary lists the exams by date, as steps 1 and 2 do, not in the server’s order', async () => {
+    const result = resultFixture({}, [examResult({ exam_id: 'e1', tasks: 12 }), examResult({ exam_id: 'e2', tasks: 5 })])
+    const { fake } = server({ jobs: [jobFixture({ status: 'done', percent: 100, result })] })
+    fake.on('GET /exams', [examFixture({ exam_date: '2027-02-10' }), examFixture({ id: 'e2', name: 'פיזיקה', exam_date: '2027-01-05' })])
+    open(fake, '/onboarding/building?job=j1')
+
+    const exams = await screen.findByRole('list', { name: en.building.examsTitle }, POLL)
+    await waitFor(() => {
+      expect(within(exams).getByText('פיזיקה')).toBeInTheDocument()
+    })
+    const names = Array.from(exams.querySelectorAll(':scope > li')).map((li) => li.textContent)
+    expect(names[0]).toContain('פיזיקה')
+    expect(names[1]).toContain('חדו"א')
   })
 
   it('an unknown or missing stage shows the generic text', async () => {
@@ -394,7 +478,7 @@ describe('BuildingStep', () => {
       expect(screen.queryByText(/Step \d of/)).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: en.common.back })).not.toBeInTheDocument()
       expect(screen.getByAltText(en.archie.alt.wisdom)).toBeInTheDocument()
-      expect(screen.getByText(en.building.intro)).toBeInTheDocument()
+      expect(screen.getByText(en.building.intro(1, 2))).toBeInTheDocument()
       const stages = screen.getByRole('list', { name: en.onboardingFlow.build.stagesLabel })
       expect(within(stages).getAllByRole('listitem').map((li) => li.textContent)).toEqual(Object.values(en.building.stages))
       await waitFor(() => {

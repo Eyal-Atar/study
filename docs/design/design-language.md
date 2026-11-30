@@ -1390,6 +1390,16 @@ S31 בנה את השפה, את הצבע לכל מבחן, את השלד, את ה�
 
 - **האונבורדינג הוא שיחה ש-Archi מוביל:** בכל שלב `ArchiLead`, תשובות קודמות כ-`RecapLine`, חץ חזרה בראש ליד פס השלבים, וכפתור ראשי אחד בתחתית. **(S58, 30.11.2026)** הפס של הכפתור דבוק לתחתית גם מ-`md` (`md:sticky md:bottom-0`, ברוחב העמודה בדיוק, כך שהקו העליון שלו באותם קצוות כמו הכרטיס, ברקע `canvas`), ולא רק בטלפון, כדי שב-1280×800 הכפתור לא יישאר מתחת לקצה כשהתוכן ארוך. ארבעה שלבים (Exams, ‏Materials, ‏Questions, ‏Busy time), והבנייה ו-"Your plan is ready" מחוץ לפס. המצבים של Archi: שלב 1 `joy`, שלב 2 `wisdom`, שלב 3 `intentions`, שלב 4 `flow`, בנייה `wisdom`, מוכן `eureka`; כניסה ופרידה `joy`, ‏404 `flow`, מבחנים ריקים `intentions`.
 - **המשוב החי** (`onboarding/FeasibilityNote`): `Note` ניטרלי עם `XpSparkIcon` כשיש מקום, ו-`tone="warning"` עם `CircleAlert` כשצפוף או כשאין זמן, אף פעם לא `danger`. ה-live region על המסך מההתחלה.
+- **מסך הבנייה (S58, 30.11.2026):** מתחת לכותרת "I’m building your plan" Archi אומר טווח זמן מדויק במקום "a few minutes": ‏"This usually takes 2–4 minutes. You can close the page: I’ll keep working, and your plan will be on your calendar when you’re back." הטווח לפי מספר הקבצים של כל המבחנים (כל קובץ שאינו `failed`), מהרשימות של `materialsKey` שכבר במטמון אחרי שלב 2; עם `?job=` הן נשאלות פעם אחת, בלי poll. הערכים הם הערכה, לא מדידה, בקבוע אחד `BUILD_MINUTES` ב-`onboarding/buildTime.ts`, ש-S59 או מדידה אמיתית יחליפו:
+
+  | קבצים | הטווח |
+  | --- | --- |
+  | 0 | 1–2 דקות |
+  | 1–2 | 2–4 דקות |
+  | 3–5 | 3–6 דקות |
+  | 6 ומעלה | 5–10 דקות |
+
+  המשפט נאמר רק בזמן ההמתנה והעבודה, לא מעל כרטיס כישלון. **פעולה אחת בזמן ההמתנה:** כל עוד ה-job בתור או רץ (לא ב-Ready ולא בכישלון), `Card` שקט מתחת לרשימת השלבים: "While you wait, I can remind you before each study block, even when the app is closed." ומתחתיו המתג של ההגדרות עצמו (`DeviceReminderToggle`, הכפתור "Turn on reminders"). אחרי הפעלה הכרטיס אומר ב-`role="status"` ‏"Reminders are on. I’ll remind you before each block." הרכיב `notifications/RemindersOffer` מחליט אם יש מה להציע: אין מפתח VAPID, דפדפן בלי Push (גם iPhone מחוץ לאפליקציה במסך הבית), התראות חסומות, או מנוי שכבר פעיל במכשיר: לא מצויר כלום, גם לא מקום ריק. הצילום: `onboarding-building-reminders`.
 - **"Your plan is ready":** הצ'יפ הירוק "The first seed in your garden" (`SproutIcon`) תמיד, והצ'יפ הזהוב "+50 XP" (`XpSparkIcon`, ‏`bg-gold-soft text-gold-ink`) רק כשהשרת נתן את ה-XP.
 - **מבחנים:** הרשימה היא `Card` אחד עם `ListRow` לכל מבחן (`ExamInitial`, ‏`ExamChip`, ‏`ExamProgressBar`); הנושאים במסך המבחן הם `TileList`. הפס בצבע המבחן, כי הירוק שמור ל-"Done".
 - **הגדרות:** Study preferences כשורות (`CollapsibleSection` לכל אחת, כולל Me time) עם Save אחד, אחריהן Busy time (שורה לכל קבוצת התחייבויות, בלי ה-Me time), ‏Reminders (`NotificationSettings variant="bare"`, בלי כרטיס בתוך כרטיס) וכרטיס החשבון. Save לפני Busy time ו-Reminders, כי הם נשמרים מיד: סטייה מכוונת מההדמיה.

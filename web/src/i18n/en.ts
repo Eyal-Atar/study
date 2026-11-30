@@ -292,7 +292,12 @@ export const en = {
   },
   building: {
     title: 'I’m building your plan',
-    intro: 'This takes a few minutes. You can close the page: I’ll keep working, and your plan will be waiting when you’re back.',
+    // The range comes from onboarding/buildTime.ts, by the number of files (S58).
+    intro: (min: number, max: number) =>
+      `This usually takes ${String(min)}–${String(max)} minutes. You can close the page: I’ll keep working, and your plan will be on your calendar when you’re back.`,
+    // S58: one thing to do while waiting. The button is the settings one (notifications.enable).
+    remindWhileWaiting: 'While you wait, I can remind you before each study block, even when the app is closed.',
+    remindersOn: 'Reminders are on. I’ll remind you before each block.',
     waitingMaterials: 'Reading your files…',
     starting: 'Getting started…',
     progressLabel: 'Plan building progress',
