@@ -256,9 +256,9 @@ export const SCENES: readonly Scene[] = [
   focus('focus-loading', 'loading', 'The focus screen while today loads.'),
   focus('focus-error', 'error', 'The focus screen when today could not load.'),
   // The bare frame has no offline notice. Since S56 Done stays active offline and a line under it says it will be
-  // sent once the connection is back (en.offline.focusDone); the shot waits for that line.
+  // sent once the connection is back (en.offline.focusDone); the shot waits for the data attribute of that line.
   focus('focus-offline', 'offline', 'The focus screen after the browser went offline: Done is queued.', {
-    offlineReady: 'p:has-text("once the connection is back")',
+    offlineReady: '[data-focus-offline-note]',
   }),
   focus('focus-missing', 'data', 'The focus screen of a block that does not exist.', { path: '/focus/nope', viewports: ['phone'] }),
 ]

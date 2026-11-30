@@ -69,6 +69,14 @@ async function shellMounted() {
 }
 
 describe('AppShell', () => {
+  it('the skip link is a 44px target (S58 L2)', async () => {
+    open('/calendar')
+    await profileButton()
+
+    const skip = screen.getByRole('link', { name: en.shell.skipToContent })
+    expect(skip).toHaveClass('min-h-touch', 'inline-flex', 'items-center')
+  })
+
   it('the first Tab stop is "skip to content", and Enter on it moves the focus to main', async () => {
     const user = userEvent.setup()
     const { router } = open('/calendar')

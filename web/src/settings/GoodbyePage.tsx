@@ -11,7 +11,7 @@ export function GoodbyePage() {
   return (
     <StandalonePage>
       <div className="space-y-section">
-        <div className="mx-auto w-full max-w-xs">
+        <div className="mx-auto w-full max-w-xs overflow-x-clip">
           <Archie mood="joy" size="scene" eager entrance="wave" />
         </div>
         <PageHeader title={t.title} />

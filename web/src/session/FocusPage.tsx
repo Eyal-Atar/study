@@ -342,7 +342,7 @@ export function FocusPage() {
             on it when the time runs out (I2). */}
         <div className="flex w-full flex-col gap-2">
           {hasDone ? doneButton(view === 'over' || view === 'ended' ? 'primary' : 'secondary') : null}
-          {hasDone && readOnly && block !== undefined ? <p className="text-small text-ink-muted">{en.offline.focusDone}</p> : null}
+          {hasDone && readOnly && block !== undefined ? <p data-focus-offline-note="" className="text-small text-ink-muted">{en.offline.focusDone}</p> : null}
           {view === 'five' || view === 'full' ? (
             <Button variant="quiet" onPress={stop}>
               {en.focus.stop}

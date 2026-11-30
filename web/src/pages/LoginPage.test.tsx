@@ -74,6 +74,13 @@ describe('LoginPage', () => {
     expect(line).toHaveTextContent(`${en.entry.login.agreeBefore}${en.entry.login.terms}${en.entry.login.agreeAnd}${en.entry.login.privacy}${en.entry.login.agreeAfter}`)
   })
 
+  it('keeps the glow of Archi inside the screen width (S58 L1): the container clips the x axis', async () => {
+    renderRoute('/login', { auth: createFakeAuth(null) })
+
+    const art = (await screen.findByRole('img', { name: en.archie.alt.joy })).closest('.archie-frame')
+    expect(art?.parentElement).toHaveClass('overflow-x-clip')
+  })
+
   it('is pending while the request is on its way, sends it once, and comes back when it fails', async () => {
     const user = userEvent.setup()
     const auth = createFakeAuth(null)

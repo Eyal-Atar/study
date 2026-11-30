@@ -433,6 +433,22 @@ describe('FocusPage, without a network (S38, S56 Task 11)', () => {
     expect(region.queryByRole('button', { name: en.common.undo })).not.toBeInTheDocument()
   })
 
+  it('marks the offline line for the screenshot machine, and only while offline (S58)', async () => {
+    writeSession(USER_ID, fullSession())
+    open([RUNNING, LATER])
+    await heading()
+    expect(document.querySelector('[data-focus-offline-note]')).toBeNull()
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    const note = await waitFor(() => {
+      const found = document.querySelector('[data-focus-offline-note]')
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(note).toHaveTextContent(en.offline.focusDone)
+  })
+
   it('with a break: the screen stays for the tea, as with a network', async () => {
     writeSession(USER_ID, fullSession(NOW - 20 * MINUTE))
     const { fake, router } = open([DONE_A, DONE_B, RUNNING, LATER])

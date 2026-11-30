@@ -39,6 +39,13 @@ it('shows the title as the h1, the sentence, and one link to the login screen', 
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
 })
 
+it('keeps the glow of Archi inside the screen width (S58 L1): the container clips the x axis', async () => {
+  renderRoute('/goodbye', { auth: createFakeAuth(null) })
+
+  const art = (await screen.findByRole('img', { name: en.archie.alt.joy })).closest('.archie-frame')
+  expect(art?.parentElement).toHaveClass('overflow-x-clip')
+})
+
 it('Archi waves as the screen comes up, and stands still for someone who asked for less motion', async () => {
   mockReducedMotion(false)
   const { unmount } = renderRoute('/goodbye', { auth: createFakeAuth(null) })

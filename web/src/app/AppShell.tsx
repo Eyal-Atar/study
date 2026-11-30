@@ -107,7 +107,7 @@ export function AppShell() {
               href="#main"
               onClick={skipToContent}
               className={cx(
-                'absolute start-gutter top-2 z-50 -translate-y-[200%] rounded-control border border-line bg-surface px-4 py-2 text-small font-semibold text-ink focus:translate-y-0',
+                'absolute start-gutter top-2 z-50 inline-flex min-h-touch -translate-y-[200%] items-center rounded-control border border-line bg-surface px-4 py-0 text-small font-semibold text-ink focus:translate-y-0',
                 FOCUS_RING_NATIVE,
               )}
             >
