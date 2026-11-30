@@ -11,11 +11,12 @@ export interface IconChoiceOption {
   icon: IconType
 }
 
-export interface IconChoiceCardsProps {
-  // The question above the tiles, shown as the group's label. Or labelledBy: the id of a heading
-  // elsewhere on the screen that asks it (the onboarding's h2, S58 O8), and no label is drawn.
-  label?: string | undefined
-  labelledBy?: string | undefined
+// The group's name, one way or the other, so a group without a name does not compile: label, the
+// question above the tiles, drawn as the group's label; or labelledBy, the id of a heading elsewhere
+// on the screen that asks it (the onboarding's h2, S58 O8), and no label is drawn.
+type IconChoiceCardsName = { label: string; labelledBy?: never } | { labelledBy: string; label?: never }
+
+export type IconChoiceCardsProps = IconChoiceCardsName & {
   description?: string | undefined
   options: readonly IconChoiceOption[]
   value: string[]

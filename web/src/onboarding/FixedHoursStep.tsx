@@ -24,7 +24,7 @@ import { UserText } from '../ui/UserText'
 import { useExams } from './api'
 import { feasibility } from './feasibility'
 import { FeasibilityNote } from './FeasibilityNote'
-import { clearMarkedCells, markedCells, setMarkedCells, useMarkedCells, weekHours } from './markedHours'
+import { clearMarkedCells, fixedHoursDeclined, markedCells, setFixedHoursDeclined, setMarkedCells, useMarkedCells, weekHours } from './markedHours'
 import { OnboardingLayout } from './OnboardingLayout'
 import { flushDeletes } from './pendingDeletes'
 import { STEP_PATHS } from './steps'
@@ -64,7 +64,9 @@ function AnswerButton({ pressed, disabled, onPress, children }: { pressed: boole
 // marked hours are saved by "Build my plan" under "Yes", or by "Back".
 //
 // The marked hours live in the markedHours store, not in this component, so steps 1 and 3 count
-// them too. "Back" saves them (without building); hours whose sending failed stay marked.
+// them too. "Back" saves them (without building); hours whose sending failed stay marked. Under "No"
+// Back saves nothing and the store remembers the answer (setFixedHoursDeclined), so steps 1 and 3
+// leave the marks out of their estimate and this step opens on "No" again.
 // Marked hours are sent one range at a time. Each range that went through moves from marked to
 // saved, so after a failure a second press sends only what is still marked, never a duplicate.
 // Before the build, the material deletes still waiting from step 2 are sent (flushDeletes): the
@@ -80,8 +82,9 @@ export function FixedHoursStep() {
   const remove = useDeleteCommitment()
 
   const [chosen, setChosen] = useState<Answer | null>(null)
-  // Coming back to the step with busy times already saved, or hours still marked, chooses "Yes" for
-  // the student, once: deleting them all afterwards leaves the week open.
+  // Coming back to the step chooses for the student, once: "No" if that was the answer when they
+  // left (S58: Back under "No"), otherwise "Yes" when busy times are saved or hours still marked.
+  // Deleting them all afterwards leaves the week open.
   const [seeded, setSeeded] = useState(false)
   const painted = useMarkedCells()
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -97,7 +100,8 @@ export function FixedHoursStep() {
   const groups = groupCommitments(saved ?? []).filter((group) => !group.isMeTime)
   if (!seeded && saved !== undefined) {
     setSeeded(true)
-    if (groups.length > 0 || painted.size > 0) setChosen('yes')
+    if (fixedHoursDeclined()) setChosen('no')
+    else if (groups.length > 0 || painted.size > 0) setChosen('yes')
   }
 
   const { firstHour, lastHour } = weekHours(profile?.wake_time ?? '08:00', profile?.sleep_time ?? '23:00')
@@ -239,6 +243,7 @@ export function FixedHoursStep() {
               disabled={leaving}
               onPress={() => {
                 setChosen('no')
+                setFixedHoursDeclined(true)
               }}
             >
               {t.no}
@@ -248,6 +253,7 @@ export function FixedHoursStep() {
               disabled={leaving}
               onPress={() => {
                 setChosen('yes')
+                setFixedHoursDeclined(false)
               }}
             >
               {t.yes}

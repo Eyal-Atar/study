@@ -217,6 +217,14 @@ describe('IconChoiceCards', () => {
     expect(screen.getAllByText('When do you like to study?')).toHaveLength(1)
   })
 
+  it('a group must be named: neither label nor labelledBy, or both, does not compile', () => {
+    // @ts-expect-error: a group with no name must not compile
+    const unnamed = <IconChoiceCards options={WINDOWS} value={[]} onChange={vi.fn()} />
+    // @ts-expect-error: a group with two names must not compile
+    const twice = <IconChoiceCards label="Q" labelledBy="q" options={WINDOWS} value={[]} onChange={vi.fn()} />
+    expect([unnamed, twice]).toHaveLength(2)
+  })
+
   it('is a group of checkboxes, each named by its label', () => {
     render(<Demo onChange={vi.fn()} />)
     expect(screen.getByRole('group', { name: 'When do you like to study?' })).toBeInTheDocument()

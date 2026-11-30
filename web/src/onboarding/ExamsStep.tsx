@@ -23,7 +23,7 @@ import { byExamDate, useCreateExam, useDeleteExam, useExams, useUndo, type Exam 
 import type { ExamCreate } from './types'
 import { feasibility } from './feasibility'
 import { FeasibilityNote } from './FeasibilityNote'
-import { markedRanges, useMarkedCells } from './markedHours'
+import { markedRanges, useBusyMarkedCells } from './markedHours'
 import { OnboardingLayout } from './OnboardingLayout'
 import { STEP_PATHS } from './steps'
 
@@ -81,7 +81,7 @@ export function ExamsStep() {
   const undo = useUndo()
   const me = useMe()
   const commitments = useCommitments()
-  const marked = useMarkedCells()
+  const marked = useBusyMarkedCells()
 
   const formRef = useRef<HTMLFormElement>(null)
   const [name, setName] = useState('')

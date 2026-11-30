@@ -1,10 +1,11 @@
 import { QueryClient } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AppProviders } from '../app/AppProviders'
+import type { MePatch } from '../api/me'
 import type { Commitment, CommitmentInput } from '../availability/types'
 import { groupCommitments, groupSubtitle } from '../commitments/model'
 import { todayIn } from '../exam/dates'
@@ -15,7 +16,8 @@ import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { createFakeStorage } from '../test/fakeStorage'
 import { BROWSER_ZONE, meFixture } from '../test/onboardingFixtures'
 import { FixedHoursStep } from './FixedHoursStep'
-import { clearMarkedCells, markedCells } from './markedHours'
+import { clearMarkedCells, markedCells, setMarkedCells } from './markedHours'
+import { ScheduleStep } from './ScheduleStep'
 import { flushDeletes, sendDelete, waitToDelete } from './pendingDeletes'
 import { STEP_PATHS } from './steps'
 
@@ -572,6 +574,67 @@ describe('FixedHoursStep', () => {
     await user.click(screen.getByRole('button', { name: en.common.back }))
     expect(await screen.findByText('schedule')).toBeInTheDocument()
     expect(fake.calls('POST')).toHaveLength(0)
+  })
+
+  // S58 follow-up: "No" then Back is remembered. Step 3's estimate leaves out the hours still marked,
+  // and step 4 opens again on "No" with the week folded.
+  it('"No", Back: step 3 ignores the marked hours, and Continue reopens step 4 on "No"', async () => {
+    const user = userEvent.setup()
+    const { fake } = server()
+    fake.on('PATCH /me', (call: ApiCall) => ({ ...meFixture(), ...(call.body as MePatch), plan_affected: false }))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const router = createMemoryRouter(
+      [
+        { path: STEP_PATHS.schedule, element: <ScheduleStep /> },
+        { path: STEP_PATHS.fixedHours, element: <FixedHoursStep /> },
+        { path: STEP_PATHS.building, element: <p>building</p> },
+      ],
+      { initialEntries: [STEP_PATHS.schedule] },
+    )
+    render(
+      <AppProviders auth={createFakeAuth(fakeSession()).client} api={fake.api} storage={createFakeStorage().client} queryClient={queryClient}>
+        <RouterProvider router={router} />
+      </AppProviders>,
+    )
+    // Archi's note, not the stepper's <output>, which is a status too.
+    const note = () => {
+      const region = screen.getAllByRole('status').find((el) => el.tagName !== 'OUTPUT' && el.getAttribute('aria-live') === 'polite')
+      if (region === undefined) throw new Error('no note region')
+      return region
+    }
+    await waitFor(() => {
+      expect(note()).not.toBeEmptyDOMElement()
+    })
+    const unmarked = note().textContent
+
+    await user.click(screen.getByRole('button', { name: en.onboarding.continue }))
+    await user.click(await yes())
+    // Every hour of the week marked: the note under "Yes" counts them.
+    const all = new Set(Array.from({ length: 7 * 15 }, (_, i) => `${String(Math.floor(i / 15))}-${String(8 + (i % 15))}`))
+    act(() => {
+      setMarkedCells(all)
+    })
+    await waitFor(() => {
+      expect(note().textContent).not.toBe(unmarked)
+    })
+    await user.click(screen.getByRole('button', { name: t.no }))
+    await user.click(screen.getByRole('button', { name: en.common.back }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: en.onboardingSchedule.hoursQuestion })).toBeInTheDocument()
+    expect(fake.calls('POST')).toHaveLength(0)
+    // The marks are kept ("Yes" would bring them back), but under "No" they are not busy time.
+    expect(markedCells().size).toBe(7 * 15)
+    await waitFor(() => {
+      expect(note().textContent).toBe(unmarked)
+    })
+
+    await user.click(screen.getByRole('button', { name: en.onboarding.continue }))
+    expect(await no()).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: t.yes })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    // "Yes" again brings the marked week back.
+    await user.click(screen.getByRole('button', { name: t.yes }))
+    expect(screen.getByRole('button', { name: cellName(0, 10) })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('"Back" goes to step 3', async () => {

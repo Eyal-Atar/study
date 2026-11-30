@@ -15,7 +15,7 @@ import { Stepper } from '../ui/Stepper'
 import { useExams, useUpdateMe } from './api'
 import { feasibility } from './feasibility'
 import { FeasibilityNote } from './FeasibilityNote'
-import { markedRanges, useMarkedCells } from './markedHours'
+import { markedRanges, useBusyMarkedCells } from './markedHours'
 import { OnboardingLayout } from './OnboardingLayout'
 import { STEP_PATHS } from './steps'
 
@@ -53,7 +53,7 @@ export function ScheduleStep() {
   const me = useMe()
   const exams = useExams()
   const commitments = useCommitments()
-  const marked = useMarkedCells()
+  const marked = useBusyMarkedCells()
   const updateMe = useUpdateMe()
   const errorId = useId()
   const windowsHeadingId = useId()

@@ -9,7 +9,16 @@ import { paintedRanges } from '../commitments/model'
 // steps that read the marks are not the one that makes them.
 
 let marked: ReadonlySet<string> = new Set()
+// "No, I’m flexible" was the answer of step 4 (S58): it only chooses, so it must outlive the step as
+// the marks do. The marks are kept ("Yes" again brings them back), but while this is true they are
+// not busy time, and step 4 opens on "No" again.
+let declined = false
+const NONE: ReadonlySet<string> = new Set()
 const listeners = new Set<() => void>()
+
+function notify(): void {
+  for (const listener of [...listeners]) listener()
+}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
@@ -26,16 +35,37 @@ export function markedCells(): ReadonlySet<string> {
 export function setMarkedCells(cells: ReadonlySet<string>): void {
   if (cells === marked) return
   marked = cells
-  for (const listener of [...listeners]) listener()
+  notify()
 }
 
-// The marks are saved, or the student said they have no fixed hours, or the plan is built.
+export function fixedHoursDeclined(): boolean {
+  return declined
+}
+
+export function setFixedHoursDeclined(value: boolean): void {
+  if (value === declined) return
+  declined = value
+  notify()
+}
+
+// The marks are saved, or the student said they have no fixed hours, or the plan is built. The "No"
+// goes with them: there is nothing left for it to hide.
 export function clearMarkedCells(): void {
+  setFixedHoursDeclined(false)
   if (marked.size > 0) setMarkedCells(new Set())
 }
 
 export function useMarkedCells(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, markedCells)
+}
+
+export function useFixedHoursDeclined(): boolean {
+  return useSyncExternalStore(subscribe, fixedHoursDeclined)
+}
+
+// The marks that count as busy time in the estimates of steps 1 and 3: none while the answer is "No".
+export function useBusyMarkedCells(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, () => (declined ? NONE : marked))
 }
 
 // The rows of the week (S34 decision 6): whole hours from the wake hour up to the sleep hour, the
