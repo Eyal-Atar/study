@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import type { PluginOption, UserConfig } from 'vite'
 import config from './vite.config.ts'
+import { SHOTS_PORT } from './port.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const web = path.dirname(here)
@@ -40,8 +41,8 @@ it('replaces vitest and Testing Library with the stubs', () => {
   expect(target('vitest/config')).toBeUndefined()
 })
 
-it('previews on 127.0.0.1:4258 only', () => {
-  expect(resolved.preview).toMatchObject({ host: '127.0.0.1', port: 4258, strictPort: true })
+it('previews on 127.0.0.1 at the harness port only', () => {
+  expect(resolved.preview).toMatchObject({ host: '127.0.0.1', port: SHOTS_PORT, strictPort: true })
 })
 
 it('reads no env file', () => {

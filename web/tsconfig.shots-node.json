@@ -22,5 +22,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["shots/run", "shots/vite.config.ts", "shots/vite.config.test.ts", "shots/scenes.ts", "shots/clock.ts", "shots/port.ts"]
+  "include": ["shots/run", "shots/vite.config.ts", "shots/vite.config.test.ts", "shots/scenes.ts", "shots/clock.ts", "shots/port.ts", "shots/port.test.ts"]
 }

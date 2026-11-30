@@ -11,7 +11,7 @@ import { build, preview, type PreviewServer } from 'vite'
 import { NOW_ISO, ZONE } from '../clock.ts'
 import { THEME_STORAGE_KEY } from '../../src/theme/theme.ts'
 import { SNAPSHOT_KEY } from '../../src/offline/snapshot.ts'
-import { SHOTS_PORT } from '../port.ts'
+import { SHOTS_PORT, shotsPort } from '../port.ts'
 import { SCENES, THEMES, VIEWPORTS, findScene, shotUrl, type Scene, type Theme, type Viewport } from '../scenes.ts'
 import { USAGE, parseArgs, type ShotArgs } from './args.ts'
 import { ACTS, parseAct } from './acts.ts'
@@ -292,6 +292,11 @@ function summary(rows: readonly ShotRow[]): string {
 }
 
 async function main(): Promise<number> {
+  try {
+    shotsPort(process.env.SHOTS_PORT)
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error))
+  }
   let args: ShotArgs
   try {
     args = parseArgs(process.argv.slice(2))
