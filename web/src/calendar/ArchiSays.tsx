@@ -32,7 +32,7 @@ export function ArchiSays({
         {/* A new mood is a new arrival: the gesture plays when he mounts. */}
         <Archie key={mood} mood={mood} entrance={entrance} />
       </div>
-      <p className={cx('min-w-0', size === 'md' ? 'pb-2.5 text-[17px] leading-[1.3] font-semibold' : 'pb-2')}>{children}</p>
+      <p className={cx('min-w-0', size === 'md' ? 'pb-2.5 text-body font-semibold' : 'pb-2')}>{children}</p>
     </div>
   )
 }

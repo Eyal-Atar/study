@@ -71,6 +71,14 @@ describe('OfflineNotice', () => {
     expect(notice()?.textContent).toBe(en.offline.notice('11:20'))
   })
 
+  it('is set in text-small, on the type scale (S58)', () => {
+    onlineManager.setOnline(false)
+    show({ todayAt: TODAY_1120 })
+
+    expect(notice()).toHaveClass('text-small')
+    expect(notice()?.className).not.toContain('text-[13.5px]')
+  })
+
   it('a calendar of another day says the day too', () => {
     onlineManager.setOnline(false)
     show({ todayAt: YESTERDAY_0900 })
@@ -138,7 +146,7 @@ describe('OfflineNotice', () => {
     show({ todayAt: TODAY_1120 })
 
     expect(notice()).toHaveClass(
-      'flex', 'items-start', 'gap-2.5', 'rounded-[14px]', 'bg-inverse', 'px-3.5', 'py-2.5', 'text-[13.5px]', 'text-on-inverse',
+      'flex', 'items-start', 'gap-2.5', 'rounded-[14px]', 'bg-inverse', 'px-3.5', 'py-2.5', 'text-small', 'text-on-inverse',
     )
     // The sentence wraps inside the banner instead of pushing the icon out.
     expect(screen.getByText(en.offline.notice('11:20'))).toHaveClass('min-w-0')

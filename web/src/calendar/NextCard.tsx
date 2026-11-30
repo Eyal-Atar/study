@@ -62,7 +62,7 @@ export function NextCard({ block, tz, today, when, onDefer, readOnly = false }: 
       <h3 id={headingId} className="text-small">
         {en.today.next}
       </h3>
-      <UserText truncate className="my-0.5 text-[17px] font-semibold">
+      <UserText truncate className="my-0.5 text-body font-semibold">
         {block.task_title}
       </UserText>
       <p className="text-small tabular-nums">

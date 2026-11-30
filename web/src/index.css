@@ -227,6 +227,9 @@
   --text-small--line-height: 1.4;
   --text-caption: 0.75rem;
   --text-caption--line-height: 1.35;
+  /* The focus timer: a documented exception to the five sizes, design-language 3 and 12. */
+  --text-timer: 2.75rem;
+  --text-timer--line-height: 1;
 
   /* ---- Space ---- */
   /* The scale itself is Tailwind's (steps of 4px). These have a name because they repeat. */

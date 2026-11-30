@@ -52,6 +52,14 @@ describe('NextCard, Start now (S56)', () => {
     expect(stored()).toMatchObject({ blockId: block.id, fiveEndsAt: null })
   })
 
+  it('the task name is text-body (S58)', () => {
+    const block = makeBlock()
+    setup(block)
+    const name = screen.getByRole('region', { name: en.today.next }).querySelector('[data-user-text]')
+    expect(name).toHaveClass('text-body')
+    expect(name?.className).not.toContain('text-[17px]')
+  })
+
   it('Start now is on its own row above Done and Defer, full width', () => {
     const block = makeBlock()
     setup(block)

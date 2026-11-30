@@ -348,6 +348,14 @@ describe('ArchiSays', () => {
     expect(screen.getByText(en.today.noBlocksToday)).toHaveClass('font-semibold')
     expect(screen.getByText(en.today.moreBlocks)).not.toHaveClass('font-semibold')
   })
+
+  it('the big line is on the type scale: text-body, no 17px (S58)', () => {
+    const fake = createFakeApi().on('GET /me', makeMe())
+    renderBoard(<ArchiSays mood="joy">{en.today.noBlocksToday}</ArchiSays>, { api: fake.api })
+    const line = screen.getByText(en.today.noBlocksToday)
+    expect(line).toHaveClass('text-body')
+    expect(line.className).not.toContain('text-[17px]')
+  })
 })
 
 // S41: the gesture he arrives with at a moment. A frame's gesture is chosen when he mounts, so a

@@ -276,7 +276,7 @@ export function TimeGrid({
                 {weekdayShort(date)}
                 <span
                   className={cx(
-                    'mx-auto mt-0.5 flex size-8 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums',
+                    'mx-auto mt-0.5 flex size-8 items-center justify-center rounded-full text-body font-semibold tabular-nums',
                     isToday ? 'bg-brand text-on-brand' : 'text-ink',
                   )}
                 >

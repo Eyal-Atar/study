@@ -26,7 +26,7 @@ export function OfflineNotice({ className }: { className?: string }) {
   return (
     <div
       data-offline-notice=""
-      className={cx('flex items-start gap-2.5 rounded-[14px] bg-inverse px-3.5 py-2.5 text-[13.5px] text-on-inverse', className)}
+      className={cx('flex items-start gap-2.5 rounded-[14px] bg-inverse px-3.5 py-2.5 text-small text-on-inverse', className)}
     >
       {/* The 1px sets the 18px icon on the first line of the sentence, as in the prototype. */}
       <OfflineIcon aria-hidden="true" size={18} className="mt-px shrink-0 text-inverse-danger" />

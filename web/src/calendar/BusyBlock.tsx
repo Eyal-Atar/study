@@ -38,7 +38,7 @@ export function BusyBlock({ item, tz, top, height, onOpen }: BusyBlockProps) {
         // A button centres what it holds: the column puts the title back at the top.
         'absolute inset-x-[3px] z-0 flex cursor-pointer flex-col items-stretch overflow-hidden rounded-[10px] border border-s-4 border-busy-line border-s-busy ps-[7px] pe-[6px] text-start',
         'bg-[repeating-linear-gradient(135deg,var(--color-busy-soft)_0_7px,var(--color-surface-muted)_7px_14px)]',
-        'text-[12px] leading-[15px] group-data-[view=day]/cal:text-[13.5px] group-data-[view=day]/cal:leading-[17px]',
+        'text-caption leading-[15px] group-data-[view=day]/cal:text-small group-data-[view=day]/cal:leading-[18px]',
         compact ? 'justify-center py-0' : 'justify-start py-1',
         FOCUS_RING_NATIVE,
       )}
@@ -54,7 +54,7 @@ export function BusyBlock({ item, tz, top, height, onOpen }: BusyBlockProps) {
         )}
       </span>
       {height >= 38 ? (
-        <span className="mt-0.5 block truncate ps-[19px] text-[11px] leading-[14px] text-ink-muted tabular-nums group-data-[view=day]/cal:text-[12px] group-data-[view=day]/cal:leading-[15px]">
+        <span className="mt-0.5 block truncate ps-[19px] text-caption leading-[15px] text-ink-muted tabular-nums">
           {range}
         </span>
       ) : null}

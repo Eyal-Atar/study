@@ -92,6 +92,13 @@ describe('TimeGrid', () => {
     expect([...document.querySelectorAll('[data-date]')].map((el) => el.getAttribute('data-date'))).toEqual(WEEK)
   })
 
+  it('the day number in the header is text-body (S58)', () => {
+    setup()
+    const number = [...document.querySelectorAll('span')].find((el) => el.textContent === '24' && el.className.includes('rounded-full'))
+    expect(number).toHaveClass('text-body')
+    expect(number?.className).not.toContain('text-[15px]')
+  })
+
   it('draws a block in the column of its study date and at its time', () => {
     const block = makeBlock({ starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T11:30:00Z', study_date: '2026-11-24' })
     setup({ blocks: [block] })

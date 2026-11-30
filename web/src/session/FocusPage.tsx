@@ -393,7 +393,7 @@ function ProgressTimer({
       valueText={en.focus.valueText(total, until)}
     >
       <span className="flex flex-col items-center gap-1">
-        <span className="text-[2.75rem] leading-none font-semibold tabular-nums">{en.focus.minutesLeft(n)}</span>
+        <span data-scale-exception="timer" className="text-timer font-semibold tabular-nums">{en.focus.minutesLeft(n)}</span>
         <span className="text-small font-normal text-ink-muted">{view === 'five' ? en.focus.ofFive : en.focus.unit(n)}</span>
       </span>
     </ProgressRing>

@@ -20,6 +20,8 @@ export interface ShotRow {
   smallTargets: SmallTarget[]
   inlineLinks: SmallTarget[]
   offScale: OffScaleSize[]
+  // Sizes marked data-scale-exception: documented in design-language section 12, never a failure.
+  documented: OffScaleSize[]
   contrast: ContrastScan
 }
 
@@ -58,12 +60,12 @@ export function formatReport(rows: readonly ShotRow[], meta: ReportMeta): string
     `Off-scale text sizes: ${String(sum((r) => r.offScale.length))}`,
     `Text below the contrast threshold: ${String(sum((r) => r.contrast.fail.length))}`,
     '',
-    '| scene | viewport | theme | file | errors | warnings | overflow px | small targets | off-scale sizes | contrast fails |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| scene | viewport | theme | file | errors | warnings | overflow px | small targets | off-scale sizes | documented sizes | contrast fails |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ]
   for (const r of rows) {
     lines.push(
-      `| ${cell(r.scene)} | ${String(r.width)} | ${r.theme} | ${cell(r.file)} | ${String(r.consoleErrors.length + (r.error === null ? 0 : 1))} | ${String(r.consoleWarnings.length)} | ${String(r.overflow.px)} | ${String(live(r))} | ${String(r.offScale.length)} | ${String(r.contrast.fail.length)} |`,
+      `| ${cell(r.scene)} | ${String(r.width)} | ${r.theme} | ${cell(r.file)} | ${String(r.consoleErrors.length + (r.error === null ? 0 : 1))} | ${String(r.consoleWarnings.length)} | ${String(r.overflow.px)} | ${String(live(r))} | ${String(r.offScale.length)} | ${String(r.documented.length)} | ${String(r.contrast.fail.length)} |`,
     )
   }
   for (const r of rows) {
@@ -76,6 +78,7 @@ export function formatReport(rows: readonly ShotRow[], meta: ReportMeta): string
       r.smallTargets.length === 0 &&
       r.inlineLinks.length === 0 &&
       r.offScale.length === 0 &&
+      r.documented.length === 0 &&
       r.contrast.fail.length === 0
     if (quiet) continue
     lines.push('', `## ${r.theme}/${r.scene}-${String(r.width)}`, '')
@@ -87,6 +90,7 @@ export function formatReport(rows: readonly ShotRow[], meta: ReportMeta): string
     for (const t of r.smallTargets) lines.push(`- small target${t.disabled ? ' (disabled)' : ''}: ${t.desc} ${sizeOf(t)}`)
     for (const t of r.inlineLinks) lines.push(`- inline link, WCAG exception: ${t.desc} ${sizeOf(t)}`)
     for (const s of r.offScale) lines.push(`- off-scale size ${String(s.size)}px, ${String(s.count)} elements: ${s.examples.join('; ')}`)
+    for (const s of r.documented) lines.push(`- documented size: ${String(s.size)}px, ${String(s.count)} elements: ${s.examples.join('; ')}`)
     for (const c of r.contrast.fail) lines.push(`- contrast ${c.ratio.toFixed(2)} < ${String(c.need)}: "${c.text}" ${c.el} ${c.fg} on ${c.bg} ${c.size} ${c.note}`.trimEnd())
   }
   return lines.join('\n') + '\n'

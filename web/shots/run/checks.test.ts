@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TargetFact, TextFact } from './inPage.ts'
-import { consoleVerdict, offScaleText, overflowOf, smallTargets } from './checks.ts'
+import { consoleVerdict, documentedExceptions, offScaleText, overflowOf, smallTargets } from './checks.ts'
 
 const target = (over: Partial<TargetFact>): TargetFact => ({
   desc: 'button.x "Go"',
@@ -12,7 +12,7 @@ const target = (over: Partial<TargetFact>): TargetFact => ({
   disabled: false,
   ...over,
 })
-const text = (size: number, family = 'Rubik', weight = 400): TextFact => ({ desc: `p "t${String(size)}"`, size, family, weight })
+const text = (size: number, family = 'Rubik', weight = 400): TextFact => ({ desc: `p "t${String(size)}"`, size, family, weight, exception: false })
 
 describe('smallTargets', () => {
   it('flags a 40x40 button', () => {
@@ -89,5 +89,22 @@ describe('consoleVerdict', () => {
 
   it('fails everything without an allow list', () => {
     expect(consoleVerdict(['a', 'b'], undefined)).toEqual({ allowed: [], failing: ['a', 'b'] })
+  })
+})
+
+describe('documented exceptions (S58)', () => {
+  const timer = (): TextFact => ({ ...text(44, 'Rubik', 600), exception: true })
+
+  it('offScaleText skips a size marked as a documented exception', () => {
+    expect(offScaleText([timer()])).toEqual([])
+  })
+
+  it('the same size without the mark is still off the scale', () => {
+    expect(offScaleText([text(44, 'Rubik', 600)]).map((r) => r.size)).toEqual([44])
+  })
+
+  it('documentedExceptions groups the marked texts by size', () => {
+    expect(documentedExceptions([timer(), text(13.5), text(44)])).toEqual([{ size: 44, count: 1, examples: ['p "t44"'] }])
+    expect(documentedExceptions([text(13.5)])).toEqual([])
   })
 })

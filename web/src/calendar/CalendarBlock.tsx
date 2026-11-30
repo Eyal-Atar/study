@@ -18,10 +18,11 @@ export const GRID_INSTRUCTIONS_ID = 'calendar-grid-instructions'
 // The week is narrow and dense, the day is wide: the sizes of the prototype's .blk and .ph .blk.
 // `title` keeps the name clear of the check's square. In the week it keeps only the square clear,
 // since a column is about 130px wide; in the day it keeps the whole 44px of the check clear.
+// Sizes are the text scale; the line heights are fixed to the 48/64px hour grid.
 const LOOK = {
   week: {
-    text: 'text-[12px] leading-[15px]',
-    meta: 'text-[11px] leading-[14px]',
+    text: 'text-caption leading-[15px]',
+    meta: 'text-caption leading-[15px]',
     icon: 14,
     indent: 'ps-[19px]',
     gutter: 'w-[14px]',
@@ -32,8 +33,8 @@ const LOOK = {
     compact: 25,
   },
   day: {
-    text: 'text-[13.5px] leading-[17px]',
-    meta: 'text-[12px] leading-[15px]',
+    text: 'text-small leading-[18px]',
+    meta: 'text-caption leading-[15px]',
     icon: 16,
     indent: 'ps-[21px]',
     gutter: 'w-[16px]',

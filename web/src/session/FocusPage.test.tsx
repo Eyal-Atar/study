@@ -142,6 +142,9 @@ describe('FocusPage, a block in focus', () => {
     // 11:25 to 12:30: 65 minutes.
     expect(meter).toHaveAttribute('aria-valuetext', en.focus.valueText(65, '12:30'))
     expect(ringCentre().getByText('65')).toBeInTheDocument()
+    // The timer is the one documented exception of the text scale (S58).
+    expect(ringCentre().getByText('65')).toHaveClass('text-timer')
+    expect(ringCentre().getByText('65')).toHaveAttribute('data-scale-exception', 'timer')
     expect(ringCentre().getByText(en.focus.unit(65))).toBeInTheDocument()
     expect(screen.getByText(en.focus.until('12:30'))).toBeInTheDocument()
     expect(screen.getByText(en.focus.meta(RUNNING.exam_name, en.board.kinds.learn))).toBeInTheDocument()

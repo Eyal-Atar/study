@@ -41,10 +41,25 @@ const SCALE = [12, 14, 16, 20, 26]
 export function offScaleText(texts: readonly TextFact[]): OffScaleSize[] {
   const bySize = new Map<number, OffScaleSize>()
   for (const t of texts) {
+    if (t.exception) continue
     const size = Math.round(t.size * 10) / 10
     if (SCALE.includes(size)) continue
     const amatic = t.family === 'Amatic SC'
     if (amatic && (size === 30 || size >= 24)) continue
+    const entry = bySize.get(size) ?? { size, count: 0, examples: [] }
+    entry.count++
+    if (entry.examples.length < 3) entry.examples.push(t.desc)
+    bySize.set(size, entry)
+  }
+  return [...bySize.values()].sort((a, b) => a.size - b.size)
+}
+
+// The texts that sit outside the scale on purpose: marked data-scale-exception, listed in design-language section 12.
+export function documentedExceptions(texts: readonly TextFact[]): OffScaleSize[] {
+  const bySize = new Map<number, OffScaleSize>()
+  for (const t of texts) {
+    if (!t.exception) continue
+    const size = Math.round(t.size * 10) / 10
     const entry = bySize.get(size) ?? { size, count: 0, examples: [] }
     entry.count++
     if (entry.examples.length < 3) entry.examples.push(t.desc)

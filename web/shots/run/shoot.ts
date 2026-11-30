@@ -16,7 +16,7 @@ import { SCENES, THEMES, VIEWPORTS, findScene, shotUrl, type Scene, type Theme, 
 import { USAGE, parseArgs, type ShotArgs } from './args.ts'
 import { ACTS, parseAct } from './acts.ts'
 import { animationsDone, fail, launchChrome, sleep } from './browser.ts'
-import { consoleVerdict, offScaleText, overflowOf, smallTargets } from './checks.ts'
+import { consoleVerdict, documentedExceptions, offScaleText, overflowOf, smallTargets } from './checks.ts'
 import { collectPageFacts } from './inPage.ts'
 import { exitCode, formatReport, type ShotRow } from './report.ts'
 
@@ -165,6 +165,7 @@ const blankRow = (job: Job, files: string[]): ShotRow => ({
   smallTargets: [],
   inlineLinks: [],
   offScale: [],
+  documented: [],
   contrast: { checked: 0, ok: 0, fail: [], ariaHidden: 0, ariaHiddenLow: [], disabled: 0, disabledLow: [], min: 0 },
 })
 
@@ -242,6 +243,7 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
       smallTargets: targets.small,
       inlineLinks: targets.inline,
       offScale: offScaleText(pageFacts.texts),
+      documented: documentedExceptions(pageFacts.texts),
       contrast: pageFacts.contrast,
     }
   } catch (error) {

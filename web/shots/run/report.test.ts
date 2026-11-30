@@ -16,6 +16,7 @@ const row = (over: Partial<ShotRow> = {}): ShotRow => ({
   smallTargets: [],
   inlineLinks: [],
   offScale: [],
+  documented: [],
   contrast: { checked: 10, ok: 10, fail: [], ariaHidden: 0, ariaHiddenLow: [], disabled: 0, disabledLow: [], min: 7 },
   ...over,
 })
@@ -69,5 +70,18 @@ describe('formatReport', () => {
     expect(text).toContain('button.x "Go"')
     expect(text).toContain('40x30')
     expect(text).toContain('13.5')
+  })
+})
+
+describe('formatReport, documented sizes (S58)', () => {
+  const meta = { date: 'd', commit: 'c', theme: 'day', viewport: 'both', filter: '' }
+
+  it('has a documented sizes column and a detail line for a marked size, and it does not fail the run', () => {
+    const marked = row({ documented: [{ size: 44, count: 1, examples: ['span "65"'] }] })
+    const report = formatReport([marked], meta)
+    expect(report).toContain('| off-scale sizes | documented sizes | contrast fails |')
+    expect(report).toContain('| 0 | 1 | 0 |')
+    expect(report).toContain('- documented size: 44px, 1 elements: span "65"')
+    expect(exitCode([marked], { strict: true })).toBe(0)
   })
 })
