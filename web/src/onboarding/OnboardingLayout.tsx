@@ -26,7 +26,7 @@ export interface OnboardingLayoutProps {
   // The controls that answer him.
   children: ReactNode
   // The one button the step exists for. On phones it sits in a bar pinned to the bottom, within
-  // thumb reach, and grows; from md up it follows the content.
+  // thumb reach, and grows; from md up it sticks to the bottom of the column, over the content that scrolls under it.
   primary: ReactNode
   secondary?: ReactNode
   // The step lays out its own controls. Without it they sit on one card, the card Archi stands
@@ -132,7 +132,7 @@ export function OnboardingLayout({
 
       {hasActions ? (
         // The shell's <main> keeps room under the content for this bar and for the home indicator.
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-page pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:static md:z-auto md:mt-3 md:border-t-0 md:bg-transparent md:px-0 md:pt-0 md:pb-0">
+        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-page pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:sticky md:bottom-0 md:z-10 md:-mx-gutter md:mt-3 md:bg-canvas md:px-gutter md:pt-3 md:pb-4">
           <div className="flex items-center gap-2">
             {primary}
             {secondary}

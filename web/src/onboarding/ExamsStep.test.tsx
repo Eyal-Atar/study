@@ -442,4 +442,95 @@ describe('ExamsStep', () => {
     await user.click(proceed())
     expect(await screen.findByText('materials')).toBeInTheDocument()
   })
+
+  describe('"Continue" with the form half or fully filled (S58, O2)', () => {
+    const listed: Exam = { id: 'e0', name: 'שפת C', exam_date: daysFromToday(20).iso, difficulty: 3, created_at: '2026-11-16T08:00:00Z', color_index: 0 }
+    const proceed = () => screen.getByRole('button', { name: en.onboarding.continue })
+
+    it('a full form with an exam in the list: Continue adds the exam, then goes to the materials step', async () => {
+      const user = userEvent.setup()
+      const fake = examsApi([listed])
+      renderExams(fake)
+      await screen.findByRole('list', { name: t.listTitle })
+      const date = await fillExam(user, 'אלגוריתמים')
+      await user.click(proceed())
+      expect(await screen.findByText('materials')).toBeInTheDocument()
+      expect(fake.calls('POST', '/exams')).toHaveLength(1)
+      expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3 })
+    })
+
+    it('a full form with an empty list: Continue is enabled and takes the same way', async () => {
+      const user = userEvent.setup()
+      const fake = examsApi()
+      renderExams(fake)
+      await loaded()
+      expect(proceed()).toBeDisabled()
+      await fillExam(user, 'אלגוריתמים')
+      expect(proceed()).toBeEnabled()
+      await user.click(proceed())
+      expect(await screen.findByText('materials')).toBeInTheDocument()
+      expect(fake.calls('POST', '/exams')).toHaveLength(1)
+    })
+
+    it('only a name: Continue shows the missing date, and stays', async () => {
+      const user = userEvent.setup()
+      const fake = examsApi([listed])
+      renderExams(fake)
+      await screen.findByRole('list', { name: t.listTitle })
+      await user.type(screen.getByRole('textbox', { name: t.name }), 'אלגוריתמים')
+      await user.click(proceed())
+      expect(await screen.findByText(t.dateRequired)).toBeInTheDocument()
+      expect(screen.queryByText('materials')).not.toBeInTheDocument()
+      expect(fake.calls('POST')).toHaveLength(0)
+    })
+
+    it('only a date: Continue shows the missing name, focuses it, and stays', async () => {
+      const user = userEvent.setup()
+      const fake = examsApi([listed])
+      renderExams(fake)
+      await screen.findByRole('list', { name: t.listTitle })
+      await typeDate(user, daysFromToday(30))
+      await user.click(proceed())
+      expect(await screen.findByText(t.nameRequired)).toBeInTheDocument()
+      await waitFor(() => {
+        expect(screen.getByRole('textbox', { name: t.name })).toHaveFocus()
+      })
+      expect(screen.queryByText('materials')).not.toBeInTheDocument()
+      expect(fake.calls('POST')).toHaveLength(0)
+    })
+
+    it('a full form with a date out of range: the error is on the field, nothing is sent', async () => {
+      const user = userEvent.setup()
+      const fake = examsApi([listed])
+      renderExams(fake)
+      await screen.findByRole('list', { name: t.listTitle })
+      await fillExam(user, 'אלגוריתמים', 0)
+      await user.click(proceed())
+      expect(await screen.findByText(t.dateTooEarly)).toBeInTheDocument()
+      expect(screen.queryByText('materials')).not.toBeInTheDocument()
+      expect(fake.calls('POST')).toHaveLength(0)
+    })
+
+    it('the server refuses the exam: the step stays and the message is shown', async () => {
+      const user = userEvent.setup()
+      const fake = examsApi([listed]).on('POST /exams', problem(422, 'exam_in_past'))
+      renderExams(fake)
+      await screen.findByRole('list', { name: t.listTitle })
+      await fillExam(user, 'אלגוריתמים')
+      await user.click(proceed())
+      expect(await screen.findByRole('alert')).toHaveTextContent(en.codes.exam_in_past)
+      expect(screen.queryByText('materials')).not.toBeInTheDocument()
+    })
+  })
+
+  it('while the exams load, the place of the list is a skeleton and "Continue" waits (S58, O3)', () => {
+    const fake = createFakeApi().on('GET /me', meFixture()).on('GET /exams', () => new Promise(() => undefined))
+    renderExams(fake)
+    const place = document.querySelector('[data-part="exams"]')
+    if (!(place instanceof HTMLElement)) throw new Error('no place for the exams')
+    expect(place).toHaveAttribute('aria-busy', 'true')
+    expect(within(place).getByRole('status')).toHaveTextContent(en.common.loading)
+    expect(place.querySelectorAll('[data-skeleton-row]')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: en.onboarding.continue })).toBeDisabled()
+  })
 })

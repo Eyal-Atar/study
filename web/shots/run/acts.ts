@@ -72,6 +72,12 @@ export const ACTS: Record<string, Act> = {
     await clickText(page, 'main button', 'Yes, I do')
     await sleep(500)
   },
+  // Onboarding step 1: "Very hard" in the difficulty row, scrolled to the middle of the screen so the
+  // selected (semibold) caption is seen above the sticky bar.
+  pickVeryHard: async (page) => {
+    await clickText(page, 'main label', 'Very hard')
+    await sleep(300)
+  },
   // The exam screen's collapsed "files" section.
   openMaterials: async (page) => {
     const handle = await page.evaluateHandle(

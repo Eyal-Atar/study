@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Form } from 'react-aria-components'
 import { useNavigate } from 'react-router'
 import { errorMessage } from '../api/client'
@@ -14,12 +14,13 @@ import { IconButton } from '../ui/IconButton'
 import { Plus, Trash2 } from '../ui/icons'
 import { List, ListRow } from '../ui/List'
 import { RadioCards } from '../ui/RadioCards'
-import { ErrorState } from '../ui/states'
+import { ErrorState, LoadingState } from '../ui/states'
 import { ICON_STROKE } from '../ui/styles'
 import { TextField } from '../ui/TextField'
 import { useToast } from '../ui/useToast'
 import { UserText } from '../ui/UserText'
 import { useCreateExam, useDeleteExam, useExams, useUndo, type Exam } from './api'
+import type { ExamCreate } from './types'
 import { feasibility } from './feasibility'
 import { FeasibilityNote } from './FeasibilityNote'
 import { markedRanges, useMarkedCells } from './markedHours'
@@ -82,6 +83,7 @@ export function ExamsStep() {
   const commitments = useCommitments()
   const marked = useMarkedCells()
 
+  const formRef = useRef<HTMLFormElement>(null)
   const [name, setName] = useState('')
   const [date, setDate] = useState<DateValue | null>(null)
   const [difficulty, setDifficulty] = useState(DEFAULT_DIFFICULTY)
@@ -108,7 +110,18 @@ export function ExamsStep() {
           busy: [...saved, ...markedRanges(marked, me.data)],
         })
 
-  function submit() {
+  // The form as Continue reads it: nothing typed (the difficulty has a default, so it does not
+  // count), a name and a full date, or only one of the two.
+  function formState(): 'empty' | 'full' | 'partial' {
+    const hasName = name.trim() !== ''
+    const hasDate = date !== null
+    if (hasName && hasDate) return 'full'
+    if (!hasName && !hasDate) return 'empty'
+    return 'partial'
+  }
+
+  // The checks of the API's limits, with the errors put on the fields. The data to send, or null.
+  function validate(): ExamCreate | null {
     const trimmed = name.trim()
     const iso = date === null ? null : date.toString().slice(0, 10)
     const next: FieldErrors = {}
@@ -120,17 +133,54 @@ export function ExamsStep() {
       if (rangeError !== undefined) next.date = rangeError
     }
     setErrors(next)
-    if (next.name !== undefined || next.date !== undefined || iso === null) return
+    if (next.name !== undefined || next.date !== undefined || iso === null) return null
+    return { name: trimmed, exam_date: iso, difficulty: Number(difficulty) }
+  }
 
-    createExam.mutate(
-      { name: trimmed, exam_date: iso, difficulty: Number(difficulty) },
-      {
-        onSuccess: () => {
-          setName('')
-          setDate(null)
-          setDifficulty(DEFAULT_DIFFICULTY)
-        },
+  // Sends the exam and clears the form when the server has it. A refusal rejects (the message is
+  // createExam.error, shown above the button), so Continue does not move on.
+  function create(data: ExamCreate): Promise<unknown> {
+    return createExam.mutateAsync(data).then((answer) => {
+      setName('')
+      setDate(null)
+      setDifficulty(DEFAULT_DIFFICULTY)
+      return answer
+    })
+  }
+
+  function submit() {
+    const data = validate()
+    if (data === null) return
+    create(data).catch(() => undefined)
+  }
+
+  // The first field of the form that holds no value, for the keyboard and the screen reader.
+  function focusField(which: 'name' | 'date') {
+    const field =
+      which === 'name'
+        ? formRef.current?.querySelector('input[type="text"], input:not([type])')
+        : formRef.current?.querySelector('[role="spinbutton"]')
+    if (field instanceof HTMLElement) field.focus()
+  }
+
+  // Someone who typed an exam and pressed the green button meant to keep it: a full form is added
+  // on the way forward (S58, O2), and a half-filled one says what is missing rather than being lost.
+  function continueStep() {
+    const state = formState()
+    if (state === 'empty') {
+      void navigate(STEP_PATHS.materials)
+      return
+    }
+    const data = validate()
+    if (data === null) {
+      if (state === 'partial') focusField(name.trim() === '' ? 'name' : 'date')
+      return
+    }
+    create(data).then(
+      () => {
+        void navigate(STEP_PATHS.materials)
       },
+      () => undefined,
     )
   }
 
@@ -178,15 +228,10 @@ export function ExamsStep() {
 
   const hasExams = visible.length > 0
 
-  // The one green button of the screen is the way forward; it waits for the first exam.
+  // The one green button of the screen is the way forward; it waits for the first exam, or for a
+  // form that holds one.
   const primary = (
-    <Button
-      className="flex-1 md:flex-none"
-      isDisabled={!hasExams}
-      onPress={() => {
-        void navigate(STEP_PATHS.materials)
-      }}
-    >
+    <Button className="flex-1 md:flex-none" isDisabled={!hasExams && formState() !== 'full'} isPending={createExam.isPending} onPress={continueStep}>
       {en.onboarding.continue}
     </Button>
   )
@@ -207,6 +252,10 @@ export function ExamsStep() {
                 void exams.refetch()
               }}
             />
+          </div>
+        ) : exams.isPending ? (
+          <div className="mt-3">
+            <LoadingState shape="list" rows={2} />
           </div>
         ) : hasExams ? (
           <List aria-label={t.listTitle} className="mt-3">
@@ -241,6 +290,7 @@ export function ExamsStep() {
       </div>
 
       <Form
+        ref={formRef}
         validationBehavior="aria"
         onSubmit={(event) => {
           event.preventDefault()

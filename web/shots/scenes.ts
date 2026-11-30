@@ -128,6 +128,7 @@ export const SCENES: readonly Scene[] = [
   // ---- Onboarding ----
   scene('onboarding-exams-empty', '/onboarding/exams', 'empty', 'onboarding', 'Step 1 with no exam yet.'),
   scene('onboarding-exams-data', '/onboarding/exams', 'data', 'onboarding', 'Step 1 with two exams added.'),
+  scene('onboarding-exams-very-hard', '/onboarding/exams', 'empty', 'onboarding', 'Step 1 with "Very hard" picked: the selected caption of the five-column row.', { act: 'pickVeryHard' }),
   scene('onboarding-exams-loading', '/onboarding/exams', 'loading', 'onboarding', 'Step 1 while the exams load.', { full: false }),
   scene('onboarding-exams-error', '/onboarding/exams', 'error', 'onboarding', 'Step 1 when the exams could not load.', { full: false }),
   scene('onboarding-exams-offline', '/onboarding/exams', 'offline', 'onboarding', 'Step 1 after the browser went offline.'),

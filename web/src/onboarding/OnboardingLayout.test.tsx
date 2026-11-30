@@ -286,4 +286,17 @@ describe('OnboardingLayout', () => {
     )
     expect(container.querySelector('[class*="max-w-xl"]')).toBeNull()
   })
+
+  it('the bar of the actions is pinned to the bottom of the screen at every width, not only on a phone (S58, O7)', () => {
+    renderAt(
+      STEP_PATHS.exams,
+      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={<Button>Next</Button>}>
+        <p>Body</p>
+      </OnboardingLayout>,
+    )
+    const bar = screen.getByRole('button', { name: 'Next' }).parentElement?.parentElement
+    if (!(bar instanceof HTMLElement)) throw new Error('no actions bar')
+    expect(bar).toHaveClass('md:sticky', 'md:bottom-0')
+    expect(bar).not.toHaveClass('md:static')
+  })
 })
