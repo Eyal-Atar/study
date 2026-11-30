@@ -105,6 +105,14 @@ describe('Stepper', () => {
     )
   }
 
+  // S58 O8: where the question is already on the screen (the onboarding's h1), the label names the
+  // group for a screen reader and is not shown a second time.
+  it('labelHidden keeps the name of the group and hides the label from sight', () => {
+    render(<Stepper label="Hours" labelHidden value={60} options={OPTIONS} onChange={vi.fn()} />)
+    expect(screen.getByRole('group', { name: 'Hours' })).toBeInTheDocument()
+    expect(screen.getByText('Hours')).toHaveClass('sr-only')
+  })
+
   it('is a group named by its label, with the value announced and the caption under it', () => {
     render(<Demo initial={120} />)
     const group = screen.getByRole('group', { name: 'How many hours a day can you study?' })
@@ -195,6 +203,19 @@ describe('IconChoiceCards', () => {
       />
     )
   }
+
+  // S58 O8: in the onboarding the question is a heading of the screen, and names the group.
+  it('labelledBy: named by a heading elsewhere, with no label of its own, and the description still linked', () => {
+    render(
+      <>
+        <h2 id="q">When do you like to study?</h2>
+        <IconChoiceCards labelledBy="q" description="You can pick more than one." options={WINDOWS} value={[]} onChange={vi.fn()} />
+      </>,
+    )
+    const group = screen.getByRole('group', { name: 'When do you like to study?' })
+    expect(group).toHaveAccessibleDescription('You can pick more than one.')
+    expect(screen.getAllByText('When do you like to study?')).toHaveLength(1)
+  })
 
   it('is a group of checkboxes, each named by its label', () => {
     render(<Demo onChange={vi.fn()} />)

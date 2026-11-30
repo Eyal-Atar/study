@@ -19,7 +19,7 @@ import { ICON_STROKE } from '../ui/styles'
 import { TextField } from '../ui/TextField'
 import { useToast } from '../ui/useToast'
 import { UserText } from '../ui/UserText'
-import { useCreateExam, useDeleteExam, useExams, useUndo, type Exam } from './api'
+import { byExamDate, useCreateExam, useDeleteExam, useExams, useUndo, type Exam } from './api'
 import type { ExamCreate } from './types'
 import { feasibility } from './feasibility'
 import { FeasibilityNote } from './FeasibilityNote'
@@ -97,7 +97,7 @@ export function ExamsStep() {
 
   const visible = (exams.data ?? [])
     .filter((exam) => !deleting.has(exam.id))
-    .sort((a, b) => a.exam_date.localeCompare(b.exam_date))
+    .sort(byExamDate)
 
   // What Archi makes of the exams so far (audit, guideline 9), from the profile and the busy time
   // as step 4 counts it (decision 7): the saved busy times and the hours marked there and not saved

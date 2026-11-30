@@ -113,11 +113,13 @@ export function AppShell() {
             >
               {en.shell.skipToContent}
             </a>
-            {/* A bare screen (S42, the focus screen) stands alone: no bar and no navigation. */}
+            {/* A bare screen (S42, the focus screen) stands alone: no bar and no navigation. Nor
+                has the onboarding a top bar (S58 O9, Eyal): there is no board yet, nowhere to go,
+                and each step starts with its own row of "Back" and the steps. */}
             {/* pt: the notch of a phone in landscape and of an installed app; the height is below it. */}
             {/* The calendar draws its own header below lg (S32 decision 2), so the phone shows one:
                 there the bar folds to nothing, and only the navigation, fixed at the bottom, stays. */}
-            {bare ? null : (
+            {bare || onboarding ? null : (
               <header
                 className={cx(
                   'border-b border-line bg-surface pt-[env(safe-area-inset-top)]',
@@ -133,35 +135,29 @@ export function AppShell() {
                   <div className={cx('contents', frame.ownPhoneHeader && 'max-lg:hidden')}>
                     <Logo />
                   </div>
-                  {/* During the onboarding there is no board yet, and the gate sends every screen back:
-                      the header has only the logo. */}
-                  {onboarding ? null : (
-                    <>
-                      {/* Before <main> in the DOM at both widths, so the Tab order is the same on a
-                          phone and on a computer. */}
-                      <nav aria-label={en.shell.mainNav} className={NAV}>
-                        {DESTINATIONS.map(({ to, label, icon: Icon }) => (
-                          <NavLink key={to} to={to} className={destinationClass}>
-                            {/* In the bar only: the tabs of the top bar are words, as in the prototype. */}
-                            <Icon aria-hidden="true" strokeWidth={ICON_STROKE} className="size-[22px] shrink-0 lg:hidden" />
-                            <span className="max-w-full truncate">{label}</span>
-                          </NavLink>
-                        ))}
-                      </nav>
-                      {/* The place of ShellToolbar. flex-1 pushes the chip and the profile to the end;
-                          min-w-0 lets a long control shrink instead of pushing them off the bar. */}
-                      <div ref={setToolbar} className="hidden min-w-0 flex-1 items-center justify-end gap-2 lg:flex" />
-                      <div className={cx('ms-auto flex shrink-0 items-center gap-2', frame.ownPhoneHeader && 'max-lg:hidden')}>
-                        <ProgressChip />
-                        <ProfileMenu />
-                      </div>
-                      {/* Archi's anchor (S40): fixed to the corner of the screen, but here in the DOM,
-                          so it belongs to the banner and the Tab order is the profile, then him, then
-                          <main>. Outside the div above: the calendar folds that one away on a phone,
-                          and he stays. No anchor in the onboarding or on a bare screen. */}
-                      <ArchiCompanion />
-                    </>
-                  )}
+                  {/* Before <main> in the DOM at both widths, so the Tab order is the same on a
+                      phone and on a computer. */}
+                  <nav aria-label={en.shell.mainNav} className={NAV}>
+                    {DESTINATIONS.map(({ to, label, icon: Icon }) => (
+                      <NavLink key={to} to={to} className={destinationClass}>
+                        {/* In the bar only: the tabs of the top bar are words, as in the prototype. */}
+                        <Icon aria-hidden="true" strokeWidth={ICON_STROKE} className="size-[22px] shrink-0 lg:hidden" />
+                        <span className="max-w-full truncate">{label}</span>
+                      </NavLink>
+                    ))}
+                  </nav>
+                  {/* The place of ShellToolbar. flex-1 pushes the chip and the profile to the end;
+                      min-w-0 lets a long control shrink instead of pushing them off the bar. */}
+                  <div ref={setToolbar} className="hidden min-w-0 flex-1 items-center justify-end gap-2 lg:flex" />
+                  <div className={cx('ms-auto flex shrink-0 items-center gap-2', frame.ownPhoneHeader && 'max-lg:hidden')}>
+                    <ProgressChip />
+                    <ProfileMenu />
+                  </div>
+                  {/* Archi's anchor (S40): fixed to the corner of the screen, but here in the DOM,
+                      so it belongs to the banner and the Tab order is the profile, then him, then
+                      <main>. Outside the div above: the calendar folds that one away on a phone,
+                      and he stays. No anchor in the onboarding or on a bare screen. */}
+                  <ArchiCompanion />
                 </div>
               </header>
             )}
@@ -178,6 +174,9 @@ export function AppShell() {
                 !bare && 'pb-[calc(7rem+env(safe-area-inset-bottom))]',
                 // The calendar uses the whole width, and from lg the whole height under the top bar.
                 !bare && (frame.fullBleed ? 'lg:pb-0' : 'mx-auto max-w-3xl px-page py-section lg:pb-12'),
+                // The onboarding has no top bar (S58 O9) to keep its first row clear of the notch of
+                // an installed app, so its <main> does, above the section's own space.
+                onboarding && 'pt-[calc(var(--spacing-section)+env(safe-area-inset-top))]',
               )}
             >
               {onboarding || bare ? null : (

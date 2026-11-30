@@ -85,12 +85,14 @@ describe('the onboarding, end to end', { timeout: 15_000 }, () => {
     })
     await user.click(await screen.findByRole('button', { name: en.onboarding.continue }))
 
-    // Step 4 (the fixed hours): "No, I’m flexible" starts the build at once, and saves nothing.
+    // Step 4 (the fixed hours): "No, I’m flexible" only chooses (S58 O4); "Build my plan" starts the
+    // build, and saves nothing.
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/onboarding/fixed-hours')
     })
     expect(await screen.findByRole('heading', { level: 1, name: en.onboardingFlow.fixedHours.question })).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: en.onboardingFlow.fixedHours.no }))
+    await user.click(screen.getByRole('button', { name: en.onboardingSchedule.build }))
 
     // The build: the job runs, then is done.
     await waitFor(() => {

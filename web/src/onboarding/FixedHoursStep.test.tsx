@@ -117,16 +117,62 @@ describe('FixedHoursStep', () => {
     expect(screen.queryByRole('grid')).not.toBeInTheDocument()
   })
 
-  it('"No, I’m flexible" goes to the build with one press and sends nothing', async () => {
+  // S58 O4 (Eyal, option א): "No" only chooses; "Build my plan" is the one way forward.
+  it('"No, I’m flexible" is chosen and folds the week, and neither leaves nor sends', async () => {
     const user = userEvent.setup()
     const { fake } = server()
     const router = renderStep(fake)
+    await user.click(await yes())
+    expect(screen.getByRole('grid', { name: painter.label })).toBeInTheDocument()
     await user.click(await no())
-    expect(await screen.findByText('building')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe(STEP_PATHS.building)
+    expect(screen.getByRole('button', { name: t.no })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: t.yes })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(STEP_PATHS.fixedHours)
     expect(fake.calls('POST')).toHaveLength(0)
     expect(fake.calls('DELETE')).toHaveLength(0)
     expect(fake.calls('PATCH')).toHaveLength(0)
+  })
+
+  it('"Build my plan" after "No" goes to the build, sends no busy time, and sends the waiting deletes first', async () => {
+    const user = userEvent.setup()
+    const { fake } = server()
+    const router = renderStep(fake)
+    const order: string[] = []
+    waitToDelete('m9', () => {
+      sendDelete('m9', () => {
+        order.push(router.state.location.pathname)
+        return Promise.resolve(true)
+      })
+    })
+    await user.click(await no())
+    await user.click(build())
+    expect(await screen.findByText('building')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(STEP_PATHS.building)
+    expect(order).toEqual([STEP_PATHS.fixedHours])
+    expect(fake.calls('POST')).toHaveLength(0)
+  })
+
+  it('"Build my plan" with no answer chosen behaves as "No"', async () => {
+    const user = userEvent.setup()
+    const { fake } = server()
+    const router = renderStep(fake)
+    await no()
+    await user.click(build())
+    expect(await screen.findByText('building')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(STEP_PATHS.building)
+    expect(fake.calls('POST')).toHaveLength(0)
+  })
+
+  it('"Yes", the actions come before the week in the DOM', async () => {
+    const user = userEvent.setup()
+    renderStep(server().fake)
+    await user.click(await yes())
+    const grid = screen.getByRole('grid', { name: painter.label })
+    const add = screen.getByRole('button', { name: t.addExact })
+    const upload = screen.getByRole('button', { name: en.commitments.timetable.upload })
+    expect(add.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(upload.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('"Yes, I do" opens the small week from the wake hour to the sleep hour', async () => {
@@ -278,6 +324,7 @@ describe('FixedHoursStep', () => {
       sendDelete('m1', () => Promise.resolve(false))
     })
     await user.click(await no())
+    await user.click(build())
     expect(await screen.findByRole('alert')).toHaveTextContent(t.deletesFailed)
     expect(router.state.location.pathname).toBe(STEP_PATHS.fixedHours)
   })
@@ -306,19 +353,22 @@ describe('FixedHoursStep', () => {
     expect(fake.calls('POST', '/commitments')).toHaveLength(1)
   })
 
-  it('"Yes", hours marked, then "No": nothing is saved and the build starts', async () => {
+  it('"Yes", hours marked, then "No" and "Build my plan": nothing is saved and the build starts', async () => {
     const user = userEvent.setup()
     const { fake } = server()
     const router = renderStep(fake)
     await user.click(await yes())
     await user.click(screen.getByRole('button', { name: cellName(0, 10) }))
     await user.click(screen.getByRole('button', { name: t.no }))
+    // Only chosen: the marked hours are kept until the build, so "Yes" again brings them back.
+    expect(markedCells().size).toBe(1)
+    await user.click(build())
     expect(await screen.findByText('building')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe(STEP_PATHS.building)
     expect(fake.calls('POST')).toHaveLength(0)
   })
 
-  it('after a partial failure, "No" sends no further POST', async () => {
+  it('after a partial failure, "No" and "Build my plan" send no further POST', async () => {
     const user = userEvent.setup()
     const { fake, state } = server()
     renderStep(fake)
@@ -335,6 +385,7 @@ describe('FixedHoursStep', () => {
 
     state.postReply = () => null
     await user.click(screen.getByRole('button', { name: t.no }))
+    await user.click(build())
     expect(await screen.findByText('building')).toBeInTheDocument()
     expect(fake.calls('POST', '/commitments')).toHaveLength(2)
   })
@@ -489,13 +540,14 @@ describe('FixedHoursStep', () => {
     expect(fake.calls('POST', '/commitments')).toHaveLength(1)
   })
 
-  it('"No, I’m flexible" forgets the marked hours', async () => {
+  it('"No, I’m flexible" and "Build my plan" forget the marked hours', async () => {
     const user = userEvent.setup()
     renderStep(server().fake)
     await user.click(await yes())
     await user.click(screen.getByRole('button', { name: cellName(0, 10) }))
     expect(markedCells().size).toBe(1)
     await user.click(screen.getByRole('button', { name: t.no }))
+    await user.click(build())
     expect(await screen.findByText('building')).toBeInTheDocument()
     expect(markedCells().size).toBe(0)
   })
@@ -508,6 +560,18 @@ describe('FixedHoursStep', () => {
     await user.click(build())
     expect(await screen.findByText('building')).toBeInTheDocument()
     expect(markedCells().size).toBe(0)
+  })
+
+  it('"Back" after "Yes", hours marked, then "No" sends nothing (S56 saves only under "Yes")', async () => {
+    const user = userEvent.setup()
+    const { fake } = server()
+    renderStep(fake)
+    await user.click(await yes())
+    await user.click(screen.getByRole('button', { name: cellName(0, 10) }))
+    await user.click(screen.getByRole('button', { name: t.no }))
+    await user.click(screen.getByRole('button', { name: en.common.back }))
+    expect(await screen.findByText('schedule')).toBeInTheDocument()
+    expect(fake.calls('POST')).toHaveLength(0)
   })
 
   it('"Back" goes to step 3', async () => {

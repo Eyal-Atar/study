@@ -223,7 +223,28 @@ describe('AppShell', () => {
     })
   })
 
-  it('during the onboarding there is no navigation, no progress chip and no profile menu, only the name', async () => {
+  // S58 O9 (Eyal, option א): the onboarding has no top bar; its steps start with "Back" and the bar.
+  it('during the onboarding there is no top bar and no logo; the calendar keeps its banner', async () => {
+    const auth = createFakeAuth(fakeSession())
+    const api = createFakeApi()
+      .on('GET /me', meFixture({ onboarding_completed_at: null }))
+      .on('GET /exams', [examFixture()])
+      .on('GET /exams/e1/materials', [])
+      .on('GET /progress', makeProgress()).api
+    renderRoute('/onboarding/exams', { auth, api })
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+    expect(screen.queryByText(en.appName)).not.toBeInTheDocument()
+    expect(document.querySelector('header')).toBeNull()
+  })
+
+  it('the calendar has the banner with the logo', async () => {
+    open('/calendar')
+    expect(await screen.findByRole('banner')).toBeInTheDocument()
+    expect(screen.getByText(en.appName)).toBeInTheDocument()
+  })
+
+  it('during the onboarding there is no navigation, no progress chip and no profile menu', async () => {
     const auth = createFakeAuth(fakeSession())
     const api = createFakeApi()
       .on('GET /me', meFixture({ onboarding_completed_at: null }))
@@ -234,11 +255,10 @@ describe('AppShell', () => {
 
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/onboarding/exams')
-    expect(screen.getByRole('banner')).toHaveTextContent(en.appName)
     // The onboarding has a navigation of its own, the steps: the shell's is the one that is gone.
     expect(screen.queryByRole('navigation', { name: en.shell.mainNav })).not.toBeInTheDocument()
-    // No link at all in the banner: neither a destination nor the progress chip.
-    expect(within(screen.getByRole('banner')).queryByRole('link')).not.toBeInTheDocument()
+    // No link but the skip link: neither a destination nor the progress chip.
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([en.shell.skipToContent])
     expect(screen.queryByRole('button', { name: en.shell.profile })).not.toBeInTheDocument()
     // The skip link is part of every screen.
     expect(screen.getByRole('link', { name: en.shell.skipToContent })).toBeInTheDocument()

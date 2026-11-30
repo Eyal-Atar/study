@@ -341,6 +341,30 @@ describe('ScheduleStep', () => {
     expect(noteRegion()).toBeEmptyDOMElement()
   })
 
+  // S58 O8: two questions of the same weight. The second is an h2 in text-title; the stepper's own
+  // label would repeat the h1, so it is not shown; the note follows both questions.
+  it('the windows question is an h2 that names the group, and the hours have no visible label of their own', async () => {
+    renderSchedule(meApi())
+    await screen.findByText(t.hours(4))
+    const h2 = screen.getByRole('heading', { level: 2, name: t.windowsQuestion })
+    expect(h2).toHaveClass('text-title')
+    expect(screen.getByRole('group', { name: t.windowsQuestion })).toHaveAccessibleDescription(t.windowsHint)
+    // The label it had until S58 ("Hours a day") repeated the question; it is gone from the strings.
+    expect(screen.queryByText('Hours a day')).toBeNull()
+    // The stepper is still named, by the question of the step.
+    expect(screen.getByRole('group', { name: t.hoursQuestion })).toBeInTheDocument()
+  })
+
+  it('Archi’s note comes after the times of day', async () => {
+    renderSchedule(meApi())
+    await screen.findByText(t.hours(4))
+    const group = screen.getByRole('group', { name: t.windowsQuestion })
+    await waitFor(() => {
+      expect(noteRegion()).not.toBeEmptyDOMElement()
+    })
+    expect(follows(group, noteRegion())).toBe(true)
+  })
+
   it('the layout stays the same element while the profile loads', async () => {
     let release: (value: Me) => void = () => undefined
     const fake = meApi().on(

@@ -42,6 +42,9 @@ function isWindow(value: string): value is StudyWindow {
 
 // Onboarding step 3: the two questions of spec 7.9 (how many hours a day, and when). Wake and sleep
 // times are not asked; the profile's 08:00–23:00 stays (S13 decisions 8–9).
+// The two questions weigh the same (S58 O8): the first is the h1, beside Archi, and its stepper
+// has no label of its own to repeat it; the second is an h2 in text-title. Archi's note comes after
+// both, since it answers both.
 //
 // The layout is rendered once, from here, and only its children change while the profile loads: a
 // layout that was swapped for another would mount again and replay its entrance.
@@ -53,6 +56,7 @@ export function ScheduleStep() {
   const marked = useMarkedCells()
   const updateMe = useUpdateMe()
   const errorId = useId()
+  const windowsHeadingId = useId()
   // What the student has chosen so far. Until they choose, the profile's own answer stands, so the
   // state needs no copy of the profile and no effect.
   const [chosenMinutes, setChosenMinutes] = useState<number | null>(null)
@@ -126,17 +130,14 @@ export function ScheduleStep() {
       ) : (
         <>
           <Card>
-            <Stepper
-              label={en.onboardingFlow.schedule.hoursLabel}
-              value={minutes}
-              options={HOUR_OPTIONS}
-              onChange={setChosenMinutes}
-            />
-            <FeasibilityNote estimate={estimate} />
+            <Stepper label={t.hoursQuestion} labelHidden value={minutes} options={HOUR_OPTIONS} onChange={setChosenMinutes} />
           </Card>
           <div className="flex flex-col gap-2">
+            <h2 id={windowsHeadingId} className="text-title font-semibold text-ink">
+              {t.windowsQuestion}
+            </h2>
             <IconChoiceCards
-              label={t.windowsQuestion}
+              labelledBy={windowsHeadingId}
               description={t.windowsHint}
               options={WINDOW_OPTIONS}
               value={windows}
@@ -151,8 +152,9 @@ export function ScheduleStep() {
                 {t.windowsRequired}
               </p>
             ) : null}
-            {windows.includes('night') ? <Note>{t.nightNote}</Note> : null}
           </div>
+          <FeasibilityNote estimate={estimate} />
+          {windows.includes('night') ? <Note>{t.nightNote}</Note> : null}
           {updateMe.isError ? (
             <p role="alert" className="text-small text-danger">
               {errorMessage(updateMe.error)}

@@ -8,7 +8,7 @@ import { Lock } from '../ui/icons'
 import { Note } from '../ui/Note'
 import { ICON_STROKE } from '../ui/styles'
 import { EmptyState, ErrorState, LoadingState } from '../ui/states'
-import { useExams } from './api'
+import { byExamDate, useExams } from './api'
 import { ExamMaterials } from './ExamMaterials'
 import { OnboardingLayout } from './OnboardingLayout'
 import { flushDeletes } from './pendingDeletes'
@@ -20,6 +20,8 @@ const t = en.onboardingMaterials
 // server, so leaving the step (or refreshing) loses only uploads still on their way.
 export function MaterialsStep() {
   const exams = useExams()
+  // By date, as in step 1 (S58 O10): the sections and the recap line in the same order.
+  const sorted = exams.data === undefined ? undefined : [...exams.data].sort(byExamDate)
   const navigate = useNavigate()
   // Files on screen per exam (registered, not hidden by a pending delete, plus uploads), reported by each section.
   const [counts, setCounts] = useState<Readonly<Record<string, number>>>({})
@@ -29,9 +31,7 @@ export function MaterialsStep() {
   const hasFiles = (exams.data ?? []).some((exam) => (counts[exam.id] ?? 0) > 0)
   // What I keep of step 1: the exams, as one quiet line.
   const recap =
-    exams.data === undefined || exams.data.length === 0
-      ? undefined
-      : en.onboardingFlow.examsRecap(exams.data.map((exam) => exam.name))
+    sorted === undefined || sorted.length === 0 ? undefined : en.onboardingFlow.examsRecap(sorted.map((exam) => exam.name))
   const [leaving, setLeaving] = useState(false)
 
   // A file deleted on screen is deleted on the server only when its undo toast expires. Leaving sends those
@@ -81,7 +81,7 @@ export function MaterialsStep() {
       ) : (
         <Card>
           <div className="flex flex-col gap-section">
-            {exams.data.map((exam) => (
+            {(sorted ?? []).map((exam) => (
               <ExamMaterials key={exam.id} exam={exam} onCountChange={onCountChange} />
             ))}
           </div>

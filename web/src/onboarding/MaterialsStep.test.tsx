@@ -123,6 +123,21 @@ describe('MaterialsStep: the conversation', () => {
     expect(screen.getAllByText('חדו"א').length).toBeGreaterThan(1)
   })
 
+  // S58 O10: the exams in the order of their dates, as in step 1, whatever order the server sends.
+  it('lists the exams by date, and the recap line keeps the same order', async () => {
+    const later: Exam = { ...exam, id: 'e2', name: 'Statistics', exam_date: '2027-02-10' }
+    const sooner: Exam = { ...exam, id: 'e1', name: 'Algebra', exam_date: '2027-01-05' }
+    const fake = createFakeApi()
+      .on('GET /exams', [later, sooner])
+      .on('GET /exams/e1/materials', [])
+      .on('GET /exams/e2/materials', [])
+    setup({ fake })
+    await screen.findByRole('heading', { name: 'Algebra' })
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Algebra', 'Statistics'])
+    const recap = en.onboardingFlow.examsRecap(['Algebra', 'Statistics'])
+    expect(screen.getByText(recap.label, { exact: false }).closest('p')).toHaveTextContent(recap.value)
+  })
+
   it('says the files go to Anthropic in a note with a lock', async () => {
     const { fake } = server()
     setup({ fake })

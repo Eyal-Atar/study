@@ -10,7 +10,14 @@ import { cx } from '../ui/styles'
 // A press decides the gesture by its first cell: on a free cell it marks, on a marked one it clears.
 // The moves are read with document.elementFromPoint, because a touch pointer stays captured by the
 // element it started on. pointerup and pointercancel on the document end it wherever they happen,
-// so a drag that leaves the grid stops marking. Only the grid has touch-action: none.
+// so a drag that leaves the grid stops marking.
+//
+// The week is a box of a fixed height that scrolls inside the page (S58 O5): hour rows of 44px, the
+// day header stuck to the top of the box. A finger on a cell marks (the cells have touch-action:
+// none); a finger on the hour column scrolls the box (touch-pan-y), and so does a wheel. One place
+// where the finger scrolls, because a box that scrolls inside a page that scrolls, with a drag on
+// the cells that marks, needs one; the hour column is the natural one. The lines between the cells
+// are gaps over the line colour, so a row is 44px and its cell is 44px tall too.
 
 export interface WeekPainterProps {
   firstHour: number
@@ -156,12 +163,15 @@ export function WeekPainter({ firstHour, lastHour, painted, saved, onChange }: W
       aria-label={t.painter.label}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-      className="touch-none overflow-hidden rounded-control border border-line bg-field select-none"
+      // max-h: seven 44px hour rows, as the prototype's week. The day header takes part of the last
+      // one, so a half row shows that the box goes on. scroll-pt: a cell that the keyboard focuses
+      // is scrolled to below the stuck header, not under it.
+      className="flex max-h-[19.25rem] scroll-pt-6 flex-col gap-px overflow-y-auto overscroll-contain rounded-control border border-line bg-line select-none"
     >
-      <div role="row" className="grid grid-cols-[34px_repeat(7,minmax(0,1fr))] bg-surface-muted">
-        <div role="columnheader" />
+      <div role="row" className="sticky top-0 z-10 grid grid-cols-[34px_repeat(7,minmax(0,1fr))] gap-px bg-surface-muted">
+        <div role="columnheader" className="touch-pan-y" />
         {t.weekdayShort.map((day) => (
-          <div key={day} role="columnheader" className="py-1 text-center text-caption font-semibold text-ink">
+          <div key={day} role="columnheader" className="touch-pan-y py-1 text-center text-caption font-semibold text-ink">
             {day}
           </div>
         ))}
@@ -170,8 +180,8 @@ export function WeekPainter({ firstHour, lastHour, painted, saved, onChange }: W
         const clock = hour % 24
         const time = `${pad(clock)}:00`
         return (
-          <div key={hour} role="row" className="grid grid-cols-[34px_repeat(7,minmax(0,1fr))] border-t border-line">
-            <div role="rowheader" className="text-center text-caption leading-4 text-ink-muted tabular-nums">
+          <div key={hour} role="row" className="grid h-touch shrink-0 grid-cols-[34px_repeat(7,minmax(0,1fr))] gap-px">
+            <div role="rowheader" className="flex touch-pan-y items-start justify-center bg-field pt-1 text-caption text-ink-muted tabular-nums">
               {pad(clock)}
             </div>
             {t.weekdayLong.map((_, column) => {
@@ -182,7 +192,7 @@ export function WeekPainter({ firstHour, lastHour, painted, saved, onChange }: W
               const day = t.weekdayLong[(column + (hour >= 24 ? 1 : 0)) % 7] ?? ''
               const isActive = active.column === column && active.row === row
               return (
-                <div key={column} role="gridcell" className="border-s border-line">
+                <div key={column} role="gridcell" className="touch-none bg-field">
                   <button
                     type="button"
                     data-cell={key}
@@ -196,7 +206,7 @@ export function WeekPainter({ firstHour, lastHour, painted, saved, onChange }: W
                       onClick(key)
                     }}
                     className={cx(
-                      'relative block h-6 w-full outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset sm:h-4',
+                      'relative block h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset',
                       isSaved ? 'cursor-default bg-busy-line ring-1 ring-busy ring-inset' : 'cursor-pointer hover:bg-surface-muted',
                     )}
                   >

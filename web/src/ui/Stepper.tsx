@@ -13,6 +13,9 @@ export interface StepperOption {
 export interface StepperProps {
   // The question above it, and the name of the group.
   label: string
+  // The question is on the screen already (the onboarding's h1): the label still names the group,
+  // for a screen reader, but is not shown a second time.
+  labelHidden?: boolean | undefined
   value: number
   // The values it steps through, from the smallest up, each with its words ("4 hours").
   options: readonly StepperOption[]
@@ -60,7 +63,7 @@ function StepButton({
 // "More" around the value in large type. The product is left to right, so Less is on the left, the
 // value in the middle and More on the right, as in the mockup. The up and down arrows on the group
 // step too. The value is an <output> that is announced politely after each step.
-export function Stepper({ label, value, options, onChange, description, caption, moreLabel, lessLabel }: StepperProps) {
+export function Stepper({ label, labelHidden = false, value, options, onChange, description, caption, moreLabel, lessLabel }: StepperProps) {
   const labelId = useId()
   const descriptionId = useId()
   const moreRef = useRef<HTMLButtonElement>(null)
@@ -98,7 +101,7 @@ export function Stepper({ label, value, options, onChange, description, caption,
 
   return (
     <div className="flex flex-col gap-2">
-      <span id={labelId} className={FIELD_LABEL_CLASS}>
+      <span id={labelId} className={labelHidden ? 'sr-only' : FIELD_LABEL_CLASS}>
         {label}
       </span>
       {description === undefined ? null : (

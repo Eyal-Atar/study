@@ -39,10 +39,6 @@ export const enOnboardingFlow = {
     // A file removed in step 2 that the server didn't delete: it's back there, so the build waits.
     deletesFailed: 'I couldn’t delete a file you removed from your materials. Go back to check it, then try again.',
   },
-  // Step 3 of 4: the name of the hours control. The question above it is the screen's own.
-  schedule: {
-    hoursLabel: 'Hours a day',
-  },
   // What I say while you answer, before I build anything (audit, guideline 9). The estimate is
   // approximate and errs toward less time, and I have not read the materials yet: so a number is
   // always "about", the study hours are yours ("you", never "us"), and no sentence says the plan

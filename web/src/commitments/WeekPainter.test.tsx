@@ -217,10 +217,30 @@ describe('WeekPainter', () => {
     expect(cell(3, 12).tabIndex).toBe(0)
   })
 
-  it('only the grid takes the touch (touch-action: none), not the page around it', () => {
+  // S58 O5: the week is a box of a fixed height that scrolls inside the page. A finger on the cells
+  // marks; a finger on the hour column scrolls the box.
+  it('the week scrolls inside a box of a fixed height, with the day header stuck to its top', () => {
     const { container } = render(<Harness />)
-    expect(screen.getByRole('grid')).toHaveClass('touch-none')
-    expect(container.firstElementChild).toBe(screen.getByRole('grid'))
+    const grid = screen.getByRole('grid')
+    expect(container.firstElementChild).toBe(grid)
+    expect(grid).toHaveClass('overflow-y-auto', 'overscroll-contain', 'max-h-[19.25rem]')
+    const header = within(grid).getAllByRole('row')[0]
+    expect(header).toHaveClass('sticky', 'top-0')
+  })
+
+  it('every hour row is 44px tall (h-touch), and its cell fills it', () => {
+    render(<Harness />)
+    const rows = within(screen.getByRole('grid')).getAllByRole('row').slice(1)
+    for (const row of rows) expect(row).toHaveClass('h-touch')
+    expect(cell(0, 8)).toHaveClass('h-full')
+  })
+
+  it('the cells take the touch (touch-none); the hour column lets the finger scroll (touch-pan-y)', () => {
+    render(<Harness />)
+    const grid = screen.getByRole('grid')
+    expect(grid).not.toHaveClass('touch-none')
+    for (const header of within(grid).getAllByRole('rowheader')) expect(header).toHaveClass('touch-pan-y')
+    for (const gridcell of within(grid).getAllByRole('gridcell')) expect(gridcell).toHaveClass('touch-none')
   })
 
   it('the mark eases in only inside motion-safe, so reduced motion has no transition', () => {

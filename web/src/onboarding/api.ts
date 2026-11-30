@@ -41,6 +41,12 @@ function invalidatePlan(queryClient: ReturnType<typeof useQueryClient>, userId: 
   ])
 }
 
+// The onboarding lists the exams in the order of their dates, in every step (S58 O10): the one
+// order the student set them in step 1. ISO dates compare as text.
+export function byExamDate(a: Pick<Exam, 'exam_date'>, b: Pick<Exam, 'exam_date'>): number {
+  return a.exam_date.localeCompare(b.exam_date)
+}
+
 export function useExams(): UseQueryResult<Exam[], ApiError> {
   const api = useApi()
   const userId = useUserId()

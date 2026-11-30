@@ -56,10 +56,12 @@ function AnswerButton({ pressed, disabled, onPress, children }: { pressed: boole
   )
 }
 
-// Onboarding step 4 of 4 (S34 decisions 4–7, 19): the hours that are already taken. "No, I’m
-// flexible" goes on to the build at once. "Yes, I do" opens the small week, where the student marks
-// whole hours; exact hours go through the dialog, and a photo of the timetable through
-// TimetableImport. Both of those save at once; the marked hours are saved by "Build my plan" or by "Back".
+// Onboarding step 4 of 4 (S34 decisions 4–7, 19): the hours that are already taken. The two answers
+// only choose (S58 O4, Eyal): "No, I’m flexible" folds the week away, and "Build my plan" is the one
+// way forward, whatever was chosen (no answer counts as "No"). "Yes, I do" opens the actions and,
+// under them, the small week, where the student marks whole hours; exact hours go through the
+// dialog, and a photo of the timetable through TimetableImport. Both of those save at once; the
+// marked hours are saved by "Build my plan" under "Yes", or by "Back".
 //
 // The marked hours live in the markedHours store, not in this component, so steps 1 and 3 count
 // them too. "Back" saves them (without building); hours whose sending failed stay marked.
@@ -156,8 +158,9 @@ export function FixedHoursStep() {
     return true
   }
 
-  // save: whether the marked hours are sent first. "No, I’m flexible" never sends them, whatever
-  // was marked before the student changed their mind.
+  // save: whether the marked hours are sent first: only under "Yes". Under "No" they are never sent,
+  // whatever was marked before the student changed their mind, and they are forgotten here (until
+  // then "Yes" again brings them back).
   async function leave(save: boolean) {
     if (leaving || profile === undefined) return
     setLeaving(true)
@@ -212,7 +215,7 @@ export function FixedHoursStep() {
       onBack={() => void back()}
       primary={
         profile === undefined || saved === undefined ? null : (
-          <Button className="flex-1 md:flex-none" isPending={leaving} onPress={() => void leave(true)}>
+          <Button className="flex-1 md:flex-none" isPending={leaving} onPress={() => void leave(chosen === 'yes')}>
             {en.onboardingSchedule.build}
           </Button>
         )
@@ -236,7 +239,6 @@ export function FixedHoursStep() {
               disabled={leaving}
               onPress={() => {
                 setChosen('no')
-                void leave(false)
               }}
             >
               {t.no}
@@ -253,7 +255,30 @@ export function FixedHoursStep() {
           </div>
 
           {chosen === 'yes' ? (
-            <div className="flex flex-col gap-2">
+            // S58 O5 (Eyal): the actions first, then the week, so the week never pushes them off a
+            // phone's screen. The two buttons sit side by side where they fit (sm) and one under the
+            // other below it. Once the photo is being read, or Archi asks about it, the import is
+            // more than its button (a div), and takes the whole row under "Add exact hours".
+            <div className="flex flex-col gap-3">
+              {/* Each button in a div of its own, so the two halves are equal: a flex item's
+                  basis does not go below its padding, and only the button has padding. */}
+              <div className="flex flex-wrap items-start gap-2">
+                <div className="min-w-0 flex-1 basis-full sm:basis-0">
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    onPress={() => {
+                      setDialogOpen(true)
+                    }}
+                  >
+                    <Plus aria-hidden="true" size={16} strokeWidth={ICON_STROKE} />
+                    {t.addExact}
+                  </Button>
+                </div>
+                <div className="min-w-0 flex-1 basis-full sm:not-has-[>div]:basis-0">
+                  <TimetableImport buttonVariant="onboarding" onApplied={() => undefined} />
+                </div>
+              </div>
               <WeekPainter
                 firstHour={firstHour}
                 lastHour={lastHour}
@@ -261,19 +286,6 @@ export function FixedHoursStep() {
                 saved={savedCells}
                 onChange={setMarkedCells}
               />
-              <div>
-                <Button
-                  variant="quiet"
-                  className="-ms-3"
-                  onPress={() => {
-                    setDialogOpen(true)
-                  }}
-                >
-                  <Plus aria-hidden="true" size={16} strokeWidth={ICON_STROKE} />
-                  {t.addExact}
-                </Button>
-              </div>
-              <TimetableImport buttonVariant="onboarding" onApplied={() => undefined} />
             </div>
           ) : null}
 

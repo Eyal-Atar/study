@@ -12,7 +12,10 @@ export interface IconChoiceOption {
 }
 
 export interface IconChoiceCardsProps {
-  label: string
+  // The question above the tiles, shown as the group's label. Or labelledBy: the id of a heading
+  // elsewhere on the screen that asks it (the onboarding's h2, S58 O8), and no label is drawn.
+  label?: string | undefined
+  labelledBy?: string | undefined
   description?: string | undefined
   options: readonly IconChoiceOption[]
   value: string[]
@@ -36,16 +39,17 @@ const TILE = cx(
 
 // Any number of options with an icon each, in two columns (CheckboxCards for options that are
 // told apart by a picture and a range: the times of day to study).
-export function IconChoiceCards({ label, description, options, value, onChange, errorMessage, errorId }: IconChoiceCardsProps) {
+export function IconChoiceCards({ label, labelledBy, description, options, value, onChange, errorMessage, errorId }: IconChoiceCardsProps) {
   return (
     <CheckboxGroup
+      {...(labelledBy === undefined ? {} : { 'aria-labelledby': labelledBy })}
       value={value}
       onChange={onChange}
       isInvalid={errorMessage !== undefined || errorId !== undefined}
       {...(errorId === undefined ? {} : { 'aria-describedby': errorId })}
       className="flex flex-col gap-2"
     >
-      <Label className={FIELD_LABEL_CLASS}>{label}</Label>
+      {label === undefined ? null : <Label className={FIELD_LABEL_CLASS}>{label}</Label>}
       {description === undefined ? null : (
         <Text slot="description" className={FIELD_DESCRIPTION_CLASS}>
           {description}
