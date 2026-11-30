@@ -118,7 +118,7 @@ describe('the split offer on a computer', () => {
     expect(document.querySelectorAll('[data-ghost]')).toHaveLength(3)
     expect(within(frictionBlock()).getByText(en.calendar.grid.ghostLeaving)).toBeInTheDocument()
     // Closing the row takes the preview off the grid.
-    await user.click(screen.getByRole('button', { name: en.calendar.side.banner.close }))
+    await user.click(screen.getByRole('button', { name: en.calendar.side.banner.hide }))
     expect(document.querySelector('[data-ghost]')).toBeNull()
     expect(within(frictionBlock()).queryByText(en.calendar.grid.ghostLeaving)).not.toBeInTheDocument()
   })
@@ -167,7 +167,7 @@ describe('the split offer on a computer', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-date="2026-11-29"]')).not.toBeNull()
     })
-    expect(screen.getByRole('button', { name: en.calendar.side.banner.close })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: en.calendar.side.banner.hide })).toHaveAttribute('aria-expanded', 'true')
     await waitFor(() => {
       expect(targets('2026-11-29')).toHaveLength(1)
     })

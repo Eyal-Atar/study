@@ -18,6 +18,7 @@ import { ExamChip, ExamInitial, ExamProgressBar } from '../ui/ExamMark'
 import { UserText } from '../ui/UserText'
 import { Archie } from '../archie/Archie'
 import { examState } from '../closure/types'
+import { useArchiInContent } from '../companion/contentArchi'
 import { SectionHeading } from '../ui/SectionHeading'
 import type { Exam } from '../onboarding/types'
 import { examProgress } from './examProgress'
@@ -145,6 +146,8 @@ function ArchivedRow({ exam, timeZone, tasks }: { exam: Exam; timeZone: string; 
 
 // What a student with no exam sees: Archi, the one h1 in his words, one line, and the button.
 function EmptyExams({ onAdd }: { onAdd: (() => void) | null }) {
+  // Archi is here, so not in the anchor too (S58, C10).
+  useArchiInContent()
   // The tab is named like the list's PageHeader names it, and the plain name comes back on leaving.
   useEffect(() => {
     document.title = `${t.list.title} – ${en.appName}`

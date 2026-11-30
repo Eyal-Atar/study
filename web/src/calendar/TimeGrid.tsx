@@ -20,7 +20,7 @@ import { useEmptyPress, type BusyRange } from './useEmptyPress'
 import { SWIPE_WIDTH_PX, useSwipe, type SwipeAction } from './useSwipe'
 
 // The width of the hours' column, as in the prototype.
-const HOURS_PX = 52
+export const HOURS_PX = 52
 // No block is lower than a line of its title: on the night the clocks go back, a block across the
 // repeated hour starts and ends at the same wall clock time.
 const MIN_BLOCK_PX = 18

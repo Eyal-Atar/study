@@ -1,5 +1,7 @@
 import { CircleAlert, type IconType } from './icons'
 import type { ReactNode } from 'react'
+import { Archie } from '../archie/Archie'
+import { useArchiInContent } from '../companion/contentArchi'
 import { en } from '../i18n/en'
 import { useOnline } from '../offline/online'
 import { Button } from './Button'
@@ -125,15 +127,19 @@ export interface ErrorStateProps {
   // Given when trying again can help (a failed load). Without it there is no button.
   onRetry?: () => void
   retryLabel?: string
+  // An error that takes the place of a whole screen (S58): Archi in flow above it, all centred.
+  figure?: boolean
 }
 
 // Content that failed to load, in the place of the content. role="alert" announces it at once.
-// The state is carried by the icon and the words, not by red text, and it is aligned to the start
-// like the paragraph it replaces. For a failed action (a save) use a toast or the error of the
-// field instead.
-export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = en.common.retry }: ErrorStateProps) {
+// The state is carried by the icon and the words, not by red text. Inside a card it is aligned to
+// the start like the paragraph it replaces; with `figure`, when nothing else of the screen could be
+// shown, it is a centred column under Archi, like an empty state (design language 5.8). For a failed
+// action (a save) use a toast or the error of the field instead.
+export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = en.common.retry, figure = false }: ErrorStateProps) {
   return (
-    <div role="alert" className="flex flex-col items-start gap-3">
+    <div role="alert" className={cx('flex flex-col gap-3', figure ? 'items-center text-center' : 'items-start')}>
+      {figure ? <ErrorFigure /> : null}
       <div className="flex items-start gap-2">
         {/* The margin centres the 18px icon on the first line of the message (a 23px line). */}
         <CircleAlert aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className="mt-0.5 shrink-0 text-danger" />
@@ -144,6 +150,18 @@ export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = 
           {retryLabel}
         </Button>
       )}
+    </div>
+  )
+}
+
+// Archi above a whole-screen error. He is in the content, so the anchor stays away while he is
+// (one Archi on the screen, S58: companion/contentArchi.ts).
+function ErrorFigure() {
+  useArchiInContent()
+  return (
+    // The width of a card illustration.
+    <div className="w-[160px]">
+      <Archie mood="flow" size="card" decorative />
     </div>
   )
 }

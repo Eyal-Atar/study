@@ -1,7 +1,8 @@
 import { deviceStorage } from '../theme/theme'
 
-// The morning review opens by itself (S56, Eyal's decision): on a phone, on the first visit of the
-// study day, and only when a past block still waits for an answer. The day it was checked is kept on
+// The morning review opens by itself (S56, Eyal's decision): on the first visit of the study day,
+// and only when a past block still waits for an answer. S56 did it on a phone; since S58 (a ruling
+// of the manager on Eyal's C2) a computer follows the same rule. The day it was checked is kept on
 // this device as YYYY-MM-DD (GET /today's `date`) under archi.reviewOpened.<userId>, checked whether
 // the review opened or not, so a later visit, or a block that joins the review later that day, opens
 // nothing. When storage throws (or there is none), the copy in this module wins until the page
@@ -37,7 +38,6 @@ export function writeReviewOpened(userId: string, date: string, storage: Store =
 }
 
 export interface AutoOpenInput {
-  desktop: boolean
   readOnly: boolean
   // GET /today's date; undefined until it answers.
   today: string | undefined
@@ -52,11 +52,10 @@ export interface AutoOpenInput {
 }
 
 // 'open': ask the banner to open the row, and mark the day; 'mark': only mark the day (nothing to
-// review); 'wait': do nothing yet (or ever, today). A computer always waits, so its day is never
-// marked.
+// review); 'wait': do nothing yet (or ever, today).
 export function shouldAutoOpenReview(input: AutoOpenInput): 'open' | 'mark' | 'wait' {
-  const { desktop, readOnly, today, reviewKnown, reviewCount, lastOpened, waiting } = input
-  if (desktop || readOnly || today === undefined || !reviewKnown || waiting) return 'wait'
+  const { readOnly, today, reviewKnown, reviewCount, lastOpened, waiting } = input
+  if (readOnly || today === undefined || !reviewKnown || waiting) return 'wait'
   if (lastOpened === today) return 'wait'
   return reviewCount > 0 ? 'open' : 'mark'
 }

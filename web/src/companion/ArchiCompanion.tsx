@@ -9,6 +9,7 @@ import { useReadOnly } from '../offline/useReadOnly'
 import { examsKey, type Exam } from '../onboarding/api'
 import { ArchiAnchor } from './ArchiAnchor'
 import { ArchiSheet } from './ArchiSheet'
+import { useArchiShownInContent } from './contentArchi'
 import { sendIntent, type ArchiIntent } from './intent'
 import { readLead, type Lead } from './lead'
 import { screenOf, type ScreenKey } from './screenOf'
@@ -74,6 +75,10 @@ export function ArchiCompanion() {
   const screen = screenOf(pathname, desktop)
   // The card the student chose, until the frame after the sheet has gone.
   const pending = useRef<ArchiIntent | null>(null)
+  // The screen draws him in its empty state (S58, contentArchi.ts): one Archi on the screen, so no
+  // anchor, and a sheet that was open goes with it (during the render, as a move does below).
+  const inContent = useArchiShownInContent()
+  if (inContent && open) setOpen(false)
 
   // During the render, so no frame shows the sheet over the new screen.
   const [shownPath, setShownPath] = useState(pathname)
@@ -108,6 +113,8 @@ export function ArchiCompanion() {
       cancelAnimationFrame(frame)
     }
   }, [open, pathname, navigate])
+
+  if (inContent) return null
 
   return (
     <>

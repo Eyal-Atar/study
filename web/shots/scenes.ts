@@ -226,10 +226,10 @@ export const SCENES: readonly Scene[] = [
   }),
   cal('calendar-review', 'data', 'The morning review row: one block went by without a mark.', { data: ['review'], storage: REVIEW_OPENED }),
   cal('calendar-review-open', 'data', 'The morning review, open.', { data: ['review'], storage: REVIEW_OPENED, act: 'openReview' }),
-  // No reviewOpened key: on a phone the row opens by itself on the first visit of the day (S56).
-  cal('calendar-review-auto', 'data', 'The morning review row opening by itself on a phone, on the first visit of the day.', {
+  // No reviewOpened key: the row opens by itself on the first visit of the day (S56 on a phone; on a
+  // computer too since S58).
+  cal('calendar-review-auto', 'data', 'The morning review row opening by itself on the first visit of the day.', {
     data: ['review'],
-    viewports: ['phone'],
     ready: '[data-banner-row=review] button[aria-expanded=true]',
   }),
   cal('calendar-report-open', 'data', 'The report of a task that did not fit, open.', { data: ['report'], act: 'openReport' }),

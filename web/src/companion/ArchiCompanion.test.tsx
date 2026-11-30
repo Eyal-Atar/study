@@ -49,7 +49,13 @@ const ANCHOR = [
 // learns whether there are any.
 function open(path: string, { exams }: { exams?: Exam[] } = {}) {
   const auth = createFakeAuth(fakeSession())
-  const fake = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT }))
+  // The calendar's own answers never come: it stays loading. A failed calendar is an error with Archi
+  // in it, and then the anchor stays away (S58, one Archi on the screen).
+  const never = () => new Promise<never>(() => undefined)
+  const fake = createFakeApi()
+    .on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT }))
+    .on('GET /today', never)
+    .on({ method: 'GET', path: /^\/plan/ }, never)
   if (exams !== undefined) fake.on('GET /exams', exams)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return { fake, queryClient, user: userEvent.setup(), ...renderRoute(path, { auth, api: fake.api, queryClient }) }
@@ -221,8 +227,10 @@ describe('what he says about the screen', () => {
   })
 
   // A decision of the manager: an empty screen has none of the things the points describe.
-  it.each(['/calendar', '/exams'])('with no exam in the cache, %s has no such card', async (path) => {
-    const { user, queryClient } = open(path, { exams: [] })
+  // The exams screen with no exam draws Archi in its empty state, so it has no anchor at all (S58,
+  // below); the calendar here is still loading, so its anchor is there.
+  it('with no exam in the cache, /calendar has no such card', async () => {
+    const { user, queryClient } = open('/calendar', { exams: [] })
     await examsCached(queryClient, 0)
     await press(user)
     expect(card(c.home.screen)).not.toBeInTheDocument()
@@ -274,6 +282,37 @@ describe('what he says about the screen', () => {
     expect(queryClient.getQueryData(examsKey(USER))).toBeUndefined()
     await press(user)
     expect(card(c.home.screen)).toBeInTheDocument()
+  })
+})
+
+// S58 Task 13 (C10, Eyal): a screen that shows its empty state with Archi has him once, there.
+describe('one Archi on the screen', () => {
+  it('the empty exams list hides the anchor, and the first exam brings it back, with no request of his own', async () => {
+    const { queryClient, fake } = open('/exams', { exams: [] })
+    await examsCached(queryClient, 0)
+    await screen.findByText(en.exam.list.empty)
+    expect(screen.queryByRole('button', { name: c.anchor })).not.toBeInTheDocument()
+    const before = fake.calls().length
+    act(() => {
+      queryClient.setQueryData(examsKey(USER), [examFixture()])
+    })
+    expect(await anchor()).toBeInTheDocument()
+    // What went out after is the exams screen's own (an exam's tasks), never one of his.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(fake.calls().slice(before).filter((call) => !call.path.startsWith('/exams'))).toEqual([])
+  })
+
+  it('a sheet that is open when the empty state arrives closes with the anchor', async () => {
+    const { user, queryClient } = open('/exams', { exams: [examFixture()] })
+    await examsCached(queryClient, 1)
+    await press(user)
+    act(() => {
+      queryClient.setQueryData(examsKey(USER), [])
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(screen.queryByRole('button', { name: c.anchor })).not.toBeInTheDocument()
   })
 })
 

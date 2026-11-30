@@ -16,6 +16,7 @@ import { dayCelebration, pickCelebration } from '../celebrate/rules'
 import { readCelebrated, writeCelebrated } from '../celebrate/seen'
 import { useClosures } from '../closure/api'
 import { seenKey, wasShown } from '../closure/seen'
+import { useArchiInContent } from '../companion/contentArchi'
 import { takeIntent, useIntentWaiting } from '../companion/intent'
 import { cachedGardenExams } from '../garden/useGardenExams'
 import { en } from '../i18n/en'
@@ -36,6 +37,7 @@ import { CalendarSheets, type SheetState } from './CalendarSheets'
 import { CalendarToolbar } from './CalendarToolbar'
 import { useCalendarUrl } from './calendarUrl'
 import { DayStrip } from './DayStrip'
+import { GridSkeleton } from './GridSkeleton'
 import { restDays, shortDate, streakDays, wakingSpan, weekDays, weekRangeText } from './days'
 import { gridSpan, HOUR_PX, localMinutes } from './geometry'
 import type { Ghost } from './ghost'
@@ -217,13 +219,14 @@ export function CalendarPage() {
     }
   }, [intentWaiting, planFailed, modalOpen, sheet, tasksOpen, today, planKnown, readOnly])
 
-  // The morning review opens by itself (S56, Eyal's decision): on a phone, on the first visit of the
-  // study day, and only when a past block waits for an answer (reviewAutoOpen.ts). After Archi's
+  // The morning review opens by itself (S56, Eyal's decision; on a computer too since S58): on the
+  // first visit of the study day, and only when a past block waits for an answer (reviewAutoOpen.ts). After Archi's
   // request, and never in the same pass as one: an intent, a request the banner has not taken yet, or
   // any Dialog makes it wait. Like the intent it waits for GET /plan, so the banner is drawn. The day
   // is marked once checked, whether the row opens or there was nothing to review. The row opens in
   // place (focus: false): no scroll and no move of the focus, and the phone's first scroll stops at the
-  // top of the banner (useAutoScroll), so it is on screen. It is not a Dialog: the closure sheet and the
+  // top of the banner (useAutoScroll), so it is on screen; a computer's banner sits above the box that
+  // scrolls, so it always is. It is not a Dialog: the closure sheet and the
   // celebration keep their own rules. The day is read here and written before the request is set, so
   // StrictMode's second run finds the day marked.
   // A fresh GET /review, not only a cached one: a calendar that stayed mounted (a PWA back from the
@@ -239,7 +242,6 @@ export function CalendarPage() {
   useEffect(() => {
     if (userId === null || !planKnown) return
     const decision = shouldAutoOpenReview({
-      desktop,
       readOnly,
       today: freshToday,
       reviewKnown,
@@ -253,7 +255,7 @@ export function CalendarPage() {
     if (decision === 'mark') return
     requestCount.current += 1
     setBannerRequest({ row: 'review', id: requestCount.current, focus: false })
-  }, [userId, planKnown, desktop, readOnly, freshToday, reviewKnown, reviewCount, intentWaiting, requestWaiting, modalOpen])
+  }, [userId, planKnown, readOnly, freshToday, reviewKnown, reviewCount, intentWaiting, requestWaiting, modalOpen])
 
   // The closure sheet opens by itself (plan decisions 1–2): the first pending exam whose sheet this
   // device has not shown yet, once the calendar has its day and no other sheet is open, the phone's
@@ -421,24 +423,33 @@ export function CalendarPage() {
     </div>
   )
 
+  // The answer the screen could not do without, when it failed and nothing of it is kept: then the
+  // calendar is an error with Archi (S58, C1), on a phone in the place of the grid and on a computer
+  // in the place of both columns, since the side panel has nothing it can trust either.
+  const failedQuery = todayData === undefined ? data.today : planData === undefined ? data.plan : null
+  const failed = failedQuery !== null && failedQuery.isError && !(readOnly && data.plan.isPlaceholderData) ? failedQuery : null
+  const failure =
+    failed === null ? null : (
+      <ErrorState
+        figure
+        message={errorMessage(failed.error)}
+        onRetry={() => {
+          void failed.refetch()
+        }}
+      />
+    )
+
   // What stands in the place of the grid: the loading, an error, the empty calendar, or the grid.
+  // The loading is the grid's own shape (GridSkeleton, S58), in the page's gutters on a phone.
   function body(hourPx: number, onSwipeDay?: (direction: 1 | -1) => void) {
     // Read only, a week the device never saved has nothing to show: not even the last week kept on
     // screen while it loads (placeholder data), which would sit under the new week's header.
     if (readOnly && data.plan.isPlaceholderData) return notSaved
     if (todayData === undefined || planData === undefined) {
-      const failed = todayData === undefined ? data.today : data.plan
-      if (failed.isError) {
-        return (
-          <ErrorState
-            message={errorMessage(failed.error)}
-            onRetry={() => {
-              void failed.refetch()
-            }}
-          />
-        )
-      }
-      return readOnly ? notSaved : <LoadingState shape="card" />
+      if (failure !== null) return <div className="px-page py-section">{failure}</div>
+      if (readOnly) return notSaved
+      const skeleton = <GridSkeleton hourPx={hourPx} days={view === 'week' && desktop ? 7 : 1} />
+      return desktop ? skeleton : <div className="px-page py-section">{skeleton}</div>
     }
     if (!showGrid) return <EmptyCalendar />
     return (
@@ -557,41 +568,54 @@ export function CalendarPage() {
             />
           </ShellToolbar>
         )}
-        <div className="grid h-[calc(100dvh-var(--spacing-topbar))] grid-cols-[300px_1fr]">
-          <div className="flex min-h-0">
-            {todayData === undefined ? null : (
-              <Sidebar
-                todayData={todayData}
-                ahead={data.ahead.data}
-                exams={data.exams.data ?? []}
-                tz={tz}
-                moment={moment}
-                onFreeTime={freeTime}
-                onMarkBusy={markBusy}
-                onDefer={deferBlock}
-                onOpenBlock={openBlock}
-                readOnly={readOnly}
-              />
-            )}
-          </div>
-          <div className="relative flex min-h-0 min-w-0 flex-col">
-            {/* The banner's rows are h3 (the review's blocks): their parent, out of sight. */}
-            <h2 ref={planHeading} tabIndex={-1} className="sr-only">
-              {en.calendar.page.planHeading}
-            </h2>
-            {banner}
-            {readOnly ? (
-              <div className="px-4 py-2">
-                <OfflineNotice />
-              </div>
-            ) : null}
-            {staleNote}
-            <div ref={scroller} data-calendar-scroller="" className="min-h-0 flex-1 overflow-y-auto pb-20">
-              {body(HOUR_PX.desktop)}
+        {failure !== null ? (
+          <div className="mx-auto max-w-md px-page py-section">{failure}</div>
+        ) : (
+          <div className="grid h-[calc(100dvh-var(--spacing-topbar))] grid-cols-[300px_1fr]">
+            <div data-calendar-side="" className="flex min-h-0">
+              {todayData === undefined ? (
+                // The side panel's place while GET /today loads (S58): its lines, not an empty column.
+                // Hidden from screen readers: the grid's skeleton already says "Loading…" once. Read
+                // only, nothing loads, and the grid's place alone says the week is not on this device.
+                readOnly ? null : (
+                  <div aria-hidden="true" className="w-full px-4 py-6">
+                    <LoadingState shape="text" rows={4} />
+                  </div>
+                )
+              ) : (
+                <Sidebar
+                  todayData={todayData}
+                  ahead={data.ahead.data}
+                  exams={data.exams.data ?? []}
+                  tz={tz}
+                  moment={moment}
+                  onFreeTime={freeTime}
+                  onMarkBusy={markBusy}
+                  onDefer={deferBlock}
+                  onOpenBlock={openBlock}
+                  readOnly={readOnly}
+                />
+              )}
             </div>
-            {breakNotice}
+            <div className="relative flex min-h-0 min-w-0 flex-col">
+              {/* The banner's rows are h3 (the review's blocks): their parent, out of sight. */}
+              <h2 ref={planHeading} tabIndex={-1} className="sr-only">
+                {en.calendar.page.planHeading}
+              </h2>
+              {banner}
+              {readOnly ? (
+                <div className="px-4 py-2">
+                  <OfflineNotice />
+                </div>
+              ) : null}
+              {staleNote}
+              <div ref={scroller} data-calendar-scroller="" className="min-h-0 flex-1 overflow-y-auto pb-20">
+                {body(HOUR_PX.desktop)}
+              </div>
+              {breakNotice}
+            </div>
           </div>
-        </div>
+        )}
         {sheets}
         <XpBurst />
       </>
@@ -657,7 +681,9 @@ export function CalendarPage() {
 }
 
 // Nothing on the calendar at all: Archi at rest, and the way to a plan, which starts at the exams.
+// He is here, so not in the anchor too (S58, C10).
 function EmptyCalendar() {
+  useArchiInContent()
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-page py-section text-center">
       <div className="w-[270px]">

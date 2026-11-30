@@ -68,7 +68,7 @@ export function SplitRow({ expanded, onToggle, onPreview, offer, blocks, exams, 
       entrance="ponder"
       expanded={expanded}
       onToggle={onToggle}
-      label={expanded ? en.calendar.side.banner.close : s.show}
+      label={expanded ? en.calendar.side.banner.hide : s.show}
       panel={
         <div className="flex flex-col gap-3 text-small">
           <div className="flex flex-col gap-1">

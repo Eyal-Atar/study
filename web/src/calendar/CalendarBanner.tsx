@@ -41,7 +41,7 @@ function ReviewRow({ expanded, onToggle, count }: RowProps & { count: number }) 
       mood="intentions"
       expanded={expanded}
       onToggle={onToggle}
-      label={expanded ? en.calendar.side.banner.close : en.calendar.side.banner.review}
+      label={expanded ? en.calendar.side.banner.hide : en.calendar.side.banner.review}
       panel={<ReviewCard bare />}
     >
       <span className="font-semibold">{en.review.title}</span>
@@ -65,7 +65,7 @@ function ReportRow({ expanded, onToggle, count, scrollOnMount }: RowProps & { co
       entrance="ponder"
       expanded={expanded}
       onToggle={onToggle}
-      label={expanded ? en.calendar.side.banner.close : en.calendar.side.banner.details}
+      label={expanded ? en.calendar.side.banner.hide : en.calendar.side.banner.details}
       panel={<PlanReport bare />}
     >
       {en.calendar.side.banner.report(count)}
@@ -74,7 +74,7 @@ function ReportRow({ expanded, onToggle, count, scrollOnMount }: RowProps & { co
 }
 
 // A row Archi was asked for (S40): each request has a new id, so the same row can be asked for again
-// after it was closed. `focus: false` (S56, the review that opens by itself on a phone): the row opens
+// after it was closed. `focus: false` (S56, the review that opens by itself; on a computer too since S58): the row opens
 // where it stands, with no scroll and no move of the focus, and only when no other row is open (the
 // student's own choice stays). Left out, it is true.
 export interface BannerRequest {

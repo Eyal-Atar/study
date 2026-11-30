@@ -24,7 +24,8 @@ export const enCalendarSide = {
     report: (count: number) =>
       count === 1 ? 'One task didn’t fit before the exam.' : `${String(count)} tasks didn’t fit before their exams.`,
     details: 'Details',
-    close: 'Close',
+    // The fold of an open row (S58, Eyal): it hides the row's panel, nothing is closed or lost.
+    hide: 'Hide',
     // S44: Archi offers, once, to split a task that keeps being deferred into smaller bites.
     // Every number comes from the offer of the server (parts, bite_minutes, block.minutes): none is fixed here.
     split: {

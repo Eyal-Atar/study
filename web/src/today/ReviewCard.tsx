@@ -90,8 +90,8 @@ export function ReviewCard({ bare = false }: { bare?: boolean } = {}) {
     // Card takes no ref, so the element the focus effects search in wraps it. A real box and not
     // display: contents, which would drop the margin the screen puts between its sections.
     <div ref={sectionRef} tabIndex={bare ? -1 : undefined} className={bare ? 'outline-none' : undefined}>
-      {/* A plain white card with no primary button (S27 decision 4): the one primary button of the
-          screen is "Done" of the next task, above this card. */}
+      {/* Done is the primary button of each row (S58, Eyal; it was secondary under S27 decision 4):
+          the review asks what happened, and Done is green in the prototype (s2-03). */}
       <Shell bare={bare}>
         {bare ? (
           blocks.length === 0 ? <p className="text-small text-ink-muted">{en.review.allDone}</p> : null
@@ -125,7 +125,7 @@ export function ReviewCard({ bare = false }: { bare?: boolean } = {}) {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button
-                      variant="secondary"
+                      variant="primary"
                       aria-label={en.review.completeLabel(name)}
                       isDisabled={pending}
                       onPress={() => {

@@ -136,7 +136,7 @@ describe('CalendarBanner', () => {
     const toggle = screen.getByRole('button', { name: en.calendar.side.banner.review })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(toggle)
-    expect(screen.getByRole('button', { name: en.calendar.side.banner.close })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: en.calendar.side.banner.hide })).toHaveAttribute('aria-expanded', 'true')
     const name = blockName(OVERDUE)
     expect(await screen.findByRole('button', { name: en.review.completeLabel(name) })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: en.review.moveTodayLabel(name) })).toBeInTheDocument()
@@ -149,7 +149,7 @@ describe('CalendarBanner', () => {
     const toggle = await screen.findByRole('button', { name: en.calendar.side.banner.review })
     expect(toggle).not.toHaveAttribute('aria-controls')
     await userEvent.click(toggle)
-    const open = screen.getByRole('button', { name: en.calendar.side.banner.close })
+    const open = screen.getByRole('button', { name: en.calendar.side.banner.hide })
     const id = open.getAttribute('aria-controls')
     expect(id).not.toBeNull()
     expect(document.getElementById(id ?? '')).not.toBeNull()
@@ -159,6 +159,21 @@ describe('CalendarBanner', () => {
     setup({ unplacedCount: 1 }, [])
     expect(await screen.findByText(en.calendar.side.banner.report(1))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: en.calendar.side.banner.details })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  // S58 Task 13 (C2, Eyal): the fold of an open row is called Hide; Close is not said any more.
+  it('an open review row and an open report row fold with "Hide", and no button says "Close"', async () => {
+    const { container } = setup({ unplacedCount: 1 })
+    await screen.findByText(en.review.title)
+    expect(en.calendar.side.banner.hide).toBe('Hide')
+    expect(Object.keys(en.calendar.side.banner)).not.toContain('close')
+    await userEvent.click(rowToggle(container, 'review'))
+    expect(rowToggle(container, 'review')).toHaveTextContent('Hide')
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+    await userEvent.click(rowToggle(container, 'report'))
+    expect(rowToggle(container, 'report')).toHaveTextContent('Hide')
+    expect(rowToggle(container, 'report')).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
   })
 
   it('shows both rows, the review first, and only one open at a time', async () => {
@@ -178,7 +193,7 @@ describe('CalendarBanner', () => {
     Element.prototype.scrollIntoView = scroll
     try {
       setup({ unplacedCount: 1, expandTo: 'report' }, [])
-      expect(await screen.findByRole('button', { name: en.calendar.side.banner.close })).toHaveAttribute('aria-expanded', 'true')
+      expect(await screen.findByRole('button', { name: en.calendar.side.banner.hide })).toHaveAttribute('aria-expanded', 'true')
       expect(await screen.findByText(/Unfit 0/)).toBeInTheDocument()
       expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
     } finally {
@@ -378,7 +393,7 @@ describe('CalendarBanner: Archi asks for a row (S40)', () => {
 
   it('expandTo="report" still opens the report on mount, with no request', async () => {
     setup({ unplacedCount: 1, expandTo: 'report', request: null }, [])
-    expect(await screen.findByRole('button', { name: en.calendar.side.banner.close })).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByRole('button', { name: en.calendar.side.banner.hide })).toHaveAttribute('aria-expanded', 'true')
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
   })
 })
@@ -413,7 +428,7 @@ describe('CalendarBanner: the closure row (S45)', () => {
     await userEvent.click(await screen.findByRole('button', { name: en.calendar.side.banner.review }))
     await userEvent.click(screen.getByRole('button', { name: r.open }))
     expect(onOpenClosure).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: en.calendar.side.banner.close })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: en.calendar.side.banner.hide })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('two pending exams: the row counts them and opens the first', async () => {
@@ -500,7 +515,7 @@ describe('CalendarBanner: the split offer (S44)', () => {
     const { container, onPreview } = setup({}, [], [offer])
     await userEvent.click(await screen.findByRole('button', { name: s.show }))
     const row = within(splitRow(container))
-    const close = row.getByRole('button', { name: en.calendar.side.banner.close })
+    const close = row.getByRole('button', { name: en.calendar.side.banner.hide })
     expect(close).toHaveAttribute('aria-expanded', 'true')
     expect(document.getElementById(close.getAttribute('aria-controls') ?? '')).not.toBeNull()
     expect(row.getByText(s.where(3))).toBeInTheDocument()
@@ -691,7 +706,7 @@ describe('CalendarBanner: the open offer follows the clock (S44 I1)', () => {
       expect(partTexts(container)[0]).toBe(partText(next.parts[0] as SplitPart))
     })
     expect(fake.calls('GET', '/split-offers')).toHaveLength(before + 1)
-    expect(within(splitRow(container)).getByRole('button', { name: en.calendar.side.banner.close })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(splitRow(container)).getByRole('button', { name: en.calendar.side.banner.hide })).toHaveAttribute('aria-expanded', 'true')
     expect((onPreview.mock.lastCall?.[0] ?? []).find((g) => g.tone === 'target')?.label).toBe(formatRange(next.parts[0] as SplitPart, CAL_TZ))
   })
 
@@ -712,7 +727,7 @@ describe('CalendarBanner: the open offer follows the clock (S44 I1)', () => {
     const toggle = await screen.findByRole('button', { name: s.show })
     const u = user()
     await u.click(toggle)
-    await u.click(screen.getByRole('button', { name: en.calendar.side.banner.close }))
+    await u.click(screen.getByRole('button', { name: en.calendar.side.banner.hide }))
     const before = fake.calls('GET', '/split-offers').length
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5 * 60_000)

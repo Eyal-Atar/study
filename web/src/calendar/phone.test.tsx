@@ -373,16 +373,19 @@ describe('the morning review opens by itself', () => {
     expect(toggle('review')).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('on a computer it stays closed, and the day is not marked', async () => {
+  // S58 Task 13 (C2, a ruling of the manager): a computer follows the same rule as a phone.
+  it('on a computer it opens too, without moving the focus, and marks the day', async () => {
     stubMedia({ desktop: true })
     openCalendar('/calendar', { blocks: [LATER], review: REVIEW })
     await waitFor(() => {
       expect(document.querySelector('[data-calendar-scroller] [data-block-id]')).not.toBeNull()
     })
-    await screen.findByText(en.review.title)
+    await waitFor(() => {
+      expect(toggle('review')).toHaveAttribute('aria-expanded', 'true')
+    })
+    expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
     await aFrame()
-    expect(toggle('review')).toHaveAttribute('aria-expanded', 'false')
-    expect(window.localStorage.getItem(KEY)).toBeNull()
+    expect(toggle('review')).not.toHaveFocus()
   })
 
   it('without a network it waits, unmarked; when the network comes back in the same visit it opens', async () => {

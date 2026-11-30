@@ -87,13 +87,22 @@ describe('ReviewCard', () => {
     }
   })
 
-  // S27 decision 4: the one primary button of the screen belongs to the next task.
-  it('has no primary button, and the card is a named region', async () => {
+  // S58 Task 13 (C2, Eyal): Done is the primary button of each row (it was secondary under S27
+  // decision 4), Move to today secondary and Skip quiet.
+  it('each row has Done primary, Move to today secondary and Skip quiet, and the card is a named region', async () => {
     setup()
     const section = await screen.findByRole('region', { name: en.review.title })
-    const buttons = within(section).getAllByRole('button')
-    expect(buttons).toHaveLength(6)
-    for (const button of buttons) expect(button).not.toHaveClass('bg-brand')
+    expect(within(section).getAllByRole('button')).toHaveLength(6)
+    for (const block of [YESTERDAY, THIS_MORNING]) {
+      const name = blockName(block)
+      expect(within(section).getByRole('button', { name: en.review.completeLabel(name) })).toHaveClass('bg-brand', 'text-on-brand')
+      const move = within(section).getByRole('button', { name: en.review.moveTodayLabel(name) })
+      expect(move).toHaveClass('bg-surface', 'border-line')
+      expect(move).not.toHaveClass('bg-brand')
+      const skip = within(section).getByRole('button', { name: en.review.skipLabel(name) })
+      expect(skip).toHaveClass('text-brand-strong')
+      expect(skip).not.toHaveClass('bg-brand', 'bg-surface')
+    }
     expect(section).toHaveClass('rounded-card')
   })
 

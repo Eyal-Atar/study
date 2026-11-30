@@ -184,4 +184,25 @@ describe('ErrorState', () => {
     render(<ErrorState onRetry={vi.fn()} retryLabel="Reload" />)
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
   })
+
+  // S58 Task 13 (C1): an error that replaces a whole screen has Archi above it, centred.
+  it('with figure, Archi in flow stands above the message, all centred, and he is decorative', () => {
+    render(<ErrorState figure message={en.errors.unreachable} onRetry={vi.fn()} />)
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveClass('items-center', 'text-center')
+    const frame = alert.querySelector('[data-mood]')
+    expect(frame).toHaveAttribute('data-mood', 'flow')
+    expect(frame).toHaveAttribute('data-size', 'card')
+    expect(alert.querySelector('img')).toHaveAttribute('alt', '')
+    // Archi first, then the message, then the button.
+    const message = within(alert).getByText(en.errors.unreachable)
+    const button = within(alert).getByRole('button', { name: en.common.retry })
+    expect(frame?.compareDocumentPosition(message)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(message.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('without figure there is no Archi', () => {
+    render(<ErrorState onRetry={vi.fn()} />)
+    expect(screen.getByRole('alert').querySelector('[data-mood]')).toBeNull()
+  })
 })

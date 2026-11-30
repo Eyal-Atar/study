@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { readReviewOpened, reviewOpenedKey, shouldAutoOpenReview, writeReviewOpened } from './reviewAutoOpen'
 
 // S56 Task 9: the morning review opens by itself on a phone, on the first visit of the study day,
-// only when a past block waits for an answer.
+// only when a past block waits for an answer. S58 Task 13 (C2): on a computer too, by the same rule.
 
 const TODAY = '2026-11-24'
-const BASE = { desktop: false, readOnly: false, today: TODAY, reviewKnown: true, reviewCount: 2, lastOpened: null, waiting: false } as const
+const BASE = { readOnly: false, today: TODAY, reviewKnown: true, reviewCount: 2, lastOpened: null, waiting: false } as const
 
 afterEach(() => {
   window.localStorage.clear()
@@ -13,7 +13,6 @@ afterEach(() => {
 
 describe('shouldAutoOpenReview', () => {
   it.each([
-    ['a computer', { desktop: true }, 'wait'],
     ['read only', { readOnly: true }, 'wait'],
     ['the day not known yet', { today: undefined }, 'wait'],
     ['the review not known yet', { reviewKnown: false }, 'wait'],
@@ -23,7 +22,6 @@ describe('shouldAutoOpenReview', () => {
     ['two blocks to review', {}, 'open'],
     ['checked yesterday, two blocks', { lastOpened: '2026-11-23' }, 'open'],
     ['checked yesterday, nothing to review', { lastOpened: '2026-11-23', reviewCount: 0 }, 'mark'],
-    ['a computer that already checked today', { desktop: true, lastOpened: TODAY }, 'wait'],
   ] as const)('%s: %s', (_name, over, expected) => {
     expect(shouldAutoOpenReview({ ...BASE, ...over })).toBe(expected)
   })

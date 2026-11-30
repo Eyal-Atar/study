@@ -375,7 +375,7 @@ describe('the states of the screen (from today.test.tsx and week.test.tsx)', () 
       await waitFor(() => {
         expect(document.getElementById('report')).not.toBeNull()
       })
-      expect(screen.getByRole('button', { name: en.calendar.side.banner.close })).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByRole('button', { name: en.calendar.side.banner.hide })).toHaveAttribute('aria-expanded', 'true')
       await waitFor(() => {
         expect(scroll).toHaveBeenCalled()
       })

@@ -276,10 +276,9 @@ describe('the calendar on a computer', () => {
   })
 
   it('the outline has one h1 and never skips a level, with the review open', async () => {
-    const user = userEvent.setup()
     const past = makeBlock({ id: 'b-past', task_id: 't-past', task_title: 'Yesterday', study_date: '2026-11-23', starts_at: '2026-11-23T08:00:00Z', ends_at: '2026-11-23T09:00:00Z', state: 'overdue' })
     openCalendar('/calendar', { blocks: BLOCKS, review: [past] })
-    await user.click(await screen.findByRole('button', { name: en.calendar.side.banner.review }))
+    // The first visit of the day opens the review by itself, on a computer too (S58, C2).
     await screen.findByRole('heading', { level: 3, name: past.task_title })
     const levels = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => Number(h.tagName.slice(1)))
     expect(levels.filter((level) => level === 1)).toHaveLength(1)
@@ -297,7 +296,7 @@ describe('the calendar on a computer', () => {
       state.review = []
       return { block: { ...past, status: 'done', state: 'done' }, task_status: 'done' }
     })
-    await user.click(await screen.findByRole('button', { name: en.calendar.side.banner.review }))
+    // Open by itself on the first visit of the day (S58, C2).
     await user.click(await screen.findByRole('button', { name: en.review.completeLabel(blockName(past)) }))
     await waitFor(() => {
       expect(document.body.textContent).toContain(en.review.allDone)
@@ -574,5 +573,79 @@ describe('the states of the screen', () => {
     await waitFor(() => {
       expect(columns()).toHaveLength(1)
     })
+  })
+})
+
+// S58 Task 13 (C1, C10): the loading and the error take the page's place in its own shape, and
+// Archi is on the screen once.
+describe('the loading, the error and the empty calendar (S58)', () => {
+  it('on a phone, the loading is the grid skeleton inside the page gutters', async () => {
+    stubMedia({ desktop: false })
+    const { fake } = openCalendar('/calendar', { blocks: BLOCKS })
+    fake.on('GET /today', never)
+    const skeleton = await waitFor(() => {
+      const found = document.querySelector('[data-grid-skeleton]')
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(skeleton).toHaveAttribute('role', 'status')
+    expect(skeleton).toHaveTextContent(en.common.loading)
+    expect(skeleton?.closest('.px-page')).not.toBeNull()
+    expect(document.querySelector('[data-skeleton-card]')).toBeNull()
+  })
+
+  it('on a phone, the error has Archi above it, inside the page gutters', async () => {
+    stubMedia({ desktop: false })
+    openCalendar('/calendar', { today: problem(0, 'network') })
+    const alert = await screen.findByRole('alert')
+    expect(alert.querySelector('[data-mood="flow"]')).not.toBeNull()
+    expect(alert.closest('.px-page')).not.toBeNull()
+  })
+
+  it('on a computer, the loading is a skeleton in the side column and the grid skeleton beside it', async () => {
+    stubMedia({ desktop: true })
+    const { fake } = openCalendar('/calendar', { blocks: BLOCKS })
+    fake.on('GET /today', never)
+    fake.on({ method: 'GET', path: /^\/plan/ }, never)
+    const side = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-calendar-side]')
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(side?.querySelector('[data-skeleton-row]')).not.toBeNull()
+    // One "Loading…" for the screen reader, the grid's: the side's is hidden from it.
+    expect(within(side as HTMLElement).queryByRole('status')).toBeNull()
+    expect(document.querySelector('[data-calendar-scroller] [data-grid-skeleton]')).not.toBeNull()
+  })
+
+  it('on a computer, the error is one message across both columns, centred, with Archi', async () => {
+    stubMedia({ desktop: true })
+    openCalendar('/calendar', { today: problem(0, 'network') })
+    const alert = await screen.findByRole('alert')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(alert.closest('[data-calendar-side]')).toBeNull()
+    expect(alert.closest('[data-calendar-scroller]')).toBeNull()
+    expect(alert.closest('.max-w-md')).toHaveClass('mx-auto')
+    expect(alert.querySelector('[data-mood="flow"]')).not.toBeNull()
+    expect(document.querySelector('[data-calendar-side]')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+    // One Archi on the screen: the error's, not the anchor too.
+    expect(screen.queryByRole('button', { name: en.companion.anchor })).not.toBeInTheDocument()
+  })
+
+  it.each([false, true])('the empty calendar has no anchor of Archi (desktop: %s)', async (desktop) => {
+    stubMedia({ desktop })
+    openCalendar('/calendar', { blocks: [] })
+    expect(await screen.findByText(en.today.noTasks)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: en.companion.anchor })).not.toBeInTheDocument()
+  })
+
+  it('a calendar with a plan has the anchor', async () => {
+    stubMedia({ desktop: false })
+    openCalendar('/calendar', { blocks: BLOCKS })
+    await waitFor(() => {
+      expect(columns()).toHaveLength(1)
+    })
+    expect(screen.getByRole('button', { name: en.companion.anchor })).toBeInTheDocument()
   })
 })
