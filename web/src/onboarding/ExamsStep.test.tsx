@@ -472,7 +472,7 @@ describe('ExamsStep', () => {
       expect(fake.calls('POST', '/exams')).toHaveLength(1)
     })
 
-    it('only a name: Continue shows the missing date, and stays', async () => {
+    it('only a name: Continue shows the missing date, focuses its first segment with the error attached, and stays', async () => {
       const user = userEvent.setup()
       const fake = examsApi([listed])
       renderExams(fake)
@@ -480,11 +480,17 @@ describe('ExamsStep', () => {
       await user.type(screen.getByRole('textbox', { name: t.name }), 'אלגוריתמים')
       await user.click(proceed())
       expect(await screen.findByText(t.dateRequired)).toBeInTheDocument()
+      const [segment] = within(screen.getByRole('group', { name: t.date })).getAllByRole('spinbutton')
+      await waitFor(() => {
+        expect(segment).toHaveFocus()
+      })
+      expect(segment).toHaveAttribute('aria-invalid', 'true')
+      expect(segment).toHaveAccessibleDescription(t.dateRequired)
       expect(screen.queryByText('materials')).not.toBeInTheDocument()
       expect(fake.calls('POST')).toHaveLength(0)
     })
 
-    it('only a date: Continue shows the missing name, focuses it, and stays', async () => {
+    it('only a date: Continue shows the missing name, focuses it with the error attached, and stays', async () => {
       const user = userEvent.setup()
       const fake = examsApi([listed])
       renderExams(fake)
@@ -492,14 +498,17 @@ describe('ExamsStep', () => {
       await typeDate(user, daysFromToday(30))
       await user.click(proceed())
       expect(await screen.findByText(t.nameRequired)).toBeInTheDocument()
+      const field = screen.getByRole('textbox', { name: t.name })
       await waitFor(() => {
-        expect(screen.getByRole('textbox', { name: t.name })).toHaveFocus()
+        expect(field).toHaveFocus()
       })
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+      expect(field).toHaveAccessibleDescription(t.nameRequired)
       expect(screen.queryByText('materials')).not.toBeInTheDocument()
       expect(fake.calls('POST')).toHaveLength(0)
     })
 
-    it('a full form with a date out of range: the error is on the field, nothing is sent', async () => {
+    it('a full form with a date out of range: the error is on the field, which takes focus, nothing is sent', async () => {
       const user = userEvent.setup()
       const fake = examsApi([listed])
       renderExams(fake)
@@ -507,6 +516,11 @@ describe('ExamsStep', () => {
       await fillExam(user, 'אלגוריתמים', 0)
       await user.click(proceed())
       expect(await screen.findByText(t.dateTooEarly)).toBeInTheDocument()
+      const [segment] = within(screen.getByRole('group', { name: t.date })).getAllByRole('spinbutton')
+      await waitFor(() => {
+        expect(segment).toHaveFocus()
+      })
+      expect(segment).toHaveAccessibleDescription(new RegExp(t.dateTooEarly))
       expect(screen.queryByText('materials')).not.toBeInTheDocument()
       expect(fake.calls('POST')).toHaveLength(0)
     })

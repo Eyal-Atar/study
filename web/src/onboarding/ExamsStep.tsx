@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Form } from 'react-aria-components'
 import { useNavigate } from 'react-router'
 import { errorMessage } from '../api/client'
@@ -88,6 +88,10 @@ export function ExamsStep() {
   const [date, setDate] = useState<DateValue | null>(null)
   const [difficulty, setDifficulty] = useState(DEFAULT_DIFFICULTY)
   const [errors, setErrors] = useState<FieldErrors>({})
+  // The field to move focus to once its error is on the page: the error is linked to the field
+  // (aria-invalid, aria-describedby) only after the commit, so focusing in the handler would be
+  // read without it. A new object each time, so the same field is focused again on a second press.
+  const [focusRequest, setFocusRequest] = useState<{ field: 'name' | 'date' } | null>(null)
   // Exams whose DELETE is on its way: hidden at once, and back if it fails.
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set())
 
@@ -133,6 +137,8 @@ export function ExamsStep() {
       if (rangeError !== undefined) next.date = rangeError
     }
     setErrors(next)
+    if (next.name !== undefined) setFocusRequest({ field: 'name' })
+    else if (next.date !== undefined) setFocusRequest({ field: 'date' })
     if (next.name !== undefined || next.date !== undefined || iso === null) return null
     return { name: trimmed, exam_date: iso, difficulty: Number(difficulty) }
   }
@@ -154,28 +160,24 @@ export function ExamsStep() {
     create(data).catch(() => undefined)
   }
 
-  // The first field of the form that holds no value, for the keyboard and the screen reader.
-  function focusField(which: 'name' | 'date') {
+  useEffect(() => {
+    if (focusRequest === null) return
     const field =
-      which === 'name'
+      focusRequest.field === 'name'
         ? formRef.current?.querySelector('input[type="text"], input:not([type])')
         : formRef.current?.querySelector('[role="spinbutton"]')
     if (field instanceof HTMLElement) field.focus()
-  }
+  }, [focusRequest])
 
   // Someone who typed an exam and pressed the green button meant to keep it: a full form is added
   // on the way forward (S58, O2), and a half-filled one says what is missing rather than being lost.
   function continueStep() {
-    const state = formState()
-    if (state === 'empty') {
+    if (formState() === 'empty') {
       void navigate(STEP_PATHS.materials)
       return
     }
     const data = validate()
-    if (data === null) {
-      if (state === 'partial') focusField(name.trim() === '' ? 'name' : 'date')
-      return
-    }
+    if (data === null) return
     create(data).then(
       () => {
         void navigate(STEP_PATHS.materials)

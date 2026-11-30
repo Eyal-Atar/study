@@ -132,7 +132,7 @@ export function OnboardingLayout({
 
       {hasActions ? (
         // The shell's <main> keeps room under the content for this bar and for the home indicator.
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-page pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:sticky md:bottom-0 md:z-10 md:-mx-gutter md:mt-3 md:bg-canvas md:px-gutter md:pt-3 md:pb-4">
+        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-page pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:sticky md:bottom-0 md:z-10 md:mt-3 md:bg-canvas md:px-0 md:pt-3 md:pb-4">
           <div className="flex items-center gap-2">
             {primary}
             {secondary}

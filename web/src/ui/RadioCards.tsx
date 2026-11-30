@@ -71,7 +71,18 @@ export function RadioCards({
           <RadioField key={option.value} value={option.value} className="flex min-w-0">
             <RadioButton className={dense ? `${OPTION_CLASS} ${DENSE_CLASS}` : OPTION_CLASS}>
               {option.icon === undefined ? null : <span className="mb-0.5 flex">{option.icon}</span>}
-              <span>{option.label}</span>
+              {dense ? (
+                // The chosen label is semibold and wider: a hidden copy in the same cell reserves its
+                // width, so the label wraps the same way chosen or not and the row never changes height.
+                <span className="grid max-sm:content-center">
+                  <span className="self-center [grid-area:1/1]">{option.label}</span>
+                  <span aria-hidden="true" className="invisible font-semibold [grid-area:1/1]">
+                    {option.label}
+                  </span>
+                </span>
+              ) : (
+                <span>{option.label}</span>
+              )}
               {option.description === undefined ? null : (
                 <span className="text-caption font-normal text-ink-muted tabular-nums">{option.description}</span>
               )}
