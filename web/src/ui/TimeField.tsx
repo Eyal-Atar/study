@@ -18,7 +18,6 @@ import {
   FIELD_LABEL_CLASS,
   FIELD_SEGMENT_CLASS,
 } from './TextField'
-import { focusFirstEmptySegment } from './segmentFocus'
 
 export interface TimeFieldProps {
   label: string
@@ -109,7 +108,7 @@ export function TimeField({ label, value, onChange, description, errorMessage, i
         }}
       />
       <Label className={FIELD_LABEL_CLASS}>{label}</Label>
-      <DateInput dir="ltr" className={INPUT_CLASS} onPointerUp={focusFirstEmptySegment}>
+      <DateInput dir="ltr" className={INPUT_CLASS}>
         {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} />}
       </DateInput>
       {description === undefined ? null : (

@@ -33,11 +33,11 @@ export interface RadioCardsProps {
 // (One string and not cx(): fast refresh allows a component file to export only constants.)
 export const OPTION_CLASS = `flex min-h-touch min-w-0 flex-1 cursor-pointer flex-col items-center justify-center rounded-control border border-line bg-field px-2 py-2 text-center text-small [overflow-wrap:anywhere] text-ink transition-colors duration-(--duration-fast) ${FOCUS_RING} data-[hovered]:bg-surface-muted data-[selected]:border-brand data-[selected]:bg-brand-soft data-[selected]:font-semibold data-[selected]:text-brand-strong data-[disabled]:cursor-not-allowed data-[disabled]:border-line data-[disabled]:bg-surface-muted data-[disabled]:text-ink-muted data-[disabled]:data-[selected]:border-line-strong data-[disabled]:data-[selected]:bg-surface-muted data-[disabled]:data-[selected]:text-ink-muted`
 
-// Five or more columns on a phone: each cell is about 58px wide, so the option gets less padding and the
-// caption size (the chosen, semibold label still fits), and a longer label wraps to two centred lines
-// inside equal-height cells. From sm up nothing changes.
+// Five or more columns on a phone: each cell is about 60px wide, so the option gets almost no side
+// padding and the caption size (the chosen, semibold label still fits with room), and a longer label
+// wraps to two centred lines inside equal-height cells. From sm up nothing changes (S58, 30.11.2026).
 const DENSE_COLUMNS = /(^|\s)grid-cols-([5-9]|1\d)(\s|$)/
-const DENSE_CLASS = 'max-sm:px-0.5 leading-tight whitespace-nowrap hyphens-none'
+const DENSE_CLASS = 'max-sm:px-0.5 max-sm:text-caption max-sm:leading-tight hyphens-none'
 
 // A single choice from a few options, each a visible box (faster to tap on a phone than a select).
 export function RadioCards({

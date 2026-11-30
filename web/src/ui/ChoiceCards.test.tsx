@@ -282,13 +282,15 @@ describe('RadioCards in five columns (390px layout)', () => {
     for (const cell of cells) {
       expect(cell).toHaveClass('min-w-0')
       const option = cell.firstElementChild
-      expect(option).toHaveClass('min-w-0', 'flex-1', 'text-center', 'max-sm:px-0.5', 'whitespace-nowrap', 'hyphens-none')
+      expect(option).toHaveClass('min-w-0', 'flex-1', 'text-center', 'max-sm:px-0.5', 'max-sm:text-caption', 'max-sm:leading-tight', 'hyphens-none')
       expect(option?.className ?? '').not.toMatch(/(^|\s)(min-w-(?!0(\s|$))\S|w-\d|w-\[)/)
     }
   })
 
   it('leaves the three-column grids with their normal padding and size', () => {
     const { container } = render(<RadioCards label="Difficulty" options={FIVE.slice(0, 3)} value="Easy" onChange={() => undefined} />)
-    expect(container.querySelector('.grid')?.firstElementChild?.firstElementChild).not.toHaveClass('max-sm:text-caption')
+    const option = container.querySelector('.grid')?.firstElementChild?.firstElementChild
+    expect(option).toHaveClass('px-2', 'text-small')
+    expect(option?.className ?? '').not.toMatch(/max-sm:(px-0\.5|text-caption|leading-tight)|whitespace-nowrap/)
   })
 })

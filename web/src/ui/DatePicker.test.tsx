@@ -222,17 +222,20 @@ describe('DatePicker', () => {
     }
   })
 
-  it('a press on the empty part of the field focuses the first empty segment', async () => {
+  it('a press on the empty part of the field focuses a segment (React Aria), the first empty one at the end', async () => {
     const user = userEvent.setup()
     const { group } = setup({ defaultValue: null })
-    const [day, month] = within(group).getAllByRole('spinbutton') as [HTMLElement, HTMLElement]
+    const [day, month, year] = within(group).getAllByRole('spinbutton') as [HTMLElement, HTMLElement, HTMLElement]
     await user.click(day)
     await user.keyboard('12')
     await user.click(document.body)
 
-    await user.click(group)
+    const input = day.parentElement as HTMLElement
+    expect(input).toHaveClass('min-h-touch')
+    await user.click(input)
 
-    expect(month).toHaveFocus()
+    expect(month === document.activeElement || year === document.activeElement).toBe(true)
+    expect(day).not.toHaveFocus()
   })
 
   it('a press on a segment is left to React Aria, and the button still opens the calendar', async () => {

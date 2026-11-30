@@ -223,7 +223,7 @@ describe('TimeField', () => {
     expect(minute).toHaveAttribute('data-placeholder', 'true')
   })
 
-  it('a press on the empty field focuses the hour segment', async () => {
+  it('regression of React Aria: a press on the empty field focuses the hour segment', async () => {
     const user = userEvent.setup()
     const { group, hour } = setup()
 
