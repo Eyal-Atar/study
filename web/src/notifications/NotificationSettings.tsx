@@ -89,10 +89,11 @@ function failureText(error: unknown, fallback: string): string {
 }
 
 // Exported as DeviceReminderToggle for RemindersOffer (S58), so the build screen turns reminders on
-// exactly as the settings do. `onEnabled` only tells the caller; the toggle behaves the same without it.
+// exactly as the settings do. `onEnabled` and `onBlocked` (the student denied the browser's prompt) only
+// tell the caller; the toggle behaves the same without them.
 export { Toggle as DeviceReminderToggle }
 
-function Toggle({ vapidPublicKey, onEnabled }: { vapidPublicKey: string; onEnabled?: () => void }) {
+function Toggle({ vapidPublicKey, onEnabled, onBlocked }: { vapidPublicKey: string; onEnabled?: () => void; onBlocked?: () => void }) {
   const userId = useUserId()
   const { known } = usePushState()
   const toast = useToast()
@@ -128,6 +129,7 @@ function Toggle({ vapidPublicKey, onEnabled }: { vapidPublicKey: string; onEnabl
         const permission = await asked
         if (permission === 'denied') {
           setDevice('blocked')
+          onBlocked?.()
           return
         }
         if (permission !== 'granted') {

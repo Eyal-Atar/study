@@ -88,4 +88,15 @@ describe('RemindersOffer', () => {
     expect(screen.queryByText(en.building.remindWhileWaiting)).not.toBeInTheDocument()
     expect(server.calls('POST', '/push/subscriptions')).toHaveLength(1)
   })
+
+  it('denying at the browser prompt: the offer goes, with no unblocking instructions left behind', async () => {
+    const user = userEvent.setup()
+    open({ requestResult: 'denied' })
+    await user.click(await screen.findByRole('button', { name: en.notifications.enable }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('host')).toBeEmptyDOMElement()
+    })
+    expect(screen.queryByText(en.notifications.blockedTitle)).not.toBeInTheDocument()
+  })
 })

@@ -53,6 +53,10 @@ export function RemindersOffer() {
             onEnabled={() => {
               setOffer('enabled')
             }}
+            // Denied at the prompt: the unblocking steps belong to the settings, so the offer simply goes.
+            onBlocked={() => {
+              setOffer('none')
+            }}
           />
         </div>
       )}

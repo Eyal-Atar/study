@@ -629,7 +629,7 @@ const sections=[
  ph(`<div class="pad" style="flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:40px">
    <div style="border-bottom:1px solid var(--line);display:flex;justify-content:center">${archi('wisdom','width:330px')}</div>
    <h2 style="font-family:var(--disp);font-size:46px;line-height:1;font-weight:700;margin-top:22px">I'm building your plan</h2>
-   <p class="mut" style="margin:8px 0 18px">This takes a few minutes. You can close the page: I'll keep working, and your plan will be waiting when you're back.</p>
+   <p class="mut" style="margin:8px 0 18px">This usually takes 2–4 minutes. You can close the page: I'll keep working, and your plan will be on your calendar when you're back.</p>
    <div class="pbar" style="height:8px;margin-bottom:20px"><i style="width:52%;background:var(--brand)"></i></div>
    <div style="display:flex;flex-direction:column;gap:12px">${[['Reading your materials',1],['Studying the material and building tasks',1],['Checking the tasks',2],['Saving the tasks',0],['Placing the tasks on your calendar',0]].map(([t,s])=>`<div style="display:flex;gap:11px;align-items:center;${s===0?'color:var(--muted)':''}${s===2?'font-weight:600':''}"><span style="width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;color:#fff;${s===1?'background:var(--brand)':'border:2px solid '+(s===2?'var(--brand)':'var(--line-strong)')}">${s===1?icon('check',13,'stroke-width:2.75'):s===2?'<i style="width:8px;height:8px;border-radius:50%;background:var(--brand)"></i>':''}</span>${t}</div>`).join('')}</div></div>`,
    'Building the plan','Archi at his scroll while he works, and he says so himself. The five stages are the real ones of the plan builder.','09:47'),

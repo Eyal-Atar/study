@@ -154,6 +154,35 @@ describe('BuildingStep', () => {
     expect(generateCalls(fake)).toHaveLength(0)
   })
 
+  it('the time range waits for every list of files: no sentence while one is pending, then the true range', async () => {
+    const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 40 })] })
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    fake.on('GET /exams/e1/materials', async () => {
+      await gate
+      return [material('ready'), { ...material('ready'), id: 'm2' }, { ...material('ready'), id: 'm3' }]
+    })
+    open(fake, '/onboarding/building?job=j1')
+
+    await screen.findByRole('list', { name: en.onboardingFlow.build.stagesLabel })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByText(/This usually takes/)).not.toBeInTheDocument()
+
+    release()
+    expect(await screen.findByText(en.building.intro(3, 6))).toBeInTheDocument()
+  })
+
+  it('a list that fails to load still lets the range be said, from the lists that did load', async () => {
+    const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 40 })] })
+    fake.on('GET /exams/e1/materials', () => problem(500, 'internal_error'))
+    fake.on('GET /exams/e2/materials', [{ ...material('ready'), exam_id: 'e2' }])
+    open(fake, '/onboarding/building?job=j1')
+
+    expect(await screen.findByText(en.building.intro(2, 4))).toBeInTheDocument()
+  })
+
   describe('the reminders offer while waiting', () => {
     let push: FakePush | null = null
     afterEach(() => {
@@ -478,7 +507,8 @@ describe('BuildingStep', () => {
       expect(screen.queryByText(/Step \d of/)).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: en.common.back })).not.toBeInTheDocument()
       expect(screen.getByAltText(en.archie.alt.wisdom)).toBeInTheDocument()
-      expect(screen.getByText(en.building.intro(1, 2))).toBeInTheDocument()
+      // Said once the lists of files answered (S58 follow-up).
+      expect(await screen.findByText(en.building.intro(1, 2))).toBeInTheDocument()
       const stages = screen.getByRole('list', { name: en.onboardingFlow.build.stagesLabel })
       expect(within(stages).getAllByRole('listitem').map((li) => li.textContent)).toEqual(Object.values(en.building.stages))
       await waitFor(() => {

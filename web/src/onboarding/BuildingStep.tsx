@@ -50,11 +50,16 @@ function ingesting(materials: Material[] | undefined): boolean {
 // (materials_processing), but its retry waits 30 and 60 seconds, and the web sees the materials every
 // 2 seconds; with a job already running (`polling` false) there is nothing to wait for, so no poll.
 // A list that fails to load does not block: the worker still waits for it.
-// `files` counts every file that did not fail, of the lists loaded so far.
-function useMaterials(exams: Exam[] | undefined, examsDone: boolean, polling: boolean): { settled: boolean; files: number } {
+// `files` counts every file that did not fail, of the lists that loaded; `loaded` is true once every list
+// answered (success or error), so the range is said once, never a smaller one first.
+function useMaterials(
+  exams: Exam[] | undefined,
+  examsDone: boolean,
+  polling: boolean,
+): { settled: boolean; loaded: boolean; files: number } {
   const api = useApi()
   const userId = useUserId()
-  const { settled, files } = useQueries({
+  const { settled, loaded, files } = useQueries({
     queries: (exams ?? []).map((exam) => ({
       queryKey: materialsKey(userId, exam.id),
       queryFn: ({ signal }: { signal: AbortSignal }) => api.get<Material[]>(`/exams/${exam.id}/materials`, { signal }),
@@ -64,10 +69,11 @@ function useMaterials(exams: Exam[] | undefined, examsDone: boolean, polling: bo
     })),
     combine: (results) => ({
       settled: results.every((r) => r.isError || (r.isSuccess && !ingesting(r.data))),
+      loaded: results.every((r) => r.isSuccess || r.isError),
       files: results.reduce((sum, r) => sum + (r.data?.filter((m) => m.ingest_status !== 'failed').length ?? 0), 0),
     }),
   })
-  return { settled: examsDone && settled, files }
+  return { settled: examsDone && settled, loaded: examsDone && loaded, files }
 }
 
 function stageText(job: Job<GenerateResult> | undefined): string {
@@ -86,7 +92,7 @@ export function BuildingStep() {
   const jobId = params.get('job')
   const exams = useExams()
   // With ?job= the job is already running: nothing to wait for, but the files still give the time range.
-  const { settled, files } = useMaterials(exams.data, !exams.isPending, jobId === null)
+  const { settled, loaded, files } = useMaterials(exams.data, !exams.isPending, jobId === null)
   const minutes = buildMinutes(files)
   const generate = useGenerate()
   const job = useJob(jobId)
@@ -184,7 +190,8 @@ export function BuildingStep() {
   let body
   // Only while the job is queued or running: the ink is written at the pace of work.
   let working = false
-  // The time range and "I'll keep working" are said only while waiting or working, not over a failure.
+  // The time range and "I'll keep working" are said only while waiting or working, not over a failure,
+  // and only once every list of files answered.
   let waiting = false
   if (generate.isError) {
     body = (
@@ -255,7 +262,7 @@ export function BuildingStep() {
   }
 
   return (
-    <Frame title={en.building.title} intro={waiting ? en.building.intro(minutes.min, minutes.max) : undefined} working={working}>
+    <Frame title={en.building.title} intro={waiting && loaded ? en.building.intro(minutes.min, minutes.max) : undefined} working={working}>
       {body}
       {/* Only while the job runs: not on a failure, and the ready plan has its own screen. */}
       {working ? <RemindersOffer /> : null}
