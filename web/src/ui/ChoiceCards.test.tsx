@@ -282,7 +282,7 @@ describe('RadioCards in five columns (390px layout)', () => {
     for (const cell of cells) {
       expect(cell).toHaveClass('min-w-0')
       const option = cell.firstElementChild
-      expect(option).toHaveClass('min-w-0', 'flex-1', 'text-center', 'max-sm:px-1', 'max-sm:text-caption')
+      expect(option).toHaveClass('min-w-0', 'flex-1', 'text-center', 'max-sm:px-0.5', 'whitespace-nowrap', 'hyphens-none')
       expect(option?.className ?? '').not.toMatch(/(^|\s)(min-w-(?!0(\s|$))\S|w-\d|w-\[)/)
     }
   })

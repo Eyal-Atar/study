@@ -221,4 +221,30 @@ describe('DatePicker', () => {
       expect(arrow.className).toBe(ICON_BUTTON_CLASS)
     }
   })
+
+  it('a press on the empty part of the field focuses the first empty segment', async () => {
+    const user = userEvent.setup()
+    const { group } = setup({ defaultValue: null })
+    const [day, month] = within(group).getAllByRole('spinbutton') as [HTMLElement, HTMLElement]
+    await user.click(day)
+    await user.keyboard('12')
+    await user.click(document.body)
+
+    await user.click(group)
+
+    expect(month).toHaveFocus()
+  })
+
+  it('a press on a segment is left to React Aria, and the button still opens the calendar', async () => {
+    const user = userEvent.setup()
+    const { group, button } = setup()
+    const [day, , year] = within(group).getAllByRole('spinbutton') as [HTMLElement, HTMLElement, HTMLElement]
+
+    await user.click(year)
+    expect(year).toHaveFocus()
+    expect(day).not.toHaveFocus()
+
+    await user.click(button)
+    expect(await screen.findByRole('grid')).toBeInTheDocument()
+  })
 })

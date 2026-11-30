@@ -18,6 +18,7 @@ import {
   FIELD_LABEL_CLASS,
   FIELD_SEGMENT_CLASS,
 } from './TextField'
+import { focusFirstEmptySegment } from './segmentFocus'
 
 export interface TimeFieldProps {
   label: string
@@ -37,7 +38,7 @@ export interface TimeFieldProps {
 // The box of a TextField around the two segments, with its focus inside it (as in the DatePicker).
 // The value sits at the start (left) of the box, like the value of every other field. dir="ltr" on
 // the box keeps HH:MM in that order even if the field ever sits inside right-to-left content.
-const INPUT_CLASS = `${FIELD_BOX_CLASS} flex items-center justify-start px-3 ${FIELD_FOCUS_WITHIN_CLASS}`
+const INPUT_CLASS = `${FIELD_BOX_CLASS} flex cursor-text items-center justify-start px-3 ${FIELD_FOCUS_WITHIN_CLASS}`
 
 // parseTime throws on anything that is not a time ('25:99', 'abc'); such a value is no time at all.
 function toTime(value: string): Time | null {
@@ -108,7 +109,7 @@ export function TimeField({ label, value, onChange, description, errorMessage, i
         }}
       />
       <Label className={FIELD_LABEL_CLASS}>{label}</Label>
-      <DateInput dir="ltr" className={INPUT_CLASS}>
+      <DateInput dir="ltr" className={INPUT_CLASS} onPointerUp={focusFirstEmptySegment}>
         {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} />}
       </DateInput>
       {description === undefined ? null : (

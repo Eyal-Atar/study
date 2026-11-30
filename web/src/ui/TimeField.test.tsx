@@ -222,4 +222,13 @@ describe('TimeField', () => {
     expect(hour).toHaveAttribute('data-placeholder', 'true')
     expect(minute).toHaveAttribute('data-placeholder', 'true')
   })
+
+  it('a press on the empty field focuses the hour segment', async () => {
+    const user = userEvent.setup()
+    const { group, hour } = setup()
+
+    await user.click(group)
+
+    expect(hour).toHaveFocus()
+  })
 })

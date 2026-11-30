@@ -37,7 +37,7 @@ export const OPTION_CLASS = `flex min-h-touch min-w-0 flex-1 cursor-pointer flex
 // caption size (the chosen, semibold label still fits), and a longer label wraps to two centred lines
 // inside equal-height cells. From sm up nothing changes.
 const DENSE_COLUMNS = /(^|\s)grid-cols-([5-9]|1\d)(\s|$)/
-const DENSE_CLASS = 'max-sm:px-1 max-sm:text-caption'
+const DENSE_CLASS = 'max-sm:px-0.5 leading-tight whitespace-nowrap hyphens-none'
 
 // A single choice from a few options, each a visible box (faster to tap on a phone than a select).
 export function RadioCards({
@@ -66,7 +66,7 @@ export function RadioCards({
           {description}
         </Text>
       )}
-      <div className={`grid gap-2 ${columns}`}>
+      <div className={`grid ${dense ? 'max-sm:gap-1' : ''} gap-2 ${columns}`}>
         {options.map((option) => (
           <RadioField key={option.value} value={option.value} className="flex min-w-0">
             <RadioButton className={dense ? `${OPTION_CLASS} ${DENSE_CLASS}` : OPTION_CLASS}>
