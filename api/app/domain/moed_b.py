@@ -12,6 +12,9 @@ deterministic plan, in this order (decision 5 of the S45 plan):
 3. General review: one review per other topic, 30 + 15 * weight minutes. Each depends on the
    last weak task, so the planner (which places review before practice) does not move it
    ahead of the weak topics' practice. Without topics, one review per Moed A learn task.
+   Its kind is `general_kind`: review by default; final_review (S47 decision 3) lets the
+   planner put it at the end of the window, before the exam. The weak topics' review
+   stays a review.
 
 Over the budget, general review is dropped from the end; simulations and weak topics never
 are (what does not fit is reported as an ordinary shortfall). The output order is the
@@ -243,12 +246,14 @@ def build_moed_b_tasks(
     budget_minutes: int | None,
     *,
     max_simulation_minutes: int | None = None,
+    general_kind: TaskKind = TaskKind.REVIEW,
 ) -> MoedBPlan:
     """The new tasks of a Moed B round, in position order (see the module docstring).
 
     `tasks` are Moed A's live tasks, any status. Ids in weak_topic_ids that are not one of
     `topics` are ignored (the caller rejects them first). `max_simulation_minutes` (the
     user's daily study minutes) caps the default practice exam, which never splits.
+    `general_kind` is the kind of the general review tasks (and only of them).
     """
     ordered_topics = sorted(topics, key=lambda t: t.position)
     weak = _weak_topics(ordered_topics, weak_topic_ids, notes)
@@ -263,7 +268,7 @@ def build_moed_b_tasks(
         general = [
             _Draft(
                 topic.name,
-                TaskKind.REVIEW,
+                general_kind,
                 GENERAL_BASE_MINUTES + GENERAL_MINUTES_PER_WEIGHT * topic.weight,
                 GENERAL_FOCUS,
                 topic.id,
@@ -277,7 +282,7 @@ def build_moed_b_tasks(
         general = [
             _Draft(
                 t.title,
-                TaskKind.REVIEW,
+                general_kind,
                 max(LEARN_REVIEW_MIN, t.minutes // 2),
                 GENERAL_FOCUS,
                 t.topic_id,

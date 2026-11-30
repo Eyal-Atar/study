@@ -317,3 +317,54 @@ def test_weak_topics_are_capped_at_50_selected_first_then_notes() -> None:
     plan = build(topics, [], weak=selected[:49], notes="Topic number 001 and Topic number 052")
     assert len(plan.weak_topic_ids) == 50
     assert topics[0].id in plan.weak_topic_ids and topics[51].id not in plan.weak_topic_ids
+
+
+# S47 Task 9 (decision 3): the kind of the general review is a parameter.
+
+
+def test_the_general_review_is_a_review_by_default() -> None:
+    a, b = topic("A", 1), topic("B", 2)
+    tasks = [task("A drill", PRACTICE, 30, topic_id=a.id)]
+    plan = build([a, b], tasks, weak=[a.id])
+    explicit = build_moed_b_tasks([a, b], tasks, [a.id], None, None, general_kind=REVIEW)
+    assert plan == explicit
+    assert [t.kind for t in plan.tasks] == [SIM, SIM_REVIEW, REVIEW, PRACTICE, REVIEW]
+
+
+def test_a_final_review_kind_changes_only_the_general_review() -> None:
+    a, b, c = topic("A", 1, weight=1), topic("B", 2), topic("C", 3, weight=5)
+    tasks = [task("A drill", PRACTICE, 30, topic_id=a.id)]
+    plain = build([a, b, c], tasks, weak=[a.id])
+    final = build_moed_b_tasks(
+        [a, b, c], tasks, [a.id], None, None, general_kind=TaskKind.FINAL_REVIEW
+    )
+    assert shape(final) == [
+        (DEFAULT_SIMULATION_TITLE, SIM, 150),
+        (DEFAULT_REVIEW_TITLE, SIM_REVIEW, 60),
+        ("A", REVIEW, 45),  # the weak topic's review stays a review
+        ("A drill", PRACTICE, 30),
+        ("B", TaskKind.FINAL_REVIEW, 75),
+        ("C", TaskKind.FINAL_REVIEW, 105),
+    ]
+    # Everything else is the same plan.
+    assert [(t.key, t.focus, t.topic_id, t.depends_on_key) for t in final.tasks] == [
+        (t.key, t.focus, t.topic_id, t.depends_on_key) for t in plain.tasks
+    ]
+
+
+def test_a_final_review_kind_applies_to_the_reviews_of_an_exam_without_topics() -> None:
+    tasks = [task("Chapter 1", LEARN, 40, position=1), task("Chapter 2", LEARN, 90, position=2)]
+    plan = build_moed_b_tasks([], tasks, [], None, None, general_kind=TaskKind.FINAL_REVIEW)
+    assert shape(plan)[2:] == [
+        ("Chapter 1", TaskKind.FINAL_REVIEW, 30),
+        ("Chapter 2", TaskKind.FINAL_REVIEW, 45),
+    ]
+
+
+def test_the_budget_trims_final_reviews_as_it_trims_the_general_review() -> None:
+    a, b, c, d = topic("A", 1), topic("B", 2), topic("C", 3), topic("D", 4)
+    plan = build_moed_b_tasks(
+        [a, b, c, d], [], [a.id], None, 400, general_kind=TaskKind.FINAL_REVIEW
+    )
+    assert [(t.title, t.kind) for t in plan.tasks][4:] == [("B", TaskKind.FINAL_REVIEW)]
+    assert plan.trimmed == 2

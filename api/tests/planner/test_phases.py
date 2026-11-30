@@ -1,27 +1,35 @@
 """The phases and pace lines of a whole plan (S47 Task 6): assign_days with spread."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from types import MappingProxyType
 from unittest import mock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from hypothesis import given
+from hypothesis import strategies as st
 
 from app.domain.planner import (
     DayAssignment,
     Exam,
     Interval,
+    PlanResult,
     Profile,
     StudyWindow,
     Task,
     TaskKind,
+    Unscheduled,
+    UnscheduledReason,
     assign_days,
+    plan,
     planning_capacity,
+    study_date,
     study_days,
 )
 from app.domain.planner import assign as assign_module
+from app.domain.planner.dependencies import optional_layer
+from app.domain.rounds import NewRound, RoundSource, RoundTopic, study_rounds
 from tests.planner.factories import JLM, NOW, by_day, make_exam, make_profile, make_task
 from tests.planner.strategies import PROPERTY_SETTINGS, PlannerInputs, planner_inputs
 
@@ -811,3 +819,175 @@ def test_a_line_keeps_learning_under_the_cap(inputs: PlannerInputs) -> None:
                 and before + item.minutes > context.lines[(task.exam_id, "L")][day.index]
             ):
                 assert learning <= context.new_cap[day.index]
+
+
+# Task 9: the rounds study_rounds makes, as tasks the planner schedules. The conversion is
+# the one the analysis service will make (Task 13): a round's key becomes a task id, its
+# depends_on_key that round's id, and the topic's weight goes on the task.
+
+
+def _round_tasks(
+    exam: Exam,
+    topics: Sequence[RoundTopic],
+    rounds: Sequence[NewRound],
+    ids: Iterator[UUID] | None = None,
+) -> list[Task]:
+    weight = {topic.id: topic.weight for topic in topics}
+    keyed = [uuid4() if ids is None else next(ids) for _ in rounds]
+    return [
+        make_task(
+            exam,
+            new.minutes,
+            new.kind,
+            id=keyed[new.key],
+            focus=new.focus,
+            depends_on=new.depends_on if new.depends_on_key is None else keyed[new.depends_on_key],
+            topic_id=new.topic_id,
+            topic_weight=weight[new.topic_id],
+            gap_days=new.gap_days,
+            optional=new.optional,
+        )
+        for new in rounds
+    ]
+
+
+def _study_dates(profile: Profile, result: PlanResult) -> dict[UUID, list[date]]:
+    """Task -> the study days of its blocks, in order."""
+    dates: dict[UUID, list[date]] = {}
+    for block in sorted(result.blocks, key=lambda block: block.interval.start):
+        dates.setdefault(block.task_id, []).append(study_date(profile, block.interval.start))
+    return dates
+
+
+def _core_reported(tasks: Sequence[Task], result: PlanResult) -> int:
+    layer = optional_layer(tasks)
+    return sum(item.minutes for item in result.unscheduled if item.task_id not in layer)
+
+
+def _assert_gaps(tasks: Sequence[Task], dates: Mapping[UUID, list[date]]) -> None:
+    """N1 on the rounds: every block of a placed recall is gap_days after its
+    prerequisite's last block."""
+    for task in tasks:
+        if task.kind is TaskKind.RECALL and task.id in dates:
+            assert task.depends_on is not None
+            after = dates[task.depends_on][-1] + timedelta(days=task.gap_days)
+            assert all(day >= after for day in dates[task.id])
+
+
+@st.composite
+def _topic_boards(
+    draw: st.DrawFn,
+) -> tuple[int, Exam, list[RoundTopic], list[Task], int, Iterator[UUID]]:
+    """One exam with 7-20 study days of 240; 1-6 topics, each with a learn of 30-90 and
+    maybe a practice of 30-90 after it; and minutes for the rounds of at least 20 for
+    each topic."""
+    ids = iter(draw(st.lists(st.uuids(), min_size=48, max_size=48, unique=True)))
+    days = draw(st.integers(7, 20))
+    exam = _exam_in(days)
+    topics: list[RoundTopic] = []
+    tasks: list[Task] = []
+    for position in range(draw(st.integers(1, 6))):
+        topic = RoundTopic(id=next(ids), weight=draw(st.integers(1, 5)), position=position)
+        topics.append(topic)
+        fields: dict[str, object] = {"topic_id": topic.id, "topic_weight": topic.weight}
+        learn = make_task(exam, draw(st.integers(30, 90)), LEARN, id=next(ids), **fields)
+        tasks.append(learn)
+        if draw(st.booleans()):
+            minutes = draw(st.integers(30, 90))
+            tasks.append(
+                make_task(exam, minutes, PRACTICE, id=next(ids), depends_on=learn.id, **fields)
+            )
+    minutes = draw(st.integers(20 * len(topics), 20 * len(topics) + 900))
+    return days, exam, topics, tasks, minutes, ids
+
+
+def _sources(tasks: Sequence[Task]) -> list[RoundSource]:
+    return [
+        RoundSource(id=task.id, kind=task.kind, topic_id=task.topic_id, position=position)
+        for position, task in enumerate(tasks)
+    ]
+
+
+@PROPERTY_SETTINGS
+@given(_topic_boards())
+def test_every_topic_is_met_on_two_study_days(
+    board: tuple[int, Exam, list[RoundTopic], list[Task], int, Iterator[UUID]],
+) -> None:
+    """N3 (test 7): with the rounds of study_rounds and no core minutes in the report,
+    every topic appears on two different study days at least; the recalls keep their
+    gaps."""
+    days, exam, topics, tasks, minutes, ids = board
+    profile = make_profile()
+    assert len(study_days(profile, [exam], NOW)) == days
+    rounds = study_rounds(topics, _sources(tasks), days, minutes)
+    board_tasks = [*tasks, *_round_tasks(exam, topics, rounds, ids)]
+    result = plan(profile, [exam], board_tasks, [], NOW)
+    dates = _study_dates(profile, result)
+    _assert_gaps(board_tasks, dates)
+    if _core_reported(board_tasks, result) == 0:
+        for topic in topics:
+            met = {
+                day
+                for task in board_tasks
+                if task.topic_id == topic.id
+                for day in dates.get(task.id, [])
+            }
+            assert len(met) >= 2
+
+
+def test_a_recall_whose_gap_does_not_fit_before_the_exam_is_a_shortfall() -> None:
+    """Test 9: five study days, each full with one of a topic's chained learns of 240,
+    so its last learn is on the last day; the first recall (the 20 minutes there are)
+    cannot wait two days. It is reported as dependency_too_late, blocked by that learn,
+    and its minutes are the exam's shortfall, like any core task."""
+    exam = _exam_in(5)
+    topic = RoundTopic(id=uuid4(), weight=1, position=0)
+    learns: list[Task] = []
+    for _ in range(5):
+        depends_on = learns[-1].id if learns else None
+        learns.append(
+            make_task(exam, 240, depends_on=depends_on, topic_id=topic.id, topic_weight=1)
+        )
+    rounds = study_rounds([topic], _sources(learns), 5, 20)
+    assert [(new.kind, new.round, new.depends_on) for new in rounds] == [
+        (TaskKind.RECALL, 1, learns[-1].id)
+    ]
+    (recall,) = _round_tasks(exam, [topic], rounds)
+    profile = make_profile()
+    result = plan(profile, [exam], [*learns, recall], [], NOW)
+    dates = _study_dates(profile, result)
+    assert [dates[learn.id] for learn in learns] == [[nov(day)] for day in range(1, 6)]
+    assert result.unscheduled == (
+        Unscheduled(
+            task_id=recall.id,
+            minutes=20,
+            reason=UnscheduledReason.DEPENDENCY_TOO_LATE,
+            blocked_by=learns[-1].id,
+        ),
+    )
+    assert [(item.exam_id, item.minutes) for item in result.shortfalls] == [(exam.id, 20)]
+
+
+def test_the_later_rounds_are_the_optional_layer_and_keep_their_gaps() -> None:
+    """Forty study days: a topic of weight 3 gets its first two recalls and the final
+    review as core, the third recall as the optional layer; plan() places all of them,
+    each recall at least its gap after the round before."""
+    exam = _exam_in(40)
+    topic = RoundTopic(id=uuid4(), weight=3, position=0)
+    learn = make_task(exam, 60, topic_id=topic.id, topic_weight=3)
+    rounds = study_rounds([topic], _sources([learn]), 40, 1000)
+    assert [(new.kind, new.round) for new in rounds] == [
+        (TaskKind.RECALL, 1),
+        (TaskKind.FINAL_REVIEW, 0),
+        (TaskKind.RECALL, 2),
+        (TaskKind.RECALL, 3),
+    ]
+    made = _round_tasks(exam, [topic], rounds)
+    tasks = [learn, *made]
+    assert optional_layer(tasks) == {made[3].id}
+    profile = make_profile()
+    result = plan(profile, [exam], tasks, [], NOW)
+    assert result.unscheduled == ()
+    dates = _study_dates(profile, result)
+    _assert_gaps(tasks, dates)
+    assert {task.id for task in tasks} == set(dates)
