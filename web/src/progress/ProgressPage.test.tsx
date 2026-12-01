@@ -30,10 +30,25 @@ function section(name: string) {
   return screen.getByRole('region', { name })
 }
 
-// A badge is a row of the list of its group; its name is plain text, not a heading.
-function badgeItem(name: string) {
+// The full grid is closed until asked for: open it, and give back its panel.
+async function openAllBadges(total = 18) {
+  const user = userEvent.setup()
+  const badges = await screen.findByRole('region', { name: t.badges.title })
+  await user.click(within(badges).getByRole('button', { name: t.badges.seeAll(total) }))
+  return badges
+}
+
+function panelOf(badges: HTMLElement, total = 18) {
+  const all = within(badges).getByRole('button', { name: t.badges.seeAll(total) })
+  const panel = document.getElementById(all.getAttribute('aria-controls') ?? '')
+  if (panel === null) throw new Error('no panel of all badges')
+  return panel
+}
+
+// A badge is a row of the list of its group in the full grid; its name is plain text, not a heading.
+function badgeItem(name: string, total = 18) {
   const badges = screen.getByRole('region', { name: t.badges.title })
-  const item = within(badges).getByText(name).closest('li')
+  const item = within(panelOf(badges, total)).getByText(name).closest('li')
   if (item === null) throw new Error(`no badge ${name}`)
   return item
 }
@@ -145,16 +160,16 @@ describe('the progress board', () => {
     expect(within(level).getByText(t.level.level(50))).toBeInTheDocument()
     expect(within(level).getByText(t.level.max)).toBeInTheDocument()
     expect(within(level).getByText(t.level.totalXp('1,300,000'))).toBeInTheDocument()
-    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(within(level).queryByRole('progressbar')).not.toBeInTheDocument()
     expect(within(level).queryByRole('img')).toBeInTheDocument()
   })
 
   it('badges by group: earned ones with the date, the others say so in text with the way there', async () => {
     setup(makeProgress())
-    const badges = await screen.findByRole('region', { name: t.badges.title })
+    const badges = await openAllBadges()
     expect(within(badges).getByText(t.badges.summary(4, 18))).toBeInTheDocument()
     for (const group of Object.values(t.badges.groups)) {
-      expect(within(badges).getByRole('heading', { level: 3, name: group })).toBeInTheDocument()
+      expect(within(badges).getByRole('heading', { level: 4, name: group })).toBeInTheDocument()
     }
 
     // 22:30 UTC on the 12th is the 13th in Jerusalem.
@@ -174,15 +189,15 @@ describe('the progress board', () => {
   it('a badge from a newer server has its real tier in its group', async () => {
     const newer = { key: 'task_master_200', group: 'blocks' as const, threshold: 200, earned: true, earned_at: '2026-11-15T10:00:00Z' }
     setup(makeProgress({ blocks_done: 210, badges: [...makeBadges({ task_master_10: '2026-11-01T10:00:00Z' }), newer] }))
-    await screen.findByRole('region', { name: t.badges.title })
-    const tile = badgeItem(t.badges.unknown.name)
+    await openAllBadges(19)
+    const tile = badgeItem(t.badges.unknown.name, 19)
     expect(tile.querySelectorAll('[data-dot]')).toHaveLength(5)
     expect(tile.querySelectorAll('[data-dot="filled"]')).toHaveLength(5)
   })
 
   it('a badge not earned shows how far along it is', async () => {
     setup(makeProgress())
-    await screen.findByRole('region', { name: t.badges.title })
+    await openAllBadges()
     expect(badgeItem(t.badges.items.task_master_50.name)).toHaveTextContent(t.badges.towards('12', '50'))
     expect(badgeItem(t.badges.items.iron_will_10.name)).toHaveTextContent(t.badges.towards('9', '10'))
     expect(badgeItem(t.badges.items.knowledge_seeker_5.name)).toHaveTextContent(t.badges.towards('2', '5'))
@@ -214,7 +229,7 @@ describe('the progress board', () => {
 
   it('earned or not is said by the icon and the words, not by colour', async () => {
     setup(makeProgress())
-    await screen.findByRole('region', { name: t.badges.title })
+    await openAllBadges()
     const earned = badgeItem(t.badges.items.first_task.name)
     expect(earned).not.toHaveClass('border-dashed')
     const open = badgeItem(t.badges.items.task_master_100.name)
@@ -224,18 +239,56 @@ describe('the progress board', () => {
 
   it('18 tiles in five groups, each with a stone', async () => {
     setup(makeProgress())
-    const badges = await screen.findByRole('region', { name: t.badges.title })
-    expect(within(badges).getAllByRole('list')).toHaveLength(5)
-    expect(within(badges).getAllByRole('listitem')).toHaveLength(18)
-    expect(badges.querySelectorAll('svg[data-group]')).toHaveLength(18)
-    expect(within(badges).getAllByText(t.badges.notEarned)).toHaveLength(14)
+    const badges = await openAllBadges()
+    const panel = panelOf(badges)
+    expect(within(panel).getAllByRole('list')).toHaveLength(5)
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(18)
+    expect(panel.querySelectorAll('svg[data-group]')).toHaveLength(18)
+    expect(within(panel).getAllByText(t.badges.notEarned)).toHaveLength(14)
   })
 
   it('each group of badges is a named list of tiles', async () => {
     setup(makeProgress())
-    const badges = await screen.findByRole('region', { name: t.badges.title })
-    const streak = within(badges).getByRole('list', { name: t.badges.groups.streak })
+    const badges = await openAllBadges()
+    const streak = within(panelOf(badges)).getByRole('list', { name: t.badges.groups.streak })
     expect(within(streak).getAllByRole('listitem')).toHaveLength(5)
+  })
+
+  it('Earned and Next up: what the user has, and the next badge of each group with its bar', async () => {
+    setup(makeProgress())
+    const badges = await screen.findByRole('region', { name: t.badges.title })
+    expect(within(within(badges).getByRole('list', { name: t.badges.earnedTitle })).getAllByRole('listitem')).toHaveLength(4)
+    const next = within(badges).getByRole('list', { name: t.badges.nextTitle })
+    expect(within(next).getAllByRole('listitem')).toHaveLength(4)
+    const name = t.badges.items.iron_will_10.name
+    const bar = within(next).getByRole('progressbar', { name: t.badges.progressTo(name) })
+    expect(bar).toHaveAttribute('aria-valuetext', t.badges.towards('9', '10'))
+  })
+
+  it('the full grid is closed until asked for, and opens to five groups with h4 headings', async () => {
+    const user = userEvent.setup()
+    setup(makeProgress())
+    const badges = await screen.findByRole('region', { name: t.badges.title })
+    const button = within(badges).getByRole('button', { name: t.badges.seeAll(18) })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    await user.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(within(badges).getAllByRole('heading', { level: 4 })).toHaveLength(5)
+  })
+
+  it('a new user sees the none line and five next badges', async () => {
+    setup(newUserProgress())
+    const badges = await screen.findByRole('region', { name: t.badges.title })
+    expect(within(badges).getByText(t.badges.none)).toBeInTheDocument()
+    expect(within(badges).queryByRole('list', { name: t.badges.earnedTitle })).not.toBeInTheDocument()
+    expect(within(within(badges).getByRole('list', { name: t.badges.nextTitle })).getAllByRole('listitem')).toHaveLength(5)
+  })
+
+  it('with every badge earned there is no Next up', async () => {
+    const all = Object.fromEntries(makeBadges().map((b) => [b.key, '2026-11-01T10:00:00Z']))
+    setup(makeProgress({ badges: makeBadges(all) }))
+    const badges = await screen.findByRole('region', { name: t.badges.title })
+    expect(within(badges).queryByRole('heading', { name: t.badges.nextTitle })).not.toBeInTheDocument()
   })
 
   it('asks again when the board key is invalidated, as every block action does', async () => {

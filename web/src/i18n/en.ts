@@ -798,6 +798,11 @@ export const en = {
       // The line under the name of a badge: "A 7-day study streak. Earned on 13 November 2026".
       details: (parts: string[]) => parts.filter((part) => part !== '').join('. '),
       towards: (current: string, threshold: string) => `${current} of ${threshold}`,
+      earnedTitle: 'Earned',
+      nextTitle: 'Next up',
+      seeAll: (total: number) => `See all ${String(total)} badges`,
+      none: 'No badges yet. I’ll set a stone in your garden for each one you earn.',
+      progressTo: (name: string) => `Progress to ${name}`,
       groups: {
         first: 'Getting started',
         blocks: 'Blocks done',
