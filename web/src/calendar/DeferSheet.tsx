@@ -1,8 +1,10 @@
 import { parseDate } from '@internationalized/date'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { useBlockActions, type DeferOptions } from '../board/actions'
-import { useDeferSlots } from '../availability/api'
+import { deferSlotsKey, useDeferSlots } from '../availability/api'
+import { useBoardUserId } from '../board/api'
 import { blockMinutes, formatRange, formatTime } from '../board/time'
 import type { Block } from '../board/types'
 import { codeText } from '../i18n/codes'
@@ -68,7 +70,12 @@ function DeferBody({
   onPreview: (ghosts: Ghost[]) => void
 }) {
   const actions = useBlockActions()
+  const queryClient = useQueryClient()
+  const userId = useBoardUserId()
   const [picking, setPicking] = useState(false)
+  // The day and the time picked under "Pick a time", kept here so a refusal can drop the choice.
+  const [date, setDate] = useState(today)
+  const [chosen, setChosen] = useState<string | null>(null)
   const [running, setRunning] = useState<Running>(null)
   const [error, setError] = useState<string | null>(null)
   const skipHintId = useId()
@@ -103,6 +110,13 @@ function DeferBody({
       if (failure.code !== null && SHOWN_CODES.has(failure.code)) {
         setRunning(null)
         setError(codeText(failure.code))
+        // The picked time is gone (S29 Task 12): the choice and its preview go, and the day's free
+        // times are asked again, so the list shows what is free now.
+        if (chosen !== null) {
+          setChosen(null)
+          onPreview([])
+          void queryClient.invalidateQueries({ queryKey: deferSlotsKey(userId, block.id, date) })
+        }
         return true
       }
       onClose()
@@ -124,10 +138,16 @@ function DeferBody({
         block={block}
         tz={tz}
         today={today}
+        date={date}
+        chosen={chosen}
+        onDate={setDate}
+        onChosen={setChosen}
         error={error}
         isRunning={running === 'at'}
         onBack={() => {
           setError(null)
+          setChosen(null)
+          setDate(today)
           onPreview([])
           setPicking(false)
         }}
@@ -216,6 +236,10 @@ function PickBody({
   block,
   tz,
   today,
+  date,
+  chosen,
+  onDate,
+  onChosen,
   error,
   isRunning,
   onBack,
@@ -226,6 +250,10 @@ function PickBody({
   block: Block
   tz: string
   today: string
+  date: string
+  chosen: string | null
+  onDate: (date: string) => void
+  onChosen: (startsAt: string | null) => void
   error: string | null
   isRunning: boolean
   onBack: () => void
@@ -234,8 +262,6 @@ function PickBody({
   onConfirm: (startsAt: string) => void
 }) {
   const d = en.calendar.sheets.defer
-  const [date, setDate] = useState(today)
-  const [chosen, setChosen] = useState<string | null>(null)
   const slots = useDeferSlots(block.id, date)
   const list = slots.data?.slots ?? []
   const length = blockMinutes(block) * 60_000
@@ -246,7 +272,7 @@ function PickBody({
   }
 
   function choose(startsAt: string | null) {
-    setChosen(startsAt)
+    onChosen(startsAt)
     onClearError()
     if (startsAt === null) {
       onPreview([])
@@ -273,8 +299,8 @@ function PickBody({
         minValue={parseDate(today)}
         onChange={(value) => {
           if (value === null) return
-          setDate(value.toString())
-          setChosen(null)
+          onDate(value.toString())
+          onChosen(null)
           onClearError()
           onPreview([])
         }}

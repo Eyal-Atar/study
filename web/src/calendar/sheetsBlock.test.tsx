@@ -213,6 +213,36 @@ describe('DeferSheet', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  // S29 Task 12: the spot was taken in the meantime. The old list and the old choice are gone: the slots
+  // are asked again, the new ones are shown, none of them is chosen, and the code's message stays.
+  it('after slot_busy the slots are asked again, the new list is shown and nothing is chosen', async () => {
+    const block = makeBlock()
+    const fresh = { ...SLOTS, slots: ['2026-11-16T13:00:00Z', '2026-11-16T13:30:00Z'] }
+    let posted = false
+    const { onPreview } = setupDefer(block, (f) => {
+      f.on(`GET /blocks/${block.id}/slots?date=${TODAY}`, () => (posted ? fresh : SLOTS))
+      f.on(`POST /blocks/${block.id}/defer`, () => {
+        posted = true
+        return problem(409, 'slot_busy')
+      })
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: en.calendar.sheets.defer.pick }))
+    const grid = await screen.findByRole('listbox', { name: en.calendar.sheets.defer.slots })
+    await user.click(within(grid).getByRole('option', { name: '14:15' }))
+    await user.click(await screen.findByRole('button', { name: en.calendar.sheets.defer.confirmAt('14:15') }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText(codeText('slot_busy'))).toBeInTheDocument()
+    const updated = await within(dialog).findByRole('option', { name: '15:00' })
+    expect(within(dialog).queryByRole('option', { name: '14:15' })).not.toBeInTheDocument()
+    expect(within(dialog).getAllByRole('option').filter((o) => o.getAttribute('aria-selected') === 'true')).toEqual([])
+    expect(updated).toHaveAttribute('aria-selected', 'false')
+    expect(within(dialog).queryByRole('button', { name: /^Defer to/ })).not.toBeInTheDocument()
+    expect(within(dialog).getByText(codeText('slot_busy'))).toBeInTheDocument()
+    // The preview of the old choice is cleared from the grid.
+    expect(onPreview).toHaveBeenLastCalledWith([])
+  })
+
   // S32 final review, M1: a refusal that comes after the sheet is gone is not silent, and closes nothing.
   it('a slot_busy answered after the sheet is gone is a toast, and onClose is not called', async () => {
     const block = makeBlock()
