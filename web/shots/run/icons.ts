@@ -16,9 +16,13 @@ const OUT = path.resolve(here, '../../public/icons')
 const ART = { width: 702, height: 654 }
 const BUST = { x: 0.307, y: 0.026, size: 0.389 }
 
-// The cut of the app icons: a square 60% of the drawing wide, centred on the head and starting at
-// the top edge: head, beard and shoulders. Wider than the bust, so the shoulders carry the icon.
-const WIDE_CUT = 0.6
+// The cut of the app icons: a square 52% of the drawing wide, centred on the head and starting at
+// the top edge: head, beard and shoulders. Wider than the bust, so the shoulders carry the icon,
+// and narrow enough that the hand with the gold ball (to the right, at 60%) stays out of the corner.
+const WIDE_CUT = 0.52
+// The maskable icon cuts wider, 60%: inside its 80% square a 52% cut would push the tip of the
+// beard out of the circle every mask keeps. The hand shows at its edge, outside that circle.
+const MASK_CUT = 0.6
 // The part of a maskable icon that every platform's mask keeps: the inner 80%.
 const MASK_SAFE = 0.8
 
@@ -30,7 +34,9 @@ interface Cut {
 }
 
 const headCentre = (BUST.x + BUST.size / 2) * ART.width
-const wideCut: Cut = { x: headCentre - (WIDE_CUT * ART.width) / 2, y: 0, side: WIDE_CUT * ART.width }
+// A square of the given width (a fraction of the drawing), centred on the head, from the top edge.
+const headCut = (width: number): Cut => ({ x: headCentre - (width * ART.width) / 2, y: 0, side: width * ART.width })
+const wideCut = headCut(WIDE_CUT)
 const bustCut: Cut = { x: BUST.x * ART.width, y: BUST.y * ART.height, side: BUST.size * ART.width }
 
 interface Icon {
@@ -47,7 +53,7 @@ const ICONS: Icon[] = [
   { file: 'icon-192.png', side: 192, cut: wideCut },
   { file: 'icon-512.png', side: 512, cut: wideCut },
   { file: 'apple-touch-icon-180.png', side: 180, cut: wideCut },
-  { file: 'maskable-512.png', side: 512, cut: wideCut, inset: MASK_SAFE },
+  { file: 'maskable-512.png', side: 512, cut: headCut(MASK_CUT), inset: MASK_SAFE },
   { file: 'badge-96.png', side: 96, cut: wideCut, silhouette: true },
   // At this size only a face reads, so the favicons take the bust itself.
   { file: 'favicon-32.png', side: 32, cut: bustCut },
