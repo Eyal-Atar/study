@@ -3,7 +3,7 @@ import { useLocation } from 'react-router'
 import { en } from '../i18n/en'
 import { Button } from '../ui/Button'
 import { ButtonLink } from '../ui/ButtonLink'
-import { Card } from '../ui/Card'
+import { Note } from '../ui/Note'
 import { NOTIFICATIONS_PATH, REMINDERS_LINK } from './paths'
 import { pushSupport } from './push'
 
@@ -40,22 +40,26 @@ export function InstallHint() {
   // The settings screen explains the same steps itself, so the card steps aside there (and the link
   // to it needs no click handler).
   if (!visible || onSettings) return null
+  // A quiet note (S29 decision 7), not a card: its title is a bold first line, not a heading, and its link is a
+  // secondary button, so it does not compete with the page's own primary action.
   return (
-    <Card role="region" title={en.notifications.installTitle} className="mb-section">
-      <p className="text-small">{en.notifications.installText}</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <ButtonLink to={REMINDERS_LINK} variant="primary">
-          {en.notifications.installHow}
-        </ButtonLink>
-        <Button
-          variant="quiet"
-          onPress={() => {
-            setVisible(false)
-          }}
-        >
-          {en.notifications.installDismiss}
-        </Button>
-      </div>
-    </Card>
+    <div data-install-hint="" className="mb-section">
+      <Note title={en.notifications.installTitle}>
+        <p>{en.notifications.installText}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <ButtonLink to={REMINDERS_LINK} variant="secondary">
+            {en.notifications.installHow}
+          </ButtonLink>
+          <Button
+            variant="quiet"
+            onPress={() => {
+              setVisible(false)
+            }}
+          >
+            {en.notifications.installDismiss}
+          </Button>
+        </div>
+      </Note>
+    </div>
   )
 }

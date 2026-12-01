@@ -26,7 +26,9 @@ export interface TodayTasksProps {
 
 // One block of the day (the .task of the prototype): the stripe of its exam, when it starts, its
 // name, and the check. The body and the check are two buttons side by side, never one inside the
-// other: the body opens the block's actions, the check marks it.
+// other: the body opens the block's actions, the check marks it. The body is named by what it shows
+// ("17:30 Integrals Practice, 1 hour"), with no aria-label of its own: a name that left out the time or
+// the kind would not hold the words on the button (S29 Task 3, WCAG 2.5.3).
 function TaskRow({
   block,
   tz,
@@ -51,7 +53,6 @@ function TaskRow({
     <li ref={rowRef} className="flex min-h-[54px] items-center overflow-hidden rounded-control bg-canvas pe-1">
       <span aria-hidden="true" className={cx('w-1 shrink-0 self-stretch', color.solid)} />
       <Button
-        aria-label={en.board.actionsLabel(name)}
         onPress={() => {
           onOpenBlock(block)
         }}
@@ -59,13 +60,14 @@ function TaskRow({
         className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 self-stretch py-2 ps-2.5 text-start outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-brand data-[focus-visible]:ring-inset"
       >
         <span className="w-[38px] shrink-0 text-small font-semibold tabular-nums">{formatTime(block.starts_at, tz)}</span>
+        {/* The spaces between the parts make the name read "17:30 Integrals Practice", not "17:30IntegralsPractice". */}{' '}
         <span className="flex min-w-0 flex-1 flex-col">
           <UserText
             truncate
             className={isDone ? 'text-ink-muted line-through' : 'font-semibold group-data-[hovered]:underline'}
           >
             {block.task_title}
-          </UserText>
+          </UserText>{' '}
           <span className="flex items-center gap-1 text-caption whitespace-nowrap text-ink-muted">
             <KindIcon aria-hidden="true" size={14} strokeWidth={ICON_STROKE} className={cx('shrink-0', color.text)} />
             {en.board.kinds[block.task_kind]}

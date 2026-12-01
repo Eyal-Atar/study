@@ -5,7 +5,7 @@ import { en } from '../i18n/en'
 import { examColor } from '../ui/examColor'
 import { StreakLeafIcon } from '../ui/icons'
 import { cx } from '../ui/styles'
-import { dayDots, weekdayLong, weekdayShort } from './days'
+import { dayDots, weekdayShort } from './days'
 
 export interface DayStripProps {
   days: string[]
@@ -68,7 +68,8 @@ export function DayStrip({ days, selected, today, blocks, streakDays, onSelect }
             tabIndex={isSelected ? 0 : -1}
             aria-pressed={isSelected}
             aria-current={date === today ? 'date' : undefined}
-            aria-label={en.calendar.side.stripDay(weekdayLong(date), Number(date.slice(8)), count)}
+            // The name starts with what the button shows, "Tue 24" (S29 Task 3: the label in the name, WCAG 2.5.3).
+            aria-label={en.calendar.side.stripDay(weekdayShort(date), Number(date.slice(8)), count)}
             onClick={() => {
               onSelect(date)
             }}
@@ -82,6 +83,7 @@ export function DayStrip({ days, selected, today, blocks, streakDays, onSelect }
           >
             <span aria-hidden="true" className="block">
               <span className={cx('block text-[12px]', !isSelected && 'text-ink-muted')}>{weekdayShort(date)}</span>
+              {/* A space between the two lines, so the text reads "Tue 24" and not "Tue24". */}{' '}
               <span className="block text-[16px] font-semibold tabular-nums">{Number(date.slice(8))}</span>
               <span className="mt-0.5 flex h-3 items-center justify-center gap-[3px]">
                 {leaf ? (

@@ -15,6 +15,8 @@ export const enCommitments = {
     label: 'Your week. Mark the hours you’re busy.',
     cell: (weekday: string, time: string) => `${weekday} ${time}`,
     cellSaved: (weekday: string, time: string) => `${weekday} ${time}, saved`,
+    // The corner above the column of hours, for a screen reader only.
+    hourColumn: 'Hour',
   },
   // The dialog that adds or edits one group of busy times (CommitmentDialog).
   dialog: {

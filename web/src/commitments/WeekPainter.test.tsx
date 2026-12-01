@@ -58,7 +58,9 @@ describe('WeekPainter', () => {
     const grid = screen.getByRole('grid', { name: t.label })
     const rows = within(grid).getAllByRole('row')
     expect(rows).toHaveLength(1 + 15)
-    expect(within(rows[0] as HTMLElement).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['', ...en.commitments.weekdayShort])
+    expect(within(rows[0] as HTMLElement).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([t.hourColumn, ...en.commitments.weekdayShort])
+    // S29 Task 3: the corner heads the column of hours for a screen reader only (axe empty-table-header).
+    expect(within(rows[0] as HTMLElement).getByText(t.hourColumn)).toHaveClass('sr-only')
     expect(within(rows[1] as HTMLElement).getAllByRole('gridcell')).toHaveLength(7)
     expect(cell(0, 8)).toHaveAttribute('aria-pressed', 'false')
     expect(cell(6, 22)).toBeInTheDocument()

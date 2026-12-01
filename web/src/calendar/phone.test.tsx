@@ -86,7 +86,10 @@ describe('DayStrip', () => {
   it('names a day by weekday, date and block count; only the selected one is in the tab order', () => {
     setup()
     const buttons = group().getAllByRole('button')
-    expect(buttons[2]).toHaveAccessibleName(en.calendar.side.stripDay('Tuesday', 24, 3))
+    // S29 Task 3: the name starts with what the button shows, the short weekday and the date, so a voice command
+    // that says what is on the screen finds it (WCAG 2.5.3, axe label-content-name-mismatch).
+    expect(buttons[2]).toHaveAccessibleName(en.calendar.side.stripDay('Tue', 24, 3))
+    expect(buttons[2]?.textContent.startsWith('Tue 24')).toBe(true)
     expect(buttons.map((b) => b.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1, -1])
   })
 

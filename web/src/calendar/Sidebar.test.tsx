@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { blockName } from '../board/blockName'
+import { blockMinutes, durationText, formatTime } from '../board/time'
 import type { Block, Plan, Today } from '../board/types'
 import { en } from '../i18n/en'
 import { examColor } from '../ui/examColor'
@@ -93,6 +94,11 @@ function setup({
   const handlers = { onFreeTime: vi.fn(), onMarkBusy: vi.fn(), onDefer: vi.fn(), onOpenBlock: vi.fn() }
   const view = renderBoard(<Sidebar todayData={today} ahead={plan} exams={exams} tz={TZ} moment={moment} now={now} {...handlers} />, { api: fake.api })
   return { fake, ...handlers, ...view }
+}
+
+// What a row of TodayTasks shows, which is its name.
+function rowName(block: Block): string {
+  return `${formatTime(block.starts_at, TZ)} ${block.task_title} ${en.board.kinds[block.task_kind]}${en.calendar.side.joiner}${durationText(blockMinutes(block))}`
 }
 
 describe('Sidebar: Archi and the card he stands on', () => {
@@ -295,8 +301,17 @@ describe('Sidebar: the day', () => {
       expect(fake.calls('POST', `/blocks/${LATER.id}/complete`)).toHaveLength(1)
     })
     expect(onOpenBlock).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: en.board.actionsLabel(name) }))
+    await userEvent.click(screen.getByRole('button', { name: rowName(LATER) }))
     expect(onOpenBlock).toHaveBeenCalledWith(LATER)
+  })
+
+  // S29 Task 3: the name is what the row shows, in one piece, so a voice command that says it finds the row (WCAG
+  // 2.5.3, axe label-content-name-mismatch); the parts are apart ("17:30 Integrals", not "17:30Integrals").
+  it('TodayTasks: a row is named by what it shows: the time, the task, its kind and its length', () => {
+    const fake = createFakeApi().on('GET /me', makeMe())
+    renderBoard(<TodayTasks blocks={[LATER]} tz={TZ} onOpenBlock={vi.fn()} />, { api: fake.api })
+    const row = screen.getByRole('button', { name: rowName(LATER) })
+    expect(row.textContent).toBe(rowName(LATER))
   })
 
   // The sidebar no longer lists a done block (S58), but the phone's list of the whole day does.

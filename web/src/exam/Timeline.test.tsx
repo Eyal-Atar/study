@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { en } from '../i18n/en'
@@ -128,12 +129,18 @@ describe('Timeline', () => {
     expect(screen.getAllByRole('region', { name: t.title })[0]).toHaveClass('rounded-card', 'border', 'border-line', 'bg-surface')
   })
 
-  it('the scrolling box is a named, focusable region so the keyboard can scroll it', () => {
+  // S29 Task 3: the box is a group with a name of its own, so the page has one region "Until the exam" (the card) and
+  // not two (axe landmark-unique).
+  it('the scrolling box is a named, focusable group so the keyboard can scroll it', async () => {
+    const user = userEvent.setup()
     show()
     const box = screen.getByRole('list', { name: t.listLabel }).parentElement
-    const regions = screen.getAllByRole('region', { name: t.title })
-    expect(regions).toContain(box)
+    const group = screen.getByRole('group', { name: 'Days until the exam, scrollable' })
+    expect(group).toBe(box)
+    expect(screen.getAllByRole('region', { name: t.title })).toHaveLength(1)
     expect(box).toHaveAttribute('tabindex', '0')
+    await user.tab()
+    expect(group).toHaveFocus()
     // The ring is drawn by the frame around the box (the fade masks the box itself, S58).
     expect(box?.parentElement?.className).toContain('has-[:focus-visible]:ring-2')
     expect(box?.parentElement?.className).toContain('has-[:focus-visible]:ring-brand')

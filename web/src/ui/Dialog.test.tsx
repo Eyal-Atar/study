@@ -70,6 +70,12 @@ describe('Dialog', () => {
     expect(dialog).toHaveTextContent('Content')
   })
 
+  // S29 Task 3: the title is the top of what the dialog shows, under the page's h1; headings inside its content are h3.
+  it('titles the dialog with a level-2 heading', () => {
+    setup()
+    expect(screen.getByRole('heading', { level: 2, name: 'Delete the exam' })).toBeInTheDocument()
+  })
+
   it('has no description link when there is no description', () => {
     setup({ description: undefined })
     expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-describedby')

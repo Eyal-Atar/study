@@ -81,8 +81,7 @@ export function ExamPage() {
   if (exams.isPending) {
     return (
       <Frame>
-        <LoadingState shape="card" />
-        <LoadingState shape="list" />
+        <LoadingState shape="card-list" />
       </Frame>
     )
   }

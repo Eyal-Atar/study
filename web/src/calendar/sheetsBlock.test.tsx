@@ -269,8 +269,12 @@ describe('DeferSheet', () => {
     })
     const user = userEvent.setup()
     const skip = await screen.findByRole('button', { name: en.calendar.sheets.defer.skip })
-    // Inside the button, as in the prototype (s3-02), and its description.
-    expect(within(skip).getByText(en.calendar.sheets.actions.skipHint)).toBeInTheDocument()
+    // On the button, as in the prototype (s3-02), and its description. Drawn over the button and not inside it
+    // (S29 Task 3): the button's own visible text would be more than its name (axe label-content-name-mismatch).
+    const frame = skip.closest<HTMLElement>('[data-skip-button]')
+    if (frame === null) throw new Error('no Skip frame')
+    expect(within(frame).getByText(en.calendar.sheets.actions.skipHint)).toBeInTheDocument()
+    expect(within(skip).queryByText(en.calendar.sheets.actions.skipHint)).not.toBeInTheDocument()
     expect(skip).toHaveAccessibleDescription(en.calendar.sheets.actions.skipHint)
     await user.click(skip)
     await waitFor(() => {
@@ -538,11 +542,22 @@ describe('BlockActionsSheet, focus', () => {
       expect(group('outcome').getByRole('button', { name: en.board.completeLabel(name) })).toBeInTheDocument()
       expect(group('outcome').getByRole('button', { name: en.board.deferLabel(name) })).toBeInTheDocument()
       for (const label of [en.move.moveLabel(name), en.board.pinLabel(name), en.review.skipLabel(name)]) {
-        const row = group('change').getByRole('button', { name: label })
+        const row = group('change').getByRole('button', { name: label }).closest('[data-action-row]')
         // A row, not a button: no border of a secondary button, an icon before its label.
         expect(row).not.toHaveClass('border')
-        expect(row.querySelector('svg')).not.toBeNull()
+        expect(row?.querySelector('svg')).not.toBeNull()
       }
+    })
+
+    // S29 Task 3: each group is a named group, so a screen reader hears where it is among the actions.
+    it('each group is a group named for what it holds', async () => {
+      freeze(BEFORE)
+      setupActions(makeBlock(), { now: BEFORE })
+      await screen.findByRole('dialog')
+      const a = en.calendar.sheets.actions
+      expect(screen.getByRole('group', { name: a.groupNow })).toHaveAttribute('data-action-group', 'now')
+      expect(screen.getByRole('group', { name: a.groupOutcome })).toHaveAttribute('data-action-group', 'outcome')
+      expect(screen.getByRole('group', { name: a.groupChange })).toHaveAttribute('data-action-group', 'change')
     })
 
     it('Done and Defer sit side by side in two columns', async () => {
@@ -559,10 +574,16 @@ describe('BlockActionsSheet, focus', () => {
       setupActions(block, { now: BEFORE })
       await screen.findByRole('dialog')
       const skip = screen.getByRole('button', { name: en.review.skipLabel(blockName(block)) })
-      expect(within(skip).getByText(en.calendar.sheets.actions.skipHint)).toBeInTheDocument()
+      // The hint is in the row but beside the button, not in it: the button's visible text is its label alone, so the
+      // label is inside the name (S29 Task 3, axe label-content-name-mismatch). The whole row still presses it.
+      const row = skip.closest<HTMLElement>('[data-action-row]')
+      if (row === null) throw new Error('no Skip row')
+      expect(within(row).getByText(en.calendar.sheets.actions.skipHint)).toBeInTheDocument()
+      expect(within(skip).queryByText(en.calendar.sheets.actions.skipHint)).not.toBeInTheDocument()
+      expect(within(row).getByText(en.review.skip)).toBeInTheDocument()
       // The aria-label is the name, so the hint reaches a screen reader as the description.
       expect(skip).toHaveAccessibleDescription(en.calendar.sheets.actions.skipHint)
-      expect(skip).toHaveClass('text-danger')
+      expect(row).toHaveClass('text-danger')
     })
 
     it('a block of tomorrow: Done is the primary of the first group, Defer alone in the second, no Start now', async () => {

@@ -117,6 +117,20 @@ describe('ActionCard', () => {
     expect(button).toHaveAccessibleDescription('I look for free hours.')
   })
 
+  // S29 Task 3: the title and the description are drawn beside the button, which covers the whole card, so the button
+  // has no visible text of its own that its name leaves out (axe label-content-name-mismatch).
+  it('the button covers the card and holds none of its visible text', () => {
+    render(<ActionCard icon={CheckMarkIcon} title="Find a time" description="I look for free hours." onPress={vi.fn()} />)
+    const button = screen.getByRole('button', { name: 'Find a time' })
+    const card = button.closest<HTMLElement>('[data-action-card]')
+    if (card === null) throw new Error('no card')
+    expect(button).toHaveClass('absolute', 'inset-0')
+    expect(button).not.toHaveTextContent('Find a time')
+    expect(button).not.toHaveTextContent('I look for free hours.')
+    expect(card).toHaveTextContent('Find a time')
+    expect(card).toHaveTextContent('I look for free hours.')
+  })
+
   it('calls onPress', async () => {
     const user = userEvent.setup()
     const onPress = vi.fn()

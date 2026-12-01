@@ -136,12 +136,13 @@ describe('AppShell', () => {
     expect(banner.getByText(en.appName)).toBeInTheDocument()
     // The logo of the mockup (S31 decision 29): Archie's joy as a 34px avatar, decoration beside
     // the name, and the name in the display font.
-    const logo = screen.getByText(en.appName).parentElement
+    // In the banner: while GET /me loads, the gate's own h1 for screen readers is the name too (S29 Task 3).
+    const logo = banner.getByText(en.appName).parentElement
     const archie = logo?.querySelector('[data-size="avatar"]')
     expect(archie).toHaveAttribute('data-mood', 'joy')
     expect(archie).toHaveClass('size-[34px]')
     expect(archie?.querySelector('img')).toHaveAttribute('alt', '')
-    expect(screen.getByText(en.appName)).toHaveClass('font-display', 'font-bold')
+    expect(banner.getByText(en.appName)).toHaveClass('font-display', 'font-bold')
     expect(await banner.findByRole('button', { name: en.shell.profile })).toBeInTheDocument()
     expect(await banner.findByRole('link', { name: en.shell.progressChip(5, 3) })).toHaveAttribute('href', '/progress')
   })
@@ -232,7 +233,8 @@ describe('AppShell', () => {
       .on('GET /exams/e1/materials', [])
       .on('GET /progress', makeProgress()).api
     renderRoute('/onboarding/exams', { auth, api })
-    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    // The step's own h1, not the gate's while GET /me loads (S29 Task 3).
+    expect(await screen.findByRole('heading', { level: 1, name: en.onboardingExams.title })).toBeInTheDocument()
     expect(screen.queryByRole('banner')).not.toBeInTheDocument()
     expect(screen.queryByText(en.appName)).not.toBeInTheDocument()
     expect(document.querySelector('header')).toBeNull()
@@ -240,8 +242,7 @@ describe('AppShell', () => {
 
   it('the calendar has the banner with the logo', async () => {
     open('/calendar')
-    expect(await screen.findByRole('banner')).toBeInTheDocument()
-    expect(screen.getByText(en.appName)).toBeInTheDocument()
+    expect(within(await screen.findByRole('banner')).getByText(en.appName)).toBeInTheDocument()
   })
 
   it('during the onboarding there is no navigation, no progress chip and no profile menu', async () => {

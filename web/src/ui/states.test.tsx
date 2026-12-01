@@ -63,6 +63,17 @@ describe('LoadingState', () => {
     expect(status.textContent).toBe(en.common.loading)
   })
 
+  // S29 Task 3: a card over a list, one status, so a screen reader hears "Loading…" once (the exam page).
+  it.each([2, 4])('the card-list shape is one card over %d list rows, in one status', (rows) => {
+    render(<LoadingState shape="card-list" rows={rows} />)
+    const statuses = screen.getAllByRole('status')
+    expect(statuses).toHaveLength(1)
+    const status = statuses[0] as HTMLElement
+    expect(status.querySelectorAll('[data-skeleton-card]')).toHaveLength(1)
+    expect(skeletonRows(status)).toHaveLength(rows)
+    expect(status.textContent).toBe(en.common.loading)
+  })
+
   it('takes another label', () => {
     render(<LoadingState label="Saving…" />)
     expect(screen.getByRole('status')).toHaveTextContent('Saving…')
@@ -74,7 +85,7 @@ describe('LoadingState without a network (S38)', () => {
     onlineManager.setOnline(true)
   })
 
-  it.each(['list', 'card', 'text'] as const)('in place of the %s skeleton it says the data is not saved on the device', (shape) => {
+  it.each(['list', 'card', 'text', 'card-list'] as const)('in place of the %s skeleton it says the data is not saved on the device', (shape) => {
     onlineManager.setOnline(false)
     render(<LoadingState shape={shape} rows={4} label="Saving…" />)
 

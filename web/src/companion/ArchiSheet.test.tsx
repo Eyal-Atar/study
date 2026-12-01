@@ -61,8 +61,8 @@ describe('ArchiSheet: home on the free tier', () => {
     expect(row).not.toHaveAttribute('role')
     expect(row).not.toHaveAttribute('tabindex')
     expect(row.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-    // The last thing in the body, after the three cards.
-    expect(row.previousElementSibling).toBe(card(en.calendar.side.freeTime))
+    // The last thing in the body, after the three cards (each card is a frame around its button, S29 Task 3).
+    expect(row.previousElementSibling).toBe(card(en.calendar.side.freeTime).closest('[data-action-card]'))
     expect(afterX()).toHaveLength(3)
   })
 

@@ -242,7 +242,7 @@ export function BlockActionsSheet({ block, tz, today, now, onClose, onDefer }: B
   if (first !== null) {
     groups.push([
       'now',
-      <div data-action-group="now" className="flex flex-col gap-2">
+      <div data-action-group="now" role="group" aria-label={en.calendar.sheets.actions.groupNow} className="flex flex-col gap-2">
         {first}
       </div>,
     ])
@@ -250,7 +250,11 @@ export function BlockActionsSheet({ block, tz, today, now, onClose, onDefer }: B
   if (outcome.length > 0) {
     groups.push([
       'outcome',
-      <div data-action-group="outcome" className={outcome.length > 1 ? 'grid grid-cols-2 gap-2' : 'flex flex-col'}>
+      <div
+        data-action-group="outcome"
+        role="group"
+        aria-label={en.calendar.sheets.actions.groupOutcome}
+        className={outcome.length > 1 ? 'grid grid-cols-2 gap-2' : 'flex flex-col'}>
         {outcome}
       </div>,
     ])
@@ -258,7 +262,7 @@ export function BlockActionsSheet({ block, tz, today, now, onClose, onDefer }: B
   if (change.length > 0) {
     groups.push([
       'change',
-      <div data-action-group="change" className="-mx-3 flex flex-col">
+      <div data-action-group="change" role="group" aria-label={en.calendar.sheets.actions.groupChange} className="-mx-3 flex flex-col">
         {change}
       </div>,
     ])
@@ -306,25 +310,25 @@ interface ActionRowProps extends Omit<AriaButtonProps, 'children' | 'className'>
 
 // A change to the block as a quiet row (C3, S58): the full 44px, an icon and a body-size label, no
 // border; the soft fill only under the pointer. Disabled, the row is muted like a disabled button.
+// The button is laid over the whole row and holds no visible text (S29 Task 3): the icon, the label and the
+// hint are drawn beside it, hidden from assistive technology. Its aria-label is the name and the hint its
+// description; inside the button the hint would be visible text that the name leaves out (axe
+// label-content-name-mismatch). The row takes the hover, pressed and disabled looks from the button.
 function ActionRow({ icon: Icon, children, hint, danger = false, ...props }: ActionRowProps) {
-  // The row's aria-label is its name, and a button's content is presentational, so the hint is
-  // only heard as the description it points to.
   const hintId = useId()
   return (
-    <AriaButton
-      {...props}
-      aria-describedby={hint === undefined ? undefined : hintId}
+    <div
+      data-action-row=""
       className={cx(
-        'flex min-h-touch w-full cursor-pointer items-center gap-3 rounded-button px-3 py-2 text-start text-body transition-colors duration-(--duration-fast)',
-        FOCUS_RING,
+        'relative flex min-h-touch w-full items-center gap-3 rounded-button px-3 py-2 text-start text-body transition-colors duration-(--duration-fast)',
         danger
-          ? 'text-danger data-[hovered]:bg-danger-soft data-[pressed]:bg-danger-soft'
-          : 'text-ink data-[hovered]:bg-surface-muted data-[pressed]:bg-surface-muted',
-        'data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent data-[disabled]:text-ink-muted',
+          ? 'text-danger has-[[data-hovered]]:bg-danger-soft has-[[data-pressed]]:bg-danger-soft'
+          : 'text-ink has-[[data-hovered]]:bg-surface-muted has-[[data-pressed]]:bg-surface-muted',
+        'has-[[data-disabled]]:bg-transparent has-[[data-disabled]]:text-ink-muted',
       )}
     >
       <Icon aria-hidden="true" size={20} strokeWidth={ICON_STROKE} className="shrink-0" />
-      <span className="flex min-w-0 flex-col">
+      <span aria-hidden="true" className="flex min-w-0 flex-col">
         <span>{children}</span>
         {hint === undefined ? null : (
           <span id={hintId} className="text-small text-ink-muted">
@@ -332,6 +336,11 @@ function ActionRow({ icon: Icon, children, hint, danger = false, ...props }: Act
           </span>
         )}
       </span>
-    </AriaButton>
+      <AriaButton
+        {...props}
+        aria-describedby={hint === undefined ? undefined : hintId}
+        className={cx('absolute inset-0 cursor-pointer rounded-button data-[disabled]:cursor-not-allowed', FOCUS_RING)}
+      />
+    </div>
   )
 }

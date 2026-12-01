@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { errorMessage } from '../api/client'
+import { en } from '../i18n/en'
 import { useMe, useUserId } from '../api/me'
 import { rememberedJob } from '../onboarding/activeJob'
 import { STEP_PATHS } from '../onboarding/steps'
@@ -24,16 +25,28 @@ export function OnboardingGate() {
   const userId = useUserId()
   const { pathname, search } = useLocation()
 
-  // The gate is part of the shell: every screen waits behind it, in the shape of a screen.
-  if (me.isPending) return <LoadingState shape="card" />
+  // The gate is part of the shell: every screen waits behind it, in the shape of a screen. While it
+  // waits no screen and so no h1 is there, so it gives the page one of its own, for screen readers
+  // only (S29 Task 3): the product's name, since which screen comes is not known yet.
+  if (me.isPending) {
+    return (
+      <>
+        <h1 className="sr-only">{en.appName}</h1>
+        <LoadingState shape="card" />
+      </>
+    )
+  }
   if (me.isError) {
     return (
-      <ErrorState
-        message={errorMessage(me.error)}
-        onRetry={() => {
-          void me.refetch()
-        }}
-      />
+      <>
+        <h1 className="sr-only">{en.appName}</h1>
+        <ErrorState
+          message={errorMessage(me.error)}
+          onRetry={() => {
+            void me.refetch()
+          }}
+        />
+      </>
     )
   }
 

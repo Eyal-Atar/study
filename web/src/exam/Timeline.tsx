@@ -213,8 +213,10 @@ export function Timeline({
             ref={scrollRef}
             data-scroll-cue=""
             data-more-after={moreAfter ? '' : undefined}
-            role="region"
-            aria-labelledby={titleId}
+            // A group with its own name and not a second region named by the card's heading: the card is the
+            // region "Until the exam", and two landmarks with one name cannot be told apart (S29 Task 3).
+            role="group"
+            aria-label={t.scrollLabel}
             tabIndex={0}
             onScroll={onScroll}
             className="snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-control outline-none"

@@ -289,6 +289,9 @@ export function LoadingSection() {
       <Example caption={t.loading.text}>
         <LoadingState shape="text" rows={4} />
       </Example>
+      <Example caption={t.loading.cardList}>
+        <LoadingState shape="card-list" rows={2} />
+      </Example>
     </Section>
   )
 }

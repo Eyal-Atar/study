@@ -378,7 +378,6 @@ export const en = {
     deferLabel: (title: string) => `Defer: ${isolate(title)}`,
     pinLabel: (title: string) => `Lock: ${isolate(title)}`,
     unpinLabel: (title: string) => `Unlock: ${isolate(title)}`,
-    actionsLabel: (title: string) => `Actions: ${isolate(title)}`,
     completed: 'Marked as done',
     uncompleted: 'Marked as not done',
     // S18: what the "done" toast adds from S19's progress, joined to the text above with ". ".
@@ -518,6 +517,8 @@ export const en = {
     timeline: {
       title: 'Until the exam',
       listLabel: 'The days until the exam',
+      // The box that scrolls the days sideways: the keyboard reaches it with Tab.
+      scrollLabel: 'Days until the exam, scrollable',
       // "Tue, 17 Nov": the short weekday, then dayMonth. Used in the aria-label of a timeline column; the visible column shows the two as separate lines.
       day: (weekday: string, dayMonth: string) => `${weekday}, ${dayMonth}`,
       planned: (minutes: number) => (minutes === 0 ? 'No study planned' : `${plural(minutes, 'minute', 'minutes')} planned`),

@@ -5,6 +5,10 @@ export const enCalendarSheets = {
   actions: {
     title: 'What would you like to do with this block?',
     skipHint: 'The task leaves your plan.',
+    // The names of the sheet's three groups of actions, for a screen reader.
+    groupNow: 'Start',
+    groupOutcome: 'How it went',
+    groupChange: 'Change this block',
   },
   defer: {
     title: 'Where should I move this block?',

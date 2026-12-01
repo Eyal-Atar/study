@@ -78,6 +78,17 @@ describe('the components page (dev only)', { timeout: 15_000 }, () => {
     },
   )
 
+  // S29 Task 3: the shape of the exam page, a card over a list in one status.
+  it('the LoadingState section shows the card-list shape', async () => {
+    await open()
+    const example = within(region('loading')).getByText(devText.loading.cardList).parentElement
+    if (example === null) throw new Error('no example')
+    const both = within(example)
+      .getAllByRole('status')
+      .filter((status) => status.querySelector('[data-skeleton-card]') !== null && status.querySelector('[data-skeleton-row]') !== null)
+    expect(both).toHaveLength(1)
+  })
+
   it('the open-dialog button shows a dialog', async () => {
     const user = userEvent.setup()
     await open()

@@ -117,6 +117,9 @@ describe('OnboardingGate', () => {
     expect(await screen.findByRole('banner')).toBeInTheDocument()
     // The gate's own status, in main. The shell has one more outside it: the offline announcer (S38).
     expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent(en.common.loading)
+    // S29 Task 3: the screen behind the gate is not there yet, so the gate gives the page its h1 (axe page-has-heading-one).
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1, name: en.appName })).toHaveClass('sr-only')
     expect(router.state.location.pathname).toBe('/today')
   })
 
@@ -128,9 +131,12 @@ describe('OnboardingGate', () => {
     const { router } = open(fake, '/today')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(codeText('database_unavailable'))
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1, name: en.appName })).toBeInTheDocument()
     fail = false
     await user.click(screen.getByRole('button', { name: en.common.retry }))
     expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/calendar')
+    expect(screen.queryByRole('heading', { level: 1, name: en.appName })).not.toBeInTheDocument()
   })
 })

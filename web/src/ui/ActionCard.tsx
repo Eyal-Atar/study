@@ -20,28 +20,27 @@ export interface ActionCardProps {
 // semibold title, an optional line under it, and a chevron at the end. aria-labelledby (the title) overrides
 // the content as the name, so while pending it also lists the sr-only loading span: that is what makes a
 // screen reader say it is loading.
+// The button is laid over the whole card and holds no visible text (S29 Task 3): what the card shows is drawn
+// beside it, hidden from assistive technology, and reaches it as the button's name (the title) and description.
+// Inside the button the description would be visible text that the name leaves out (axe
+// label-content-name-mismatch). The card takes the hover and disabled fills from the button (has-[...]), since
+// the button lies on top and a fill of its own would cover the text.
 export function ActionCard({ icon: Icon, title, description, onPress, isDisabled, isPending, autoFocus }: ActionCardProps) {
   const titleId = useId()
   const descriptionId = useId()
   const loadingId = useId()
   return (
-    <Button
-      onPress={onPress}
-      isDisabled={isDisabled ?? false}
-      isPending={isPending ?? false}
-      autoFocus={autoFocus ?? false}
-      aria-labelledby={isPending ? `${titleId} ${loadingId}` : titleId}
-      aria-describedby={description === undefined ? undefined : descriptionId}
+    <div
+      data-action-card=""
       className={cx(
-        'flex min-h-touch w-full cursor-pointer items-center gap-3 rounded-control border border-line bg-field p-3 text-start',
-        'data-[hovered]:bg-surface-muted data-[disabled]:cursor-not-allowed data-[disabled]:bg-surface-muted data-[disabled]:text-ink-muted data-[pending]:cursor-progress',
-        FOCUS_RING,
+        'relative flex min-h-touch w-full items-center gap-3 rounded-control border border-line bg-field p-3 text-start',
+        'has-[[data-hovered]]:bg-surface-muted has-[[data-disabled]]:bg-surface-muted has-[[data-disabled]]:text-ink-muted',
       )}
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-surface-muted">
-        <Icon aria-hidden="true" size={20} strokeWidth={ICON_STROKE} />
+      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-control bg-surface-muted">
+        <Icon size={20} strokeWidth={ICON_STROKE} />
       </span>
-      <span className="flex min-w-0 flex-col">
+      <span aria-hidden="true" className="flex min-w-0 flex-col">
         <span id={titleId} className="font-semibold">{title}</span>
         {description === undefined ? null : (
           <span id={descriptionId} className="text-small text-ink-muted">
@@ -49,10 +48,23 @@ export function ActionCard({ icon: Icon, title, description, onPress, isDisabled
           </span>
         )}
       </span>
-      {isPending ? <span id={loadingId} className="sr-only">
-          {en.common.loading}
-        </span> : null}
       <ChevronRight aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className="ms-auto shrink-0 text-ink-muted" />
-    </Button>
+      <Button
+        onPress={onPress}
+        isDisabled={isDisabled ?? false}
+        isPending={isPending ?? false}
+        autoFocus={autoFocus ?? false}
+        aria-labelledby={isPending ? `${titleId} ${loadingId}` : titleId}
+        aria-describedby={description === undefined ? undefined : descriptionId}
+        className={cx(
+          'absolute inset-0 cursor-pointer rounded-control data-[disabled]:cursor-not-allowed data-[pending]:cursor-progress',
+          FOCUS_RING,
+        )}
+      >
+        {isPending ? <span id={loadingId} className="sr-only">
+            {en.common.loading}
+          </span> : null}
+      </Button>
+    </div>
   )
 }

@@ -357,6 +357,7 @@ export const devText = {
     list: 'As a list',
     card: 'As a card',
     text: 'As text',
+    cardList: 'As a card over a list, in one status (the exam page)',
   },
   empty: {
     full: 'With an icon, a description and an action',

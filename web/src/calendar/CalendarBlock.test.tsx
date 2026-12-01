@@ -90,15 +90,19 @@ describe('CalendarBlock', () => {
     expect(title.textContent).toBe(TITLE)
   })
 
-  it('is a control named by the function of the texts', () => {
+  it('is a focusable group named by the function of the texts', () => {
     const block = makeBlock({ task_title: TITLE })
     const { el } = setup(block)
-    expect(el).toHaveAttribute('role', 'button')
+    // S29 Task 3: a group and not a button, since it holds a button (the check): the children of a button are
+    // presentational, so a check inside one is a control in a control (axe nested-interactive). Enter and Space
+    // still open it, and its description says so.
+    expect(el).toHaveAttribute('role', 'group')
     expect(el).toHaveAttribute('tabindex', '0')
     expect(el).toHaveAttribute('aria-label', labelOf(block, null))
     expect(el).toHaveAttribute('aria-describedby')
-    // A div and not a button: the check inside it is a button.
     expect(el.tagName.toLowerCase()).toBe('div')
+    const check = within(el).getByRole('button', { name: en.board.completeLabel(blockName(block)) })
+    expect(check.parentElement?.closest('button, [role="button"]')).toBeNull()
   })
 
   it('changes colour and shadow with a transition that reduced motion removes', () => {

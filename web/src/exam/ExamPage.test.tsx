@@ -80,7 +80,11 @@ describe('ExamPage', () => {
     openRoute(fake, '/exams/e1')
     expect(await screen.findByRole('heading', { level: 1, name: t.title })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: t.backToList })).toHaveAttribute('href', '/exams')
-    expect(screen.getAllByRole('status').length).toBeGreaterThan(0)
+    // One status, a card over the list (S29 Task 3): "Loading…" is heard once, not twice.
+    const statuses = screen.getAllByRole('status').filter((el) => el.textContent === en.common.loading)
+    expect(statuses).toHaveLength(1)
+    expect(statuses[0]?.querySelector('[data-skeleton-card]')).not.toBeNull()
+    expect(statuses[0]?.querySelector('[data-skeleton-row]')).not.toBeNull()
     answer([EXAM])
     const heading = await screen.findByRole('heading', { level: 1, name: EXAM.name })
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)

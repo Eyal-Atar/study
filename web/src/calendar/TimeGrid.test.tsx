@@ -244,6 +244,16 @@ describe('TimeGrid', () => {
     expect(screen.getAllByText(en.calendar.grid.instructions)).toHaveLength(1)
   })
 
+  // S29 Task 3: the title and the hours are two lines with a space between them, so the button's text reads "Work
+  // 09:00–11:00" and not "Work09:00–11:00", and its name holds that text in one piece.
+  it('busy time reads its title and its hours apart', () => {
+    const item = makeBusy({ starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T12:00:00Z' })
+    setup({ busy: [item] })
+    const range = formatRange(item, TZ)
+    const button = within(column('2026-11-24')).getByRole('button', { name: en.calendar.grid.busyLabel('Work', range) })
+    expect(button.textContent).toBe(`Work ${range}`)
+  })
+
   it('busy time without a title is called Busy, and opens', async () => {
     const user = userEvent.setup()
     const item = makeBusy({ source: 'event', kind: null, title: null, starts_at: '2026-11-24T12:00:00Z', ends_at: '2026-11-24T14:00:00Z' })

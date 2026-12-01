@@ -53,9 +53,9 @@ describe('enCalendar: counts', () => {
     ['sheets.busy.savedUnplaced', sheets.busy.savedUnplaced(2), 'I marked it as busy, but 2 tasks didn’t fit anywhere else.'],
     ['side.peekLeft', side.peekLeft(0, ''), 'All done for today'],
     ['side.peekLeft', side.peekLeft(3, '2.5 hours'), '3 left, 2.5 hours'],
-    ['side.stripDay', side.stripDay('Sunday', 22, 0), 'Sunday 22, no blocks'],
-    ['side.stripDay', side.stripDay('Sunday', 22, 1), 'Sunday 22, 1 block'],
-    ['side.stripDay', side.stripDay('Sunday', 22, 3), 'Sunday 22, 3 blocks'],
+    ['side.stripDay', side.stripDay('Sun', 22, 0), 'Sun 22, no blocks'],
+    ['side.stripDay', side.stripDay('Sun', 22, 1), 'Sun 22, 1 block'],
+    ['side.stripDay', side.stripDay('Sun', 22, 3), 'Sun 22, 3 blocks'],
     ['side.banner.report', side.banner.report(1), 'One task didn’t fit before the exam.'],
     ['side.banner.report', side.banner.report(2), '2 tasks didn’t fit before their exams.'],
     ['side.banner.split.action', split.action(3, 30, true), 'Split into 3×30m'],
@@ -127,6 +127,13 @@ describe('enCalendar: user content in a sentence', () => {
     expect(grid.blockLabel('Integrals', '09:00–10:30', 'Algebra', 'Practice', null, false)).toBe(
       `${isolate('Integrals')}, 09:00–10:30, ${isolate('Algebra')}, Practice`,
     )
+  })
+})
+
+// S29 Task 3: a name starts with, or holds in one piece, the words its button shows (axe label-content-name-mismatch).
+describe('enCalendar: busy time is named from what its button shows', () => {
+  it('busy time with no title shows "Busy", and its name starts with it', () => {
+    expect(grid.busyLabelUntitled('09:00–10:30')).toBe(`${grid.busyUntitled}, 09:00–10:30`)
   })
 })
 

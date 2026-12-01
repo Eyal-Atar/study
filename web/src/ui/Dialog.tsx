@@ -124,8 +124,11 @@ export function Dialog({
             // Same width and negative margins as the close button, so the centre is the sheet's centre.
             <span aria-hidden="true" data-title-spacer="" className="size-11 shrink-0 -ms-2 -mt-2" />
           ) : null}
+          {/* Level 2, said here and not left to React Aria's slot: the dialog's title sits under the page's h1, and
+              headings inside its content are h3. */}
           <Heading
             slot="title"
+            level={2}
             className={cx('min-w-0 break-words text-title font-semibold text-ink', titleAlign === 'center' && 'flex-1 text-center')}
           >
             {title}

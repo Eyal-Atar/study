@@ -106,7 +106,6 @@ describe('en: user content in a sentence', () => {
     ['board.completeLabel', en.board.completeLabel(NAME), `Done: ${ISOLATED}`],
     ['board.deferLabel', en.board.deferLabel(NAME), `Defer: ${ISOLATED}`],
     ['board.pinLabel', en.board.pinLabel(NAME), `Lock: ${ISOLATED}`],
-    ['board.actionsLabel', en.board.actionsLabel(NAME), `Actions: ${ISOLATED}`],
     ['board.partName', en.board.partName(NAME, 'Part 1 of 2'), `${ISOLATED} (Part 1 of 2)`],
     ['report.shortfall', en.report.shortfall(NAME, '2 hours', null).slice(0, 40), `I’m 2 hours short for ${ISOLATED}`.slice(0, 40)],
   ])('%s wraps the name in an isolate', (_name, text, expected) => {
@@ -138,7 +137,6 @@ describe('en: user content in a sentence', () => {
     ['board.completeLabel', en.board.completeLabel, [NAME]],
     ['board.deferLabel', en.board.deferLabel, [NAME]],
     ['board.pinLabel', en.board.pinLabel, [NAME]],
-    ['board.actionsLabel', en.board.actionsLabel, [NAME]],
     ['board.partName', en.board.partName, [NAME, 'Part 1 of 2']],
     ['board.nextMeta', en.board.nextMeta, ['1.5 hours', NAME, 'Practice']],
     ['board.uncompleteLabel', en.board.uncompleteLabel, [NAME]],

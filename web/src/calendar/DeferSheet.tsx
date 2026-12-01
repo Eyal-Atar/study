@@ -181,26 +181,33 @@ function DeferBody({
           {error}
         </Note>
       )}
-      {/* What Skip does sits inside the button, as in the prototype (S58): the aria-label keeps the
-          name to "Skip", and the line is its description. */}
-      <Button
-        variant="danger"
-        className="h-auto min-h-touch w-full flex-col py-2"
-        aria-label={d.skip}
-        aria-describedby={skipHintId}
-        isDisabled={running !== null}
-        onPress={() => {
-          actions.skip(block)
-          onClose()
-        }}
-      >
-        <span className="flex flex-col">
+      {/* What Skip does sits on the button, as in the prototype (S58): the aria-label keeps the name to
+          "Skip", and the line is its description. The two lines are drawn over the button and not inside it,
+          hidden from assistive technology, so the button has no visible text that its name leaves out (S29
+          Task 3, axe label-content-name-mismatch). The button lies under them and fills the frame, so it keeps
+          its own fill, border, hover and ring; the lines let the pointer through to it. */}
+      <div data-skip-button="" className="group relative">
+        <Button
+          variant="danger"
+          className="absolute inset-0 h-auto w-full"
+          aria-label={d.skip}
+          aria-describedby={skipHintId}
+          isDisabled={running !== null}
+          onPress={() => {
+            actions.skip(block)
+            onClose()
+          }}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none relative flex min-h-touch flex-col items-center justify-center px-4 py-2 text-center text-small font-medium text-danger group-has-[[data-disabled]]:text-ink-muted"
+        >
           <span>{d.skip}</span>
           <span id={skipHintId} className="text-small font-normal text-ink-muted">
             {en.calendar.sheets.actions.skipHint}
           </span>
         </span>
-      </Button>
+      </div>
     </>
   )
 }

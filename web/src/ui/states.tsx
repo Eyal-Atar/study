@@ -22,9 +22,10 @@ export function Skeleton({ className }: SkeletonProps) {
 }
 
 export interface LoadingStateProps {
-  // The shape of what will come: rows of a List, one Card, or lines of text.
-  shape?: 'list' | 'card' | 'text'
-  // How many rows (list) or lines (text). A card is always one.
+  // The shape of what will come: rows of a List, one Card, lines of text, or one Card over rows of a List (a
+  // screen of both, such as one exam: one status, so "Loading…" is heard once).
+  shape?: 'list' | 'card' | 'text' | 'card-list'
+  // How many rows (list, card-list) or lines (text). A card is always one.
   rows?: number
   // What a screen reader hears. Not shown.
   label?: string
@@ -54,29 +55,12 @@ export function LoadingState({ shape = 'list', rows = 3, label = en.common.loadi
     <div role="status">
       <span className="sr-only">{label}</span>
       <div aria-hidden="true">
-        {shape === 'list'
-          ? indexes.map((index) => (
-              // The same tile as a ListRow: 64px, canvas, 12px corners, 6px apart.
-              <div
-                key={index}
-                data-skeleton-row=""
-                className="mt-1.5 flex min-h-16 items-center gap-3 rounded-[12px] bg-canvas px-2.5 py-2 first:mt-0"
-              >
-                <Skeleton className="h-4 w-10 shrink-0" />
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <Skeleton className="h-4 w-1/2" />
-                  <Skeleton className="h-3 w-1/3" />
-                </div>
-                {/* The check box of the row (CheckButton). */}
-                <Skeleton className="size-5.5 shrink-0 rounded-[7px]" />
-              </div>
-            ))
-          : null}
-        {shape === 'card' ? (
-          <div data-skeleton-card="" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-card">
-            <Skeleton className="h-5 w-1/2" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-2/3" />
+        {shape === 'card' || shape === 'card-list' ? <SkeletonCard /> : null}
+        {shape === 'list' || shape === 'card-list' ? (
+          <div className={shape === 'card-list' ? 'mt-6' : undefined}>
+            {indexes.map((index) => (
+              <SkeletonRow key={index} />
+            ))}
           </div>
         ) : null}
         {shape === 'text' ? (
@@ -89,6 +73,31 @@ export function LoadingState({ shape = 'list', rows = 3, label = en.common.loadi
           </div>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+// The same tile as a ListRow: 64px, canvas, 12px corners, 6px apart.
+function SkeletonRow() {
+  return (
+    <div data-skeleton-row="" className="mt-1.5 flex min-h-16 items-center gap-3 rounded-[12px] bg-canvas px-2.5 py-2 first:mt-0">
+      <Skeleton className="h-4 w-10 shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-3 w-1/3" />
+      </div>
+      {/* The check box of the row (CheckButton). */}
+      <Skeleton className="size-5.5 shrink-0 rounded-[7px]" />
+    </div>
+  )
+}
+
+function SkeletonCard() {
+  return (
+    <div data-skeleton-card="" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-card">
+      <Skeleton className="h-5 w-1/2" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-2/3" />
     </div>
   )
 }

@@ -112,7 +112,10 @@ export interface CalendarBlockProps {
 // at the start says which kind of work, and the check at the end marks it done. Nothing is
 // transparent: a done block is muted and struck through, an overdue one is outlined in dashes.
 //
-// A div with role="button" and not a <button>: the check inside it is a button.
+// A focusable div with role="group" and not a button (S29 Task 3): the check inside it is a button, and the
+// children of a button are presentational, so a check inside one would be a control in a control (axe
+// nested-interactive). Enter and Space open the block, a press too, and its description (the grid's
+// instructions) says so.
 export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = false, leaving = false, style, gestures, readOnly = false, reach = UNBOUNDED }: CalendarBlockProps) {
   const actions = useBlockActions()
   const color = examColor(block.exam_color_index)
@@ -172,7 +175,7 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
 
   return (
     <div
-      role="button"
+      role="group"
       tabIndex={0}
       aria-label={en.calendar.grid.blockLabel(name, range, block.exam_name, en.board.kinds[block.task_kind], state, block.pinned)}
       aria-describedby={GRID_INSTRUCTIONS_ID}

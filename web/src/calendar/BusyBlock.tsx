@@ -53,6 +53,8 @@ export function BusyBlock({ item, tz, top, height, onOpen }: BusyBlockProps) {
           </UserText>
         )}
       </span>
+      {/* A space between the lines, so the text reads "Work 09:00–11:00" (S29 Task 3). */}
+      {height >= 38 ? ' ' : null}
       {height >= 38 ? (
         <span className="mt-0.5 block truncate ps-[19px] text-caption leading-[15px] text-ink-muted tabular-nums">
           {range}

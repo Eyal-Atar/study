@@ -169,7 +169,10 @@ export function WeekPainter({ firstHour, lastHour, painted, saved, onChange }: W
       className="flex max-h-[19.25rem] scroll-pt-6 flex-col gap-px overflow-y-auto overscroll-contain rounded-control border border-line bg-line select-none"
     >
       <div role="row" className="sticky top-0 z-10 grid grid-cols-[34px_repeat(7,minmax(0,1fr))] gap-px bg-surface-muted">
-        <div role="columnheader" className="touch-pan-y" />
+        {/* The corner heads the column of hours; the eye sees the hours themselves (S29 Task 3: no empty header). */}
+        <div role="columnheader" className="touch-pan-y">
+          <span className="sr-only">{t.painter.hourColumn}</span>
+        </div>
         {t.weekdayShort.map((day) => (
           <div key={day} role="columnheader" className="touch-pan-y py-1 text-center text-caption font-semibold text-ink">
             {day}
