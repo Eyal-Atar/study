@@ -112,6 +112,13 @@ export const ACTS: Record<string, Act> = {
     await page.mouse.click(box.x + 28, box.y + Math.min(12, box.height / 2))
     await openDialog(page)
   },
+  // Defer in a block's actions sheet: the sheet becomes the defer sheet (CalendarSheets swaps them).
+  deferBlock: async (page, viewport, arg) => {
+    await ACTS.pressBlock?.(page, viewport, needArg('deferBlock', arg))
+    await clickText(page, '[role=dialog] button', 'Defer')
+    await page.waitForSelector('[role=dialog]:has-text("Where should I move this block?")', { timeout: 5000 })
+    await sleep(900)
+  },
   // A press on a busy time (a commitment or an event) opens its sheet.
   pressBusy: async (page, _viewport, arg) => {
     const box = await boxOf(page, `[data-busy-id="${needArg('pressBusy', arg)}"]`)
