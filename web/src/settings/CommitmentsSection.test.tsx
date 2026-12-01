@@ -79,7 +79,12 @@ function card() {
 }
 
 async function ready() {
-  await screen.findByRole('heading', { level: 2, name: t.title })
+  await screen.findByRole('heading', { level: 2, name: new RegExp(`^${t.title}`) })
+}
+
+// The heading button of the section: its name is the title and the summary ("Busy time 2 busy times").
+function trigger() {
+  return within(screen.getByRole('heading', { level: 2, name: new RegExp(`^${t.title}`) })).getByRole('button')
 }
 
 async function typeTime(user: UserEvent, label: string, time: string) {
@@ -93,6 +98,44 @@ afterEach(() => {
 })
 
 describe('CommitmentsSection', () => {
+  // S58 S1: the section has its own loading and failure, shown inside it, also in its summary.
+  it('while the busy times load: a skeleton inside the section, and the summary says Loading…', async () => {
+    const fake = server([]).on('GET /commitments', () => new Promise<never>(() => undefined))
+    open(fake)
+    await ready()
+    expect(trigger()).toHaveAccessibleName(new RegExp(`^${t.title}\\s*${en.common.loading}$`))
+    expect(within(card()).getByRole('status')).toHaveTextContent(en.common.loading)
+  })
+
+  it('when they fail: ErrorState with Try again inside the section, which opens by itself', async () => {
+    let release: (value: unknown) => void = () => undefined
+    const fake = server([]).on('GET /commitments', () => new Promise((resolve) => (release = resolve)))
+    const user = open(fake)
+    await ready()
+    // The student folded it while it loaded; the failure needs them, so it opens again.
+    await user.click(trigger())
+    expect(trigger()).toHaveAttribute('aria-expanded', 'false')
+    release(problem(503, 'database_unavailable'))
+    await waitFor(() => {
+      expect(trigger()).toHaveAttribute('aria-expanded', 'true')
+    })
+    expect(trigger()).toHaveAccessibleName(new RegExp(`^${t.title}\\s*${t.summaryError}$`))
+    const alert = within(card()).getByRole('alert')
+    expect(within(alert).getByRole('button', { name: en.common.retry })).toBeInTheDocument()
+  })
+
+  it('is open at first, with the number of busy times as its summary, and keeps Add in its heading row', async () => {
+    open(server([row('c0', 0), row('c2', 2), row('c3', 3, { title: 'הרצאה', kind: 'class' })]))
+    await ready()
+    expect(trigger()).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => {
+      expect(trigger()).toHaveAccessibleName(new RegExp(`^${t.title}\\s*${t.summary(2)}$`))
+    })
+    expect(t.summary(2)).toBe('2 busy times')
+    expect(t.summary(1)).toBe('1 busy time')
+    expect(within(card()).getByRole('button', { name: t.add })).toBeInTheDocument()
+  })
+
   it('shows a group of two days as one row, and leaves Me time out', async () => {
     open(server([row('c0', 0), row('c2', 2), ...meTime('Me time')]))
     await ready()
@@ -130,9 +173,10 @@ describe('CommitmentsSection', () => {
     open(server([]))
     await ready()
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    const busy = headings.indexOf(t.title)
-    expect(busy).toBeGreaterThan(headings.indexOf(en.settings.preferences.title))
-    expect(busy).toBeLessThan(headings.indexOf(en.notifications.title))
+    const at = (title: string) => headings.findIndex((name) => name.startsWith(title))
+    const busy = at(t.title)
+    expect(busy).toBeGreaterThan(at(en.settings.preferences.title))
+    expect(busy).toBeLessThan(at(en.notifications.title))
   })
 
   it('"Add" opens the dialog, and a save with plan_affected offers a replan', async () => {

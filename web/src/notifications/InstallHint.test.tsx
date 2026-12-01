@@ -6,7 +6,7 @@ import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
 import { CHROME_UA, IPHONE_UA, VAPID_KEY, installFakePush, pushServer, type FakePush } from './fakePush'
 import { INSTALL_HINT_KEY } from './InstallHint'
-import { NOTIFICATIONS_PATH } from './paths'
+import { REMINDERS_LINK } from './paths'
 
 let push: FakePush | null = null
 
@@ -33,7 +33,7 @@ describe('InstallHint', () => {
     const first = open()
     await screen.findByRole('heading', { name: en.today.title })
     expect(hint()).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: en.notifications.installHow })).toHaveAttribute('href', NOTIFICATIONS_PATH)
+    expect(screen.getByRole('link', { name: en.notifications.installHow })).toHaveAttribute('href', REMINDERS_LINK)
     expect(localStorage.getItem(INSTALL_HINT_KEY)).not.toBeNull()
 
     // The next load of the app does not show it again.

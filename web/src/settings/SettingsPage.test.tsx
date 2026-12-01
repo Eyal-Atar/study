@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent, type UserEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Me, MePatch } from '../api/me'
@@ -514,28 +514,30 @@ describe('SettingsPage other sections', () => {
   it('the cards come in the order of the settings: preferences, Save, Busy time, Reminders, Appearance, account', async () => {
     open(server())
     await ready()
+    // A folding section's h2 holds its title and its summary: the title comes first.
     const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(names).toEqual([t.title, s.busy.title, en.notifications.title, s.appearance.title, r.accountTitle])
+    const expected = [t.title, s.busy.title, en.notifications.title, s.appearance.title, r.accountTitle]
+    expect(names).toHaveLength(expected.length)
+    expected.forEach((title, i) => {
+      expect(names[i]?.startsWith(title)).toBe(true)
+    })
   })
 
-  it('Appearance sits after Reminders and before the account, also while the profile loads and when it fails', async () => {
-    const regionNames = () => screen.getAllByRole('region').map((region) => within(region).queryAllByRole('heading', { level: 2 })[0]?.textContent)
-    const expectOrder = () => {
-      const names = regionNames()
-      const reminders = names.indexOf(en.notifications.title)
-      expect(reminders).toBeGreaterThanOrEqual(0)
-      expect(names.indexOf(s.appearance.title)).toBe(reminders + 1)
-      expect(names.indexOf(r.accountTitle)).toBe(reminders + 2)
-    }
-
+  it('Appearance sits after Reminders and before the account', async () => {
     open(server())
     await ready()
-    expectOrder()
-    cleanup()
+    const names = screen.getAllByRole('region').map((region) => within(region).queryAllByRole('heading', { level: 2 })[0]?.textContent ?? '')
+    const at = (title: string) => names.findIndex((name) => name.startsWith(title))
+    const reminders = at(en.notifications.title)
+    expect(reminders).toBeGreaterThanOrEqual(0)
+    expect(at(s.appearance.title)).toBe(reminders + 1)
+    expect(at(r.accountTitle)).toBe(reminders + 2)
+  })
 
-    // The shell's gate waits for GET /me, so in the app this state is not reachable today; the page
-    // is rendered on its own here to pin that the card never depends on the profile.
-    const fake = server().on('GET /me', problem(503, 'database_unavailable'))
+  // S58 S1: OnboardingGate waits for GET /me and shows its loading and its failure, so the page has
+  // no loading or error of its own for the profile; rendered alone, it shows nothing for it.
+  it('has no loading or error state of its own for GET /me: the gate holds them', () => {
+    const fake = server().on('GET /me', () => new Promise<never>(() => undefined))
     const router = createMemoryRouter([{ path: '/settings', element: <SettingsPage /> }], { initialEntries: ['/settings'] })
     render(
       <AppProviders
@@ -549,16 +551,67 @@ describe('SettingsPage other sections', () => {
         </ReplanOfferProvider>
       </AppProviders>,
     )
+    expect(screen.queryByRole('region', { name: t.title })).not.toBeInTheDocument()
+    // The only loading on the page is the one inside Busy time.
+    const busy = screen.getByRole('region', { name: s.busy.title })
+    for (const status of screen.queryAllByRole('status')) if (status.textContent.includes(en.common.loading)) expect(busy).toContainElement(status)
+    expect(screen.getByRole('heading', { level: 2, name: new RegExp(`^${s.appearance.title}`) })).toBeInTheDocument()
+  })
+
+  // S58 S2: every section after the preferences folds; what is open lives in the page only.
+  it('Busy time is open, Reminders and Appearance are closed, each with its summary, and a press opens one', async () => {
+    const user = userEvent.setup()
+    open(server())
+    await ready()
+    const trigger = (title: string) => within(screen.getByRole('heading', { level: 2, name: new RegExp(`^${title}`) })).getByRole('button')
+    expect(trigger(s.busy.title)).toHaveAttribute('aria-expanded', 'true')
+    expect(trigger(en.notifications.title)).toHaveAttribute('aria-expanded', 'false')
+    expect(trigger(s.appearance.title)).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => {
+      expect(trigger(s.busy.title)).toHaveAccessibleName(rowName(s.busy.title, s.busy.summary(0)))
+    })
+    // No VAPID key in the test env: this device gets no reminders.
+    expect(trigger(en.notifications.title)).toHaveAccessibleName(rowName(en.notifications.title, en.notifications.summaryUnavailable))
+    expect(trigger(s.appearance.title)).toHaveAccessibleName(rowName(s.appearance.title, s.appearance.auto))
+    expect(screen.queryByRole('radiogroup', { name: s.appearance.label })).not.toBeInTheDocument()
+    await user.click(trigger(s.appearance.title))
+    expect(trigger(s.appearance.title)).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('radiogroup', { name: s.appearance.label })).toBeInTheDocument()
-    expectOrder()
-    expect(await within(screen.getByRole('region', { name: t.title })).findByText(codeText('database_unavailable'))).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: s.appearance.title })).getByRole('radiogroup', { name: s.appearance.label })).toBeInTheDocument()
-    expectOrder()
+  })
+
+  it('the account holds two rows with a chevron, Export your data and Delete my account, each 44px', async () => {
+    open(server())
+    await ready()
+    const account = screen.getByRole('region', { name: r.accountTitle })
+    const exportRow = within(account).getByRole('button', { name: en.settings.export.title })
+    const del = within(account).getByRole('link', { name: en.settings.danger.link })
+    for (const row of [exportRow, del]) {
+      expect(row).toHaveClass('min-h-touch')
+      expect(row.querySelector('svg.lucide-chevron-right')).not.toBeNull()
+    }
+    expect(exportRow).toHaveAttribute('aria-expanded', 'false')
+    expect(within(account).queryByRole('button', { name: en.settings.export.button })).not.toBeInTheDocument()
+  })
+
+  it('a link to /settings#export opens the export row', async () => {
+    open(server(), '/settings#export')
+    await ready()
+    expect(screen.getByRole('button', { name: en.settings.export.title })).toHaveAttribute('aria-expanded', 'true')
+    expect(document.getElementById('export')).toContainElement(screen.getByRole('button', { name: en.settings.export.button }))
+  })
+
+  it('a link to /settings#reminders opens Reminders', async () => {
+    open(server(), '/settings#reminders')
+    await ready()
+    const trigger = within(screen.getByRole('heading', { level: 2, name: new RegExp(`^${en.notifications.title}`) })).getByRole('button')
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('hosts the reminder settings of S16 in one card, with no card inside it', async () => {
+    const user = userEvent.setup()
     open(server())
     await ready()
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${en.notifications.title}`) }))
     // Without a VAPID key in the test env, the card says reminders are not set up here.
     const card = screen.getByRole('region', { name: en.notifications.title })
     expect(within(card).getByText(en.notifications.notConfigured)).toBeInTheDocument()
@@ -590,6 +643,7 @@ describe('SettingsPage other sections', () => {
     })
     open(fake)
     await ready()
+    await user.click(screen.getByRole('button', { name: en.settings.export.title }))
     expect(document.getElementById('export')).toContainElement(screen.getByRole('button', { name: en.settings.export.button }))
     await user.click(screen.getByRole('button', { name: en.settings.export.button }))
     await waitFor(() => {
@@ -612,6 +666,7 @@ describe('SettingsPage other sections', () => {
     const fake = server().on('GET /me/export', problem(503, 'database_unavailable'))
     open(fake)
     await ready()
+    await user.click(screen.getByRole('button', { name: en.settings.export.title }))
     await user.click(screen.getByRole('button', { name: en.settings.export.button }))
     expect(await screen.findByText(codeText('database_unavailable'))).toBeInTheDocument()
   })
@@ -625,7 +680,7 @@ describe('SettingsPage other sections', () => {
     expect(account.className).not.toContain('bg-danger-soft')
     const del = within(account).getByRole('link', { name: new RegExp(en.settings.danger.link) })
     expect(del.className).toContain('text-danger')
-    expect(within(account).getByText(en.settings.export.title)).toBeInTheDocument()
+    expect(within(account).getByRole('button', { name: en.settings.export.title })).toBeInTheDocument()
     const text = account.textContent
     expect(text.indexOf(en.settings.export.title)).toBeLessThan(text.indexOf(en.settings.danger.link))
   })

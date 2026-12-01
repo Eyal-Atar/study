@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { createElement, useId, useState } from 'react'
+import { createElement, useState } from 'react'
 import { errorMessage } from '../api/client'
 import { commitmentsKey, useCommitments, useCreateCommitment } from '../availability/api'
 import type { CommitmentInput } from '../availability/types'
@@ -11,7 +11,7 @@ import { TimetableImport } from '../commitments/TimetableImport'
 import { en } from '../i18n/en'
 import { useReplanOffer } from '../plan/replanOfferContext'
 import { Button } from '../ui/Button'
-import { Card } from '../ui/Card'
+import { CollapsibleSection } from '../ui/CollapsibleSection'
 import { ChevronRight, Plus } from '../ui/icons'
 import { ErrorState, LoadingState } from '../ui/states'
 import { cx, FOCUS_RING, ICON_STROKE } from '../ui/styles'
@@ -46,8 +46,10 @@ const ROW_LINE = 'border-t border-line first:border-t-0'
 // row per group, each opening CommitmentDialog. The Me time set is a preference (Study preferences)
 // and never shows here. A save that touched the plan offers a replan; a delete gets "Undo" for
 // UNDO_TIMEOUT_MS instead of "Are you sure?", and the replan is offered only once the delete stands.
+// S58: a folding section, open at first (it holds "Add"), with the number of busy times as its
+// summary. Its loading and its failure show inside it and in the summary; a failure opens it again,
+// since it asks the student to try again.
 export function CommitmentsSection() {
-  const headingId = useId()
   const commitments = useCommitments()
   const create = useCreateCommitment()
   const queryClient = useQueryClient()
@@ -55,6 +57,13 @@ export function CommitmentsSection() {
   const toast = useToast()
   const { offer } = useReplanOffer()
   const [editing, setEditing] = useState<Editing>(null)
+  const [expanded, setExpanded] = useState(true)
+  // A failure that starts opens the section (state adjusted while rendering, not in an effect).
+  const [failed, setFailed] = useState(false)
+  if (commitments.isError !== failed) {
+    setFailed(commitments.isError)
+    if (commitments.isError) setExpanded(true)
+  }
 
   const groups = groupCommitments(commitments.data ?? []).filter((g) => !g.isMeTime)
 
@@ -87,12 +96,16 @@ export function CommitmentsSection() {
     })
   }
 
+  const summary = commitments.isPending ? en.common.loading : commitments.isError ? t.summaryError : t.summary(groups.length)
+
   return (
-    <Card role="region" aria-labelledby={headingId} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={headingId} className="text-body font-semibold break-words text-ink">
-          {t.title}
-        </h2>
+    <CollapsibleSection
+      variant="card"
+      title={t.title}
+      summary={summary}
+      isExpanded={expanded}
+      onExpandedChange={setExpanded}
+      action={
         <Button
           variant="quiet"
           className="-me-3"
@@ -103,8 +116,8 @@ export function CommitmentsSection() {
           <Plus aria-hidden="true" size={16} strokeWidth={ICON_STROKE} />
           {t.add}
         </Button>
-      </div>
-
+      }
+    >
       {commitments.isPending ? (
         <LoadingState shape="text" rows={2} />
       ) : commitments.isError ? (
@@ -145,7 +158,7 @@ export function CommitmentsSection() {
         }}
         onDeleted={deleted}
       />
-    </Card>
+    </CollapsibleSection>
   )
 }
 

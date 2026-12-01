@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { en } from '../i18n/en'
@@ -34,15 +34,20 @@ function memoryStorage(initial?: ThemeChoice) {
   return { storage, map }
 }
 
-function open({ dark = false, initial }: { dark?: boolean; initial?: ThemeChoice } = {}) {
+// The section is closed at first (S58 S2); `open` presses its heading unless asked not to.
+function open({ dark = false, initial, expand = true }: { dark?: boolean; initial?: ThemeChoice; expand?: boolean } = {}) {
   const { storage, map } = memoryStorage(initial)
   render(
     <ThemeProvider storage={storage} media={deviceMedia(dark)}>
       <AppearanceSection />
     </ThemeProvider>,
   )
+  if (expand) fireEvent.click(trigger())
   return { map }
 }
+
+// The heading button: its name is the title and the summary, the current choice ("Appearance Auto").
+const trigger = () => within(screen.getByRole('heading', { level: 2, name: new RegExp(`^${t.title}`) })).getByRole('button')
 
 const card = () => screen.getByRole('region', { name: t.title })
 const group = () => within(card()).getByRole('radiogroup', { name: t.label })
@@ -54,9 +59,24 @@ afterEach(() => {
 })
 
 describe('AppearanceSection', () => {
+  it('is closed at first, and its summary is the current choice', () => {
+    open({ expand: false, initial: 'dusk' })
+    expect(trigger()).toHaveAttribute('aria-expanded', 'false')
+    expect(trigger()).toHaveAccessibleName(new RegExp(`^${t.title}\\s*${t.dusk}$`))
+    expect(screen.queryByRole('radiogroup', { name: t.label })).not.toBeInTheDocument()
+  })
+
+  it('the summary follows a new choice', async () => {
+    const user = userEvent.setup()
+    open()
+    expect(trigger()).toHaveAccessibleName(new RegExp(`^${t.title}\\s*${t.auto}$`))
+    await user.click(radio(t.day))
+    expect(trigger()).toHaveAccessibleName(new RegExp(`^${t.title}\\s*${t.day}$`))
+  })
+
   it('is the Appearance card: Archi’s intro, then Auto, Day and Dusk, with Auto chosen and what it follows', () => {
     open()
-    expect(within(card()).getByRole('heading', { level: 2, name: t.title })).toBeInTheDocument()
+    expect(within(card()).getByRole('heading', { level: 2, name: new RegExp(`^${t.title}`) })).toBeInTheDocument()
     expect(within(card()).getByText(t.intro)).toBeInTheDocument()
     const radios = within(group()).getAllByRole('radio')
     expect(radios.map((r) => r.textContent)).toEqual([t.auto, t.day, t.dusk])
@@ -105,6 +125,9 @@ describe('AppearanceSection', () => {
   it('keyboard: Tab reaches the group on Auto, the right arrow moves to Day, and Space applies it', async () => {
     const user = userEvent.setup()
     const { map } = open({ dark: true })
+    // The heading button comes first, then the group.
+    await user.tab()
+    expect(trigger()).toHaveFocus()
     await user.tab()
     expect(radio(t.auto)).toHaveFocus()
     await user.keyboard('{ArrowRight}')

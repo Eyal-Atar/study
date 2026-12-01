@@ -13,27 +13,50 @@ import { usePushState } from './pushContext'
 
 type Device = 'checking' | 'off' | 'on' | 'blocked'
 
+// What reminders are on this device, for a summary (the settings' folded section, S58):
+// `unavailable` where this device cannot get them (no VAPID key, no Push, iOS not installed).
+export type DeviceReminderStatus = Device | 'unavailable'
 
 // The reminder settings (S16): whether this device gets reminders, and how long before a block.
 // Self-contained, so S15's settings screen can render it as is (decision 18).
 // `cards` (the default) draws its two cards. `bare` draws the same content with no card of its own,
 // for a screen that already has the card (the settings screen: a card never sits inside a card).
-export function NotificationSettings({ variant = 'cards' }: { variant?: 'cards' | 'bare' }) {
+// `onStatus` tells the caller what reminders are on this device, for a summary.
+export function NotificationSettings({
+  variant = 'cards',
+  onStatus,
+}: {
+  variant?: 'cards' | 'bare'
+  onStatus?: (status: DeviceReminderStatus) => void
+}) {
+  const { vapidPublicKey } = usePushState()
+  // Read once: support does not change while the page is open.
+  const [support] = useState(pushSupport)
+  const available = vapidPublicKey !== null && support === 'supported'
+  useEffect(() => {
+    if (!available) onStatus?.('unavailable')
+  }, [available, onStatus])
   return (
     <div className={variant === 'bare' ? 'flex flex-col gap-4' : 'space-y-4'}>
-      <DeviceReminders variant={variant} />
-      <LeadTime variant={variant} />
+      <DeviceReminders variant={variant} vapidPublicKey={vapidPublicKey} support={support} onStatus={onStatus} />
+      <LeadTime variant={variant} available={available} />
     </div>
   )
 }
 
 // Reminders on this device: a subscription per browser (decision 8), so "Turn off" here leaves the
 // other devices on.
-function DeviceReminders({ variant }: { variant: 'cards' | 'bare' }) {
-  const { vapidPublicKey } = usePushState()
-  // Read once: support does not change while the page is open.
-  const [support] = useState(pushSupport)
-
+function DeviceReminders({
+  variant,
+  vapidPublicKey,
+  support,
+  onStatus,
+}: {
+  variant: 'cards' | 'bare'
+  vapidPublicKey: string | null
+  support: ReturnType<typeof pushSupport>
+  onStatus: ((status: DeviceReminderStatus) => void) | undefined
+}) {
   let body
   if (vapidPublicKey === null) {
     body = <p className="text-ink-muted">{en.notifications.notConfigured}</p>
@@ -42,7 +65,7 @@ function DeviceReminders({ variant }: { variant: 'cards' | 'bare' }) {
   } else if (support === 'unsupported') {
     body = <p className="text-ink-muted">{en.notifications.unsupported}</p>
   } else {
-    body = <Toggle vapidPublicKey={vapidPublicKey} />
+    body = <Toggle vapidPublicKey={vapidPublicKey} onStatus={onStatus} />
   }
 
   if (variant === 'bare') {
@@ -90,10 +113,20 @@ function failureText(error: unknown, fallback: string): string {
 
 // Exported as DeviceReminderToggle for RemindersOffer (S58), so the build screen turns reminders on
 // exactly as the settings do. `onEnabled` and `onBlocked` (the student denied the browser's prompt) only
-// tell the caller; the toggle behaves the same without them.
+// tell the caller; the toggle behaves the same without them. `onStatus` hears every change of state.
 export { Toggle as DeviceReminderToggle }
 
-function Toggle({ vapidPublicKey, onEnabled, onBlocked }: { vapidPublicKey: string; onEnabled?: () => void; onBlocked?: () => void }) {
+function Toggle({
+  vapidPublicKey,
+  onEnabled,
+  onBlocked,
+  onStatus,
+}: {
+  vapidPublicKey: string
+  onEnabled?: () => void
+  onBlocked?: () => void
+  onStatus?: ((status: DeviceReminderStatus) => void) | undefined
+}) {
   const userId = useUserId()
   const { known } = usePushState()
   const toast = useToast()
@@ -101,6 +134,10 @@ function Toggle({ vapidPublicKey, onEnabled, onBlocked }: { vapidPublicKey: stri
   const { mutateAsync: remove } = useDeleteSubscription()
   const [device, setDevice] = useState<Device>(() => (Notification.permission === 'denied' ? 'blocked' : 'checking'))
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    onStatus?.(device)
+  }, [device, onStatus])
 
   // "On" means the browser holds a subscription and may show notifications. The server side is kept
   // in step by PushSync, so it is not asked here.
@@ -230,7 +267,10 @@ function isLead(value: number): value is LeadMinutes {
 
 // A profile setting (decision 10), so it is shown even where this device cannot get reminders.
 // Saved on change; while the PATCH runs the chosen option already shows as chosen.
-function LeadTime({ variant }: { variant: 'cards' | 'bare' }) {
+// Where this device gets no reminders (`available` false) it stays a live choice, since the server
+// keeps it for every device, and the sentence under it says it applies on the other ones (S58 S3).
+function LeadTime({ variant, available }: { variant: 'cards' | 'bare'; available: boolean }) {
+  const hint = available ? en.notifications.leadHint : en.notifications.leadHintOtherDevices
   const me = useMe()
   const toast = useToast()
   const save = useSetLeadMinutes()
@@ -264,14 +304,14 @@ function LeadTime({ variant }: { variant: 'cards' | 'bare' }) {
     return (
       <div className="flex flex-col gap-3 border-t border-line pt-4">
         {body}
-        <p className="text-small text-ink-muted">{en.notifications.leadHint}</p>
+        <p className="text-small text-ink-muted">{hint}</p>
       </div>
     )
   }
   return (
     <Card className="space-y-3">
       {body}
-      <p className="text-small text-ink-muted">{en.notifications.leadHint}</p>
+      <p className="text-small text-ink-muted">{hint}</p>
     </Card>
   )
 }

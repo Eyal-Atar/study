@@ -4,7 +4,7 @@ import { en } from '../i18n/en'
 import { Button } from '../ui/Button'
 import { ButtonLink } from '../ui/ButtonLink'
 import { Card } from '../ui/Card'
-import { NOTIFICATIONS_PATH } from './paths'
+import { NOTIFICATIONS_PATH, REMINDERS_LINK } from './paths'
 import { pushSupport } from './push'
 
 export const INSTALL_HINT_KEY = 'studyflow.installHintSeen'
@@ -44,7 +44,7 @@ export function InstallHint() {
     <Card role="region" title={en.notifications.installTitle} className="mb-section">
       <p className="text-small">{en.notifications.installText}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <ButtonLink to={NOTIFICATIONS_PATH} variant="primary">
+        <ButtonLink to={REMINDERS_LINK} variant="primary">
           {en.notifications.installHow}
         </ButtonLink>
         <Button

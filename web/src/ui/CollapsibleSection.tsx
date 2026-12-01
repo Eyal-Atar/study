@@ -1,5 +1,5 @@
 import { ChevronDown } from './icons'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Button, Disclosure, DisclosurePanel, Heading } from 'react-aria-components'
 import { cx, FOCUS_RING, ICON_STROKE } from './styles'
 
@@ -17,6 +17,12 @@ export interface CollapsibleSectionProps {
   level?: 2 | 3
   // The anchor of the section, for a link from another screen.
   id?: string | undefined
+  // line (the default): a section of the page, with a line above it. card (S58, the settings): the
+  // section is a card of its own, a region named by its title, as the prototype draws the settings.
+  variant?: 'line' | 'card'
+  // A button of the section that stays in reach while it is closed ("Add"). It sits beside the
+  // heading, not inside it: a button inside a button is not allowed.
+  action?: ReactNode
   children: ReactNode
 }
 
@@ -27,33 +33,70 @@ export interface CollapsibleSectionProps {
 // React Aria gives the button aria-expanded and aria-controls, and hides the panel with
 // hidden="until-found": the content stays in the DOM, and find-in-page opens it.
 // A section that holds something the user has to act on must not stay closed: the caller opens it.
-export function CollapsibleSection({ title, summary, isExpanded, onExpandedChange, level = 2, id, children }: CollapsibleSectionProps) {
-  return (
-    <Disclosure id={id} isExpanded={isExpanded} onExpandedChange={onExpandedChange} className="scroll-mt-4 border-t border-line">
-      <Heading level={level}>
-        <Button
-          slot="trigger"
-          className={cx(
-            'group flex min-h-14 w-full cursor-pointer items-center gap-2 rounded-control text-start',
-            'transition-colors duration-(--duration-fast) data-[hovered]:bg-surface-muted',
-            FOCUS_RING,
-          )}
-        >
-          <span className="min-w-0 flex-1 text-body font-semibold break-words text-ink">{title}</span>
-          {/* The space is for the accessible name, which joins the two texts: "Materials 3 files". */}
-          {summary === undefined ? null : <span className="shrink-0 text-small font-normal text-ink-muted"> {summary}</span>}
-          <ChevronDown
-            aria-hidden="true"
-            size={18}
-            strokeWidth={ICON_STROKE}
-            className="shrink-0 text-ink-muted transition-transform group-aria-expanded:rotate-180"
-          />
-        </Button>
-      </Heading>
+export function CollapsibleSection({
+  title,
+  summary,
+  isExpanded,
+  onExpandedChange,
+  level = 2,
+  id,
+  variant = 'line',
+  action,
+  children,
+}: CollapsibleSectionProps) {
+  const titleId = useId()
+  const card = variant === 'card'
+  const heading = (
+    <Heading level={level} className={action === undefined ? undefined : 'min-w-0 flex-1'}>
+      <Button
+        slot="trigger"
+        className={cx(
+          'group flex min-h-14 w-full cursor-pointer items-center gap-2 rounded-control text-start',
+          'transition-colors duration-(--duration-fast) data-[hovered]:bg-surface-muted',
+          FOCUS_RING,
+        )}
+      >
+        <span id={titleId} className="min-w-0 flex-1 text-body font-semibold break-words text-ink">
+          {title}
+        </span>
+        {/* The space is for the accessible name, which joins the two texts: "Materials 3 files". */}
+        {summary === undefined ? null : <span className="shrink-0 text-small font-normal text-ink-muted"> {summary}</span>}
+        <ChevronDown
+          aria-hidden="true"
+          size={18}
+          strokeWidth={ICON_STROKE}
+          className="shrink-0 text-ink-muted transition-transform group-aria-expanded:rotate-180"
+        />
+      </Button>
+    </Heading>
+  )
+  const disclosure = (
+    <Disclosure
+      id={card ? undefined : id}
+      isExpanded={isExpanded}
+      onExpandedChange={onExpandedChange}
+      className={card ? undefined : 'scroll-mt-4 border-t border-line'}
+    >
+      {action === undefined ? (
+        heading
+      ) : (
+        <div className="flex items-center gap-2">
+          {heading}
+          {action}
+        </div>
+      )}
       {/* The padding sits on an inner element: a panel hidden with until-found keeps its own box. */}
       <DisclosurePanel>
-        <div className="pt-2 pb-4">{children}</div>
+        <div className={card ? 'pb-card' : 'pt-2 pb-4'}>{children}</div>
       </DisclosurePanel>
     </Disclosure>
+  )
+  if (!card) return disclosure
+  // The 56px heading row stands in for the card's top padding; the region is named by the title
+  // alone, not by its summary.
+  return (
+    <div role="region" id={id} aria-labelledby={titleId} className="scroll-mt-4 rounded-card border border-line bg-surface px-card text-ink">
+      {disclosure}
+    </div>
   )
 }

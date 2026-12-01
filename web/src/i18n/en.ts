@@ -681,7 +681,6 @@ export const en = {
       button: 'Download the file',
     },
     danger: {
-      description: 'Deletes your account and all your data. This can’t be undone.',
       link: 'Delete my account',
     },
     deleteAccount: {
@@ -738,6 +737,12 @@ export const en = {
     disableFailed: 'I couldn’t turn reminders off. Please try again.',
     leadLabel: 'When to remind you',
     leadHint: 'Applies to every device where reminders are on.',
+    // S58 S3: in place of leadHint where this device gets no reminders (the lead time is kept on the server).
+    leadHintOtherDevices: 'This applies on your other devices where reminders are on.',
+    // S58: the summary of the folded Reminders section in the settings.
+    summaryOn: 'On',
+    summaryOff: 'Off',
+    summaryUnavailable: 'Not on this device',
     lead0: 'When the block starts',
     lead5: '5 minutes before',
     lead10: '10 minutes before',

@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { en } from '../i18n/en'
 import { THEME_CHOICES, type ThemeChoice } from '../theme/theme'
 import { useTheme } from '../theme/ThemeProvider'
-import { Card } from '../ui/Card'
+import { CollapsibleSection } from '../ui/CollapsibleSection'
 import { SegmentedControl } from '../ui/SegmentedControl'
 
 const t = en.settingsScreen.appearance
@@ -17,10 +18,12 @@ function noteOf(choice: ThemeChoice): string {
 
 // S43: Auto, Day or Dusk. A SegmentedControl, since a choice applies at once and is not part of the
 // preferences' Save (decision 5); kept on this device, so it does not wait for GET /me.
+// S58: a folding section, closed at first, whose summary is the choice ("Auto").
 export function AppearanceSection() {
   const { choice, setChoice } = useTheme()
+  const [expanded, setExpanded] = useState(false)
   return (
-    <Card role="region" title={t.title}>
+    <CollapsibleSection variant="card" title={t.title} summary={t[choice]} isExpanded={expanded} onExpandedChange={setExpanded}>
       <p className="mb-4 max-w-prose text-small text-ink-muted">{t.intro}</p>
       <SegmentedControl
         aria-label={t.label}
@@ -30,6 +33,6 @@ export function AppearanceSection() {
       />
       <p className="mt-3 max-w-prose text-small text-ink-muted">{noteOf(choice)}</p>
       <p className="mt-1 max-w-prose text-small text-ink-muted">{t.device}</p>
-    </Card>
+    </CollapsibleSection>
   )
 }

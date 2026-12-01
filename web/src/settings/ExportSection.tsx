@@ -8,13 +8,13 @@ import { downloadJson, localDate, useExportData } from './api'
 
 const t = en.settings.export
 
-// GET /me/export → studyflow-export-YYYY-MM-DD.json (S15 decision 10).
+// GET /me/export → studyflow-export-YYYY-MM-DD.json (S15 decision 10). S58: what the account's
+// "Export your data" row opens, under it, so the row is its title.
 export function ExportSection() {
   const exportData = useExportData()
   const toast = useToast()
   return (
     <div className="flex flex-col items-start gap-3">
-      <p className="text-body font-semibold text-ink">{t.title}</p>
       <p className="max-w-prose text-small text-ink-muted">{t.description}</p>
       <Button
         variant="secondary"

@@ -16,7 +16,7 @@ import {
   type FakePush,
   type FakePushOptions,
 } from './fakePush'
-import { NOTIFICATIONS_PATH } from './paths'
+import { REMINDERS_LINK } from './paths'
 
 let push: FakePush | null = null
 
@@ -30,14 +30,49 @@ function open(
   { vapidPublicKey = VAPID_KEY, server = pushServer() }: { vapidPublicKey?: string | null; server?: ReturnType<typeof pushServer> } = {},
 ) {
   push = installFakePush(options)
-  const result = renderRoute(NOTIFICATIONS_PATH, { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey })
+  // The link InstallHint follows: it opens the Reminders section (closed otherwise, S58 S2).
+  const result = renderRoute(REMINDERS_LINK, { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey })
   return { ...result, server, push }
 }
 
 // The settings screen hosts the reminders in one card (variant bare): that card is the region.
 const device = () => screen.findByRole('region', { name: en.notifications.title })
 
+// The heading button of the Reminders section: its name is the title and the summary.
+const trigger = () => within(screen.getByRole('heading', { level: 2, name: new RegExp(`^${en.notifications.title}`) })).getByRole('button')
+
 describe('NotificationSettings', () => {
+  // S58 S3: the lead time is kept on the server for every device, so it stays a live choice here,
+  // and the sentence under it says where it applies.
+  it('without a VAPID key the lead time stays a live choice, with the sentence about the other devices', async () => {
+    open({}, { vapidPublicKey: null })
+    const group = await screen.findByRole('radiogroup', { name: en.notifications.leadLabel })
+    for (const radio of within(group).getAllByRole('radio')) expect(radio).toBeEnabled()
+    expect(screen.getByText(en.notifications.leadHintOtherDevices)).toBeInTheDocument()
+    expect(en.notifications.leadHintOtherDevices).toBe('This applies on your other devices where reminders are on.')
+    expect(screen.queryByText(en.notifications.leadHint)).not.toBeInTheDocument()
+    expect(trigger()).toHaveAccessibleName(new RegExp(`^${en.notifications.title}\\s*${en.notifications.summaryUnavailable}$`))
+  })
+
+  it('a browser without the Push API, or iPhone Safari, also says the other devices', async () => {
+    open({ supported: false })
+    expect(await screen.findByText(en.notifications.leadHintOtherDevices)).toBeInTheDocument()
+  })
+
+  it('where this device can get reminders, the plain hint, and the summary follows Off and On', async () => {
+    const user = userEvent.setup()
+    open()
+    const card = within(await device())
+    expect(await card.findByRole('status')).toHaveTextContent(en.notifications.off)
+    expect(screen.getByText(en.notifications.leadHint)).toBeInTheDocument()
+    expect(screen.queryByText(en.notifications.leadHintOtherDevices)).not.toBeInTheDocument()
+    expect(trigger()).toHaveAccessibleName(new RegExp(`^${en.notifications.title}\\s*${en.notifications.summaryOff}$`))
+    await user.click(card.getByRole('button', { name: en.notifications.enable }))
+    await waitFor(() => {
+      expect(trigger()).toHaveAccessibleName(new RegExp(`^${en.notifications.title}\\s*${en.notifications.summaryOn}$`))
+    })
+  })
+
   it('without a VAPID key says reminders are not set up, but still shows the lead time', async () => {
     open({}, { vapidPublicKey: null })
     const card = within(await device())
