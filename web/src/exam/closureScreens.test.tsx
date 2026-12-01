@@ -375,6 +375,24 @@ describe('the exam screen by closure state', () => {
     expect(within(screen.getByRole('main')).queryByText(en.common.loading)).not.toBeInTheDocument()
   })
 
+  it('an exam missing from cached closures and a refresh that fails: nothing, not a loading that never ends', async () => {
+    const fake = setup([WAITING], { closures: { waiting: [] } })
+    openRoute(fake, '/exams/w1')
+    expect(await screen.findByRole('heading', { level: 1, name: 'אלגוריתמים' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(fake.calls('GET', '/closures').length).toBeGreaterThan(0)
+    })
+    fake.on('GET /closures', problem(500, 'internal'))
+    const before = fake.calls('GET', '/closures').length
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 100)
+    })
+    await waitFor(() => {
+      expect(fake.calls('GET', '/closures').length).toBeGreaterThan(before)
+    })
+    expect(within(screen.getByRole('main')).queryByText(en.common.loading)).not.toBeInTheDocument()
+  })
+
   it('says nothing of 0% on the evening of an exam with no study time and nothing done', async () => {
     const fake = setup([PENDING], {
       closures: { pending: [makeClosureItem({ exam_id: 'p1', studied_minutes: 0, tasks_done: 0, completion_percent: 0 })] },

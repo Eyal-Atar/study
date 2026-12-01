@@ -35,11 +35,9 @@ import {
 } from './focusSession'
 import { addPending } from './pendingDone'
 import { useFocusClock } from './useFocusClock'
+import { CALENDAR_PATH } from '../calendar/calendarState'
 import { focusView, type FocusView } from './focusView'
 import { useWakeLock } from './useWakeLock'
-
-// Not imported from routes.tsx, which imports this file.
-const CALENDAR_PATH = '/calendar'
 
 // Archi on the focus screen (S42 decision 7). 'wisdom' stands in while he studies, the ink at the tip
 // of his brush being the nearest to focused writing: when an 'archi-writing' asset exists (the audit's

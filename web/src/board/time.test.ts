@@ -12,6 +12,7 @@ import {
   formatTime,
   pickTimezone,
   weekStart,
+  whenLabel,
 } from './time'
 
 describe('formatTime and formatRange', () => {
@@ -114,5 +115,14 @@ describe('pickTimezone', () => {
     expect(pickTimezone({ id: 'u', email: null }, 'Asia/Jerusalem')).toBe('Asia/Jerusalem')
     expect(pickTimezone({ timezone: 5 }, 'Asia/Jerusalem')).toBe('Asia/Jerusalem')
     expect(pickTimezone({ timezone: 'Not/AZone' }, 'Asia/Jerusalem')).toBe('Asia/Jerusalem')
+  })
+})
+
+describe('whenLabel', () => {
+  const tz = 'Asia/Jerusalem'
+  it('says Today, Tomorrow or the short date, with the 24-hour time', () => {
+    expect(whenLabel('2026-11-21', '2026-11-21T14:05:00Z', '2026-11-21', tz)).toEqual({ day: en.board.today, time: '16:05' })
+    expect(whenLabel('2026-11-22', '2026-11-22T07:00:00Z', '2026-11-21', tz)).toEqual({ day: en.board.tomorrow, time: '09:00' })
+    expect(whenLabel('2026-11-22', '2026-11-22T22:30:00Z', '2026-11-20', tz)).toEqual({ day: 'Sun, 22 Nov', time: '00:30' })
   })
 })

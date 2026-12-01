@@ -96,3 +96,19 @@ describe('FeasibilityNote', () => {
     expect(region).toBeEmptyDOMElement()
   })
 })
+
+describe('FeasibilityNote without the busy time', () => {
+  it('says the estimate is rough, inside the same live region, only when the busy time did not load', () => {
+    const { rerender } = render(<FeasibilityNote estimate={ROOMY} busyFailed />)
+    const region = screen.getByRole('status')
+    expect(region).toHaveTextContent(t.roomy(ROOMY.firstExamMinutes, ROOMY.firstExamName))
+    expect(region).toHaveTextContent(t.noBusy)
+    rerender(<FeasibilityNote estimate={ROOMY} />)
+    expect(screen.getByRole('status')).not.toHaveTextContent(t.noBusy)
+  })
+
+  it('says nothing without an estimate', () => {
+    render(<FeasibilityNote estimate={null} busyFailed />)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+})

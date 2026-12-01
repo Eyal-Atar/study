@@ -1,4 +1,5 @@
 import { useMe } from '../api/me'
+import { addDays } from '../exam/dates'
 import { en } from '../i18n/en'
 import { LOCALE } from '../i18n/locale'
 import type { Block } from './types'
@@ -87,11 +88,8 @@ function utcDay(date: string): Date {
   return new Date(Date.UTC(y, m - 1, d))
 }
 
-export function addDays(date: string, n: number): string {
-  const day = utcDay(date)
-  day.setUTCDate(day.getUTCDate() + n)
-  return day.toISOString().slice(0, 10)
-}
+// One implementation, in exam/dates.ts, re-exported so the board keeps importing it from here.
+export { addDays }
 
 // The Sunday that starts the week of `date`: the product's week starts on Sunday (LOCALE en-IL).
 export function weekStart(date: string): string {
@@ -112,6 +110,12 @@ export function dayLabel(date: string, today: string): string {
   if (date === addDays(today, 1)) return en.board.tomorrow
   if (date === addDays(today, -1)) return en.board.yesterday
   return formatDay(date)
+}
+
+// The day and the time of a moment for a toast: "Today", "Tomorrow" or "Sun, 22 Nov", and 'HH:MM'
+// in `tz`. `studyDate` is the block's own study day, `today` the server's study day.
+export function whenLabel(studyDate: string, startsAt: string, today: string, tz: string): { day: string; time: string } {
+  return { day: dayLabel(studyDate, today), time: formatTime(startsAt, tz) }
 }
 
 function hoursText(hours: number): string {

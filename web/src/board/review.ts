@@ -8,7 +8,7 @@ import { UNDO_TIMEOUT_MS, useToast } from '../ui/useToast'
 import { useBlockActions } from './actions'
 import { boardKey, LEAD_GC_MS, reviewKey, todayKey, useBoardUserId } from './api'
 import { useOfferReplan } from './offerReplan'
-import { dateIn, dayLabel, formatTime, useProfileTimezone } from './time'
+import { dateIn, useProfileTimezone, whenLabel } from './time'
 import type { Block, RescheduleResult, Review, SkipResult, Today } from './types'
 import { undoOnce } from './undoOnce'
 
@@ -169,8 +169,8 @@ export function useReviewActions(): ReviewActions {
       const next = movedTo(result.blocks, context.known)
       // "Today" is the server's study day (after midnight, before sleep, it is still yesterday's date).
       const today = context.today ?? dateIn(tz)
-      const text =
-        next === undefined ? en.review.movedSomewhere : en.review.moved(dayLabel(next.study_date, today), formatTime(next.starts_at, tz))
+      const when = next === undefined ? undefined : whenLabel(next.study_date, next.starts_at, today, tz)
+      const text = when === undefined ? en.review.movedSomewhere : en.review.moved(when.day, when.time)
       const versionId = result.version_id
       if (versionId === null) {
         toast.show({ text, tone: 'success' })

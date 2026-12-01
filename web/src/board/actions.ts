@@ -15,7 +15,7 @@ import { blockName } from './blockName'
 import { requestFocus } from './focus'
 import { useOfferReplan } from './offerReplan'
 import { completeText } from './progressText'
-import { blockMinutes, dateIn, dayLabel, formatTime, useProfileTimezone } from './time'
+import { blockMinutes, dateIn, useProfileTimezone, whenLabel } from './time'
 import type { Block, BlockState, CompleteResult, DeferResult, SkipResult, Today } from './types'
 import { undoOnce } from './undoOnce'
 
@@ -333,10 +333,8 @@ export function useBlockActions(): BlockActions {
       const next = movedTo(result.blocks, context.known)
       // "Today" is the server's study day (after midnight, before sleep, it is still yesterday's date).
       const today = context.today ?? dateIn(tz)
-      const text =
-        next === undefined
-          ? en.board.deferredSomewhere
-          : en.board.deferred(dayLabel(next.study_date, today), formatTime(next.starts_at, tz))
+      const when = next === undefined ? undefined : whenLabel(next.study_date, next.starts_at, today, tz)
+      const text = when === undefined ? en.board.deferredSomewhere : en.board.deferred(when.day, when.time)
       const versionId = result.version_id
       if (versionId === null) {
         toast.show({ text, tone: 'success' })

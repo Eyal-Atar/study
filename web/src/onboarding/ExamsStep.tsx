@@ -4,9 +4,8 @@ import { useNavigate } from 'react-router'
 import { errorMessage } from '../api/client'
 import { useMe } from '../api/me'
 import { useCommitments } from '../availability/api'
-import { todayIn } from '../exam/dates'
+import { longDate, todayIn } from '../exam/dates'
 import { en } from '../i18n/en'
-import { LOCALE } from '../i18n/locale'
 import { Button } from '../ui/Button'
 import { DatePicker, type DateValue } from '../ui/DatePicker'
 import { ExamInitial } from '../ui/ExamMark'
@@ -49,14 +48,6 @@ function dateRangeError(iso: string): string | undefined {
   if (iso < localIso(1)) return t.dateTooEarly
   if (iso > localIso(MAX_DAYS_AHEAD)) return t.dateTooLate
   return undefined
-}
-
-// '2027-01-20' → '20 January 2027', read as a local date (new Date('2027-01-20') would be UTC midnight).
-const DATE_FORMAT = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })
-function longDate(iso: string): string {
-  const [year, month, day] = iso.split('-').map(Number)
-  if (year === undefined || month === undefined || day === undefined) return iso
-  return DATE_FORMAT.format(new Date(year, month - 1, day))
 }
 
 function difficultyLabel(difficulty: number): string {
@@ -288,7 +279,7 @@ export function ExamsStep() {
 
       {/* The live region is always here, and takes its space only when Archi has something to say. */}
       <div className={estimate === null ? undefined : 'mt-2'}>
-        <FeasibilityNote estimate={estimate} />
+        <FeasibilityNote estimate={estimate} busyFailed={commitments.isError} />
       </div>
 
       <Form

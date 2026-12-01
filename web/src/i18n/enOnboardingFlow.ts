@@ -65,6 +65,8 @@ export const enOnboardingFlow = {
     // are not on the onboarding screens (they default to 1), so I say where they are.
     none: (examName: string) =>
       `I can’t find any study time before ${isolate(examName)} yet. Is its date right? If it is, another time of day to study could open some up. You can also change your rest days before an exam later, in Settings.`,
+    // Under the sentence when GET /commitments failed: the estimate counts no busy time, and I say so.
+    noBusy: 'I couldn’t load your busy time, so this is a rough estimate.',
   },
   // The build and the plan that comes out of it are not numbered steps (S34 decision 4).
   build: {

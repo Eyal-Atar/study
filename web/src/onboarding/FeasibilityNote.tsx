@@ -31,21 +31,25 @@ function sentence(estimate: FeasibilityEstimate): string {
 // region is on the page from the start and stays the same element, empty without an estimate: a
 // screen reader announces a sentence that changes inside it, and would miss a region that
 // arrives together with its text.
-export function FeasibilityNote({ estimate }: { estimate: FeasibilityEstimate | null }) {
+// busyFailed: GET /commitments failed, so the estimate counts no busy time; one more line says so.
+export function FeasibilityNote({ estimate, busyFailed = false }: { estimate: FeasibilityEstimate | null; busyFailed?: boolean }) {
   return (
     <div role="status" aria-live="polite">
-      {estimate === null ? null : <Feedback estimate={estimate} />}
+      {estimate === null ? null : <Feedback estimate={estimate} busyFailed={busyFailed} />}
     </div>
   )
 }
 
-function Feedback({ estimate }: { estimate: FeasibilityEstimate }) {
+function Feedback({ estimate, busyFailed }: { estimate: FeasibilityEstimate; busyFailed: boolean }) {
   const { tone, icon: Icon, color } = LOOKS[estimate.level]
   return (
     <Note tone={tone}>
       <span className="flex items-start gap-2">
         <Icon aria-hidden="true" size={16} strokeWidth={ICON_STROKE} className={`mt-0.5 shrink-0 ${color}`} />
-        <span className="min-w-0">{sentence(estimate)}</span>
+        <span className="min-w-0">
+          {sentence(estimate)}
+          {busyFailed ? <span className="mt-1 block">{en.onboardingFlow.feasibility.noBusy}</span> : null}
+        </span>
       </span>
     </Note>
   )

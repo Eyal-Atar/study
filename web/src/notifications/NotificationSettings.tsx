@@ -121,11 +121,14 @@ function Toggle({
   onEnabled,
   onBlocked,
   onStatus,
+  quiet = false,
 }: {
   vapidPublicKey: string
   onEnabled?: () => void
   onBlocked?: () => void
   onStatus?: ((status: DeviceReminderStatus) => void) | undefined
+  // No toast on success, for a caller that shows its own line (a failure still toasts).
+  quiet?: boolean
 }) {
   const userId = useUserId()
   const { known } = usePushState()
@@ -190,7 +193,7 @@ function Toggle({
           return
         }
         setDevice('on')
-        toast.show({ text: en.notifications.enabled, tone: 'success' })
+        if (!quiet) toast.show({ text: en.notifications.enabled, tone: 'success' })
         onEnabled?.()
       } finally {
         setBusy(false)

@@ -162,7 +162,7 @@ export function ClosureCard({
   const item = list?.find((i) => i.exam_id === exam.id)
   // Loaded and not there: the exam changed elsewhere and GET /exams has not caught up yet. Nothing,
   // until it does, rather than a loading that never ends.
-  if (item === undefined) return closures.isSuccess ? null : <LoadingState shape="card" />
+  if (item === undefined) return closures.data !== undefined ? null : <LoadingState shape="card" />
   if (state === 'pending') {
     return (
       <PendingCard

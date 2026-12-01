@@ -1,7 +1,6 @@
 import { Navigate, useLocation } from 'react-router'
+import { CALENDAR_PATH } from '../calendar/calendarState'
 
-// Not imported from routes.tsx, which imports this file.
-const CALENDAR_PATH = '/calendar'
 
 // S31: /today and /week were the first two destinations, and the calendar took both. Notifications
 // that were already sent (S16: a notification opens /today?…), the installed app (manifest.start_url

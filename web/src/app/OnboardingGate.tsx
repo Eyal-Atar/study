@@ -2,13 +2,12 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import { errorMessage } from '../api/client'
 import { en } from '../i18n/en'
 import { useMe, useUserId } from '../api/me'
+import { CALENDAR_PATH } from '../calendar/calendarState'
 import { rememberedJob } from '../onboarding/activeJob'
 import { STEP_PATHS } from '../onboarding/steps'
 import { ErrorState, LoadingState } from '../ui/states'
 
 const ONBOARDING_PATH = '/onboarding'
-// Not imported from routes.tsx, which imports this file.
-const CALENDAR_PATH = '/calendar'
 
 function underOnboarding(pathname: string): boolean {
   return pathname === ONBOARDING_PATH || pathname.startsWith(`${ONBOARDING_PATH}/`)

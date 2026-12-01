@@ -5,6 +5,7 @@ import { ExamPage } from '../exam/ExamPage'
 import { ExamsPage } from '../exam/ExamsPage'
 import { ProgressPage } from '../progress/ProgressPage'
 import { CalendarPage } from '../calendar/CalendarPage'
+import { CALENDAR_PATH } from '../calendar/calendarState'
 import { AuthCallbackPage } from '../pages/AuthCallbackPage'
 import { LegalPage } from '../pages/LegalPage'
 import { LoginPage } from '../pages/LoginPage'
@@ -20,8 +21,8 @@ import { AppShell } from './AppShell'
 import { TodayRedirect, WeekRedirect } from './legacyRedirects'
 import { OnboardingGate } from './OnboardingGate'
 
-// S31: the home of the app. /, /today and /week all lead here.
-export const CALENDAR_PATH = '/calendar'
+// S31: the home of the app. /, /today and /week all lead here. Defined once, in calendarState.ts.
+export { CALENDAR_PATH } from '../calendar/calendarState'
 // The first two destinations, kept as redirects to the calendar (legacyRedirects.tsx).
 export const TODAY_PATH = '/today'
 export const WEEK_PATH = '/week'
@@ -47,6 +48,8 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
   : []
 
 // main.tsx passes these to createBrowserRouter, and the tests to createMemoryRouter.
+// The re-export above makes the rule take this file for a component file; it holds only routes.
+// eslint-disable-next-line react-refresh/only-export-components
 export const routes: RouteObject[] = [
   // A pathless root route, only for its ErrorBoundary: an error thrown inside any screen shows the
   // crash screen (S16) instead of the router's English one.

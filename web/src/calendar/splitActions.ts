@@ -4,7 +4,7 @@ import { useApi } from '../api/ApiContext'
 import { ApiError, errorMessage } from '../api/client'
 import { meKey, type Me } from '../api/me'
 import { boardKey, todayKey, useBoardUserId } from '../board/api'
-import { dateIn, dayLabel, formatTime, useProfileTimezone } from '../board/time'
+import { dateIn, useProfileTimezone, whenLabel } from '../board/time'
 import type { Today } from '../board/types'
 import { undoOnce } from '../board/undoOnce'
 import { tasksKey } from '../exam/api'
@@ -105,8 +105,9 @@ export function useSplitActions(): SplitActions {
       // "Today" is the server's study day (after midnight, before sleep, it is still yesterday's date).
       const today = queryClient.getQueryData<Today>(todayKey(userId))?.date ?? dateIn(tz)
       const versionId = result.version_id
+      const when = whenLabel(bite.date, bite.startsAt, today, tz)
       toast.show({
-        text: s.done(offer.parts.length, dayLabel(bite.date, today), formatTime(bite.startsAt, tz)),
+        text: s.done(offer.parts.length, when.day, when.time),
         tone: 'success',
         action: {
           label: en.common.undo,

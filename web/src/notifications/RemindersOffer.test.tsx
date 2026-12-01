@@ -6,6 +6,7 @@ import { AppProviders } from '../app/AppProviders'
 import { en } from '../i18n/en'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { createFakeStorage } from '../test/fakeStorage'
+import { ToastRegion } from '../ui/toast'
 import { VAPID_KEY, installFakePush, pushServer, type FakePush, type FakePushOptions } from './fakePush'
 import { RemindersOffer } from './RemindersOffer'
 
@@ -30,6 +31,7 @@ function open(options: FakePushOptions = {}, { vapidPublicKey = VAPID_KEY }: { v
       <div data-testid="host">
         <RemindersOffer />
       </div>
+      <ToastRegion />
     </AppProviders>,
   )
   return { ...result, server, push }
@@ -87,6 +89,14 @@ describe('RemindersOffer', () => {
     expect(screen.queryByRole('button', { name: en.notifications.enable })).not.toBeInTheDocument()
     expect(screen.queryByText(en.building.remindWhileWaiting)).not.toBeInTheDocument()
     expect(server.calls('POST', '/push/subscriptions')).toHaveLength(1)
+  })
+
+  it('turning on from the offer shows the status line and no success toast', async () => {
+    const user = userEvent.setup()
+    open()
+    await user.click(await screen.findByRole('button', { name: en.notifications.enable }))
+    expect(await screen.findByText(en.building.remindersOn)).toHaveAttribute('role', 'status')
+    expect(screen.queryByText(en.notifications.enabled)).not.toBeInTheDocument()
   })
 
   it('denying at the browser prompt: the offer goes, with no unblocking instructions left behind', async () => {

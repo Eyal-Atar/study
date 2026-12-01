@@ -153,7 +153,7 @@ export function ScheduleStep() {
               </p>
             ) : null}
           </div>
-          <FeasibilityNote estimate={estimate} />
+          <FeasibilityNote estimate={estimate} busyFailed={commitments.isError} />
           {windows.includes('night') ? <Note>{t.nightNote}</Note> : null}
           {updateMe.isError ? (
             <p role="alert" className="text-small text-danger">

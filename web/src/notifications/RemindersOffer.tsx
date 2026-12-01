@@ -50,6 +50,8 @@ export function RemindersOffer() {
           <p className="text-body text-ink">{en.building.remindWhileWaiting}</p>
           <DeviceReminderToggle
             vapidPublicKey={vapidPublicKey}
+            // The card's own status line says it, so no toast says it twice.
+            quiet
             onEnabled={() => {
               setOffer('enabled')
             }}

@@ -131,7 +131,12 @@ describe('MaterialsSection', () => {
     expect(nameRow?.parentElement).toHaveClass('flex-col', 'md:flex-row')
     const remove = within(row).getByRole('button', { name: en.onboardingMaterials.deleteNamed('מבחן 2024.pdf') })
     expect(remove.parentElement).toHaveClass('md:order-last')
-    expect(row.querySelector('[data-part="meta-row"]')).toHaveClass('md:ps-0')
+    // The meta row gives its two parts to the line as well, in fixed columns: 7rem for the status and
+    // 11rem for the select, so they line up from row to row.
+    const meta = row.querySelector('[data-part="meta-row"]')
+    expect(meta).toHaveClass('md:contents')
+    expect(meta?.children[0]).toHaveClass('md:w-28', 'md:flex-none')
+    expect(meta?.children[1]).toHaveClass('md:w-44')
   })
 
   it('is open for every exam, analyzed or not, with the files and their number in view', async () => {
