@@ -31,7 +31,10 @@ export function AppearanceSection() {
         value={choice}
         onChange={setChoice}
       />
-      <p className="mt-3 max-w-prose text-small text-ink-muted">{noteOf(choice)}</p>
+      {/* The note changes with the choice, and a screen reader hears the new one (WCAG 4.1.3). */}
+      <p aria-live="polite" className="mt-3 max-w-prose text-small text-ink-muted">
+        {noteOf(choice)}
+      </p>
       <p className="mt-1 max-w-prose text-small text-ink-muted">{t.device}</p>
     </CollapsibleSection>
   )

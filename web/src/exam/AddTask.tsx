@@ -20,15 +20,14 @@ export function AddTask({ examId, topics }: { examId: string; topics: readonly T
   const toast = useToast()
   const feedback = usePlacementFeedback()
   const [open, setOpen] = useState(false)
-  // ui/Button takes no ref, so the ref is on a wrapper that adds no box (display: contents).
-  const opener = useRef<HTMLSpanElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
   // The card replaces the button; when it closes, the keyboard goes back to the button.
   const returnFocus = useRef(false)
 
   useEffect(() => {
     if (open || !returnFocus.current) return
     returnFocus.current = false
-    opener.current?.querySelector('button')?.focus()
+    opener.current?.focus()
   }, [open])
 
   function close() {
@@ -38,18 +37,17 @@ export function AddTask({ examId, topics }: { examId: string; topics: readonly T
 
   if (!open) {
     return (
-      <span ref={opener} className="contents">
-        <Button
-          variant="secondary"
-          className="self-start"
-          onPress={() => {
-            setOpen(true)
-          }}
-        >
-          <Plus aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
-          {t.add}
-        </Button>
-      </span>
+      <Button
+        ref={opener}
+        variant="secondary"
+        className="self-start"
+        onPress={() => {
+          setOpen(true)
+        }}
+      >
+        <Plus aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
+        {t.add}
+      </Button>
     )
   }
 

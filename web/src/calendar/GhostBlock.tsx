@@ -39,7 +39,8 @@ export function GhostBlock({ ghost, top, height }: GhostBlockProps) {
         '@container pointer-events-none absolute inset-x-[3px] overflow-hidden rounded-[10px] border-2 border-dashed bg-surface ps-[9px] pe-[6px] text-ink',
         'text-caption leading-[15px] group-data-[view=day]/cal:text-small group-data-[view=day]/cal:leading-[18px]',
         // A front ghost has the z-index of a leaving block (z-30, CalendarBlock) and, being drawn after the
-        // blocks in TimeGrid, lands above it; it ties with the sticky header and the tasks bar as that block does.
+        // blocks in TimeGrid, lands above it; it ties with the sticky header as that block does, and stays
+        // under the phone's tasks bar (z-[31], TasksSheet).
         ghost.front === true ? 'z-30' : 'z-20',
         height < 25 ? 'flex flex-col justify-center py-0' : 'py-[3px]',
         border,

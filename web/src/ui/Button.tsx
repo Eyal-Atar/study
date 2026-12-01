@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { LoaderCircle } from './icons'
 import {
   Button as AriaButton,
@@ -11,6 +12,8 @@ export interface ButtonProps extends AriaButtonProps {
   // secondary: any other action. quiet: an action inside text. danger: cannot be undone.
   // inverse: the action of the dark toast ("Undo").
   variant?: ButtonVariant
+  // The <button> itself, for a caller that gives the focus back to it (S29 Task 6).
+  ref?: Ref<HTMLButtonElement>
 }
 
 // React Aria sets data-hovered, data-pressed, data-focus-visible, data-disabled and data-pending on
@@ -45,9 +48,9 @@ const VARIANTS: Record<ButtonVariant, string> = {
 
 // isPending (React Aria): the button keeps its text and its focus, shows a spinner, and ignores
 // presses, so a slow save cannot be sent twice.
-export function Button({ variant = 'primary', className, children, ...props }: ButtonProps) {
+export function Button({ variant = 'primary', className, children, ref, ...props }: ButtonProps) {
   return (
-    <AriaButton {...props} className={composeRenderProps(className, (custom) => cx(BASE, VARIANTS[variant], custom))}>
+    <AriaButton {...props} ref={ref} className={composeRenderProps(className, (custom) => cx(BASE, VARIANTS[variant], custom))}>
       {composeRenderProps(children, (content, { isPending }) => (
         <>
           {isPending ? <LoaderCircle aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className="animate-spin" /> : null}

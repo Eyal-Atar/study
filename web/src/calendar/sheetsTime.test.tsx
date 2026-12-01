@@ -404,3 +404,49 @@ describe('CommitmentSheet', () => {
     expect(within(dialog).getByRole('link', { name: en.calendar.sheets.commitment.edit })).toHaveAttribute('href', '/settings')
   })
 })
+
+// S29 Task 6: each sheet of this file closes on Escape and gives the focus back to what opened it
+// (the dialog's focus scope restores it), so a keyboard user is never left at the top of the page.
+describe('the focus after a time sheet', () => {
+  function Opener({ sheet }: { sheet: (open: boolean, close: () => void) => React.ReactNode }) {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true)
+          }}
+        >
+          Open
+        </button>
+        {sheet(open, () => {
+          setOpen(false)
+        })}
+      </>
+    )
+  }
+
+  it.each([
+    ['FreeTimeSheet', (open: boolean, close: () => void) => <FreeTimeSheet isOpen={open} onClose={close} upcoming={[half('a', 30)]} now={NOW} today={TODAY} tz={TZ} onPreview={vi.fn()} />],
+    ['BusySheet', (open: boolean, close: () => void) => <BusySheet draft={open ? DRAFT : null} event={null} blocks={[]} tz={TZ} today={TODAY} onClose={close} onPreview={vi.fn()} />],
+    ['CommitmentSheet', (open: boolean, close: () => void) => <CommitmentSheet item={open ? makeBusy() : null} tz={TZ} onClose={close} />],
+  ])('%s: Escape closes it and the focus is back on its opener', async (_, sheet) => {
+    const user = userEvent.setup()
+    renderBoard(<Opener sheet={sheet} />, { api: baseFake().api })
+    const opener = screen.getByRole('button', { name: 'Open' })
+    opener.focus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => {
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    })
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(opener).toHaveFocus()
+    })
+  })
+})

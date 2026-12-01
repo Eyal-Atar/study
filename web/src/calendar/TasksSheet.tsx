@@ -49,7 +49,10 @@ export function TasksSheet({
   }
   return (
     <>
-      <div className="fixed start-2 end-[4.375rem] bottom-[calc(var(--spacing-bottombar)+env(safe-area-inset-bottom)+6px)] z-30 rounded-sheet bg-surface shadow-sheet">
+      {/* z-[31]: the bar comes before the grid in the DOM (M16, S29), so a leaving block or a front
+          ghost (z-30) would now win the tie and pass over it; one step up keeps it above them, as it
+          was when it came after the grid, and still under the navigation (z-40). */}
+      <div className="fixed start-2 end-[4.375rem] bottom-[calc(var(--spacing-bottombar)+env(safe-area-inset-bottom)+6px)] z-[31] rounded-sheet bg-surface shadow-sheet">
         <AriaButton
           onPress={() => {
             setOpen(true)

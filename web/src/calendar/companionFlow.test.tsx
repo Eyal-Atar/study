@@ -353,6 +353,30 @@ describe('the focus after a sheet Archi asked for', () => {
       expect(anchorEl()).toHaveFocus()
     })
   })
+  // Bug 19 (S29 Task 6): from another screen the calendar opens for the card, and its heading took
+  // the focus as the new page's; closing the free-time sheet then left the focus on that heading.
+  it.each([
+    ['a computer', true],
+    ['a phone', false],
+  ])('on %s, from the exams screen, Escape on the free-time sheet gives the focus back to the anchor', async (_, desktop) => {
+    stubMedia({ desktop })
+    const { router } = openCalendar('/exams', { blocks: [LATER] })
+    await pressCard(en.calendar.side.freeTime)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/calendar')
+    })
+    const sheet = await screen.findByRole('dialog', { name: FREE_TIME_TITLE })
+    await waitFor(() => {
+      expect(sheet.contains(document.activeElement)).toBe(true)
+    })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(document.activeElement).toBe(anchorEl())
+    })
+  })
 })
 
 describe('a calendar without its plan', () => {

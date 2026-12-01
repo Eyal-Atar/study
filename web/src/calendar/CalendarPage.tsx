@@ -662,8 +662,10 @@ export function CalendarPage() {
       </h2>
       {banner}
       {staleNote}
-      {body(HOUR_PX.phone, move)}
-      {/* The empty calendar has no tasks bar (as in the prototype): there is no block to list. */}
+      {/* The empty calendar has no tasks bar (as in the prototype): there is no block to list.
+          It comes before the grid in the DOM (M16, S29), so the keyboard reaches the summary of the
+          day before every block of it; it is fixed above the bottom navigation, so this does not
+          move it on screen. */}
       {todayData === undefined || empty ? null : (
         <TasksSheet
           todayData={todayData}
@@ -676,6 +678,7 @@ export function CalendarPage() {
           onOpenChange={setTasksOpen}
         />
       )}
+      {body(HOUR_PX.phone, move)}
       {breakNotice}
       {sheets}
       <XpBurst />

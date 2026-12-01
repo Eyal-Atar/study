@@ -125,15 +125,15 @@ export function TopicTile({
 }) {
   const [editing, setEditing] = useState(false)
   const [open, setOpen] = useState(defaultOpen)
-  // ui/IconButton takes no ref, so the ref is on the head and the button is found inside it.
-  const head = useRef<HTMLDivElement>(null)
+  // The pencil, where the keyboard goes back when the form closes.
+  const pencil = useRef<HTMLButtonElement>(null)
   // The form replaces the tile; when it closes, the keyboard goes back to the pencil.
   const returnFocus = useRef(false)
 
   useEffect(() => {
     if (editing || !returnFocus.current) return
     returnFocus.current = false
-    head.current?.querySelector('button')?.focus()
+    pencil.current?.focus()
   }, [editing])
 
   if (editing) {
@@ -153,12 +153,13 @@ export function TopicTile({
   return (
     <TileRow
       title={
-        <div ref={head} className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <h3 className="min-w-0 flex-1 text-body font-semibold break-words text-ink">
             <UserText>{topic.name}</UserText>
           </h3>
           <Weight weight={topic.weight} />
           <IconButton
+            ref={pencil}
             aria-label={tp.editNamed(topic.name)}
             onPress={() => {
               setEditing(true)

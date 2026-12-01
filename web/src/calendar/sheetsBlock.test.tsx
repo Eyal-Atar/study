@@ -638,3 +638,50 @@ describe('BlockActionsSheet, focus', () => {
     })
   })
 })
+
+// S29 Task 6: each sheet of this file closes on Escape and gives the focus back to what opened it
+// (the dialog's focus scope restores it), so a keyboard user is never left at the top of the page.
+describe('the focus after a block sheet', () => {
+  const block = makeBlock({ task_title: TITLE })
+
+  function Opener({ sheet }: { sheet: (shown: Block | null, close: () => void) => React.ReactNode }) {
+    const [shown, setShown] = useState<Block | null>(null)
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            setShown(block)
+          }}
+        >
+          Open
+        </button>
+        {sheet(shown, () => {
+          setShown(null)
+        })}
+      </>
+    )
+  }
+
+  it.each([
+    ['BlockActionsSheet', (shown: Block | null, close: () => void) => <BlockActionsSheet block={shown} tz={TZ} today={TODAY} now={Date.now()} onClose={close} onDefer={vi.fn()} />],
+    ['DeferSheet', (shown: Block | null, close: () => void) => <DeferSheet block={shown} tz={TZ} today={TODAY} onClose={close} onPreview={vi.fn()} />],
+  ])('%s: Escape closes it and the focus is back on its opener', async (_, sheet) => {
+    const user = userEvent.setup()
+    renderBoard(<Opener sheet={sheet} />, { api: fakeFor(block).api })
+    const opener = screen.getByRole('button', { name: 'Open' })
+    opener.focus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => {
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    })
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(opener).toHaveFocus()
+    })
+  })
+})

@@ -119,10 +119,9 @@ describe('AppearanceSection', () => {
     expect(within(card()).getByText(t.duskNote)).toBeInTheDocument()
   })
 
-  // SegmentedControl's own keyboard (ui/SegmentedControl.test.tsx): the arrows move the focus, and
-  // Space chooses. The arrow alone changes nothing, so a student passing over Dusk is not thrown
-  // into it.
-  it('keyboard: Tab reaches the group on Auto, the right arrow moves to Day, and Space applies it', async () => {
+  // SegmentedControl's own keyboard (ui/SegmentedControl.test.tsx, S29 decision 10): the arrow
+  // chooses at once, as in a group of radios, and the theme follows it.
+  it('keyboard: Tab reaches the group on Auto, and the right arrow applies Day at once', async () => {
     const user = userEvent.setup()
     const { map } = open({ dark: true })
     // The heading button comes first, then the group.
@@ -132,12 +131,21 @@ describe('AppearanceSection', () => {
     expect(radio(t.auto)).toHaveFocus()
     await user.keyboard('{ArrowRight}')
     expect(radio(t.day)).toHaveFocus()
-    expect(theme()).toBe('dusk')
-    await user.keyboard(' ')
     expect(radio(t.day)).toHaveAttribute('aria-checked', 'true')
     expect(radio(t.auto)).toHaveAttribute('aria-checked', 'false')
     expect(theme()).toBe('day')
     expect(map.get(THEME_STORAGE_KEY)).toBe('day')
+  })
+
+  // The note under the choice changes with it, and is read out when it does (WCAG 4.1.3).
+  it('the note under the choice is a polite live region, and its text follows a new choice', async () => {
+    const user = userEvent.setup()
+    open()
+    const note = within(card()).getByText(t.autoNote)
+    expect(note).toHaveAttribute('aria-live', 'polite')
+    await user.click(radio(t.dusk))
+    expect(note).toHaveTextContent(t.duskNote)
+    expect(note).toHaveAttribute('aria-live', 'polite')
   })
 
   it.each<ThemeChoice>(['auto', 'day', 'dusk'])('says the choice stays on this device, under %s', (initial) => {

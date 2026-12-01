@@ -55,9 +55,8 @@ export function TaskRow({
   const feedback = usePlacementFeedback()
   const [editing, setEditing] = useState(false)
   const [showReason, setShowReason] = useState(false)
-  // ui/Button and ui/IconButton take no ref, so the ref is on a wrapper that adds no box
-  // (display: contents) and the button is found inside it.
-  const menuWrap = useRef<HTMLSpanElement>(null)
+  // The menu's button, where the keyboard goes back when the form closes.
+  const menuButton = useRef<HTMLButtonElement>(null)
   // The form replaces the row, so the button that opened it is gone while it is open. When the
   // form closes, the keyboard goes back to the menu of the row instead of to the top of the page.
   const returnFocus = useRef(false)
@@ -65,7 +64,7 @@ export function TaskRow({
   useEffect(() => {
     if (editing || !returnFocus.current) return
     returnFocus.current = false
-    menuWrap.current?.querySelector('button')?.focus()
+    menuButton.current?.focus()
   }, [editing])
 
   function closeForm() {
@@ -158,66 +157,64 @@ export function TaskRow({
               }}
             />
           )}
-          <span ref={menuWrap} className="contents">
-            <Menu
-              trigger={
-                <IconButton aria-label={t.actionsNamed(task.title)}>
-                  <Ellipsis aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
-                </IconButton>
-              }
+          <Menu
+            trigger={
+              <IconButton ref={menuButton} aria-label={t.actionsNamed(task.title)}>
+                <Ellipsis aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
+              </IconButton>
+            }
+          >
+            <MenuItem
+              icon={Pencil}
+              onAction={() => {
+                setEditing(true)
+              }}
             >
+              {t.edit}
+            </MenuItem>
+            {/* The reason is a detail most students do not need: it opens from the menu, so a
+                row is two lines and the list has no link on every row. */}
+            {hasReason ? (
               <MenuItem
-                icon={Pencil}
+                icon={Info}
                 onAction={() => {
-                  setEditing(true)
+                  setShowReason((shown) => !shown)
                 }}
               >
-                {t.edit}
+                {showReason ? t.hideReason : t.reason}
               </MenuItem>
-              {/* The reason is a detail most students do not need: it opens from the menu, so a
-                  row is two lines and the list has no link on every row. */}
-              {hasReason ? (
-                <MenuItem
-                  icon={Info}
-                  onAction={() => {
-                    setShowReason((shown) => !shown)
-                  }}
-                >
-                  {showReason ? t.hideReason : t.reason}
-                </MenuItem>
-              ) : null}
-              {finished ? (
-                <MenuItem
-                  icon={RotateCcw}
-                  isDisabled={update.isPending}
-                  onAction={() => {
-                    send({ status: 'todo' })
-                  }}
-                >
-                  {t.backToTodo}
-                </MenuItem>
-              ) : (
-                <MenuItem
-                  icon={CircleSlash}
-                  isDisabled={update.isPending}
-                  onAction={() => {
-                    send({ status: 'skipped' })
-                  }}
-                >
-                  {t.skip}
-                </MenuItem>
-              )}
+            ) : null}
+            {finished ? (
               <MenuItem
-                icon={Trash2}
-                tone="danger"
+                icon={RotateCcw}
+                isDisabled={update.isPending}
                 onAction={() => {
-                  onDelete(task)
+                  send({ status: 'todo' })
                 }}
               >
-                {t.delete}
+                {t.backToTodo}
               </MenuItem>
-            </Menu>
-          </span>
+            ) : (
+              <MenuItem
+                icon={CircleSlash}
+                isDisabled={update.isPending}
+                onAction={() => {
+                  send({ status: 'skipped' })
+                }}
+              >
+                {t.skip}
+              </MenuItem>
+            )}
+            <MenuItem
+              icon={Trash2}
+              tone="danger"
+              onAction={() => {
+                onDelete(task)
+              }}
+            >
+              {t.delete}
+            </MenuItem>
+          </Menu>
         </>
       }
     />

@@ -514,3 +514,39 @@ describe('the morning review opens by itself', () => {
     expect(toggle('review')).toHaveAttribute('aria-expanded', 'false')
   })
 })
+
+// M16 (S29 Task 6): on a phone the tasks bar comes before the day's grid in the DOM, right after the
+// stale note, so a keyboard user reaches the summary of the day before passing over every block of
+// it. The bar is fixed above the bottom navigation, so where it sits in the DOM does not move it.
+describe('the tab order of the phone calendar', () => {
+  const LATER = makeBlock({ id: 'b-later', task_id: 't-later', task_title: 'Block later', study_date: CAL_TODAY, starts_at: '2026-11-24T12:00:00Z', ends_at: '2026-11-24T13:00:00Z' })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(CAL_NOW))
+    stubMedia({ desktop: false })
+    Element.prototype.scrollIntoView = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    window.localStorage.clear()
+  })
+
+  it('the tasks bar comes before the first block of the day', async () => {
+    openCalendar('/calendar', { blocks: [LATER] })
+    await waitFor(() => {
+      expect(document.querySelector('[data-first-y] [data-block-id]')).not.toBeNull()
+    })
+    const firstBlock = document.querySelector<HTMLElement>('[data-first-y] [data-block-id]')
+    const bar = await screen.findByRole('button', { name: new RegExp(`^${en.today.blocks}`) })
+    expect(firstBlock).not.toBeNull()
+    if (firstBlock === null) return
+    expect(bar.compareDocumentPosition(firstBlock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Still drawn above a leaving block or a front ghost of the grid (z-30), which now come after it.
+    expect(bar.parentElement).toHaveClass('fixed', 'z-[31]')
+  })
+})

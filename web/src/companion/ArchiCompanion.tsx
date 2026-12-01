@@ -54,8 +54,9 @@ function screenIsEmpty(screen: ScreenKey | null, pathname: string, queryClient: 
   asks for as the sheet's focus scope unmounts. So a card closes the sheet first and sends the intent
   (and opens the calendar) in a frame asked for after that one: the sheet the calendar then opens
   finds the focus on the anchor and records it as its opener, and closing that sheet brings the
-  focus home. The intent waits in a ref, so StrictMode's double effect sends it once; the X and
-  Escape leave none.
+  focus home; the move to the calendar asks the shell to keep the focus where it is (useRouteFocus),
+  so the calendar's heading does not take it first. The intent waits in a ref, so StrictMode's double
+  effect sends it once; the X and Escape leave none.
 
   A move to another path (Back, a link) closes the sheet: what he decided on the press was about the
   screen that was left.
@@ -107,7 +108,10 @@ export function ArchiCompanion() {
       if (intent === null) return
       pending.current = null
       sendIntent(intent)
-      if (pathname !== CALENDAR) void navigate(CALENDAR)
+      // keepFocus: the new screen does not take the focus to its title (useRouteFocus). It stays on
+      // the anchor, where React Aria put it back, so the sheet the calendar opens records the anchor
+      // as its opener and gives the focus back to it (bug 19).
+      if (pathname !== CALENDAR) void navigate(CALENDAR, { state: { keepFocus: true } })
     })
     return () => {
       cancelAnimationFrame(frame)

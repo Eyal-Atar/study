@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { Button as AriaButton, type ButtonProps as AriaButtonProps, composeRenderProps } from 'react-aria-components'
 import { cx, FOCUS_RING_INVERSE, ICON_BUTTON_BASE, ICON_BUTTON_CLASS, ICON_BUTTON_SHAPE } from './styles'
 
@@ -7,6 +8,8 @@ export interface IconButtonProps extends AriaButtonProps {
   // quiet (the default): the .iconbtn of the prototype. secondary: with the line of a secondary
   // Button. inverse: on the dark toast.
   variant?: 'quiet' | 'secondary' | 'inverse'
+  // The <button> itself, for a caller that gives the focus back to it (S29 Task 6).
+  ref?: Ref<HTMLButtonElement>
 }
 
 // secondary: the quiet border and surface of a secondary Button. Disabled: muted, like a Button.
@@ -29,6 +32,6 @@ const VARIANTS = { quiet: ICON_BUTTON_CLASS, secondary: SECONDARY, inverse: INVE
 
 // A button that is only an icon: a 44px square. The child is an icon of 18px with
 // aria-hidden; the drawing may be small, the touch target is not.
-export function IconButton({ variant = 'quiet', className, ...props }: IconButtonProps) {
-  return <AriaButton {...props} className={composeRenderProps(className, (custom) => cx(VARIANTS[variant], custom))} />
+export function IconButton({ variant = 'quiet', className, ref, ...props }: IconButtonProps) {
+  return <AriaButton {...props} ref={ref} className={composeRenderProps(className, (custom) => cx(VARIANTS[variant], custom))} />
 }

@@ -168,7 +168,7 @@ describe('the calendar on a computer', () => {
     expect(header.getByRole('radio', { name: en.calendar.day })).toHaveFocus()
   })
 
-  // From the S31 calendar: the switch is one Tab stop, the arrows move and Space chooses.
+  // From the S31 calendar: the switch is one Tab stop; the arrow chooses at once (S29 decision 10).
   it('the switch works from the keyboard', async () => {
     const user = userEvent.setup()
     const { router } = openCalendar('/calendar', { blocks: BLOCKS })
@@ -176,12 +176,12 @@ describe('the calendar on a computer', () => {
     const week = await header.findByRole('radio', { name: en.calendar.week })
     expect(week).toBeChecked()
     week.focus()
-    await user.keyboard('{ArrowLeft} ')
+    await user.keyboard('{ArrowLeft}')
     await waitFor(() => {
       expect(router.state.location.search).toBe('?view=day')
     })
     expect(header.getByRole('radio', { name: en.calendar.day })).toHaveFocus()
-    await user.keyboard('{ArrowRight} ')
+    await user.keyboard('{ArrowRight}')
     await waitFor(() => {
       expect(router.state.location.search).toBe('')
     })

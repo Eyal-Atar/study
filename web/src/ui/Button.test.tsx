@@ -1,3 +1,4 @@
+import { createRef } from 'react'
 import { render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { Settings } from './icons'
@@ -197,5 +198,27 @@ describe('ButtonLink', () => {
     expect(classes).toContain('focus-visible:ring-offset-inverse')
     expect(classes).not.toContain('focus-visible:ring-brand')
     expect(classes).not.toContain('text-ink')
+  })
+})
+
+// S29 Task 6: a ref reaches the <button> itself, so a caller that gives the focus back to it needs
+// no wrapper to find it in.
+describe('the ref of Button and IconButton', () => {
+  it('Button hands its ref the HTMLButtonElement', () => {
+    const ref = createRef<HTMLButtonElement>()
+    render(<Button ref={ref}>Save</Button>)
+    expect(ref.current).toBeInstanceOf(HTMLButtonElement)
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Save' }))
+  })
+
+  it('IconButton hands its ref the HTMLButtonElement', () => {
+    const ref = createRef<HTMLButtonElement>()
+    render(
+      <IconButton ref={ref} aria-label="Settings">
+        <Settings aria-hidden="true" size={18} />
+      </IconButton>,
+    )
+    expect(ref.current).toBeInstanceOf(HTMLButtonElement)
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Settings' }))
   })
 })

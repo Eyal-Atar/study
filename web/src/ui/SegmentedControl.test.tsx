@@ -10,6 +10,12 @@ const OPTIONS = [
   { id: 'timeline', label: 'Timeline' },
 ] as const
 type View = (typeof OPTIONS)[number]['id']
+const THREE = [
+  { id: 'a', label: 'A' },
+  { id: 'b', label: 'B' },
+  { id: 'c', label: 'C' },
+] as const
+type Three = (typeof THREE)[number]['id']
 
 // The control is controlled, so the keyboard tests need an owner of the value.
 function Owner({ onChange }: { onChange: (value: View) => void }) {
@@ -79,7 +85,9 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('radio', { name: 'List' })).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('is one Tab stop; the arrows move between the options, and Space chooses', async () => {
+  // Decision 10 (S29): the arrow chooses at once, as in a group of radios (the ARIA radio pattern),
+  // so every option is one key press away.
+  it('is one Tab stop on the chosen option; the right arrow chooses the next one at once, without Space', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(
@@ -97,17 +105,77 @@ describe('SegmentedControl', () => {
 
     // The test renders without a locale, so the direction is LTR and "next" is the right arrow.
     await user.keyboard('{ArrowRight}')
-    expect(timeline).toHaveFocus()
-    await user.keyboard(' ')
+    expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenLastCalledWith('timeline')
+    expect(timeline).toHaveFocus()
     expect(timeline).toHaveAttribute('aria-checked', 'true')
     expect(list).toHaveAttribute('aria-checked', 'false')
 
     await user.keyboard('{ArrowLeft}')
+    expect(onChange).toHaveBeenLastCalledWith('list')
     expect(list).toHaveFocus()
 
     await user.tab()
     expect(screen.getByRole('button', { name: 'After' })).toHaveFocus()
+  })
+
+  it('Tab lands on the chosen option even when it is not the first, and Shift+Tab leaves the group', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <button type="button">Before</button>
+        <SegmentedControl aria-label={NAME} options={THREE} value="b" onChange={vi.fn()} />
+        <button type="button">After</button>
+      </>,
+    )
+    await user.tab()
+    await user.tab()
+    expect(screen.getByRole('radio', { name: 'B' })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('radio', { name: 'B' })).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus()
+  })
+
+  it('down is next and up is previous, and both wrap from one end to the other', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    function ThreeOwner() {
+      const [value, setValue] = useState<Three>('a')
+      return (
+        <SegmentedControl
+          aria-label={NAME}
+          options={THREE}
+          value={value}
+          onChange={(next) => {
+            setValue(next)
+            onChange(next)
+          }}
+        />
+      )
+    }
+    render(<ThreeOwner />)
+    await user.tab()
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveFocus()
+
+    await user.keyboard('{ArrowUp}')
+    expect(onChange).toHaveBeenLastCalledWith('c')
+    expect(screen.getByRole('radio', { name: 'C' })).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}')
+    expect(onChange).toHaveBeenLastCalledWith('a')
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}')
+    expect(onChange).toHaveBeenLastCalledWith('b')
+    await user.keyboard('{ArrowRight}{ArrowRight}')
+    expect(onChange).toHaveBeenLastCalledWith('a')
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveAttribute('aria-checked', 'true')
+    await user.keyboard('{ArrowLeft}')
+    expect(onChange).toHaveBeenLastCalledWith('c')
+    expect(onChange).toHaveBeenCalledTimes(6)
   })
 
   it('the option under the pointer darkens its text only while it is not the chosen one', async () => {

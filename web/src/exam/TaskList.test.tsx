@@ -562,6 +562,18 @@ describe('TaskList topic tiles', () => {
     expect(icon).not.toBeNull()
     expect(icon).toHaveClass(colour.text)
   })
+  // S29 Task 6: the pencil takes a ref of its own (ui/IconButton), and the focus comes back to it.
+  it('after cancelling the topic form, the keyboard is back on the pencil of that topic', async () => {
+    const user = userEvent.setup()
+    await open()
+    await user.click(screen.getByRole('button', { name: tp.editNamed('נגזרות') }))
+    const cancel = screen.getByRole('button', { name: en.common.cancel })
+    cancel.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: tp.editNamed('נגזרות') })).toHaveFocus()
+    })
+  })
 })
 
 describe('AddTask', () => {
@@ -600,5 +612,18 @@ describe('AddTask', () => {
     await user.type(screen.getByRole('textbox', { name: t.title }), 'סימולציה')
     await user.click(screen.getByRole('button', { name: t.add }))
     expect(await screen.findByRole('dialog')).toHaveTextContent(unscheduledText('no_contiguous_window'))
+  })
+
+  // S29 Task 6: "Add task" takes a ref of its own (ui/Button), and the focus comes back to it.
+  it('after cancelling the new task, the keyboard is back on Add task', async () => {
+    const user = userEvent.setup()
+    await open()
+    await user.click(screen.getByRole('button', { name: t.add }))
+    const cancel = screen.getByRole('button', { name: en.common.cancel })
+    cancel.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: t.add })).toHaveFocus()
+    })
   })
 })

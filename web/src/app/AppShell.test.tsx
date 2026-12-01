@@ -549,6 +549,24 @@ describe('focus after a navigation', () => {
     })
   })
 
+  // Bug 19 (S29): Archi opens the calendar for a card, and the sheet it asked for opens there and
+  // takes the focus; the focus waits on his anchor meanwhile, so closing that sheet brings it home.
+  it('a navigation that asks to keep the focus leaves it where it is', async () => {
+    const { router } = open('/settings')
+    await screen.findByRole('heading', { level: 1, name: en.settings.title })
+    // A control of the shell, there on both screens (the empty exams screen draws Archi in its
+    // content, with no anchor).
+    const button = await profileButton()
+    act(() => {
+      button.focus()
+    })
+    await router.navigate('/exams', { state: { keepFocus: true } })
+    const heading = await screen.findByRole('heading', { level: 1, name: en.exam.list.title })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(heading).not.toHaveFocus()
+    expect(button).toHaveFocus()
+  })
+
   it('a change of the search params alone does not move the focus', async () => {
     const { router } = open('/calendar?view=week')
 
