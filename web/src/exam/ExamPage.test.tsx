@@ -90,9 +90,12 @@ describe('ExamPage', () => {
 
   it('a failed load keeps the h1 and offers to try again', async () => {
     const user = userEvent.setup()
-    const fake = examServer().on('GET /exams', problem(500, 'internal'))
+    const fake = examServer().on('GET /exams', problem(500, 'internal_error'))
     openRoute(fake, '/exams/e1')
-    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    const alert = await screen.findByRole('alert')
+    // The error replaces the whole screen: Archi stands above it (S58 Task 16, E2).
+    expect(alert.querySelector('[data-mood]')).not.toBeNull()
+    expect(alert).toHaveTextContent('Something went wrong on my side. Please try again in a moment.')
     expect(screen.getByRole('heading', { level: 1, name: t.title })).toBeInTheDocument()
     const before = fake.calls('GET', '/exams').length
     await user.click(screen.getByRole('button', { name: en.common.retry }))
@@ -137,12 +140,12 @@ describe('ExamPage', () => {
     expect(await screen.findByText(en.exams.exam.timeline.progress(50))).toBeInTheDocument()
   })
 
-  it('the practice exam is a disabled button that says it is coming soon', async () => {
+  // S58 Task 16 (X3): a disabled button with "Coming soon" is gone until S30 builds the practice exam.
+  it('has no practice exam button and no "Coming soon"', async () => {
     openRoute(examServer(), '/exams/e1')
-    const button = await screen.findByRole('button', { name: new RegExp(en.exams.exam.practice.create) })
-    expect(button).toBeDisabled()
-    expect(button).toHaveAccessibleDescription(en.exams.exam.practice.soon)
-    expect(button.querySelector('svg')).not.toBeNull()
+    await screen.findByRole('heading', { level: 1, name: EXAM.name })
+    expect(screen.queryByRole('button', { name: /practice exam/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument()
   })
 
   it('while editing the h1 stays, the edit button goes, and the form opens under the title', async () => {

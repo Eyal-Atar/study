@@ -23,6 +23,24 @@ async function typeDate(user: UserEvent, iso: string) {
 }
 
 describe('ExamsPage', () => {
+  // S58 Task 16 (E1, E2).
+  it('the chip of the days left is on the title line, so the subtitle is one line', async () => {
+    const fake = examServer({ exams: [examFixture({ id: 'e1', name: 'Calculus', exam_date: addDays(TODAY, 65) })] })
+    openRoute(fake, '/exams')
+    const list = await screen.findByRole('list', { name: t.list.listTitle })
+    const row = within(list).getAllByRole('listitem')[0] as HTMLElement
+    const chip = within(row).getByText(x.list.chip(65))
+    const titleLine = within(row).getByRole('link', { name: 'Calculus' }).parentElement?.parentElement as HTMLElement
+    expect(titleLine).toContainElement(chip)
+  })
+
+  it('a failed list shows Archi and says it is on my side', async () => {
+    openRoute(examServer().on('GET /exams', problem(500, 'internal_error')), '/exams')
+    const alert = await screen.findByRole('alert')
+    expect(alert.querySelector('[data-mood]')).not.toBeNull()
+    expect(alert).toHaveTextContent('Something went wrong on my side. Please try again in a moment.')
+  })
+
   it('lists the exams by date on one card, each row one link named by the exam', async () => {
     const fake = examServer({
       exams: [

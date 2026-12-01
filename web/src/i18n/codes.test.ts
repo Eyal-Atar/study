@@ -36,6 +36,11 @@ describe('codeText', () => {
     expect(codeText('no_split_offer')).toBe('I don’t have a split to offer for this task right now.')
   })
 
+  // S58 Task 16 (E2): the same words as the generic text beside the "Try again" button.
+  it.each(['internal_error', 'unknown_kind'])('%s says it is on my side and to try again in a moment', (code) => {
+    expect(codeText(code)).toBe('Something went wrong on my side. Please try again in a moment.')
+  })
+
   it('an unknown code gets the generic text, never the code', () => {
     expect(codeText('something_new')).toBe(en.errors.generic)
   })

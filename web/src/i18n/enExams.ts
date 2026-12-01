@@ -19,7 +19,7 @@ export const enExams = {
     rowDetail: (date: string, progress: string) => `${date}. ${progress}`,
     progressLabel: (name: string) => `Progress: ${isolate(name)}`,
   },
-  // The exam screen (S34 Task 18): the progress of the plan, the topic tiles, the practice exam.
+  // The exam screen (S34 Task 18): the progress of the plan, the topic tiles.
   exam: {
     timeline: {
       progress: (percent: number) => `${String(percent)}% done`,
@@ -30,11 +30,6 @@ export const enExams = {
       noTasks: 'No tasks yet',
       collapse: (name: string) => `Collapse: ${isolate(name)}`,
       expand: (name: string) => `Expand: ${isolate(name)}`,
-    },
-    practice: {
-      create: 'Create a practice exam',
-      // S30 builds it; until then the button is off and says so.
-      soon: 'Coming soon',
     },
   },
 } as const

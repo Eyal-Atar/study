@@ -16,7 +16,6 @@ import { examState } from '../closure/types'
 import { ClosureCard, ClosureSheets, type ClosureSheetState } from './ClosureCard'
 import { ExamHeader } from './ExamHeader'
 import { MaterialsSection } from './MaterialsSection'
-import { PracticeExamButton } from './PracticeExamButton'
 import { TaskList } from './TaskList'
 import { Timeline } from './Timeline'
 import { timelineRange } from './timelineDays'
@@ -93,6 +92,7 @@ export function ExamPage() {
     return (
       <Frame>
         <ErrorState
+          figure
           message={errorMessage(exams.error)}
           onRetry={() => {
             void exams.refetch()
@@ -161,7 +161,6 @@ export function ExamPage() {
             <MaterialsSection examId={exam.id} />
             <AnalysisSection examId={exam.id} />
           </div>
-          <PracticeExamButton />
         </>
       ) : (
         <ClosureCard

@@ -29,6 +29,9 @@ export interface ListRowProps {
   // What sits at the end, in one line: a badge, the check button, a menu. More than one extra
   // action goes into a menu. It gets at most half of the row, and a badge in it is cut to fit.
   trailing?: ReactNode
+  // A short chip on the title's line, after it ("in 65 days"), so the subtitle keeps the whole width
+  // and stays one line (S58). It never shrinks; the title wraps instead.
+  badge?: ReactNode
   // Makes the whole row a link to this path.
   to?: string | undefined
   // Makes the whole row a button, for a row that opens a dialog and not a screen. A row is one or
@@ -51,7 +54,7 @@ const ROW = 'flex min-h-16 items-center gap-3 rounded-[12px] bg-canvas px-2.5 py
 // A row of at least 64px. With `to` (a link) or `onPress` (a button), the title is that link or
 // button, stretched over the whole row, so the row has one control with a short name instead of
 // one that wraps everything, and a control in `trailing` sits above it and is pressed separately.
-export function ListRow({ leading, title, subtitle, trailing, to, onPress, done = false }: ListRowProps) {
+export function ListRow({ leading, title, subtitle, trailing, badge, to, onPress, done = false }: ListRowProps) {
   const titleClass = cx('text-body break-words', done ? 'font-normal text-ink-muted line-through' : 'font-semibold text-ink')
   const isPressable = to !== undefined || onPress !== undefined
   return (
@@ -61,19 +64,24 @@ export function ListRow({ leading, title, subtitle, trailing, to, onPress, done 
       {leading === undefined ? null : <div className="shrink-0 text-body font-semibold tabular-nums">{leading}</div>}
       {/* min-w-0 lets a long title without spaces wrap instead of widening the page. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        {to !== undefined ? (
-          <Link to={to} className={cx(titleClass, STRETCHED)}>
-            {title}
-          </Link>
-        ) : onPress !== undefined ? (
-          // A plain <button>: its states (hover on the row, the ring on the ::after) are drawn
-          // with pseudo-classes, exactly like the link. text-start: a button centres its text.
-          <button type="button" onClick={onPress} className={cx(titleClass, STRETCHED, 'cursor-pointer text-start')}>
-            {title}
-          </button>
-        ) : (
-          <div className={titleClass}>{title}</div>
-        )}
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            {to !== undefined ? (
+              <Link to={to} className={cx(titleClass, STRETCHED)}>
+                {title}
+              </Link>
+            ) : onPress !== undefined ? (
+              // A plain <button>: its states (hover on the row, the ring on the ::after) are drawn
+              // with pseudo-classes, exactly like the link. text-start: a button centres its text.
+              <button type="button" onClick={onPress} className={cx(titleClass, STRETCHED, 'cursor-pointer text-start')}>
+                {title}
+              </button>
+            ) : (
+              <div className={titleClass}>{title}</div>
+            )}
+          </div>
+          {badge === undefined ? null : <div className="shrink-0">{badge}</div>}
+        </div>
         {subtitle === undefined ? null : <div className="text-small break-words text-ink-muted">{subtitle}</div>}
       </div>
       {/* max-w-[50%] with min-w-0: a long badge is cut here instead of squeezing the title out. */}

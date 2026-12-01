@@ -133,9 +133,9 @@ export const en = {
     pdf_unreadable: 'I couldn’t read that PDF. It may be damaged or password-protected.',
     storage_unavailable: 'File storage isn’t available right now. Please try again in a moment.',
     material_missing: 'The file was deleted before I finished reading it.',
-    internal_error: 'Something went wrong on my side. Please try again later.',
+    internal_error: 'Something went wrong on my side. Please try again in a moment.',
     worker_crashed: 'I was interrupted halfway. Please try again.',
-    unknown_kind: 'Something went wrong on my side. Please try again later.',
+    unknown_kind: 'Something went wrong on my side. Please try again in a moment.',
     pages_truncated: 'That file is long, so I read only its first pages.',
     text_truncated: 'Some of the text is very long, so I read only its beginning.',
     too_many_materials: (limit: number | null) =>

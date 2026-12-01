@@ -51,9 +51,4 @@ describe('enExams: the exam screen', () => {
     expect(enExams.exam.topic.progress(1, 1)).toBe('1 of 1 task done')
     expect(enExams.exam.topic.noTasks).toBe('No tasks yet')
   })
-
-  it('the practice exam is named and not available yet', () => {
-    expect(enExams.exam.practice.create).toBe('Create a practice exam')
-    expect(enExams.exam.practice.soon).toBe('Coming soon')
-  })
 })

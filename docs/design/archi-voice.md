@@ -35,7 +35,7 @@ Archi הוא מלווה לימודים רגוע: דמות אחת, שמדברת �
 | 1 | Archi will build your plan. | I'll build your plan. |
 | 2 | Archi is reading your materials… | I'm reading your materials… |
 | 3 | We couldn't reach the server. | I couldn't reach the server. Please try again in a moment. |
-| 4 | Oops! Something went wrong!! | Something went wrong on my side. Please try again later. |
+| 4 | Oops! Something went wrong!! | Something went wrong on my side. Please try again in a moment. |
 | 5 | Task rescheduled successfully. | I moved it to tomorrow at 09:00. |
 | 6 | Placement failed. | I couldn't find a free spot for this task. |
 | 7 | Invalid state. | That can't be done right now. |

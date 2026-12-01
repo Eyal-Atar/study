@@ -45,8 +45,9 @@ const ANCHOR = [
   'lg:size-[72px]',
 ]
 
-// A signed-in student with a plan, on `path`. Without `exams` GET /exams fails, so the cache never
-// learns whether there are any.
+// A signed-in student with a plan, on `path`. Without `exams` GET /exams never answers, so the cache
+// never learns whether there are any (a failed list is an error with Archi in it, and then the anchor
+// stays away: S58 Task 16).
 function open(path: string, { exams }: { exams?: Exam[] } = {}) {
   const auth = createFakeAuth(fakeSession())
   // The calendar's own answers never come: it stays loading. A failed calendar is an error with Archi
@@ -56,7 +57,7 @@ function open(path: string, { exams }: { exams?: Exam[] } = {}) {
     .on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT }))
     .on('GET /today', never)
     .on({ method: 'GET', path: /^\/plan/ }, never)
-  if (exams !== undefined) fake.on('GET /exams', exams)
+  fake.on('GET /exams', exams ?? never)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return { fake, queryClient, user: userEvent.setup(), ...renderRoute(path, { auth, api: fake.api, queryClient }) }
 }

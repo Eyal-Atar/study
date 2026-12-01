@@ -111,7 +111,7 @@ function ExamRow({ exam, today, tasks }: { exam: Exam; today: string; tasks: Exa
           )}
         </>
       }
-      trailing={
+      badge={
         <ExamChip colorIndex={exam.color_index}>
           {state === 'pending'
             ? en.closure.list.pending
@@ -139,7 +139,7 @@ function ArchivedRow({ exam, timeZone, tasks }: { exam: Exam; timeZone: string; 
       leading={<ExamInitial name={exam.name} colorIndex={exam.color_index} />}
       title={<UserText>{exam.name}</UserText>}
       subtitle={<span>{detail === null ? en.closure.progress.closedOn(day) : list.closedOn(day, detail)}</span>}
-      trailing={<ExamChip colorIndex={exam.color_index}>{list.done}</ExamChip>}
+      badge={<ExamChip colorIndex={exam.color_index}>{list.done}</ExamChip>}
     />
   )
 }
@@ -239,6 +239,7 @@ export function ExamsPage() {
         <LoadingState shape="card" />
       ) : exams.isError ? (
         <ErrorState
+          figure
           message={errorMessage(exams.error)}
           onRetry={() => {
             void exams.refetch()

@@ -185,7 +185,7 @@ function DeferBody({
           name to "Skip", and the line is its description. */}
       <Button
         variant="danger"
-        className="h-auto w-full flex-col py-2"
+        className="h-auto min-h-touch w-full flex-col py-2"
         aria-label={d.skip}
         aria-describedby={skipHintId}
         isDisabled={running !== null}

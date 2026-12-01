@@ -110,6 +110,26 @@ describe('SectionHeading', () => {
 })
 
 describe('List', () => {
+  // S58 Task 16 (E1): a badge shares the title's line; the subtitle keeps the full width under both.
+  it('a badge sits after the title on the same line, shrink-0, and the subtitle is under both', () => {
+    render(
+      <List aria-label="Exams">
+        <ListRow onPress={vi.fn()} title="Calculus" subtitle="12 Dec. 40%" badge={<span>in 65 days</span>} trailing={<button type="button">Menu</button>} />
+      </List>,
+    )
+    const row = screen.getByRole('listitem')
+    const link = within(row).getByRole('button', { name: 'Calculus' })
+    const badge = within(row).getByText('in 65 days')
+    const line = link.parentElement?.parentElement as HTMLElement
+    expect(line).toHaveClass('flex', 'items-start')
+    expect(line).toContainElement(badge)
+    expect(badge.parentElement).toHaveClass('shrink-0')
+    expect(link.compareDocumentPosition(badge)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const subtitle = within(row).getByText('12 Dec. 40%')
+    expect(line).not.toContainElement(subtitle)
+    expect(within(row).getByRole('button', { name: 'Menu' })).toBeInTheDocument()
+  })
+
   it('is a named list of rows with a title and a subtitle, each a soft canvas tile like the task of the prototype', () => {
     render(
       <List aria-label="Later today">
