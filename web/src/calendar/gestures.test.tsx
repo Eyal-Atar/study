@@ -632,6 +632,20 @@ describe('the swipe of a block', () => {
     expect(spies.onSwipeAction).not.toHaveBeenCalled()
   })
 
+  // S29 Task 12: the check is a sibling of the block's button, inside its frame (Task 3), and outside
+  // [data-block-id]. Its press still does not close the open swipe: BlockCheck stops pointer-down, so the
+  // swipe's listener on the document never hears it. (Marking the block done closes it, as a done block
+  // has no swipe.)
+  it("a press on the open block's own check does not close the swipe", async () => {
+    await setup()
+    const name = en.board.deferLabel(blockName(A))
+    swipe(blockEl(A), -80)
+    const own = frameOf(blockEl(A)).querySelector('[data-check]')
+    if (own === null) throw new Error('no check')
+    fireEvent.pointerDown(own, touch)
+    expect(screen.getByRole('button', { name })).toBeInTheDocument()
+  })
+
   // S32 Task 13: the 132px of buttons would lie over the next column, or over the next block.
   it('a week column narrower than the buttons does not swipe', async () => {
     await setup()
