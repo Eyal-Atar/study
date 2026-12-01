@@ -504,6 +504,23 @@ body {
   text-align: left;
 }
 
+/* A cut name (UserText truncate, S29) is cut on its characters in JS, so an English word in a Hebrew
+   name keeps its beginning. Beside the cut text, the whole name sits here: no height and hidden, it
+   only gives the element the width it would have with the whole name, so the cut text does not
+   shrink a flex item to itself and the next measure with it. The cut text is drawn from data-cut,
+   not written in the DOM: a cut word ("mal") is not a word of the button's name that holds the
+   whole one, and the element is aria-hidden anyway (the whole name is in a sr-only span beside it). */
+.user-text-cut::before {
+  content: attr(data-cut);
+}
+
+.user-text-sizer {
+  display: block;
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 /* The two-line form of the same (UserText clamp, S58): line-clamp-2 cuts the second line with an
    ellipsis at the end of the text, in the text's own direction; this keeps the block on the
    interface's left edge, physical for the same reason as above. */
