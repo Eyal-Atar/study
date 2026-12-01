@@ -16,6 +16,8 @@ import { dayMonth, longDate } from './dates'
 vi.mock('../board/offerReplan', () => ({ useOfferReplan: () => vi.fn() }))
 
 const c = en.closure
+// The memory button carries its sub-line in its name (C9, S58), in the sheet and on the waiting card.
+const NAILED = `${c.sheet.nailed} ${c.sheet.nailedHint}`
 const t = en.exam
 
 // The clock is frozen at noon UTC of this day in every test.
@@ -226,7 +228,7 @@ describe('the exam screen by closure state', () => {
     const u = user()
     await u.click(await screen.findByRole('button', { name: c.card.open }))
     const sheet = await screen.findByRole('dialog', { name: c.sheet.title('הסתברות') })
-    await u.click(within(sheet).getByRole('button', { name: c.sheet.nailed }))
+    await u.click(within(sheet).getByRole('button', { name: NAILED }))
     const after = await screen.findByRole('dialog', { name: c.sheet.bloomed('הסתברות') })
     // The card behind the sheet is drawn too (the exams query was refreshed).
     await waitFor(() => {
@@ -255,6 +257,7 @@ describe('the exam screen by closure state', () => {
     openRoute(fake, '/exams/w1')
     expect(await screen.findByText(c.waiting.say('אלגוריתמים'))).toBeInTheDocument()
     expect(await screen.findByText(c.waiting.kept(2, 17))).toBeInTheDocument()
+    expect(within(screen.getByRole('button', { name: NAILED })).getByText(c.sheet.nailedHint)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t.header.editLabel })).not.toBeInTheDocument()
     expect(fake.calls('GET', /^\/plan/)).toHaveLength(0)
 
@@ -266,7 +269,7 @@ describe('the exam screen by closure state', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
-    await u.click(screen.getByRole('button', { name: c.waiting.done }))
+    await u.click(screen.getByRole('button', { name: NAILED }))
     expect(await screen.findByText(c.sheet.bloomed('אלגוריתמים'))).toBeInTheDocument()
     expect(fake.calls('POST', '/exams/w1/close').map((x) => x.body)).toEqual([{ outcome: 'done' }])
     expect(screen.getByRole('button', { name: en.common.undo })).toBeInTheDocument()
@@ -316,7 +319,7 @@ describe('the exam screen by closure state', () => {
     fake.on('POST /exams/w1/close', () => reply.promise)
     openRoute(fake, '/exams/w1')
     const u = user()
-    await u.click(await screen.findByRole('button', { name: c.waiting.done }))
+    await u.click(await screen.findByRole('button', { name: NAILED }))
     await waitFor(() => {
       expect(screen.getByRole('button', { name: c.waiting.plan })).toBeDisabled()
     })
@@ -334,7 +337,7 @@ describe('the exam screen by closure state', () => {
     })
     openRoute(fake, '/exams/w1')
     const u = user()
-    await u.click(await screen.findByRole('button', { name: c.waiting.done }))
+    await u.click(await screen.findByRole('button', { name: NAILED }))
     const say = await screen.findByText(c.archived.say('אלגוריתמים'))
     const card = say.closest('[tabindex="-1"]')
     expect(card).not.toBeNull()
@@ -356,7 +359,7 @@ describe('the exam screen by closure state', () => {
       expect(fake.calls('GET', '/closures').length).toBeGreaterThan(before)
     })
     expect(screen.getByRole('button', { name: c.waiting.plan })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: c.waiting.done })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: NAILED })).toBeInTheDocument()
   })
 
   it('an exam missing from the closures shows no endless loading', async () => {
@@ -420,7 +423,7 @@ describe('the exam screen: Delete it', () => {
     deletable(fake, WAITING)
     openRoute(fake, '/exams/w1')
     expect(await screen.findByText(c.waiting.say('אלגוריתמים'))).toBeInTheDocument()
-    expect(within(screen.getByRole('main')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Plan the retake', 'Keep it as a memory', 'Delete it'])
+    expect(within(screen.getByRole('main')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Plan the retake', 'Keep it as a memory It moves to your archive.', 'Delete it'])
 
     const u = user()
     await u.click(screen.getByRole('button', { name: c.waiting.delete }))
@@ -447,7 +450,7 @@ describe('the exam screen: Delete it', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: c.waiting.plan })).toBeDisabled()
     })
-    expect(screen.getByRole('button', { name: c.waiting.done })).toBeDisabled()
+    expect(screen.getByRole('button', { name: NAILED })).toBeDisabled()
     await act(async () => {
       reply.resolve(makeDeleteResult())
       await Promise.resolve()
@@ -516,7 +519,7 @@ describe('the exam screen: Delete it', () => {
     await user().click(screen.getByRole('button', { name: c.card.open }))
     const sheet = await screen.findByRole('dialog', { name: c.sheet.title('הסתברות') })
     expect(within(sheet).getAllByRole('button', { name: /it/ }).map((b) => b.textContent)).toEqual([
-      c.sheet.nailed,
+      NAILED,
       c.sheet.keepOpen,
       c.sheet.delete,
     ])

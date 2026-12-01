@@ -18,6 +18,8 @@ vi.mock('../board/offerReplan', () => ({ useOfferReplan: () => vi.fn() }))
 
 const s = en.closure.sheet
 const m = en.closure.moedB
+// The memory button says where the exam goes inside its own name (C9, S58).
+const NAILED = `${s.nailed} ${s.nailedHint}`
 const FIRST = makeClosureItem()
 const SECOND = makeClosureItem({ exam_id: 'exam-2', exam_name: 'אלגוריתמים', exam_date: '2026-11-23', color_index: 4 })
 
@@ -130,7 +132,7 @@ describe('ClosureSheet: the question', () => {
     const sheet = await dialog(s.title('הסתברות'))
     expect(within(sheet).getByText('You studied 21 hours and finished 86% of the plan.')).toBeInTheDocument()
     expect(within(sheet).getAllByRole('button', { name: /it/ }).map((b) => b.textContent)).toEqual([
-      'Keep it as a memory',
+      'Keep it as a memory It moves to your archive.',
       'Keep it open for a retake',
       'Delete it',
     ])
@@ -139,6 +141,14 @@ describe('ClosureSheet: the question', () => {
       expect(onShown).toHaveBeenCalledTimes(1)
     })
     expect(onShown).toHaveBeenCalledWith(FIRST)
+  })
+
+  it('Keep it as a memory says, inside its name, that the exam moves to the archive', async () => {
+    setup()
+    const sheet = await dialog(s.title('הסתברות'))
+    const nailed = within(sheet).getByRole('button', { name: NAILED })
+    expect(within(nailed).getByText(s.nailedHint)).toHaveClass('text-small', 'font-normal')
+    expect(nailed).toHaveClass('flex-col', 'h-auto')
   })
 
   it('the question has his eureka hop, and the sheet that says what happened has none', async () => {
@@ -156,7 +166,7 @@ describe('ClosureSheet: the question', () => {
   it('offers Keep it as a memory and Delete it in a retake, not another retake', async () => {
     setup({ pending: [makeClosureItem({ options: ['done'], sitting: 2 })] })
     const sheet = await dialog(s.title('הסתברות'))
-    expect(within(sheet).getAllByRole('button', { name: /it/ }).map((b) => b.textContent)).toEqual([s.nailed, s.delete])
+    expect(within(sheet).getAllByRole('button', { name: /it/ }).map((b) => b.textContent)).toEqual([NAILED, s.delete])
     expect(within(sheet).queryByRole('button', { name: s.keepOpen })).not.toBeInTheDocument()
   })
 
@@ -195,7 +205,7 @@ describe('ClosureSheet: the decision', () => {
     setup()
     const u = user()
     const sheet = await dialog(s.title('הסתברות'))
-    await u.click(within(sheet).getByRole('button', { name: s.nailed }))
+    await u.click(within(sheet).getByRole('button', { name: NAILED }))
     await dialog(s.bloomed('הסתברות'))
     const slot = document.querySelector('[data-slot="bloom"]')
     expect(slot?.querySelector('svg')).not.toBeNull()
@@ -209,7 +219,7 @@ describe('ClosureSheet: the decision', () => {
     const { fake, onClose } = setup({ close: () => reply.promise })
     const u = user()
     const sheet = await dialog(s.title('הסתברות'))
-    await u.click(within(sheet).getByRole('button', { name: s.nailed }))
+    await u.click(within(sheet).getByRole('button', { name: NAILED }))
     expect(fake.calls('POST', '/exams/exam-1/close').map((c) => c.body)).toEqual([{ outcome: 'done' }])
     await waitFor(() => {
       expect(within(sheet).getByRole('button', { name: s.keepOpen })).toBeDisabled()
@@ -235,7 +245,7 @@ describe('ClosureSheet: the decision', () => {
     const { fake, onClose, queryClient } = setup({ close: () => reply.promise })
     const u = user()
     await dialog(s.title('הסתברות'))
-    await u.click(screen.getByRole('button', { name: s.nailed }))
+    await u.click(screen.getByRole('button', { name: NAILED }))
     // The server committed; the 5-minute refetch answers before the close does.
     fake.on('GET /closures', { pending: [], waiting: [] })
     await act(async () => {
@@ -282,7 +292,7 @@ describe('ClosureSheet: the decision', () => {
     const { onShown, fake } = setup({ pending: [FIRST, SECOND] })
     const u = user()
     await dialog(s.title('הסתברות'))
-    await u.click(screen.getByRole('button', { name: s.nailed }))
+    await u.click(screen.getByRole('button', { name: NAILED }))
     const next = await screen.findByRole('button', { name: s.next('אלגוריתמים') })
     await waitFor(() => {
       expect(next).toHaveFocus()
@@ -294,7 +304,7 @@ describe('ClosureSheet: the decision', () => {
       expect(onShown).toHaveBeenCalledWith(SECOND)
     })
     expect(onShown).toHaveBeenCalledTimes(2)
-    await u.click(within(second).getByRole('button', { name: s.nailed }))
+    await u.click(within(second).getByRole('button', { name: NAILED }))
     await dialog(s.bloomed('אלגוריתמים'))
     expect(fake.calls('POST', '/exams/exam-2/close')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /Tell me about/ })).not.toBeInTheDocument()
@@ -305,7 +315,7 @@ describe('ClosureSheet: the decision', () => {
     const { onClose } = setup({ close: problem(409, 'invalid_state') })
     const u = user()
     await dialog(s.title('הסתברות'))
-    await u.click(screen.getByRole('button', { name: s.nailed }))
+    await u.click(screen.getByRole('button', { name: NAILED }))
     await waitFor(() => {
       expect(onClose).toHaveBeenCalledTimes(1)
     })
@@ -317,9 +327,9 @@ describe('ClosureSheet: the decision', () => {
     const { onClose } = setup({ close: failure })
     const u = user()
     const sheet = await dialog(s.title('הסתברות'))
-    await u.click(within(sheet).getByRole('button', { name: s.nailed }))
+    await u.click(within(sheet).getByRole('button', { name: NAILED }))
     expect(await within(sheet).findByText(errorMessage(failure))).toBeInTheDocument()
-    expect(within(sheet).getByRole('button', { name: s.nailed })).toBeEnabled()
+    expect(within(sheet).getByRole('button', { name: NAILED })).toBeEnabled()
     expect(onClose).not.toHaveBeenCalled()
   })
 })
@@ -334,7 +344,7 @@ describe('ClosureSheet: Delete it', () => {
     await u.click(within(sheet).getByRole('button', { name: s.delete }))
     expect(fake.calls('DELETE', '/exams/exam-1')).toHaveLength(1)
     await waitFor(() => {
-      expect(within(sheet).getByRole('button', { name: s.nailed })).toBeDisabled()
+      expect(within(sheet).getByRole('button', { name: NAILED })).toBeDisabled()
     })
     expect(within(sheet).getByRole('button', { name: s.keepOpen })).toBeDisabled()
     expect(within(sheet).queryByRole('button', { name: en.common.close })).not.toBeInTheDocument()
@@ -379,7 +389,7 @@ describe('ClosureSheet: Delete it', () => {
     await waitFor(() => {
       expect(within(sheet).getByRole('button', { name: s.delete })).toHaveAttribute('data-pending', 'true')
     })
-    expect(within(sheet).getByRole('button', { name: s.nailed })).not.toHaveAttribute('data-pending')
+    expect(within(sheet).getByRole('button', { name: NAILED })).not.toHaveAttribute('data-pending')
     await act(async () => {
       reply.resolve(makeDeleteResult())
       await Promise.resolve()
@@ -400,7 +410,7 @@ describe('ClosureSheet: Delete it', () => {
     expect(fake.calls('POST', '/plan/undo').map((c) => c.body)).toEqual([{ version_id: 'v-del' }])
     expect(within(back).getByRole('status')).toHaveTextContent(s.undone('הסתברות'))
     await waitFor(() => {
-      expect(within(back).getByRole('button', { name: s.nailed })).toHaveFocus()
+      expect(within(back).getByRole('button', { name: NAILED })).toHaveFocus()
     })
     // The refetch puts it back into pending: the question stays.
     await act(async () => {
@@ -452,7 +462,7 @@ describe('ClosureSheet: Delete it', () => {
     await u.click(within(sheet).getByRole('button', { name: s.delete }))
     expect(await within(sheet).findByText(errorMessage(failure))).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: s.delete })).toBeEnabled()
-    expect(within(sheet).getByRole('button', { name: s.nailed })).toBeEnabled()
+    expect(within(sheet).getByRole('button', { name: NAILED })).toBeEnabled()
     expect(onClose).not.toHaveBeenCalled()
     // Said in the sheet, not in a toast too.
     expect(screen.getAllByText(errorMessage(failure))).toHaveLength(1)
@@ -482,7 +492,7 @@ describe('ClosureSheet: Undo', () => {
     const { fake } = setup()
     const u = user()
     await dialog(s.title('הסתברות'))
-    await u.click(screen.getByRole('button', { name: s.nailed }))
+    await u.click(screen.getByRole('button', { name: NAILED }))
     await dialog(s.bloomed('הסתברות'))
     const undo = screen.getByRole('button', { name: en.common.undo })
     await u.click(undo)
@@ -491,7 +501,7 @@ describe('ClosureSheet: Undo', () => {
     expect(fake.calls('POST', '/plan/undo').map((c) => c.body)).toEqual([{ version_id: 'version-exam-1' }])
     expect(within(back).getByRole('status')).toHaveTextContent(s.undone('הסתברות'))
     await waitFor(() => {
-      expect(within(back).getByRole('button', { name: s.nailed })).toHaveFocus()
+      expect(within(back).getByRole('button', { name: NAILED })).toHaveFocus()
     })
   })
 
@@ -513,7 +523,7 @@ describe('ClosureSheet: Undo', () => {
     setup({ undo: failure })
     const u = user()
     await dialog(s.title('הסתברות'))
-    await u.click(screen.getByRole('button', { name: s.nailed }))
+    await u.click(screen.getByRole('button', { name: NAILED }))
     const after = await dialog(s.bloomed('הסתברות'))
     await u.click(within(after).getByRole('button', { name: en.common.undo }))
     expect(await within(after).findByText(errorMessage(failure))).toBeInTheDocument()
@@ -532,7 +542,7 @@ describe('ClosureSheet: an answer after the sheet is gone', () => {
     setup()
     const u = user()
     await dialog(s.title('הסתברות'))
-    await u.click(screen.getByRole('button', { name: s.nailed }))
+    await u.click(screen.getByRole('button', { name: NAILED }))
     await dialog(s.bloomed('הסתברות'))
     const region = notifications()
     if (region !== null) expect(within(region).queryByText(s.bloomed('הסתברות'))).not.toBeInTheDocument()

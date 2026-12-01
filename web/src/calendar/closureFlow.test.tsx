@@ -16,6 +16,7 @@ import { openCalendar, stubMedia } from './testFixtures'
 // fake server answers an item of pending only once the frozen clock has passed it.
 
 const c = en.closure
+const NAILED = `${c.sheet.nailed} ${c.sheet.nailedHint}`
 // Monday 23 November 2026 is the exam; Jerusalem is UTC+2, so 19:00 there is 17:00Z.
 const EXAM_DAY = '2026-11-23'
 const BEFORE = '2026-11-23T16:59:00Z'
@@ -138,7 +139,7 @@ describe.each([
     await userEvent.click(await screen.findByRole('button', { name: c.row.open }))
     await sheet()
     const asked = fake.calls('GET', '/closures').length
-    await userEvent.click(screen.getByRole('button', { name: c.sheet.nailed }))
+    await userEvent.click(screen.getByRole('button', { name: NAILED }))
     await screen.findByRole('dialog', { name: c.sheet.bloomed(NAME) })
     expect(fake.calls('POST', '/exams/exam-1/close').map((x) => x.body)).toEqual([{ outcome: 'done' }])
     await waitFor(() => {
@@ -315,12 +316,12 @@ describe('two exams close on the same day', () => {
     at(AT)
     const { fake } = openCalendar('/calendar', { date: EXAM_DAY, closures: { pending: [ITEM, SECOND], waiting: [] } })
     await sheet()
-    await userEvent.click(screen.getByRole('button', { name: c.sheet.nailed }))
+    await userEvent.click(screen.getByRole('button', { name: NAILED }))
     await screen.findByRole('dialog', { name: c.sheet.bloomed(NAME) })
     await userEvent.click(await screen.findByRole('button', { name: c.sheet.next(SECOND.exam_name) }))
     expect(await sheet(SECOND.exam_name)).toBeInTheDocument()
     expect(wasShown(USER_ID, SECOND)).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: c.sheet.nailed }))
+    await userEvent.click(screen.getByRole('button', { name: NAILED }))
     await screen.findByRole('dialog', { name: c.sheet.bloomed(SECOND.exam_name) })
     await userEvent.click(primaryClose())
     await waitFor(() => {

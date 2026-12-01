@@ -745,12 +745,12 @@ POST /exams/{id}/moed-b {"exam_date": "2027-02-03", "grade": 55, "hard_topic_ids
 **S45b (25.11.2026): retake ומחיקה של מבחן שעבר.** התוכנית: `docs/archive/plans/2026-11-25-s45b-retake-delete.md`. הטקסטים הישנים בסעיף הזה (ברשימת "מה הגיליון מציג", ב"ממשק" ובפסקת "ניסוחים שהשתנו") **הוחלפו**, ונשארו כהיסטוריה. בלי שינוי בשרת וללא מיגרציה (השרת כבר מקבל מחיקה של מבחן בכל מצב ומבטל אותה; נוספו רק בדיקות). ההחלטות:
 1. **השאלה בגיליון:** ‏`What should I do with it now?` במקום `How did it feel?`, כי שלוש האפשרויות הן תשובה למה לעשות עם המבחן. ‏`You made it through <exam>.` נשאר. ברבים: `You made it through 2 exams. What should I do with them now?`.
 2. **הכפתור שפותח את השאלה** (השורה בפס, הכרטיס של `pending`): ‏`Choose` במקום `Tell me`. ‏`Tell me about <next>` במצב "אחרי" נשאר.
-3. **שלושה כפתורים בגיליון**, זה מתחת לזה: ראשי `Keep it as a memory` (`done`), משני `Keep it open for a retake` (רק כש-`moed_b` ב-`options`) ו-`danger` ‏`Delete it`. ב-retake עצמו (`sitting === 2`) רק שניים.
+3. **שלושה כפתורים בגיליון**, זה מתחת לזה: ראשי `Keep it as a memory` (`done`; **(S58, 30.11.2026)** עם שורת משנה בתוך הכפתור, `It moves to your archive.`, שהיא חלק מהשם הנגיש שלו), משני `Keep it open for a retake` (רק כש-`moed_b` ב-`options`) ו-`danger` ‏`Delete it`. ב-retake עצמו (`sitting === 2`) רק שניים.
 4. **מחיקה בלי אישור, עם Undo:** מצב "אחרי" בגיליון: Archi `rest`, ‏`I’ve deleted <exam>.`, הבא בתור או `Close`, ו-`Undo`; בלי `I have the date` ובלי `data-slot="bloom"`. ‏Undo מחזיר לשאלה עם `I put <exam> back as it was.`.
 5. **מחיקה לא פורחת:** בלי `emitBloom`; ‏`bloomEvents.ts` לא השתנה; מבחן שנמחק לא שולח `course_bloomed` ולא מופיע ב-`progress.archive`.
 6. **מחיקה מהכרטיס של `waiting_moed_b` במסך המבחן:** המסך עובר ל-`/exams` (`replace: true`) ו-toast `I’ve deleted <exam>.` עם Undo.
 7. **הגיליון במסך המבחן שורד את המחיקה:** ‏`ExamPage` מצייר את `ClosureSheets` גם כשהמבחן נעלם, ובסגירת הגיליון המסך עובר ל-`/exams` (`replace: true`).
-8. **כרטיס `pending` נשאר עם כפתור אחד** (`Choose`) שפותח את הגיליון; כרטיס `waiting_moed_b` מציג שלושה: ראשי `Plan the retake`, משני `Keep it as a memory` (היה `I’m done with it`) ו-`Delete it`. מבחן `done` בארכיון בלי מחיקה (החלטה פתוחה לבעל המוצר).
+8. **כרטיס `pending` נשאר עם כפתור אחד** (`Choose`) שפותח את הגיליון; כרטיס `waiting_moed_b` מציג שלושה: ראשי `Plan the retake`, משני `Keep it as a memory` (היה `I’m done with it`; עם אותה שורת משנה, S58, 30.11.2026) ו-`Delete it`. מבחן `done` בארכיון בלי מחיקה (החלטה פתוחה לבעל המוצר).
 
 הטקסטים כפי שנבנו (בטקסט למשתמש אין `Moed`; המזהים והמפתחות נשארו):
 

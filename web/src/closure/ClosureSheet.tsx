@@ -6,7 +6,7 @@ import { Note } from '../ui/Note'
 import { useToast } from '../ui/useToast'
 import { useClosureActions, type CloseFailure } from './closureActions'
 import { MoedBDone, MoedBForm, SheetFigure, StatusLine } from './MoedBSheet'
-import { moedBDoneStatus, moedBDoneText, statsText, useMounted, type MoedBAnswer } from './sheetParts'
+import { MEMORY_BUTTON, moedBDoneStatus, moedBDoneText, statsText, useMounted, type MoedBAnswer } from './sheetParts'
 import type { ClosureItem, Outcome } from './types'
 
 // The closure sheet (S45, S45b): on the evening of an exam Archi asks what to do with it now, with
@@ -22,6 +22,18 @@ import type { ClosureItem, Outcome } from './types'
 
 const s = en.closure.sheet
 const m = en.closure.moedB
+
+// "Keep it as a memory" with its sub-line inside the button (C9, S58): the sentence is part of the
+// name a screen reader says, and no press belongs to a text beside it. The space between the two
+// lines is only for that name; in the flex column it is not drawn. The waiting card of the exam
+// screen uses it too, with MEMORY_BUTTON on its Button.
+export function MemoryLabel({ label }: { label: string }) {
+  return (
+    <span className="flex flex-col">
+      <span>{label}</span> <span className="text-small font-normal">{s.nailedHint}</span>
+    </span>
+  )
+}
 
 // The three answers to the question; a delete is not an outcome of a close.
 type Choice = Outcome | 'delete'
@@ -186,7 +198,7 @@ export function ClosureSheet({ examId, pending, onClose, onShown, onDelete }: Cl
           {/* The pressed answer waits; the other two are disabled. */}
           <div className="flex flex-col gap-2">
             <Button
-              className="w-full"
+              className={`w-full ${MEMORY_BUTTON}`}
               autoFocus={state.focus}
               isPending={deciding && chosen === 'done'}
               isDisabled={deciding && chosen !== 'done'}
@@ -194,7 +206,7 @@ export function ClosureSheet({ examId, pending, onClose, onShown, onDelete }: Cl
                 decide('done')
               }}
             >
-              {s.nailed}
+              <MemoryLabel label={s.nailed} />
             </Button>
             {offersMoedB ? (
               <Button

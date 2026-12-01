@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
+import { onlineManager } from '@tanstack/react-query'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Block } from '../board/types'
@@ -499,5 +500,113 @@ describe('BlockActionsSheet, focus', () => {
     })
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(stored()).toEqual(live)
+  })
+  // C3 (S58): three groups, what to do now, what happened to it, and changes to it as quiet rows.
+  describe('the three groups', () => {
+    afterEach(() => {
+      onlineManager.setOnline(true)
+    })
+
+    function group(name: 'now' | 'outcome' | 'change') {
+      const el = document.querySelector<HTMLElement>(`[data-action-group="${name}"]`)
+      if (el === null) throw new Error(`no group ${name}`)
+      return within(el)
+    }
+
+    it('a block of today before it starts: Start now, Just 5 minutes, Done, Defer, then Move, Lock, Skip, with one primary', async () => {
+      freeze(BEFORE)
+      const block = makeBlock()
+      setupActions(block, { now: BEFORE })
+      await screen.findByRole('dialog')
+      const name = blockName(block)
+      const order = [
+        en.focus.startLabel(name),
+        en.focus.fiveLabel(name),
+        en.board.completeLabel(name),
+        en.board.deferLabel(name),
+        en.move.moveLabel(name),
+        en.board.pinLabel(name),
+        en.review.skipLabel(name),
+      ]
+      expect(buttonNames().filter((n) => n !== null && order.includes(n))).toEqual(order)
+      expect(screen.getAllByRole('button').filter(isPrimary)).toHaveLength(1)
+      expect(group('now').getByRole('button', { name: en.focus.startLabel(name) })).toBeInTheDocument()
+      expect(group('now').getByRole('button', { name: en.focus.fiveLabel(name) })).toBeInTheDocument()
+      expect(group('outcome').getByRole('button', { name: en.board.completeLabel(name) })).toBeInTheDocument()
+      expect(group('outcome').getByRole('button', { name: en.board.deferLabel(name) })).toBeInTheDocument()
+      for (const label of [en.move.moveLabel(name), en.board.pinLabel(name), en.review.skipLabel(name)]) {
+        const row = group('change').getByRole('button', { name: label })
+        // A row, not a button: no border of a secondary button, an icon before its label.
+        expect(row).not.toHaveClass('border')
+        expect(row.querySelector('svg')).not.toBeNull()
+      }
+    })
+
+    it('Done and Defer sit side by side in two columns', async () => {
+      freeze(BEFORE)
+      setupActions(makeBlock(), { now: BEFORE })
+      await screen.findByRole('dialog')
+      const outcome = document.querySelector('[data-action-group="outcome"]')
+      expect(outcome).toHaveClass('grid', 'grid-cols-2')
+    })
+
+    it('says what Skip does inside the Skip row, in danger', async () => {
+      freeze(BEFORE)
+      const block = makeBlock()
+      setupActions(block, { now: BEFORE })
+      await screen.findByRole('dialog')
+      const skip = screen.getByRole('button', { name: en.review.skipLabel(blockName(block)) })
+      expect(within(skip).getByText(en.calendar.sheets.actions.skipHint)).toBeInTheDocument()
+      expect(skip).toHaveClass('text-danger')
+    })
+
+    it('a block of tomorrow: Done is the primary of the first group, Defer alone in the second, no Start now', async () => {
+      freeze(BEFORE)
+      const block = makeBlock({ study_date: '2026-11-17', starts_at: '2026-11-17T12:00:00Z', ends_at: '2026-11-17T13:00:00Z' })
+      setupActions(block, { now: BEFORE })
+      await screen.findByRole('dialog')
+      const name = blockName(block)
+      const done = group('now').getByRole('button', { name: en.board.completeLabel(name) })
+      expect(isPrimary(done)).toBe(true)
+      expect(screen.queryByRole('button', { name: en.focus.startLabel(name) })).not.toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: en.board.completeLabel(name) })).toHaveLength(1)
+      const outcome = document.querySelector('[data-action-group="outcome"]')
+      expect(outcome).not.toHaveClass('grid-cols-2')
+      expect(within(outcome as HTMLElement).getAllByRole('button')).toHaveLength(1)
+    })
+
+    it('a done block: only Undo done, in the second group, and no empty group', async () => {
+      freeze(BEFORE)
+      const block = makeBlock({ state: 'done', status: 'done' })
+      setupActions(block, { now: BEFORE })
+      await screen.findByRole('dialog')
+      expect(group('outcome').getByRole('button', { name: en.board.uncompleteLabel(blockName(block)) })).toBeInTheDocument()
+      expect(document.querySelector('[data-action-group="now"]')).toBeNull()
+      expect(document.querySelector('[data-action-group="change"]')).toBeNull()
+    })
+
+    it('without a network every row is disabled', async () => {
+      freeze(BEFORE)
+      onlineManager.setOnline(false)
+      const block = makeBlock()
+      setupActions(block, { now: BEFORE })
+      await screen.findByRole('dialog')
+      const name = blockName(block)
+      for (const label of [en.move.moveLabel(name), en.board.pinLabel(name), en.review.skipLabel(name)]) {
+        expect(group('change').getByRole('button', { name: label })).toBeDisabled()
+      }
+    })
+
+    it('Lock calls setPinned: the block is patched pinned and the sheet closes', async () => {
+      const block = makeBlock()
+      const { fake, onClose } = setupActions(block)
+      fake.on(`PATCH /blocks/${block.id}`, { ...block, pinned: true })
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: en.board.pinLabel(blockName(block)) }))
+      await waitFor(() => {
+        expect(fake.calls('PATCH', `/blocks/${block.id}`)).toHaveLength(1)
+      })
+      expect(onClose).toHaveBeenCalled()
+    })
   })
 })

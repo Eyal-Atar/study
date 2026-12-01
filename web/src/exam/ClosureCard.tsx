@@ -4,10 +4,10 @@ import { errorMessage } from '../api/client'
 import { useBoardUserId } from '../board/api'
 import { useClosures } from '../closure/api'
 import { useClosureActions } from '../closure/closureActions'
-import { ClosureSheet } from '../closure/ClosureSheet'
+import { ClosureSheet, MemoryLabel } from '../closure/ClosureSheet'
 import { MoedBSheet } from '../closure/MoedBSheet'
 import { markShown } from '../closure/seen'
-import { statsText, useMounted } from '../closure/sheetParts'
+import { MEMORY_BUTTON, statsText, useMounted } from '../closure/sheetParts'
 import type { ClosureItem } from '../closure/types'
 import { en } from '../i18n/en'
 import { useMaterials } from '../onboarding/api'
@@ -65,13 +65,14 @@ function WaitingCard({ exam, item, onPlan, onDelete }: { exam: Exam; item: Closu
         </Button>
         <Button
           variant="secondary"
+          className={MEMORY_BUTTON}
           isPending={closing}
           isDisabled={deleting}
           onPress={() => {
             actions.finish(item)
           }}
         >
-          {c.waiting.done}
+          <MemoryLabel label={c.waiting.done} />
         </Button>
         <Button
           variant="danger"

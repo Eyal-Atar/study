@@ -26,6 +26,9 @@ export const enClosure = {
     statsNoTime: (percent: number) => `You finished ${String(percent)}% of the plan.`,
     // Keep as a memory: closes the exam done, into the archive.
     nailed: 'Keep it as a memory',
+    // The second line inside that button (C9, S58), so its name says where the exam goes. The
+    // waiting card's "Keep it as a memory" reads this same line: one place for the sentence.
+    nailedHint: 'It moves to your archive.',
     keepOpen: 'Keep it open for a retake',
     delete: 'Delete it',
     deleted: (name: string) => `I’ve deleted ${isolate(name)}.`,
@@ -60,7 +63,7 @@ export const enClosure = {
       return kept ? `I’m keeping its ${kept} for the retake.` : 'I’ll keep this exam ready for the retake.'
     },
     plan: 'Plan the retake',
-    // Keep as a memory: closes the exam done, into the archive.
+    // Keep as a memory: closes the exam done, into the archive. Its sub-line is sheet.nailedHint.
     done: 'Keep it as a memory',
     delete: 'Delete it',
   },

@@ -5,6 +5,10 @@ import type { ClosureItem, MoedBResult } from './types'
 
 // What the closure sheet and the Moed B sheet share, outside a component file (fast refresh).
 
+// The Button of "Keep it as a memory" (MemoryLabel in ClosureSheet): two lines, so its height
+// follows them from the 44px floor, and the spinner of a pending close sits above them.
+export const MEMORY_BUTTON = 'min-h-touch h-auto py-2 flex-col'
+
 // True from mount until unmount. The handlers of the closure actions run from the mutation, and
 // still run after the sheet is gone.
 export function useMounted() {

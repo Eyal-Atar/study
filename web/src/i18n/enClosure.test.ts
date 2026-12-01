@@ -21,6 +21,7 @@ describe('enClosure: the binding sentences of the plan', () => {
     ['sheet.stats', sheet.stats('21 hours', 86), 'You studied 21 hours and finished 86% of the plan.'],
     ['sheet.statsNoTime', sheet.statsNoTime(86), 'You finished 86% of the plan.'],
     ['sheet.nailed', sheet.nailed, 'Keep it as a memory'],
+    ['sheet.nailedHint', sheet.nailedHint, 'It moves to your archive.'],
     ['sheet.keepOpen', sheet.keepOpen, 'Keep it open for a retake'],
     ['sheet.delete', sheet.delete, 'Delete it'],
     ['sheet.deleted', sheet.deleted(EXAM), `I’ve deleted ${iso(EXAM)}.`],
@@ -158,6 +159,7 @@ const SENTENCES: [string, string][] = [
   ['sheet.title', sheet.title(EXAM)],
   ['sheet.stats', sheet.stats('21 hours', 86)],
   ['sheet.statsNoTime', sheet.statsNoTime(86)],
+  ['sheet.nailedHint', sheet.nailedHint],
   ['sheet.bloomed', sheet.bloomed(EXAM)],
   ['sheet.kept', sheet.kept(EXAM)],
   ['sheet.deleted', sheet.deleted(EXAM)],
@@ -294,6 +296,12 @@ describe('enClosure: part of en', () => {
   it('is en.closure', () => {
     expect(en.closure).toBe(enClosure)
     expect(en.closure.sheet.nailed).toBe('Keep it as a memory')
+  })
+
+  // C9 (S58): the sub-line of the memory button, said once and read by the waiting card too.
+  it('nailedHint ends with a full stop and has no exclamation mark', () => {
+    expect(en.closure.sheet.nailedHint).toMatch(/\.$/)
+    expect(en.closure.sheet.nailedHint).not.toContain('!')
   })
 })
 
