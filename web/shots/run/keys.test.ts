@@ -17,8 +17,10 @@ const stop = (desc: string, over: Partial<KeyStop> = {}): KeyStop => ({
   ...over,
 })
 const body = (): KeyStop => stop('body', { id: 0, kind: 'body', rect: { x: 0, y: 0, w: 390, h: 844 }, focused: RING_OFF, rest: RING_OFF })
+// firstTab: by default the first element stop, as on a page whose walk starts at its top.
 const walk = (stops: KeyStop[], over: Partial<KeysWalk> = {}): KeysWalk => ({
   stops,
+  firstTab: stops.find((s) => s.kind === 'element')?.id ?? null,
   closed: true,
   dialogOpen: false,
   viewport: { w: 390, h: 844 },
@@ -49,7 +51,22 @@ describe('keysVerdict', () => {
   })
 
   it('does not count the one body of a walk that began in the middle of the page', () => {
-    expect(keysVerdict(walk([stop('button "Download"'), body(), stop('a "Skip to content"')])).failing).toEqual([])
+    const skip = stop('a "Skip to content"')
+    expect(keysVerdict(walk([stop('button "Download"'), body(), skip], { firstTab: skip.id })).failing).toEqual([])
+  })
+
+  it('counts a body that the start of the page does not follow', () => {
+    const skip = stop('a "Skip to content"')
+    const { failing } = keysVerdict(walk([skip, stop('button "Save"'), body(), stop('button "Next"'), body()], { firstTab: skip.id }))
+    expect(failing).toEqual([{ kind: 'lost', stop: 3, desc: 'body' }])
+  })
+
+  it('does not count the one body of a page with nothing to focus (a loading screen)', () => {
+    expect(keysVerdict(walk([body()], { firstTab: null })).failing).toEqual([])
+  })
+
+  it('counts every body when the page has no first stop it knows', () => {
+    expect(keysVerdict(walk([stop('a "x"'), body()], { firstTab: null })).failing.map((f) => f.kind)).toEqual(['lost'])
   })
 
   it('counts every body when a modal dialog holds the focus: there is no way out to the window', () => {

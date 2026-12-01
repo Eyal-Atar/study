@@ -127,8 +127,10 @@ export interface KeysRow {
   file: string
   error: string | null
   consoleErrors: string[]
-  stops: { desc: string }[]
+  stops: { desc: string; via?: 'arrow' }[]
   closed: boolean
+  // A modal dialog was open when the walk began (keys.ts KeysWalk.dialogOpen).
+  dialogOpen: boolean
   failing: KeysFinding[]
   unreached: KeysFinding[]
   allowed: KeysFinding[]
@@ -171,8 +173,8 @@ export function formatKeysReport(rows: readonly KeysRow[], meta: ReportMeta): st
     for (const m of r.consoleErrors) lines.push(`- console error: ${m}`)
     if (r.file !== '') lines.push(`Screenshot: ${r.file}`, '')
     if (r.error === null) {
-      lines.push(`Stops: ${String(r.stops.length)}${r.closed ? '' : ' (the walk did not come back to the first stop)'}`, '')
-      r.stops.forEach((s, i) => lines.push(`${String(i + 1)}. ${s.desc}`))
+      lines.push(`Modal dialog open: ${r.dialogOpen ? 'yes' : 'no'}`, `Stops: ${String(r.stops.length)}${r.closed ? '' : ' (the walk did not come back to the first stop)'}`, '')
+      r.stops.forEach((s, i) => lines.push(`${String(i + 1)}. ${s.via === 'arrow' ? '(ArrowDown) ' : ''}${s.desc}`))
     }
     const notes = [
       ...r.failing.map((f) => `- ${KIND_NAME[f.kind]}: ${findingLine(f)}`),

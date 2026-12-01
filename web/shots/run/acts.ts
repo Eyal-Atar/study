@@ -110,10 +110,12 @@ export const ACTS: Record<string, Act> = {
     })
     await sleep(400)
   },
-  // The exam screen: the actions menu of the first task (TaskRow's IconButton, named "Actions: <title>").
+  // The exam screen: the actions menu of the first task (TaskRow's IconButton, named "Actions: <title>"), opened from
+  // the keyboard as a keyboard user opens it: the focus on the button, then Enter (React Aria then focuses the first item).
   openTaskMenu: async (page) => {
-    const box = await boxOf(page, 'main button[aria-label^="Actions: "]')
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await boxOf(page, 'main button[aria-label^="Actions: "]')
+    await page.focus('main button[aria-label^="Actions: "]')
+    await page.keyboard.press('Enter')
     await page.waitForSelector('[role=menu]', { timeout: 5000 })
     await sleep(600)
   },

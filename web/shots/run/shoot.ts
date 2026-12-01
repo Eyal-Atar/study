@@ -364,7 +364,7 @@ async function shootZoom(browser: Browser, job: ZoomJob): Promise<ZoomRow> {
 async function walkScene(browser: Browser, job: Job): Promise<KeysRow> {
   const { theme, scene, viewport } = job
   const width = VIEWPORTS[viewport].width
-  const row: KeysRow = { scene: scene.id, viewport, width, file: '', error: null, consoleErrors: [], stops: [], closed: false, failing: [], unreached: [], allowed: [], ringUnknown: 0 }
+  const row: KeysRow = { scene: scene.id, viewport, width, file: '', error: null, consoleErrors: [], stops: [], closed: false, dialogOpen: false, failing: [], unreached: [], allowed: [], ringUnknown: 0 }
   let errors: string[] = []
   let context: BrowserContext | null = null
   try {
@@ -384,6 +384,7 @@ async function walkScene(browser: Browser, job: Job): Promise<KeysRow> {
       file: path.relative(APP_DIR, file),
       stops: walk.stops,
       closed: walk.closed,
+      dialogOpen: walk.dialogOpen,
       consoleErrors: consoleVerdict(errors, scene.allowConsole).failing,
     }
   } catch (error) {

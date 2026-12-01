@@ -40,6 +40,8 @@ export interface KeyStop {
   // The ring signature with the focus, and without it (null when the walk never saw it at rest).
   focused: string
   rest: string | null
+  // A menu item reached with ArrowDown after the Tab cycle (walkKeys); absent for a Tab stop.
+  via?: 'arrow'
 }
 
 export interface KeyCandidate {
@@ -50,6 +52,9 @@ export interface KeyCandidate {
 
 export interface KeysWalk {
   stops: KeyStop[]
+  // The id of the first element of the page's own Tab order (positive tabindex first, then the document's order), or
+  // null when it has none: the stop that follows the browser's window.
+  firstTab: number | null
   // The focus came back to the first stop (false: MAX_PRESSES ran out).
   closed: boolean
   // A modal dialog was open when the walk began: a dialog with something outside it aria-hidden or inert (React Aria's
@@ -88,14 +93,22 @@ const outside = (r: Rect, view: { w: number; h: number }) => r.x + r.w <= 0 || r
 export function keysVerdict(walk: KeysWalk, allow?: AllowKeys): KeysVerdict {
   const found: KeysFinding[] = []
   let ringUnknown = 0
-  // One body stop of a closed walk is the browser's own window, between the end of the page and its start: the last
-  // one, wherever it falls (a walk that begins after an act starts in the middle of the page). A modal dialog holds
+  // A body stop of a closed walk is the browser's own window when the stop after it (the first stop, after the last)
+  // is the first of the page's Tab order: the focus went past the end of the page and came back to its start. It may
+  // fall anywhere in the list (a walk that begins after an act starts in the middle of the page); on a page with
+  // nothing to focus it is the only stop. A modal dialog holds
   // the focus, so then there is no such stop, and neither is there one when the walk never came back.
-  const windowAt = walk.closed && !walk.dialogOpen ? walk.stops.findLastIndex((s) => s.kind !== 'element') : -1
+  const isWindow = (i: number) => {
+    if (!walk.closed || walk.dialogOpen) return false
+    // A page with nothing to focus: Tab goes from the window to the window, one body stop.
+    if (walk.firstTab === null) return walk.stops.length === 1
+    const after = walk.stops[(i + 1) % walk.stops.length]
+    return after !== undefined && after.kind === 'element' && after.id === walk.firstTab
+  }
   walk.stops.forEach((s, i) => {
     const at = i + 1
     if (s.kind !== 'element') {
-      if (i !== windowAt) found.push({ kind: 'lost', stop: at, desc: s.desc })
+      if (!isWindow(i)) found.push({ kind: 'lost', stop: at, desc: s.desc })
       return
     }
     if (s.rect.w === 0 || s.rect.h === 0 || outside(s.rect, walk.viewport)) found.push({ kind: 'hidden', stop: at, desc: s.desc })
@@ -126,9 +139,15 @@ export function keysVerdict(walk: KeysWalk, allow?: AllowKeys): KeysVerdict {
 
 interface PageState {
   idOf: (el: Element) => number
-  // The ring signature: outline style, width, its colour when it is drawn, and box-shadow, of the element, its
-  // ::before and ::after, and the same for its three closest ancestors; and of its first 50 descendants, with their
-  // visibility and opacity too (the garden draws its ring as a child that becomes visible: garden.css .garden-ring).
+  // The ring signature, the marks of the focus that belong to this element alone:
+  // - the element, its ::before and ::after: outline style, width, its colour when it is drawn, box-shadow; and the
+  //   element's background colour;
+  // - each of its three closest ancestors that holds no other focusable element: the same, on it and its pseudos
+  //   (has-[:focus-visible] on the timeline). An ancestor shared with a sibling lights up for the sibling as well, so
+  //   its ring does not say which of them has the focus, and it does not count for either;
+  // - of its first 50 descendants, the ones that draw a line (an outline, a box-shadow, an SVG stroke): that, with
+  //   their visibility and opacity (the garden's ring is a child that becomes visible: garden.css .garden-ring). A
+  //   child that only fades or changes colour is not a ring.
   signature: (el: Element) => string
   // The focus is on the element or inside it: its style now is not its style at rest. The focus on another element
   // inside the same ancestor counts as rest: a ring drawn on an ancestor that both of them light up does not tell
@@ -141,6 +160,7 @@ interface PageState {
 
 interface PrepareResult {
   candidates: KeyCandidate[]
+  firstTab: number | null
   rests: [number, string][]
   dialogOpen: boolean
   viewport: { w: number; h: number }
@@ -148,6 +168,8 @@ interface PrepareResult {
 
 interface StepResult {
   stop: KeyStop
+  // The stop is inside [role=menu]: its items move with the arrows, not with Tab.
+  menu: boolean
   // Styles at rest read during this step: [id, signature].
   rests: [number, string][]
 }
@@ -166,21 +188,24 @@ export function keysPrepare(describe: Describe, arg: { focusable: string; groups
       return id
     },
     signature: (el) => {
-      const boxes: Element[] = [el]
-      for (let p = el.parentElement, i = 0; p !== null && i < 3; p = p.parentElement, i++) boxes.push(p)
-      const parts: string[][] = []
-      for (const box of boxes) {
-        for (const which of [null, '::before', '::after']) {
-          const cs = getComputedStyle(box, which)
-          const drawn = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0
-          parts.push([cs.outlineStyle, cs.outlineWidth, drawn ? cs.outlineColor : '', cs.boxShadow])
-        }
-      }
-      for (const d of [...el.querySelectorAll('*')].slice(0, 50)) {
-        const cs = getComputedStyle(d)
+      const line = (cs: CSSStyleDeclaration) => {
         const drawn = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0
-        parts.push([cs.outlineStyle, cs.outlineWidth, drawn ? cs.outlineColor : '', cs.boxShadow, cs.visibility, cs.opacity])
+        return [cs.outlineStyle, cs.outlineWidth, drawn ? cs.outlineColor : '', cs.boxShadow]
       }
+      const own = (p: Element) => [...p.querySelectorAll(arg.focusable)].every((f) => f === el || el.contains(f))
+      const boxes: Element[] = [el]
+      for (let p = el.parentElement, i = 0; p !== null && i < 3; p = p.parentElement, i++) if (own(p)) boxes.push(p)
+      const parts: string[][] = [[getComputedStyle(el).backgroundColor]]
+      for (const box of boxes) {
+        parts.push([box === el ? 'self' : 'ancestor'])
+        for (const which of [null, '::before', '::after']) parts.push(line(getComputedStyle(box, which)))
+      }
+      [...el.querySelectorAll('*')].slice(0, 50).forEach((d, i) => {
+        const cs = getComputedStyle(d)
+        const stroke = d instanceof SVGElement && cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0
+        const [style, width, color, shadow] = line(cs)
+        if (style !== 'none' || shadow !== 'none' || stroke) parts.push([String(i), style ?? '', width ?? '', color ?? '', shadow ?? '', stroke ? cs.stroke : '', cs.visibility, cs.opacity])
+      })
       return JSON.stringify(parts)
     },
     focusOn: (el, active) => active !== null && el.contains(active),
@@ -215,9 +240,21 @@ export function keysPrepare(describe: Describe, arg: { focusable: string; groups
       state.known.add(id)
     }
   }
+  // The first of the page's own Tab order: what the browser focuses after its window. aria-hidden does not take an
+  // element out of it; inert, disabled and tabindex -1 do.
+  const order = [...document.body.querySelectorAll(arg.focusable)].filter((el) => {
+    if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.tabIndex < 0) return false
+    if (el.matches(':disabled') || el.closest('[inert]') !== null) return false
+    const cs = getComputedStyle(el)
+    const r = el.getBoundingClientRect()
+    return cs.display !== 'none' && cs.visibility === 'visible' && (r.width > 0 || r.height > 0)
+  })
+  const positive = order.filter((el) => (el as HTMLElement).tabIndex > 0).sort((a, b) => (a as HTMLElement).tabIndex - (b as HTMLElement).tabIndex)
+  const first = positive[0] ?? order[0]
+  const firstTab = first === undefined ? null : state.idOf(first)
   const hidesOutside = (d: Element) => [...document.body.children].some((c) => !c.contains(d) && (c.getAttribute('aria-hidden') === 'true' || c.hasAttribute('inert')))
   const dialogOpen = [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].some((d) => d.getBoundingClientRect().height > 0 && hidesOutside(d))
-  return { candidates, rests, dialogOpen, viewport: { w: document.documentElement.clientWidth, h: document.documentElement.clientHeight } }
+  return { candidates, firstTab, rests, dialogOpen, viewport: { w: document.documentElement.clientWidth, h: document.documentElement.clientHeight } }
 }
 
 // The stop after a Tab, and the style at rest of earlier stops the focus is now away from.
@@ -239,9 +276,9 @@ export async function keysStep(describe: Describe, arg: { groups: string }): Pro
     state.pending.delete(id)
   }
   const blank = { x: 0, y: 0, w: 0, h: 0 }
-  if (active === null) return { stop: { id: 0, kind: 'none', desc: '(none)', rect: blank, inDialog: false, group: null, focused: '', rest: null }, rests }
+  if (active === null) return { stop: { id: 0, kind: 'none', desc: '(none)', rect: blank, inDialog: false, group: null, focused: '', rest: null }, menu: false, rests }
   if (active === document.body || active === document.documentElement) {
-    return { stop: { id: 0, kind: 'body', desc: 'body', rect: blank, inDialog: false, group: null, focused: '', rest: null }, rests }
+    return { stop: { id: 0, kind: 'body', desc: 'body', rect: blank, inDialog: false, group: null, focused: '', rest: null }, menu: false, rests }
   }
   const id = state.idOf(active)
   if (!state.known.has(id)) state.pending.set(id, active)
@@ -260,16 +297,20 @@ export async function keysStep(describe: Describe, arg: { groups: string }): Pro
       focused: state.signature(active),
       rest: null,
     },
+    menu: active.closest('[role=menu]') !== null,
     rests,
   }
 }
 
-// The walk itself: Tab until the focus is back on the first stop, or MAX_PRESSES.
+// The walk itself: Tab until the focus is back on the first stop, or MAX_PRESSES. When the cycle closes on an item
+// of a menu (React Aria's popover holds the focus there, and Tab does not move between items: the arrows do), the
+// items are walked on with ArrowDown until the first comes back, so that each one is judged too.
 export async function walkKeys(page: Page): Promise<KeysWalk> {
   const prep = await runInPage(page, keysPrepare, { focusable: FOCUSABLE, groups: GROUPS })
   const rests = new Map<number, string>(prep.rests)
   const stops: KeyStop[] = []
   let closed = false
+  let inMenu = false
   for (let i = 0; i < MAX_PRESSES; i++) {
     await page.keyboard.press('Tab')
     const step = await runInPage(page, keysStep, { groups: GROUPS })
@@ -277,11 +318,23 @@ export async function walkKeys(page: Page): Promise<KeysWalk> {
     const first = stops[0]
     if (first !== undefined && step.stop.kind === first.kind && step.stop.id === first.id) {
       closed = true
+      inMenu = step.menu
       break
     }
     stops.push(step.stop)
   }
+  const first = stops[0]
+  if (closed && inMenu && first !== undefined) {
+    for (let i = 0; i < MAX_PRESSES; i++) {
+      await page.keyboard.press('ArrowDown')
+      const step = await runInPage(page, keysStep, { groups: GROUPS })
+      for (const [id, sig] of step.rests) rests.set(id, sig)
+      if (step.stop.kind === first.kind && step.stop.id === first.id) break
+      if (stops.some((s) => s.kind === step.stop.kind && s.id === step.stop.id)) break
+      stops.push({ ...step.stop, via: 'arrow' })
+    }
+  }
   // The last stop's style at rest is read when the focus comes back to the first one.
   for (const s of stops) if (s.kind === 'element') s.rest = rests.get(s.id) ?? null
-  return { stops, closed, dialogOpen: prep.dialogOpen, viewport: prep.viewport, candidates: prep.candidates }
+  return { stops, firstTab: prep.firstTab, closed, dialogOpen: prep.dialogOpen, viewport: prep.viewport, candidates: prep.candidates }
 }

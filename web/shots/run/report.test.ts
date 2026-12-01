@@ -152,6 +152,7 @@ describe('formatKeysReport and keysExitCode (S29 Task 5)', () => {
     consoleErrors: [],
     stops: [{ desc: 'a.link "Calendar"' }, { desc: 'button "Save"' }, { desc: 'body' }],
     closed: true,
+    dialogOpen: false,
     failing: [],
     unreached: [],
     allowed: [],
@@ -186,6 +187,15 @@ describe('formatKeysReport and keysExitCode (S29 Task 5)', () => {
     expect(report).toContain('- unreached: button "Delete"')
     expect(report).toContain('- allowed (S29 Task 7): hidden, stop 1, a.link "Calendar"')
     expect(report.indexOf('3. body')).toBeLessThan(report.indexOf('- no ring'))
+  })
+
+  it('marks a menu item reached with ArrowDown', () => {
+    expect(formatKeysReport([keysRow({ stops: [{ desc: 'div "Edit"' }, { desc: 'div "Delete"', via: 'arrow' }] })], meta)).toContain('1. div "Edit"\n2. (ArrowDown) div "Delete"\n')
+  })
+
+  it('says on every walk whether a modal dialog was open', () => {
+    expect(formatKeysReport([keysRow()], meta)).toContain('Modal dialog open: no')
+    expect(formatKeysReport([keysRow({ dialogOpen: true })], meta)).toContain('Modal dialog open: yes')
   })
 
   it('says when a walk did not come back to its first stop, and when a walk failed', () => {
