@@ -8,6 +8,8 @@ numbers of each task (key, kind, minutes, focus, depends_on), and builds boards 
 exams 2-8 weeks after a fixed now in Asia/Jerusalem, three daily budgets (120, 240, 360) and
 different study windows. Each exam's tasks are scaled to the minutes exam_budgets gives it, as
 the analysis would be asked for. No network, no database, and no title or other text is printed.
+Board n is built from its own rng (seed x 100,000 + n) and measured with another one, so two
+versions of the code meet the same boards.
 
 What it measures, item by item (the thresholds are the ones of the S12 plan, task 9):
 - runtime of plan() and replan() (three days later, past blocks done or missed), the
@@ -930,6 +932,17 @@ def report(stats: Stats, seconds: float) -> None:
         )
 
 
+def board_rngs(seed: int, board_no: int) -> tuple[random.Random, random.Random]:
+    """The rng that builds board board_no, and the separate one its measurements draw from.
+
+    Each board has its own seed, so board n is the same whatever came before it, and a
+    version of the code that draws more or fewer numbers while measuring is still measured
+    on the same boards (S47 Task 18: the comparison with the baseline is fair).
+    """
+    board_seed = seed * 100_000 + board_no
+    return random.Random(board_seed), random.Random(f"measure:{board_seed}")  # noqa: S311
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seed", type=int, default=1)
@@ -940,13 +953,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not runs:
         print(f"no valid runs in {args.results_dir}", file=sys.stderr)
         return 1
-    rng = random.Random(args.seed)  # noqa: S311
     stats = Stats()
     began = time.perf_counter()
     for board_no in range(args.boards):
-        board = make_board(board_no, rng, runs)
+        board_rng, measure_rng = board_rngs(args.seed, board_no)
+        board = make_board(board_no, board_rng, runs)
         if board.tasks:
-            measure(board_no, board, rng, stats)
+            measure(board_no, board, measure_rng, stats)
     report(stats, time.perf_counter() - began)
     return 0
 

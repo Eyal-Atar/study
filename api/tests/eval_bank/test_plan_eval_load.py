@@ -47,3 +47,40 @@ def test_results_dir_argument(tmp_path: Path, capsys: pytest.CaptureFixture[str]
 
     assert code != 0
     assert f"no valid runs in {tmp_path}" in capsys.readouterr().err
+
+
+def test_each_board_has_its_own_rng_and_the_measurements_another(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S47 Task 18: board n is built from random.Random(seed * 100_000 + n) whatever came
+    before it, and measure() gets a separate rng, so a version of the code that draws more
+    (or fewer) numbers while measuring is still measured on the same boards."""
+    run = _valid_run()
+    run["results"][0]["tasks"] = [  # type: ignore[index]
+        {"key": "t1", "kind": "learn", "minutes": 60, "focus": 3, "depends_on": None},
+        {"key": "t2", "kind": "practice", "minutes": 45, "focus": 5, "depends_on": "t1"},
+    ]
+    (tmp_path / "20261115T000000Z-claude-sonnet-5-5.json").write_text(
+        json.dumps(run), encoding="utf-8"
+    )
+    seen: list[tuple[int, object]] = []
+    draws = iter((0, 7, 3, 11))
+
+    def fake_measure(board_no: int, board: Any, rng: Any, stats: Any) -> None:
+        seen.append((board_no, board))
+        for _ in range(next(draws)):
+            rng.random()
+
+    monkeypatch.setattr(plan_eval, "measure", fake_measure)
+    monkeypatch.setattr(plan_eval, "report", lambda stats, seconds: None)
+    assert plan_eval.main(["--seed", "3", "--boards", "4", "--results-dir", str(tmp_path)]) == 0
+
+    runs = plan_eval.load_runs(tmp_path)
+    for board_no, board in seen:
+        rng = plan_eval.random.Random(3 * 100_000 + board_no)
+        assert board == plan_eval.make_board(board_no, rng, runs)
+    assert len(seen) == 4
+
+    board_rng, measure_rng = plan_eval.board_rngs(3, 2)
+    assert board_rng.random() == plan_eval.random.Random(300_002).random()
+    assert measure_rng.random() != plan_eval.random.Random(300_002).random()
