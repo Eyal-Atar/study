@@ -31,15 +31,15 @@ function allowedGesture(entrance: ArchieEntrance | undefined, mood: ArchieMood):
 }
 
 // Archie, the cut-paper zen character (S31, decision 23; S39: no sky, no frame, no circle). This
-// file is the one place that knows the character's assets: a later change of the art (final
-// PNGs, Lottie, Rive) happens here and in moods.ts, and no screen notices.
+// file is the one place that knows the character's assets: a later change of the art happens
+// here and in moods.ts, and no screen notices.
 //
 // One component for the six moods and the three sizes. In all of them the cut-out is transparent
 // and sits on whatever surface is behind it; nothing here paints a background or clips a shape.
 // - avatar: the head and shoulders, fading out below. 40px unless className sizes it. Still,
 //   unless the place that shows it asks it to breathe or to tilt its head hello (S41).
 // - card: the whole cut-out at the width of its place, with the motion layer of its mood.
-// - scene: the same, centred, and never wider than the pixels of the art.
+// - scene: the same, centred, and never wider than the drawing's own size.
 // The illustration is never redrawn: everything that moves is a layer over it (motionLayer.tsx),
 // it plays only while on screen, and never for someone who asked the system for less motion.
 
@@ -130,22 +130,13 @@ function useParticles(mood: ArchieMood, playing: boolean) {
   return [particles, remove, add] as const
 }
 
-// The width the illustration takes on screen, for the browser's choice between the two files.
-const SIZES: Record<ArchieSize, string> = {
-  // The image is wider than the avatar's box by 1 / bust.size, about 2.5 to 4.7 times: 128px is
-  // near what a 40px avatar draws, so a 3x phone still takes the 450w file.
-  avatar: '128px',
-  card: '(min-width: 768px) 420px, 100vw',
-  scene: '(min-width: 900px) 900px, 100vw',
-}
-
-function Illustration({ mood, size, decorative, eager = false, style, className }: { mood: ArchieMood; size: ArchieSize; decorative: boolean; eager?: boolean; style?: CSSProperties; className?: string }) {
+// The drawing is one vector file: the same file is sharp as a 40px avatar and as a full scene,
+// so there is no choice of widths to give the browser.
+function Illustration({ mood, decorative, eager = false, style, className }: { mood: ArchieMood; decorative: boolean; eager?: boolean; style?: CSSProperties; className?: string }) {
   const art = MOOD_ART[mood]
   return (
     <img
-      src={art.large}
-      srcSet={`${art.small} 450w, ${art.large} ${String(art.width)}w`}
-      sizes={SIZES[size]}
+      src={art.src}
       width={art.width}
       height={art.height}
       alt={decorative ? '' : en.archie.alt[mood]}
@@ -191,7 +182,8 @@ function frameStyle(mood: ArchieMood, size: 'card' | 'scene'): FrameStyle {
   return {
     '--archie-u': `${(900 / width).toFixed(4)}cqw`,
     '--archie-fall': `${((height / width) * 80).toFixed(2)}cqw`,
-    // The art is as wide as its file: wider would blur it.
+    // No wider than the drawing's own size. A vector stays sharp past it; the cap keeps him the
+    // size the screens were laid out for.
     ...(size === 'scene' ? { maxWidth: `${String(width)}px` } : {}),
   }
 }
@@ -249,7 +241,6 @@ function Frame({
       {/* In the flow, at the proportions of its own file: the frame is exactly as tall as he is. */}
       <Illustration
         mood={mood}
-        size={size}
         decorative={decorative}
         eager={eager}
         className={cx('block h-auto w-full', playing && 'archie-breathe')}
@@ -304,7 +295,6 @@ function Avatar({
     >
       <Illustration
         mood={mood}
-        size="avatar"
         decorative={decorative}
         eager={eager}
         style={avatarStyle(mood)}

@@ -10,7 +10,8 @@
     "build": "vite build",
     "preview": "vite preview --port 5173 --strictPort",
     "shots": "node shots/run/shoot.ts",
-    "shots:prototype": "node shots/run/prototype.ts"
+    "shots:prototype": "node shots/run/prototype.ts",
+    "archie:art": "node scripts/archie-art/build.mjs"
   },
   "devEngines": {
     "runtime": {

@@ -15,12 +15,12 @@ describe('precache', () => {
     const match = /globPatterns:\s*\[([^\]]*)\]/.exec(config)
     if (match?.[1] === undefined) throw new Error('injectManifest.globPatterns is not set in vite.config.ts')
     expect(match[1]).toContain('woff2')
-    expect(match[1]).toContain('webp')
+    expect(match[1]).toContain('svg')
   })
 
-  it.skipIf(!freshBuild)('the built worker lists woff2 and webp files to precache', () => {
+  it.skipIf(!freshBuild)('the built worker lists woff2 and svg files to precache', () => {
     const worker = readFileSync(distWorker, 'utf8')
     expect(worker).toMatch(/\.woff2"/)
-    expect(worker).toMatch(/\.webp"/)
+    expect(worker).toMatch(/\.svg"/)
   })
 })

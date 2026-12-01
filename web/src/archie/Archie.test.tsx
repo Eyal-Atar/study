@@ -9,8 +9,8 @@ type Entrance = NonNullable<Parameters<typeof Archie>[0]['entrance']>
 const MOODS: ArchieMood[] = ['intentions', 'eureka', 'wisdom', 'flow', 'rest', 'joy']
 const SIZES: ArchieSize[] = ['avatar', 'card', 'scene']
 
-// The pixel size of the large file of each mood (src/assets/archie/{mood}-900.webp), read from
-// the files themselves: the cut-outs are transparent, and each has its own proportions.
+// The size of the drawing of each mood (the viewBox of src/assets/archie/{mood}.svg): the
+// cut-outs are transparent, and each has its own proportions.
 const LARGE: Record<ArchieMood, readonly [number, number]> = {
   intentions: [653, 645],
   eureka: [582, 543],
@@ -117,15 +117,16 @@ describe('Archie', () => {
       }
     })
 
-    it.each(MOODS)('%s: the image has the size of its own cut-out, in its two real widths', (mood) => {
+    it.each(MOODS)('%s: the image has the size of its own cut-out, and is one vector file for every width', (mood) => {
       render(<Archie mood={mood} size={size} />)
       const [width, height] = LARGE[mood]
 
       const img = screen.getByRole('img', { name: en.archie.alt[mood] })
       expect(img).toHaveAttribute('width', String(width))
       expect(img).toHaveAttribute('height', String(height))
-      const widths = (img.getAttribute('srcset') ?? '').split(',').map((part) => part.trim().split(/\s+/)[1])
-      expect(widths).toEqual(['450w', `${String(width)}w`])
+      expect(img.getAttribute('src')).toMatch(/\.svg$/)
+      expect(img).not.toHaveAttribute('srcset')
+      expect(img).not.toHaveAttribute('sizes')
     })
   })
 
@@ -196,23 +197,12 @@ describe('Archie', () => {
     expect(screen.getByRole('img', { name: en.archie.alt.joy })).toHaveAttribute('loading', 'eager')
   })
 
-  it('the avatar asks for a width close to what it shows, so a phone takes the small file', () => {
-    render(<Archie mood="joy" size="avatar" />)
-
-    expect(screen.getByRole('img', { name: en.archie.alt.joy })).toHaveAttribute('sizes', '128px')
-  })
-
-  it('loads lazily and asynchronously, from webp in two widths', () => {
+  it('loads lazily and asynchronously', () => {
     render(<Archie mood="rest" />)
 
     const img = screen.getByRole('img', { name: en.archie.alt.rest })
     expect(img).toHaveAttribute('loading', 'lazy')
     expect(img).toHaveAttribute('decoding', 'async')
-    const widths = (img.getAttribute('srcset') ?? '').split(',').map((part) => part.trim().split(/\s+/))
-    expect(widths).toHaveLength(2)
-    expect(widths.map(([, w]) => w)).toEqual(['450w', '900w'])
-    for (const [url] of widths) expect(url).toMatch(/\.webp$/)
-    expect(img).toHaveAttribute('sizes')
   })
 
   it('the avatar has no motion layer', () => {
@@ -389,7 +379,7 @@ describe('Archie in motion (S41)', () => {
     it('moves from the middle of the base of its bust', () => {
       const { container } = render(<Archie mood="joy" size="avatar" />)
 
-      expect(avatarOf(container).img.style.transformOrigin).toBe('51.60% 45.58%')
+      expect(avatarOf(container).img.style.transformOrigin).toBe('50.15% 44.36%')
     })
   })
 

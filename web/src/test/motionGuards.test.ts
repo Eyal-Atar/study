@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { MOOD_ART } from '../archie/moods'
 
 // S41 (motion): the rules every task of the scope must keep, checked on the source itself so a
 // later change cannot bring back what the scope ruled out. Product code means files under src
@@ -103,11 +104,26 @@ describe('S41 guards: no new dependency and no new picture', () => {
     expect(all.filter((key) => /motion|lottie|rive|gsap|spring|anime|popmotion/.test(key))).toEqual([])
   })
 
-  it('the illustration folder holds the same twelve files: two sizes of the six moods', () => {
+  it('the illustration folder holds six files: one vector drawing of each mood', () => {
     const moods = ['intentions', 'eureka', 'wisdom', 'flow', 'rest', 'joy']
-    const expected = moods.flatMap((mood) => [`${mood}-450.webp`, `${mood}-900.webp`]).sort()
+    const expected = moods.map((mood) => `${mood}.svg`).sort()
     expect(readdirSync(join(SRC, 'assets/archie')).sort()).toEqual(expected)
-    expect(expected).toHaveLength(12)
+  })
+
+  // WebKit draws the filtered parts of an <img> at one pixel per point, which blurs them on a
+  // phone, and a bitmap inside the file would bring back the blur these drawings replaced.
+  it('the drawings are pure vector: no filter, no bitmap, no script', () => {
+    for (const file of readdirSync(join(SRC, 'assets/archie'))) {
+      const svg = readFileSync(join(SRC, 'assets/archie', file), 'utf8')
+      expect(svg, file).not.toMatch(/<filter|<image|<script|<foreignObject|data:/)
+    }
+  })
+
+  it('each drawing has the size moods.ts says it has', () => {
+    for (const [mood, art] of Object.entries(MOOD_ART)) {
+      const svg = readFileSync(join(SRC, 'assets/archie', `${mood}.svg`), 'utf8')
+      expect(svg, mood).toContain(`viewBox="0 0 ${String(art.width)} ${String(art.height)}"`)
+    }
   })
 })
 
