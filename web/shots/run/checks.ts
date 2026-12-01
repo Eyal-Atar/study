@@ -1,4 +1,5 @@
 // The judging of what collectPageFacts saw: pure functions, so the rules are tested without a browser.
+import type { AxeFinding } from './axe.ts'
 import type { PageFacts, Size, TargetFact, TextFact } from './inPage.ts'
 
 export interface SmallTarget extends Size {
@@ -119,4 +120,32 @@ export function consoleVerdict(errors: readonly string[], allow: readonly { patt
   const failing: string[] = []
   for (const message of errors) (patterns.some((p) => p.test(message)) ? allowed : failing).push(message)
   return { allowed, failing }
+}
+
+// axe findings against the scene's allow list: the rule must match exactly, and an entry with a target only covers
+// the elements whose selector contains it. A finding that is only partly allowed is split in two.
+export function axeVerdict(
+  findings: readonly AxeFinding[],
+  allow: readonly { rule: string; why: string; target?: string }[] | undefined,
+): { failing: AxeFinding[]; allowed: AxeFinding[] } {
+  const failing: AxeFinding[] = []
+  const allowed: AxeFinding[] = []
+  for (const f of findings) {
+    const rules = (allow ?? []).filter((a) => a.rule === f.rule)
+    const reasonOf = (selector: string) => rules.find((a) => a.target === undefined || selector.includes(a.target))?.why
+    const ok: string[] = []
+    const bad: string[] = []
+    let why = ''
+    for (const t of f.targets) {
+      const reason = reasonOf(t)
+      if (reason === undefined) bad.push(t)
+      else {
+        ok.push(t)
+        why = why === '' ? reason : why
+      }
+    }
+    if (ok.length > 0) allowed.push({ ...f, count: ok.length, targets: ok, why })
+    if (bad.length > 0) failing.push({ ...f, count: bad.length, targets: bad })
+  }
+  return { failing, allowed }
 }

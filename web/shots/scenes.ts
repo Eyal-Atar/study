@@ -39,6 +39,8 @@ export interface Scene {
   full?: boolean
   // A console error that is expected, with the reason.
   allowConsole?: { pattern: string; why: string }[]
+  // An axe rule that is expected on this scene, with the reason. With a target, only for elements whose selector contains it.
+  allowAxe?: { rule: string; why: string; target?: string }[]
   // One line: what this shot shows.
   note: string
 }

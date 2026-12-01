@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TargetFact, TextFact } from './inPage.ts'
-import { consoleVerdict, DOCUMENTED_TARGETS, documentedExceptions, offScaleText, overflowOf, smallTargets } from './checks.ts'
+import { axeVerdict, consoleVerdict, DOCUMENTED_TARGETS, documentedExceptions, offScaleText, overflowOf, smallTargets } from './checks.ts'
 
 const target = (over: Partial<TargetFact>): TargetFact => ({
   desc: 'button.x "Go"',
@@ -169,5 +169,28 @@ describe('documented touch targets (S58)', () => {
 
   it('names every exception of the touch-target table in design-language section 12', () => {
     expect(Object.keys(DOCUMENTED_TARGETS).sort()).toEqual(['block-check-reach', 'date-segment', 'dialog-dismiss', 'short-block', 'week-painter-cell'])
+  })
+})
+
+describe('axeVerdict', () => {
+  const f = (rule: string, targets: string[]) => ({ rule, impact: 'serious', help: 'h', count: targets.length, targets })
+
+  it('fails everything without an allow list', () => {
+    const found = [f('label', ['.a'])]
+    expect(axeVerdict(found, undefined)).toEqual({ failing: found, allowed: [] })
+  })
+
+  it('allows only the rule the scene allowed', () => {
+    const v = axeVerdict([f('label', ['.a']), f('button-name', ['.b'])], [{ rule: 'label', why: 'w' }])
+    expect(v.allowed.map((x) => x.rule)).toEqual(['label'])
+    expect(v.failing.map((x) => x.rule)).toEqual(['button-name'])
+  })
+
+  it('splits a violation by target, per element', () => {
+    const v = axeVerdict([f('color-contrast', ['.chip .a', '.x', '.y'])], [{ rule: 'color-contrast', why: 'w', target: '.chip' }])
+    expect(v.allowed).toHaveLength(1)
+    expect(v.allowed[0]).toMatchObject({ count: 1, targets: ['.chip .a'] })
+    expect(v.failing).toHaveLength(1)
+    expect(v.failing[0]).toMatchObject({ count: 2, targets: ['.x', '.y'] })
   })
 })

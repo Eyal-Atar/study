@@ -18,6 +18,8 @@ const row = (over: Partial<ShotRow> = {}): ShotRow => ({
   documentedTargets: [],
   offScale: [],
   documented: [],
+  axe: [],
+  axeAllowed: [],
   contrast: { checked: 10, ok: 10, fail: [], ariaHidden: 0, ariaHiddenLow: [], disabled: 0, disabledLow: [], min: 7 },
   ...over,
 })
@@ -102,5 +104,39 @@ describe('formatReport, documented targets (S58)', () => {
 
   it('does not fail a strict run', () => {
     expect(exitCode([marked()], { strict: true })).toBe(0)
+  })
+})
+
+describe('formatReport, axe (S29)', () => {
+  const meta = { date: 'd', commit: 'c', theme: 'both', viewport: 'both', filter: '' }
+  const finding = { rule: 'button-name', impact: 'critical', help: 'Buttons must have discernible text', count: 2, targets: ['.a', '.b'] }
+
+  it('has a summary line, an axe column and detail lines', () => {
+    const report = formatReport([row({ axe: [finding], axeAllowed: [{ ...finding, rule: 'label', count: 1, targets: ['.c'] }] })], { ...meta })
+    expect(report).toContain('Axe violations: 2')
+    expect(report).toContain('| contrast fails | axe |')
+    expect(report).toContain('- axe button-name (critical), 2 nodes: Buttons must have discernible text; .a; .b')
+    expect(report).toContain('- axe (allowed) label: ')
+  })
+
+  it('prints the why of an allowed rule when the row knows it', () => {
+    const report = formatReport([row({ axeAllowed: [{ rule: 'label', impact: 'minor', help: 'h', count: 1, targets: ['.c'], why: 'deferred to Task 16' }] })], meta)
+    expect(report).toContain('- axe (allowed) label: deferred to Task 16')
+  })
+
+  it('prints at most 5 targets', () => {
+    const many = { ...finding, count: 7, targets: ['1', '2', '3', '4', '5', '6', '7'] }
+    expect(formatReport([row({ axe: [many] })], meta)).toContain('; 1; 2; 3; 4; 5\n')
+  })
+
+  it('fails a strict run only', () => {
+    expect(exitCode([row({ axe: [finding] })], { strict: true })).toBe(1)
+    expect(exitCode([row({ axe: [finding] })], { strict: false })).toBe(0)
+    expect(exitCode([row({ axeAllowed: [finding] })], { strict: true })).toBe(0)
+  })
+
+  it('stays quiet only when axe and axeAllowed are empty', () => {
+    expect(formatReport([row()], meta)).not.toContain('## ')
+    expect(formatReport([row({ axeAllowed: [finding] })], meta)).toContain('## day/exams-data-390')
   })
 })

@@ -16,7 +16,8 @@ import { SCENES, THEMES, VIEWPORTS, findScene, shotUrl, type Scene, type Theme, 
 import { USAGE, parseArgs, type ShotArgs } from './args.ts'
 import { ACTS, parseAct } from './acts.ts'
 import { animationsDone, fail, launchChrome, sleep } from './browser.ts'
-import { consoleVerdict, documentedExceptions, offScaleText, overflowOf, smallTargets } from './checks.ts'
+import { axeVerdict, consoleVerdict, documentedExceptions, offScaleText, overflowOf, smallTargets } from './checks.ts'
+import { runAxe } from './axe.ts'
 import { collectPageFacts } from './inPage.ts'
 import { exitCode, formatReport, type ShotRow } from './report.ts'
 
@@ -167,6 +168,8 @@ const blankRow = (job: Job, files: string[]): ShotRow => ({
   documentedTargets: [],
   offScale: [],
   documented: [],
+  axe: [],
+  axeAllowed: [],
   contrast: { checked: 0, ok: 0, fail: [], ariaHidden: 0, ariaHiddenLow: [], disabled: 0, disabledLow: [], min: 0 },
 })
 
@@ -227,6 +230,7 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
       await page.screenshot({ path: full, fullPage: true })
       files.push(full)
     }
+    const axe = axeVerdict(await runAxe(page), scene.allowAxe)
     if (grey) {
       await page.addStyleTag({ content: 'html { filter: grayscale(1) !important; }' })
       const greyFile = path.join(dir, `${scene.id}-${String(size.width)}-grey.png`)
@@ -247,6 +251,8 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
       offScale: offScaleText(pageFacts.texts),
       documented: documentedExceptions(pageFacts.texts),
       contrast: pageFacts.contrast,
+      axe: axe.failing,
+      axeAllowed: axe.allowed,
     }
   } catch (error) {
     const verdict = consoleVerdict(errors, scene.allowConsole)
@@ -293,6 +299,7 @@ function summary(rows: readonly ShotRow[]): string {
     `documented targets ${String(count((r) => r.documentedTargets.length))}`,
     `off-scale sizes ${String(count((r) => r.offScale.length))}`,
     `contrast fails ${String(count((r) => r.contrast.fail.length))}`,
+    `axe violations ${String(count((r) => r.axe.reduce((n, f) => n + f.count, 0)))}`,
   ].join(', ')
 }
 

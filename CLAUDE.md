@@ -77,7 +77,7 @@
 | טיפוסים | `npm run typecheck` |
 | build | `npm run build` |
 | ה-build עם service worker (בדיקת PWA ו-Push) | `npm run build && npm run preview` (פורט 5173) |
-| צילום כל המסכים (בלי חשבון ובלי שרת) | `npm run shots` (`-- --filter <text>` התאמה של מחרוזת בתוך ה-id של ה-scene, `--theme day\|dusk\|both`, `--viewport phone\|desktop\|both`, `--no-build` מדלג על ה-build, `--grey`; הפלט והדוח ב-`web/.shots/app/`, מחוץ ל-git; נכשל על שגיאת קונסול; `SHOTS_STRICT=1` גם על גלילה אופקית ויעד קטן מ-44px; צריך Google Chrome ב-`/Applications`; `npm test` מריץ גם את בדיקות הכלי ב-`web/shots/`) |
+| צילום כל המסכים (בלי חשבון ובלי שרת) | `npm run shots` (`-- --filter <text>` התאמה של מחרוזת בתוך ה-id של ה-scene, `--theme day\|dusk\|both`, `--viewport phone\|desktop\|both`, `--no-build` מדלג על ה-build, `--grey`; הפלט והדוח ב-`web/.shots/app/`, מחוץ ל-git; נכשל על שגיאת קונסול; `SHOTS_STRICT=1` גם על גלילה אופקית, יעד קטן מ-44px והפרת axe; צריך Google Chrome ב-`/Applications`; `npm test` מריץ גם את בדיקות הכלי ב-`web/shots/`) |
 | צילום ההדמיה להשוואה | `npm run shots:prototype` (`web/.shots/prototype/`; טוען Google Fonts מהרשת, בלי רשת חוזר לגופני מערכת) |
 | ציור מחדש של Archi (ה-SVG ב-`src/assets/archie/`) | `npm run archie:art` (המקור ב-`web/scripts/archie-art/`; `-- --preview <תיקייה>` כותב גם דף השוואה מול החיתוכים הישנים) |
 
