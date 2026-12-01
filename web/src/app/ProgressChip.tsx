@@ -46,20 +46,23 @@ export function ProgressChipView({ progress }: { progress: ChipProgress }) {
   return (
     <Link
       to={PROGRESS_PATH}
-      aria-label={en.shell.progressChip(streak.current, level)}
       className={cx(
         'inline-flex min-h-touch shrink-0 items-center gap-2 rounded-full px-1 text-ink hover:bg-surface-muted',
         FOCUS_RING_NATIVE,
       )}
     >
+      {/* The name is the words of the sentence, read as the content of the link; the numbers and drawings are
+          hidden from it. An aria-label would have to contain the visible "5" and "3" in order (WCAG 2.5.3). */}
+      <span className="sr-only">{en.shell.progressChip(streak.current, level)}</span>
       <span
+        aria-hidden="true"
         data-part="streak"
         className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-caption font-semibold text-brand-strong"
       >
         <StreakLeafIcon size={16} className="shrink-0 text-brand-strong" />
         <span className="tabular-nums">{streak.current}</span>
       </span>
-      <span data-part="level" className="relative inline-flex size-[34px] shrink-0 items-center justify-center">
+      <span aria-hidden="true" data-part="level" className="relative inline-flex size-[34px] shrink-0 items-center justify-center">
         {/* Turned a quarter back, so the arc starts at the top. */}
         <svg
           aria-hidden="true"

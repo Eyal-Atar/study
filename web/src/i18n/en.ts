@@ -765,7 +765,6 @@ export const en = {
       title: 'Level',
       level: (level: number) => `Level ${String(level)}`,
       totalXp: (xp: string) => `${xp} XP in total`,
-      barLabel: (next: number) => `Progress to level ${String(next)}`,
       barValue: (done: string, total: string) => `${done} of ${total} XP`,
       max: 'This is the highest level.',
       blocksDone: (count: number) =>
@@ -795,8 +794,6 @@ export const en = {
       // An earned badge whose date is missing.
       earned: 'Earned',
       notEarned: 'Not earned yet',
-      // The line under the name of a badge: "A 7-day study streak. Earned on 13 November 2026".
-      details: (parts: string[]) => parts.filter((part) => part !== '').join('. '),
       towards: (current: string, threshold: string) => `${current} of ${threshold}`,
       earnedTitle: 'Earned',
       nextTitle: 'Next up',
@@ -832,7 +829,7 @@ export const en = {
         xp_10000: { name: '10,000 XP', description: '10,000 XP in total' },
       },
       // A key the web does not know yet (a newer API): shown by its threshold.
-      unknown: { name: 'Badge', description: '' },
+      unknown: { name: 'Badge' },
     },
   },
   // S31: Archi, the cut-paper character. The accessible name of each mood's illustration: a

@@ -240,7 +240,8 @@ describe('Sidebar: the day', () => {
 
   it('has no meter on a day without minutes', () => {
     setup({ today: makeToday([], { planned_minutes: 0, done_minutes: 0 }), plan: makePlan([]) })
-    expect(screen.queryByRole('meter')).not.toBeInTheDocument()
+    // The bars of the exams are meters too (they draw a fill); the ring of the day is the one that must be missing.
+    expect(screen.queryAllByRole('meter').filter((m) => m.querySelector('[data-fill]') === null)).toHaveLength(0)
   })
 
   it('offers free time and busy time', async () => {
@@ -329,7 +330,7 @@ describe('Sidebar: the exams', () => {
     expect(screen.getByRole('heading', { name: 'Your exams' })).toBeInTheDocument()
     expect(screen.getByText('in 22 days')).toBeInTheDocument()
     // The name is the exam and its days; the value is the sentence, so the percent is heard once.
-    const bar = await screen.findByRole('progressbar', { name: en.calendar.side.examLabel(EXAM_NAME, 'in 22 days') })
+    const bar = await screen.findByRole('meter', { name: en.calendar.side.examLabel(EXAM_NAME, 'in 22 days') })
     await waitFor(() => {
       expect(bar).toHaveAttribute('aria-valuetext', '42% of the plan done')
     })
@@ -342,7 +343,7 @@ describe('Sidebar: the exams', () => {
   // As the exams screen says it (en.exams.list.noTasks): "0% of the plan done" speaks of a plan that is not there.
   it('an exam with no tasks says so, not a percent of a plan', async () => {
     const { fake } = setup({ exams: [{ id: 'exam-old', name: 'Linear algebra', exam_date: '2026-12-20', color_index: 3 }] })
-    const bar = await screen.findByRole('progressbar', { name: en.calendar.side.examLabel('Linear algebra', 'in 34 days') })
+    const bar = await screen.findByRole('meter', { name: en.calendar.side.examLabel('Linear algebra', 'in 34 days') })
     await waitFor(() => {
       expect(fake.calls('GET', '/exams/exam-old/tasks').length).toBeGreaterThan(0)
     })
@@ -355,7 +356,8 @@ describe('Sidebar: the exams', () => {
   it('leaves out an exam that passed', () => {
     setup()
     expect(screen.queryByText('Linear algebra')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('progressbar')).toHaveLength(1)
+    // The ring of the day is a meter too: count the bars of the exams (they draw a fill).
+    expect(screen.getAllByRole('meter').filter((m) => m.querySelector('[data-fill]') !== null)).toHaveLength(1)
   })
 
   it('shows at most four exams, the nearest first', () => {

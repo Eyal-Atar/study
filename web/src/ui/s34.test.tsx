@@ -280,11 +280,11 @@ describe('ExamMark', () => {
     expect(container.firstElementChild).toHaveClass('size-[44px]')
   })
 
-  it('ExamProgressBar is a progressbar with its value in words, filled in the colour of the exam', () => {
+  it('ExamProgressBar is a meter with its value in words, filled in the colour of the exam', () => {
     const { container } = render(
       <ExamProgressBar colorIndex={3} value={30} max={120} aria-label="Progress: הסתברות" valueText="25% of the plan" />,
     )
-    const bar = screen.getByRole('progressbar', { name: 'Progress: הסתברות' })
+    const bar = screen.getByRole('meter', { name: 'Progress: הסתברות' })
     expect(bar).toHaveAttribute('aria-valuetext', '25% of the plan')
     const fill = container.querySelector('[data-fill]')
     expect(fill).toHaveClass(examColor(3).solid)

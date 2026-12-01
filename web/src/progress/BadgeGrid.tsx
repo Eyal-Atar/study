@@ -113,6 +113,7 @@ export function BadgeGrid({ progress }: { progress: Progress }) {
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="text-small font-medium">{name}</span>
                     <ProgressBar
+                      quantity
                       aria-label={t.progressTo(name)}
                       value={current}
                       max={badge.threshold}

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { en } from '../i18n/en'
 import { makeProgress } from '../progress/testFixtures'
 import type { Progress } from '../progress/types'
+import { expectNoAxeViolations } from '../test/axe'
 import { createFakeApi, problem } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { createFakeStorage } from '../test/fakeStorage'
@@ -42,6 +43,9 @@ describe('ProgressChip', () => {
     const link = await screen.findByRole('link', { name: en.shell.progressChip(5, 3) })
     expect(en.shell.progressChip(5, 3)).toBe('5-day streak, level 3')
     expect(link).toHaveAttribute('href', '/progress')
+    // The name is the content of the link, not an aria-label that would have to hold the visible numbers in order.
+    expect(link).not.toHaveAttribute('aria-label')
+    await expectNoAxeViolations(link, { fragment: true })
     expect(screen.getAllByRole('link')).toHaveLength(1)
     // The numbers are what the eye reads; the drawings are decoration.
     expect(link).toHaveTextContent('5')

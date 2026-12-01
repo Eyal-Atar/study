@@ -143,18 +143,15 @@ describe('the scene manifest', () => {
     for (const s of SCENES.filter((x) => x.user === 'signed-out')) expect(outside.has(s.route), s.id).toBe(true)
   })
 
-  // S29 Task 3: an axe finding waits only for S29 Task 16 (the progress parts), on its element; the progress board
-  // alone, which is all Task 16's, may wait without a target.
-  it('lets an axe finding wait only for S29 Task 16, and without a target only on the progress board', () => {
+  // The deferred progress findings are closed: no allowance waits for it any more, and a bare class as a
+  // target would cover every element that has it, so it is exact or it is not a target.
+  it('keeps no axe allowance that waits for the progress task', () => {
     for (const scene of SCENES) {
       for (const allow of scene.allowAxe ?? []) {
-        expect(allow.why, scene.id).toBe('S29 Task 16')
-        if (allow.target === undefined) expect(scene.route, scene.id).toBe('/progress')
-        // A bare class as a token would cover every element that has it: it is exact or it is not a target.
+        expect(allow.why, scene.id).not.toMatch(/Task 16/)
         if (allow.target !== undefined && /^\.[\w\\:-]+$/.test(allow.target)) expect(allow.exact, `${scene.id} ${allow.target}`).toBe(true)
       }
     }
-    expect(findScene('calendar-data')?.allowAxe?.map((a) => a.target)).toContain('[aria-label="4-day streak, level 2"]')
   })
 
   it('writes every note as a sentence', () => {

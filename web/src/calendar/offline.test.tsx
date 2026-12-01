@@ -236,7 +236,7 @@ describe('the calendar without a network', () => {
     })
     openOffline({ fromSnapshot: true })
     await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
-    const bar = within(screen.getByRole('complementary')).getByRole('progressbar')
+    const bar = within(screen.getByRole('complementary')).getAllByRole('meter').find((m) => m.querySelector('[data-fill]') !== null)
     expect(bar).toHaveAttribute('aria-valuetext', en.calendar.side.examProgress(50))
   })
 

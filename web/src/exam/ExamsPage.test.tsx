@@ -88,10 +88,10 @@ describe('ExamsPage', () => {
     expect(rows[0]).toHaveTextContent(`${shortDate(addDays(TODAY, 7))}. ${x.list.progress(42)}`)
     expect(rows[1]).toHaveTextContent(`${shortDate(addDays(TODAY, 20))}. ${x.list.noTasks}`)
     expect(screen.getByText(t.list.count(2))).toBeInTheDocument()
-    const bar = await within(rows[0] as HTMLElement).findByRole('progressbar')
+    const bar = await within(rows[0] as HTMLElement).findByRole('meter')
     expect(bar).toHaveAttribute('aria-valuetext', x.list.progress(42))
     expect(bar).toHaveAttribute('aria-valuenow', '42')
-    expect(within(rows[1] as HTMLElement).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+    expect(within(rows[1] as HTMLElement).getByRole('meter')).toHaveAttribute('aria-valuenow', '0')
     // One card holds every row.
     expect(list.closest('[class*="bg-surface"]')).not.toBeNull()
   })
@@ -223,9 +223,9 @@ describe('ExamsPage', () => {
     )
     openRoute(fake, '/exams')
     const list = await screen.findByRole('list', { name: t.list.listTitle })
-    expect(within(list).queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(within(list).queryByRole('meter')).not.toBeInTheDocument()
     answer([taskFixture({ exam_id: 'e1', status: 'done', estimated_minutes: 30 })])
-    expect(await within(list).findByRole('progressbar')).toHaveAttribute('aria-valuetext', x.list.progress(100))
+    expect(await within(list).findByRole('meter')).toHaveAttribute('aria-valuetext', x.list.progress(100))
   })
 
   it('shows Archi with the one heading, the hint and the button without exams', async () => {

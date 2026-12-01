@@ -489,3 +489,19 @@ describe('TextLink', () => {
     expect(link).toHaveClass('text-small', 'underline')
   })
 })
+
+describe('ProgressBar as a quantity', () => {
+  it('is a meter, not a progressbar, with the same value, max and words', () => {
+    render(<ProgressBar quantity label="Plan done" value={60} max={345} valueText="60 of 345 minutes" />)
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    const meter = screen.getByRole('meter', { name: 'Plan done' })
+    expect(meter).toHaveAttribute('aria-valuenow', '60')
+    expect(meter).toHaveAttribute('aria-valuemax', '345')
+    expect(meter).toHaveAttribute('aria-valuetext', '60 of 345 minutes')
+  })
+
+  it('draws its fill with a transition only where motion is allowed', () => {
+    render(<ProgressBar aria-label="Plan done" value={1} max={2} />)
+    expect(screen.getByRole('progressbar').querySelector('[data-fill]')).toHaveClass('motion-safe:transition-[width]')
+  })
+})

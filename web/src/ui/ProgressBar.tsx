@@ -1,4 +1,4 @@
-import { Label, ProgressBar as AriaProgressBar } from 'react-aria-components'
+import { Label, Meter as AriaMeter, ProgressBar as AriaProgressBar } from 'react-aria-components'
 
 interface ProgressBarBase {
   value: number
@@ -8,6 +8,10 @@ interface ProgressBarBase {
   // aria-valuetext. Without it the value is the rounded percentage ("40%"), which is shown only
   // beside a visible label.
   valueText?: string | undefined
+  // An amount that stands (minutes of a plan, XP towards a badge) and not work that is running: a meter,
+  // which a screen reader announces as a quantity (ARIA role meter). The default is a progressbar, for
+  // an action in progress (the analysis, the building of the plan).
+  quantity?: boolean
 }
 
 // A meter needs a name: either the visible `label` above it, or an `aria-label` when the place
@@ -31,7 +35,8 @@ export type ProgressBarProps = ProgressBarBase &
 // fill (success on track is a checked non-text pair, 3:1). Green is the colour of "done", so this is for progress
 // of work, not for a quota or a warning. With only an aria-label and no valueText it is the track
 // alone.
-export function ProgressBar({ label, 'aria-label': ariaLabel, value, max = 100, valueText }: ProgressBarProps) {
+export function ProgressBar({ label, 'aria-label': ariaLabel, value, max = 100, valueText, quantity = false }: ProgressBarProps) {
+  const Root = quantity ? AriaMeter : AriaProgressBar
   // A plan with no minutes has max 0: an empty bar, and no division by zero. NaN fails both tests.
   const top = max > 0 ? max : 0
   const now = value > 0 ? Math.min(value, top) : 0
@@ -39,7 +44,7 @@ export function ProgressBar({ label, 'aria-label': ariaLabel, value, max = 100, 
   const text = valueText ?? `${String(Math.round(percent))}%`
   const hasRow = label !== undefined || valueText !== undefined
   return (
-    <AriaProgressBar value={now} maxValue={top} valueLabel={text} aria-label={ariaLabel} className="flex flex-col gap-1">
+    <Root value={now} maxValue={top} valueLabel={text} aria-label={ariaLabel} className="flex flex-col gap-1">
       {hasRow ? (
         <div className="flex items-baseline justify-between gap-3">
           {label === undefined ? null : <Label className="text-small text-ink-muted">{label}</Label>}
@@ -48,8 +53,8 @@ export function ProgressBar({ label, 'aria-label': ariaLabel, value, max = 100, 
         </div>
       ) : null}
       <div className="h-1.5 overflow-hidden rounded-full bg-track">
-        <div data-fill="" className="h-full rounded-full bg-success transition-[width]" style={{ width: `${String(percent)}%` }} />
+        <div data-fill="" className="h-full rounded-full bg-success motion-safe:transition-[width]" style={{ width: `${String(percent)}%` }} />
       </div>
-    </AriaProgressBar>
+    </Root>
   )
 }

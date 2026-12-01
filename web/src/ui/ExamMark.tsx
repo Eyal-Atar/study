@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ProgressBar as AriaProgressBar } from 'react-aria-components'
+import { Meter } from 'react-aria-components'
 import { examColor } from './examColor'
 import { cx } from './styles'
 
@@ -45,7 +45,7 @@ export interface ExamProgressBarProps {
   value: number
   max: number
   'aria-label': string
-  // The value in words, read as aria-valuetext ("42% of the plan", "no tasks yet").
+  // The value in words, read as aria-valuetext of the meter ("42% of the plan", "no tasks yet").
   valueText: string
 }
 
@@ -57,7 +57,7 @@ export function ExamProgressBar({ colorIndex, value, max, 'aria-label': ariaLabe
   const now = value > 0 ? Math.min(value, top) : 0
   const percent = top === 0 ? 0 : (now / top) * 100
   return (
-    <AriaProgressBar value={now} maxValue={top} valueLabel={valueText} aria-label={ariaLabel}>
+    <Meter value={now} maxValue={top} valueLabel={valueText} aria-label={ariaLabel}>
       <div className="h-[5px] overflow-hidden rounded-full bg-track">
         <div
           data-fill=""
@@ -65,7 +65,7 @@ export function ExamProgressBar({ colorIndex, value, max, 'aria-label': ariaLabe
           style={{ width: `${String(percent)}%` }}
         />
       </div>
-    </AriaProgressBar>
+    </Meter>
   )
 }
 

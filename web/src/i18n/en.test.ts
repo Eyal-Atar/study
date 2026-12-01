@@ -62,17 +62,18 @@ describe('en: counts', () => {
     expect((fn as (n: number | null) => string)(arg as number | null)).toBe(expected)
   })
 
+  it('the progress chip names the streak and the level', () => {
+    expect(en.shell.progressChip(1, 4)).toBe('1-day streak, level 4')
+    expect(en.shell.progressChip(12, 4)).toBe('12-day streak, level 4')
+    expect(en.shell.progressChip(0, 1)).toBe('No streak yet, level 1')
+  })
+
   it('the file count of an exam names zero, one and many', () => {
     expect(en.exam.materials.count(0)).toBe('No files')
     expect(en.exam.materials.count(1)).toBe('1 file')
     expect(en.exam.materials.count(3)).toBe('3 files')
   })
 
-  it('the progress chip names the streak and the level', () => {
-    expect(en.shell.progressChip(1, 4)).toBe('1-day streak, level 4')
-    expect(en.shell.progressChip(12, 4)).toBe('12-day streak, level 4')
-    expect(en.shell.progressChip(0, 1)).toBe('No streak yet, level 1')
-  })
 
   it('limits of files and sizes have a text with the number and one without', () => {
     expect(en.codes.file_too_large(20)).toContain('20 MB')
@@ -268,10 +269,10 @@ describe('en: no dead key', () => {
     ['garden.scene.stage', 'garden/model.ts, GardenScene.tsx, CelebrationSheet.tsx: text.scene.stage[stage]'],
     ['onboardingMaterials.kinds', 'onboarding/MaterialItem.tsx, exam/MaterialsSection.tsx: t.kinds[kind]'],
     ['onboardingSchedule.windows', 'onboarding/ScheduleStep.tsx, settings/PreferencesForm.tsx: t.windows[window]'],
-    // S29 Task 16: the progress section is read by badgeNames.ts and the badge list by key; whatever
-    // is dead in it is listed in .superpowers/s29/progress-deferred.md and removed there.
-    ['progress.badges', 'progress/badgeNames.ts: the badge names and descriptions are read by the key of the badge'],
-    ['progress.level.barLabel', 'S29 Task 16: no reader found; deferred, see progress-deferred.md'],
+    // Checked by hand at the progress screen: every other key of badges is read by name in progress/BadgeGrid.tsx; only the
+    // names and descriptions of items are read by the key of the badge.
+    ['progress.badges.groups', 'progress/BadgeGrid.tsx: t.groups[group]'],
+    ['progress.badges.items', 'progress/badgeNames.ts: the badge names and descriptions are read by the key of the badge'],
   ]
   const isDynamic = (path: string[]) =>
     DYNAMIC.some(([section]) => path.join('.') === section || path.join('.').startsWith(`${section}.`))
@@ -326,8 +327,7 @@ describe('en: no dead key', () => {
   it('the dynamic sections are still read by an index', () => {
     expect(isDynamic(['board', 'kinds', 'learn'])).toBe(true)
     expect(isDynamic(['board', 'kindsOther'])).toBe(false)
-    const unread = DYNAMIC.filter(([section]) => !section.startsWith('progress.') && !section.endsWith('barLabel'))
-      .filter(([section]) => {
+    const unread = DYNAMIC.filter(([section]) => {
         const last = section.split('.').pop() ?? section
         return !PRODUCT.some(({ text }) => new RegExp(`\\b${last}\\[`).test(text))
       })

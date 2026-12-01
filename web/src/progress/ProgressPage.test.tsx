@@ -8,6 +8,7 @@ import { makeArchived } from '../garden/testFixtures'
 import { isolate } from '../i18n/bidi'
 import { en } from '../i18n/en'
 import { SNAPSHOT_KEY, startSnapshot, WRITE_DELAY_MS } from '../offline/snapshot'
+import { expectNoAxeViolations } from '../test/axe'
 import { makeCloseResult } from '../test/closureFixtures'
 import { taskFixture } from '../test/examFixtures'
 import { examFixture } from '../test/onboardingFixtures'
@@ -123,7 +124,7 @@ describe('the progress board', () => {
     expect(within(level).getByText('Level 4')).toBeInTheDocument()
     expect(within(level).getByText('620 of 1,000 XP')).toBeInTheDocument()
     expect(within(level).getByRole('img', { name: '620 of 1,000 XP' })).toBeInTheDocument()
-    expect(within(level).queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(within(level).queryByRole('meter')).not.toBeInTheDocument()
     const arc = level.querySelector('[data-part="arc"]')
     expect(arc).toHaveAttribute('stroke-dasharray', '62.0 100')
   })
@@ -161,7 +162,7 @@ describe('the progress board', () => {
     expect(within(level).getByText(t.level.level(50))).toBeInTheDocument()
     expect(within(level).getByText(t.level.max)).toBeInTheDocument()
     expect(within(level).getByText(t.level.totalXp('1,300,000'))).toBeInTheDocument()
-    expect(within(level).queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(within(level).queryByRole('meter')).not.toBeInTheDocument()
     expect(within(level).queryByRole('img')).toBeInTheDocument()
   })
 
@@ -215,6 +216,13 @@ describe('the progress board', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('has no axe violation, with the full grid of badges open', async () => {
+    setup(makeProgress())
+    const badges = await openAllBadges()
+    await expectNoAxeViolations(badges.closest('main') ?? document.body, { fragment: true })
+    await expectNoAxeViolations(document.body, { fragment: true })
+  })
+
   it('shows loading until the answer arrives', () => {
     const fake = createFakeApi().on('GET /me', makeMe()).on('GET /progress', new Promise(() => undefined))
     renderBoard(<ProgressPage />, { api: fake.api })
@@ -262,7 +270,7 @@ describe('the progress board', () => {
     const next = within(badges).getByRole('list', { name: t.badges.nextTitle })
     expect(within(next).getAllByRole('listitem')).toHaveLength(4)
     const name = t.badges.items.iron_will_10.name
-    const bar = within(next).getByRole('progressbar', { name: t.badges.progressTo(name) })
+    const bar = within(next).getByRole('meter', { name: t.badges.progressTo(name) })
     expect(bar).toHaveAttribute('aria-valuetext', t.badges.towards('9', '10'))
   })
 
