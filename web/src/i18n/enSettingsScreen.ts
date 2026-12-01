@@ -23,7 +23,7 @@ export const enSettingsScreen = {
     day: 'Your day',
     delay: 'Time before you start studying',
     off: 'Off',
-    tooManyBusy: 'You already have as many busy times as I can hold. Remove one, and I’ll save your Me time.',
+    tooManyBusy: 'You already have as many busy times as I can hold. Remove one, and I’ll save your me time.',
     accountTitle: 'Account',
   },
   // The Appearance card (S43, AppearanceSection): Auto, Day or Dusk, kept on this device. Auto follows

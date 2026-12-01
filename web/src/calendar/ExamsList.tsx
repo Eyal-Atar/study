@@ -54,7 +54,8 @@ export function ExamsList({ exams, today }: { exams: SidebarExam[]; today: strin
                   value={shown.done}
                   max={shown.total}
                   aria-label={en.calendar.side.examLabel(exam.name, when)}
-                  valueText={en.calendar.side.examProgress(shown.percent)}
+                  // No tasks: as the exams screen says it, not a percent of a plan that is not there.
+                  valueText={shown.total === 0 ? en.exams.list.noTasks : en.calendar.side.examProgress(shown.percent)}
                 />
               </div>
             </li>

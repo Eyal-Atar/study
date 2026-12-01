@@ -89,11 +89,16 @@ async function nextFrame() {
   })
 }
 
+// 11:25 on the device's clock, which is the profile's here (meFixture): before noon, so the review
+// has its morning name, and late enough that 20 minutes ago is the same day.
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 24, 11, 25))
   resetGreeting()
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.mocked(sendIntent).mockClear()
   onlineManager.setOnline(true)
   localStorage.removeItem(DEV_TIER_KEY)
@@ -229,12 +234,18 @@ describe('what he says about the screen', () => {
     expect(sheet()).toHaveTextContent(c.screens.calendarPhone.points[1])
   })
 
-  it('a screen he has nothing to say about has no such card', async () => {
-    const { user } = open('/settings/delete-account')
-    await press(user)
-    expect(sheet()).toHaveAccessibleName(c.home.title)
-    expect(card(c.home.screen)).not.toBeInTheDocument()
-    expect(cards().map((button) => button.getAttribute('aria-label') ?? button.textContent)).toHaveLength(2)
+  // S29: a smiling figure beside the form that deletes the account is joy in the wrong place
+  // (the voice, principle 4), so this screen joins the ones without an anchor.
+  it('the screen that deletes the account has no anchor', async () => {
+    open('/settings/delete-account')
+    expect(await screen.findByRole('heading', { level: 1, name: en.settings.deleteAccount.title })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: c.anchor })).not.toBeInTheDocument()
+    expect(document.querySelector('[data-archi-anchor]')).toBeNull()
+  })
+
+  it('the settings screen beside it keeps its anchor', async () => {
+    open('/settings')
+    expect(await anchor()).toBeInTheDocument()
   })
 
   // A decision of the manager: an empty screen has none of the things the points describe.
@@ -337,13 +348,34 @@ describe('what he brings up first', () => {
     expect(cards()[0]).toHaveAccessibleName(en.review.title)
   })
 
-  it('the same answer from six minutes ago is not trusted: he asks how to help', async () => {
+  // S29 decision 11: a review that waits is still his first word later the same day.
+  it('the same answer from 20 minutes ago, the same day, is still his sentence', async () => {
     const { user, queryClient } = open('/exams')
     await anchor()
-    queryClient.setQueryData(reviewKey(USER), twoPlanned(), { updatedAt: Date.now() - 6 * 60_000 })
+    queryClient.setQueryData(reviewKey(USER), twoPlanned(), { updatedAt: Date.now() - 20 * 60_000 })
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(en.review.lead(2))
+    expect(cards()[0]).toHaveAccessibleName(en.review.title)
+  })
+
+  it('the same answer from yesterday is not trusted: he asks how to help', async () => {
+    const { user, queryClient } = open('/exams')
+    await anchor()
+    queryClient.setQueryData(reviewKey(USER), twoPlanned(), { updatedAt: Date.now() - 24 * 60 * 60_000 })
     await press(user)
     expect(sheet()).toHaveAccessibleName(c.home.title)
     expect(card(en.review.title)).not.toBeInTheDocument()
+    expect(card(en.review.titleLater)).not.toBeInTheDocument()
+  })
+
+  it('in the evening the card of the review is named Earlier blocks', async () => {
+    vi.setSystemTime(new Date(2026, 10, 24, 19, 0))
+    const { user, queryClient } = open('/exams')
+    await anchor()
+    queryClient.setQueryData(reviewKey(USER), twoPlanned())
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(en.review.lead(2))
+    expect(cards()[0]).toHaveAccessibleName(en.review.titleLater)
   })
 
   it('is read on the press, and does not change while the sheet is open', async () => {

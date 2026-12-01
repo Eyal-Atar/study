@@ -129,6 +129,25 @@ describe('CalendarBanner', () => {
     expect(panel).toHaveClass('motion-safe:starting:opacity-0', 'motion-safe:transition-opacity')
   })
 
+  // S29 decision D: the name of the review follows the profile's clock (Jerusalem is UTC+2 here).
+  it.each([
+    ['09:00', '2026-11-24T07:00:00Z', 'Morning review'],
+    ['11:59', '2026-11-24T09:59:00Z', 'Morning review'],
+    ['12:00', '2026-11-24T10:00:00Z', 'Earlier blocks'],
+    ['19:00', '2026-11-24T17:00:00Z', 'Earlier blocks'],
+  ])('at %s the review row is named %s, and its sentence does not change', async (_time, now, title) => {
+    const { container } = setup({ now: Date.parse(now) })
+    expect(await screen.findByText(title)).toBeInTheDocument()
+    const other = title === 'Morning review' ? 'Earlier blocks' : 'Morning review'
+    expect(screen.queryByText(other)).not.toBeInTheDocument()
+    expect(container.querySelector('[data-banner-row="review"]')).toHaveTextContent(`${title}. ${en.review.lead(1)}`)
+  })
+
+  it('the two names of the review are the dictionary’s', () => {
+    expect(en.review.title).toBe('Morning review')
+    expect(en.review.titleLater).toBe('Earlier blocks')
+  })
+
   it('shows the review row closed, then opens it', async () => {
     setup()
     expect(await screen.findByText(en.review.title)).toBeInTheDocument()

@@ -15,7 +15,7 @@ function open(props: Partial<ArchiSheetProps> = {}) {
   const onAct = vi.fn()
   const onClose = vi.fn()
   render(
-    <ArchiSheet tier="free" screen="exams" lead={null} readOnly={false} today={TODAY} onAct={onAct} onClose={onClose} {...props} />,
+    <ArchiSheet tier="free" screen="exams" lead={null} readOnly={false} today={TODAY} hour={9} onAct={onAct} onClose={onClose} {...props} />,
   )
   return { onAct, onClose, user: userEvent.setup() }
 }
@@ -147,6 +147,52 @@ describe('ArchiSheet: what he brings up first', () => {
   })
 })
 
+describe('ArchiSheet: the name of the review card follows the clock', () => {
+  // S29 decision D: "Morning review" at seven in the evening reads as a mistake.
+  it.each([
+    [0, 'Morning review'],
+    [9, 'Morning review'],
+    [11, 'Morning review'],
+    [12, 'Earlier blocks'],
+    [19, 'Earlier blocks'],
+    [23, 'Earlier blocks'],
+  ])('at %i:00 the card is %s, and his sentence is the same', (hour, name) => {
+    open({ lead: { kind: 'review', count: 2 }, hour })
+    expect(sheet()).toHaveAccessibleName(en.review.lead(2))
+    expect(afterX()[0]).toHaveAccessibleName(name)
+  })
+})
+
+describe('ArchiSheet: the calendar without a network', () => {
+  // Read only, the calendar takes no swipe, no drag and no mark: he does not explain what cannot be done.
+  it.each(['calendarPhone', 'calendarDesktop'] as const)('%s: he says what can be seen, and no gesture', async (key) => {
+    const { user } = open({ screen: key, readOnly: true })
+    await user.click(card(c.home.screen))
+    expect(sheet()).toHaveAccessibleName('This is your calendar')
+    const points = within(sheet()).getAllByRole('listitem').map((point) => point.textContent)
+    expect(points).toEqual([
+      'You’re offline, so I can only show what’s already on this device.',
+      'You can look through your blocks and your week.',
+      'Marking, moving and deferring will work again once you’re back online.',
+    ])
+    expect(points).toEqual([...c.screens.calendarOffline.points])
+    expect(sheet()).not.toHaveTextContent(/Swipe|Drag|Tap a block to mark|Click a block to mark/)
+  })
+
+  it('online, the calendar is explained with its gestures', async () => {
+    const { user } = open({ screen: 'calendarPhone' })
+    await user.click(card(c.home.screen))
+    expect(sheet()).toHaveTextContent('Swipe')
+    expect(sheet()).toHaveTextContent('Tap a block to mark')
+  })
+
+  it('read only, another screen keeps its own points', async () => {
+    const { user } = open({ screen: 'settings', readOnly: true })
+    await user.click(card(c.home.screen))
+    expect(within(sheet()).getAllByRole('listitem').map((point) => point.textContent)).toEqual([...c.screens.settings.points])
+  })
+})
+
 describe('ArchiSheet: what is on this screen', () => {
   it('names the screen and lists a point for each thing it does', async () => {
     const { user } = open({ screen: 'settings' })
@@ -184,7 +230,7 @@ describe('ArchiSheet: what is on this screen', () => {
 
   it('a screen that loses its explanation while it is shown falls back to home, without the card', async () => {
     const user = userEvent.setup()
-    const props = { tier: 'free', lead: null, readOnly: false, today: TODAY, onAct: vi.fn(), onClose: vi.fn() } as const
+    const props = { tier: 'free', lead: null, readOnly: false, today: TODAY, hour: 9, onAct: vi.fn(), onClose: vi.fn() } as const
     const { rerender } = render(<ArchiSheet {...props} screen="exams" />)
     await user.click(card(c.home.screen))
     rerender(<ArchiSheet {...props} screen={null} />)

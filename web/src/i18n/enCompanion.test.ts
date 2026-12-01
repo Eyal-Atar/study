@@ -63,6 +63,14 @@ const EXPECTED = {
         'The side panel has your next block, today’s progress and your exams.',
       ],
     },
+    calendarOffline: {
+      title: 'This is your calendar',
+      points: [
+        'You’re offline, so I can only show what’s already on this device.',
+        'You can look through your blocks and your week.',
+        'Marking, moving and deferring will work again once you’re back online.',
+      ],
+    },
     exams: {
       title: 'These are your exams',
       points: [
@@ -103,7 +111,8 @@ const EXPECTED = {
   },
 }
 
-const SCREENS = ['calendarPhone', 'calendarDesktop', 'exams', 'exam', 'progress', 'settings'] as const
+// calendarOffline is not a screen of its own: it is what the two calendars say read only (S29).
+const SCREENS = ['calendarPhone', 'calendarDesktop', 'calendarOffline', 'exams', 'exam', 'progress', 'settings'] as const
 
 // Every text of the file with its path: "home.title", "tips[3]", "screens.exam.points[0]".
 function texts(value: unknown, path = ''): [string, string][] {
@@ -156,7 +165,7 @@ describe('enCompanion: the exact texts', () => {
     expect(new Set(enCompanion.tips).size).toBe(9)
   })
 
-  it('explains exactly the six screens', () => {
+  it('explains exactly the six screens, and the calendar without a network', () => {
     expect(Object.keys(enCompanion.screens).sort()).toEqual([...SCREENS].sort())
   })
 

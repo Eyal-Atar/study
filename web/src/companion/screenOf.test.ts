@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { screenOf } from './screenOf'
+import { hasAnchor, screenOf } from './screenOf'
 
 describe('screenOf', () => {
   it('maps the calendar by device', () => {
@@ -19,5 +19,13 @@ describe('screenOf', () => {
     expect(screenOf('/exams/a/b', false)).toBeNull()
     expect(screenOf('/settings/delete-account', false)).toBeNull()
     expect(screenOf('/', false)).toBeNull()
+  })
+})
+
+describe('hasAnchor', () => {
+  it('is false only on the screen that deletes the account', () => {
+    expect(hasAnchor('/settings/delete-account')).toBe(false)
+    expect(hasAnchor('/settings/delete-account/')).toBe(false)
+    for (const path of ['/calendar', '/exams', '/exams/abc', '/progress', '/settings', '/settings/', '/']) expect(hasAnchor(path)).toBe(true)
   })
 })

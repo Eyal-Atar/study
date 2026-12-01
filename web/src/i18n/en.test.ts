@@ -201,6 +201,28 @@ describe('en: one word for busy time', () => {
   })
 })
 
+// S29, the copy pass: a term of the glossary (archi-voice.md) has a capital only where a sentence or a label
+// starts, or where it names a type. Inside a sentence it is lower case: "your me time", "busy time".
+describe('en: a glossary term inside a sentence is lower case', () => {
+  const TERMS = /[a-z,] (Me time|Busy time|Calendar|Timetable|Exam|Task|Block|Plan|Streak|Level|Badge|Materials|Reminders|Morning review|Retake)\b/
+  const literals = (source: string) => source.match(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g) ?? []
+  // enGarden.ts belongs to the progress session (.superpowers/s29/progress-deferred.md).
+  const files = readdirSync(new URL('.', import.meta.url)).filter((name) => /^en[A-Za-z]*\.ts$/.test(name) && name !== 'enGarden.ts')
+  it('the pattern catches a capital after a lower-case word, and not at the start', () => {
+    expect(TERMS.test('I’ll save your Me time.')).toBe(true)
+    expect(TERMS.test('Me time every day')).toBe(false)
+    expect(TERMS.test('Saved. Busy time is your work.')).toBe(false)
+    expect(TERMS.test('your me time covers them')).toBe(false)
+  })
+  it.each(files)('%s', (name) => {
+    const source = readFileSync(new URL(`./${name}`, import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+    expect(literals(source).filter((text) => TERMS.test(text))).toEqual([])
+  })
+  it('the full busy-time list of the settings names me time as the other sentences do', () => {
+    expect(en.settingsScreen.prefs.tooManyBusy).toBe('You already have as many busy times as I can hold. Remove one, and I’ll save your me time.')
+  })
+})
+
 // S29 Task 8: no dead key. Every leaf of the dictionary (a string, a function or a list) is read
 // by some product file: one under src that is neither a test nor a dictionary file (i18n/en*.ts).
 // A leaf counts as read when a file holds its last two path parts together ("timeline.scrollLabel"),

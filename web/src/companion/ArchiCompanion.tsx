@@ -2,7 +2,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useBoardUserId } from '../board/api'
-import { dateIn, useProfileTimezone } from '../board/time'
+import { dateIn, hourIn, useProfileTimezone } from '../board/time'
 import { useIsDesktop } from '../calendar/useIsDesktop'
 import { examState } from '../closure/types'
 import { useReadOnly } from '../offline/useReadOnly'
@@ -12,7 +12,7 @@ import { ArchiSheet } from './ArchiSheet'
 import { useArchiShownInContent } from './contentArchi'
 import { sendIntent, type ArchiIntent } from './intent'
 import { readLead, type Lead } from './lead'
-import { screenOf, type ScreenKey } from './screenOf'
+import { hasAnchor, screenOf, type ScreenKey } from './screenOf'
 import { useTier } from './tier'
 
 // The path is a literal because app/routes.tsx imports AppShell, which renders this (the same
@@ -65,6 +65,8 @@ export function ArchiCompanion() {
   const [open, setOpen] = useState(false)
   const [lead, setLead] = useState<Lead>(null)
   const [empty, setEmpty] = useState(false)
+  // The hour of the profile's clock at the press: the name of the review's card (S29 decision D).
+  const [hour, setHour] = useState(0)
   const tier = useTier()
   const readOnly = useReadOnly()
   const desktop = useIsDesktop()
@@ -89,7 +91,9 @@ export function ArchiCompanion() {
   }
 
   function onPress() {
-    setLead(readLead(queryClient, userId, readOnly, Date.now()))
+    const now = Date.now()
+    setLead(readLead(queryClient, userId, readOnly, now, tz))
+    setHour(hourIn(tz, new Date(now)))
     setEmpty(screenIsEmpty(screen, pathname, queryClient, userId))
     setOpen(true)
   }
@@ -118,7 +122,8 @@ export function ArchiCompanion() {
     }
   }, [open, pathname, navigate])
 
-  if (inContent) return null
+  // No anchor beside the form that deletes the account (screenOf.ts); the path closed any open sheet above.
+  if (inContent || !hasAnchor(pathname)) return null
 
   return (
     <>
@@ -130,6 +135,7 @@ export function ArchiCompanion() {
           lead={lead}
           readOnly={readOnly}
           today={dateIn(tz)}
+          hour={hour}
           onAct={onAct}
           onClose={() => {
             setOpen(false)

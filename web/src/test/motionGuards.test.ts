@@ -335,7 +335,7 @@ const motionBreaks = (source: string, file = '') =>
 // What stood in the product before this guard, each file with the exact classes it holds, written
 // without motion-safe: (the global reduce rule ends them at once). The list may only shrink: a
 // class of a new file, or a new class in one of these, is caught. Dialog and the block of the
-// calendar are the two exceptions the design language names; the rest is S29 Task 9 or later.
+// calendar are the two exceptions the design language names; the rest waits for a later task.
 const LEGACY_MOTION: Record<string, string[]> = {
   // One of the two exceptions of the design language (section 8): the sheet and its backdrop; the
   // global reduce rule puts the sheet in its place at once.

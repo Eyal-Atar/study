@@ -15,8 +15,8 @@ export const enCompanion = {
     pro: { title: 'Talk with me', description: 'Coming with Pro. Soon you’ll be able to ask me anything here.' },
   },
   // What he brings up first. The sentences themselves are en.review.lead, en.calendar.side.banner.report
-  // and en.garden.celebrate.dayTitle; the names of the first two cards are en.review.title and
-  // en.board.report.title.
+  // and en.garden.celebrate.dayTitle; the names of the first two cards are en.review.title (titleLater
+  // from noon) and en.board.report.title.
   lead: {
     onCalendar: 'I’ll open it on your calendar.',
     day: 'Today’s summary',
@@ -61,6 +61,15 @@ export const enCompanion = {
         'Drag a block up or down to move it within its day. I’ll lock it at its new time.',
         'The hatched areas are your busy time. Click or drag on an empty spot to mark more.',
         'The side panel has your next block, today’s progress and your exams.',
+      ],
+    },
+    // What both calendars say read only (S38): no gesture that cannot be made without a network.
+    calendarOffline: {
+      title: 'This is your calendar',
+      points: [
+        'You’re offline, so I can only show what’s already on this device.',
+        'You can look through your blocks and your week.',
+        'Marking, moving and deferring will work again once you’re back online.',
       ],
     },
     exams: {

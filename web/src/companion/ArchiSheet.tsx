@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Archie, type ArchieEntrance, type ArchieMood } from '../archie/Archie'
+import { reviewTitle } from '../board/time'
 import { en } from '../i18n/en'
 import { ActionCard } from '../ui/ActionCard'
 import { Button } from '../ui/Button'
@@ -18,7 +19,7 @@ import { tipIndex } from './tips'
   the shared Dialog with him standing on its top edge, and it is always one of four views:
 
   - home: his sentence, then the cards that answer it. When he has something to bring up (the lead:
-    the morning review, the tasks that did not fit, a finished day) that sentence is the title and
+    the review of earlier blocks, the tasks that did not fit, a finished day) that sentence is the title and
     its card comes first; otherwise he asks how to help.
   - screen: what the screen behind the sheet does, point by point.
   - tip: the study tip of the day, and the next one on request.
@@ -63,14 +64,14 @@ interface Card {
 // What he brings up first: the sentence that becomes the title, the mood he says it in, and the
 // card that takes the student there. The sentences and the names are the ones the calendar already
 // uses for the same things, so he says it one way everywhere.
-function leadOf(lead: Exclude<Lead, null>) {
+function leadOf(lead: Exclude<Lead, null>, hour: number) {
   switch (lead.kind) {
     case 'review':
       return {
         sentence: en.review.lead(lead.count),
         mood: 'intentions',
         icon: ListChecks,
-        title: en.review.title,
+        title: reviewTitle(hour),
         description: t.lead.onCalendar,
         intent: 'review',
       } as const
@@ -126,11 +127,13 @@ export interface ArchiSheetProps {
   readOnly: boolean
   // YYYY-MM-DD, for the tip of the day.
   today: string
+  // The hour of the profile's clock, 0–23, as the sheet opened: the review's card is named by it.
+  hour: number
   onAct: (intent: ArchiIntent) => void
   onClose: () => void
 }
 
-export function ArchiSheet({ tier, screen, lead, readOnly, today, onAct, onClose }: ArchiSheetProps) {
+export function ArchiSheet({ tier, screen, lead, readOnly, today, hour, onAct, onClose }: ArchiSheetProps) {
   const [state, setState] = useState<State>(() => ({ view: tier === 'pro' ? 'coach' : 'home', from: null, step: 0 }))
   // A screen that lost its explanation while the sheet was on it (its content emptied) falls back to home.
   const view: View = state.view === 'screen' && screen === null ? 'home' : state.view
@@ -142,7 +145,7 @@ export function ArchiSheet({ tier, screen, lead, readOnly, today, onAct, onClose
     go('home')
   }
 
-  const led = lead === null ? null : leadOf(lead)
+  const led = lead === null ? null : leadOf(lead, hour)
 
   let title: string
   let mood: SheetMood
@@ -218,7 +221,9 @@ export function ArchiSheet({ tier, screen, lead, readOnly, today, onAct, onClose
     }
     case 'screen': {
       // view is 'screen' only with a screen (above); the check is for the compiler.
-      const about = screen === null ? null : t.screens[screen]
+      // Read only (S38), the calendar takes no tap, swipe or drag: he says what can still be seen.
+      const offlineCalendar = readOnly && (screen === 'calendarPhone' || screen === 'calendarDesktop')
+      const about = screen === null ? null : offlineCalendar ? t.screens.calendarOffline : t.screens[screen]
       const points: readonly string[] = about?.points ?? []
       title = about?.title ?? t.home.title
       mood = 'joy'

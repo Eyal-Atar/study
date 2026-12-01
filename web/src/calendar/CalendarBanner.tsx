@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Me } from '../api/me'
 import { PlanReport } from '../board/PlanReport'
 import { useReview } from '../board/review'
+import { hourIn, reviewTitle } from '../board/time'
 import type { Block } from '../board/types'
 import { useClosures } from '../closure/api'
 import { en } from '../i18n/en'
@@ -34,7 +35,7 @@ import { STICKY_ATTRIBUTE } from './useAutoScroll'
 // eslint-disable-next-line react-refresh/only-export-components
 export const BANNER_ROWS = ['closure', 'review', 'report', 'split'] as const satisfies readonly BannerRow[]
 
-function ReviewRow({ expanded, onToggle, count }: RowProps & { count: number }) {
+function ReviewRow({ expanded, onToggle, count, title }: RowProps & { count: number; title: string }) {
   return (
     <Row
       name="review"
@@ -44,7 +45,7 @@ function ReviewRow({ expanded, onToggle, count }: RowProps & { count: number }) 
       label={expanded ? en.calendar.side.banner.hide : en.calendar.side.banner.review}
       panel={<ReviewCard bare />}
     >
-      <span className="font-semibold">{en.review.title}</span>
+      <span className="font-semibold">{title}</span>
       {/* At nothing left the open card under the line says it is all done, next to where the
           focus falls; said here too, it would be said twice. */}
       {count === 0 ? null : `. ${en.review.lead(count)}`}
@@ -214,7 +215,7 @@ export function CalendarBanner({ unplacedCount, expandTo, request = null, onRequ
   return (
     <div ref={root} className="bg-surface">
       {firstPending === undefined ? null : <ClosureRow pending={[firstPending, ...restPending]} onOpen={onOpenClosure} />}
-      {showReview ? <ReviewRow expanded={open === 'review'} onToggle={toggle('review')} onPreview={onPreview} count={count} /> : null}
+      {showReview ? <ReviewRow expanded={open === 'review'} onToggle={toggle('review')} onPreview={onPreview} count={count} title={reviewTitle(hourIn(tz, new Date(now)))} /> : null}
       {showReport ? (
         <ReportRow expanded={open === 'report'} onToggle={toggle('report')} onPreview={onPreview} count={unplacedCount} scrollOnMount={expandTo === 'report'} />
       ) : null}

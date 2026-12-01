@@ -87,7 +87,7 @@ Archi הוא מלווה לימודים רגוע: דמות אחת, שמדברת �
 | Replan | לבנות מחדש את השיבוץ | Regenerate, Rebuild |
 | Materials | הקבצים של הקורס | Documents, Uploads |
 | Reminders | תזכורות Push | Alerts, Notifications (חוץ מהשם של הרשאת הדפדפן) |
-| Morning review | המעבר על הבלוקים של אתמול | Daily check, Recap |
+| Morning review | המעבר על הבלוקים של אתמול. מ-12:00 לפי השעון של הפרופיל הכרטיס נקרא Earlier blocks (S29) | Daily check, Recap |
 | Retake | מועד ב': סיבוב שני של מבחן שעבר | Moed B, Moed A, second sitting (בטקסט למשתמש; "the first sitting" / "first sat it" מותרים כשמדברים על מועד א') |
 
 ## איך זה נאכף

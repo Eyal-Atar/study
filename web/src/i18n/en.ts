@@ -430,6 +430,9 @@ export const en = {
   // S18: the morning review card (web/src/today/ReviewCard.tsx).
   review: {
     title: 'Morning review',
+    // The same card from 12:00 on the profile's clock (reviewTitle, board/time.ts): "Morning" at
+    // seven in the evening reads as a mistake (S29 decision D).
+    titleLater: 'Earlier blocks',
     lead: (count: number) =>
       count === 1
         ? '1 block went by without a mark. What happened with it?'

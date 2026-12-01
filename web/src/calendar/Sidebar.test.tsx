@@ -339,6 +339,19 @@ describe('Sidebar: the exams', () => {
     expect(screen.getAllByText(EXAM_NAME).some((el) => el.hasAttribute('data-user-text'))).toBe(true)
   })
 
+  // As the exams screen says it (en.exams.list.noTasks): "0% of the plan done" speaks of a plan that is not there.
+  it('an exam with no tasks says so, not a percent of a plan', async () => {
+    const { fake } = setup({ exams: [{ id: 'exam-old', name: 'Linear algebra', exam_date: '2026-12-20', color_index: 3 }] })
+    const bar = await screen.findByRole('progressbar', { name: en.calendar.side.examLabel('Linear algebra', 'in 34 days') })
+    await waitFor(() => {
+      expect(fake.calls('GET', '/exams/exam-old/tasks').length).toBeGreaterThan(0)
+    })
+    await waitFor(() => {
+      expect(bar).toHaveAttribute('aria-valuetext', 'No tasks yet')
+    })
+    expect(bar).toHaveAttribute('aria-valuetext', en.exams.list.noTasks)
+  })
+
   it('leaves out an exam that passed', () => {
     setup()
     expect(screen.queryByText('Linear algebra')).not.toBeInTheDocument()
