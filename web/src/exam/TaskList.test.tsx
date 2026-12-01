@@ -304,6 +304,11 @@ describe('TaskList', () => {
     // Both sit in the end column of the row.
     expect(check.parentElement).toContainElement(menu)
     expect(check.parentElement).toHaveClass('shrink-0')
+    // S29 Task 7: that column is on the line of the name, so the details under it have the whole width.
+    expect(check.parentElement?.parentElement).toContainElement(title)
+    for (const p of within(item).getAllByText((_, el) => el?.tagName === 'P' && el.closest('[role="status"]') === null)) {
+      expect(check.parentElement?.parentElement).not.toContainElement(p)
+    }
     expect(check).toHaveClass('size-touch', 'shrink-0')
     expect(menu).toHaveClass('size-touch', 'shrink-0')
     // Nothing of the row forbids wrapping around the title.

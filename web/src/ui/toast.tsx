@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, X, type IconType } from './icons'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   UNSTABLE_Toast as AriaToast,
   UNSTABLE_ToastContent as AriaToastContent,
@@ -64,16 +64,46 @@ const TONES: Record<NonNullable<Content['options']['tone']>, { icon: IconType | 
 // While a modal Dialog is open (a sheet, on a phone, covers the bottom half), the stack sits at the
 // top of the screen instead, inside the safe area, so it never covers the sheet's body; nothing else
 // about the toasts changes, and Undo stays pressable (S33 fix wave 4).
+// At the top it also says how far down it reaches (S29, bug 17): --toast-reserve on the root, the
+// bottom edge of the stack plus 8px of air, which the height limit of a sheet leaves free (Dialog.tsx).
+// At the usual size that is less than the 15% a full sheet leaves anyway and nothing moves; with large
+// text the toast is taller, and the sheet gives way instead of having its title covered. The value
+// follows the size of the stack (a second toast, a longer text) and is removed when the stack goes
+// back down or empties.
+// A toast wraps (same bug): the icon and the text are one box that asks for 8rem before it shares a
+// line, and Undo and the close button are a group at the end side. At the usual size all of it is one
+// line on a phone of 360px and up; with large text the buttons drop to a second line, where before
+// they left the text a column one word wide.
 // A toast floats, so it is one of the few things with the shadow. It has no border: the dark is
 // its edge on any background. React Aria's toast (1.22) has no data-entering state, so it enters by
 // @starting-style (S41): 8px up and a fade in --duration-slow, only where motion is welcome. A
 // browser without it shows the toast at once. It has no exit.
+const TOAST_RESERVE = '--toast-reserve'
+const RESERVE_AIR_PX = 8
+
 export function ToastRegion({ lifted = false }: { lifted?: boolean }) {
   const { queue } = useToastContext()
   const top = useModalOpen()
+  // A state and not a ref: React Aria renders the region only while there is a toast.
+  const [region, setRegion] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!top || region === null || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const write = () => {
+      root.style.setProperty(TOAST_RESERVE, `${String(Math.ceil(region.getBoundingClientRect().bottom) + RESERVE_AIR_PX)}px`)
+    }
+    write()
+    const observer = new ResizeObserver(write)
+    observer.observe(region)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty(TOAST_RESERVE)
+    }
+  }, [top, region])
   const bottom = lifted ? 'bottom-[calc(env(safe-area-inset-bottom)+7.5rem)] lg:bottom-4' : 'bottom-[calc(env(safe-area-inset-bottom)+6rem)] lg:bottom-4'
   return (
     <AriaToastRegion
+      ref={setRegion}
       queue={queue}
       aria-label={en.common.notifications}
       data-placement={top ? 'top' : 'bottom'}
@@ -89,33 +119,37 @@ export function ToastRegion({ lifted = false }: { lifted?: boolean }) {
         return (
           <AriaToast
             toast={toast}
-            className={cx('flex min-h-14 items-center gap-2 rounded-button bg-inverse px-4 py-2 text-on-inverse shadow-overlay motion-safe:transition-[opacity,translate] motion-safe:duration-(--duration-slow) motion-safe:starting:opacity-0 motion-safe:starting:translate-y-2', FOCUS_RING)}
+            className={cx('flex min-h-14 flex-wrap items-center gap-x-2 rounded-button bg-inverse px-4 py-2 text-on-inverse shadow-overlay motion-safe:transition-[opacity,translate] motion-safe:duration-(--duration-slow) motion-safe:starting:opacity-0 motion-safe:starting:translate-y-2', FOCUS_RING)}
           >
-            {Icon === null ? null : (
-              <Icon aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className={cx('shrink-0', tone.iconColor)} />
-            )}
-            <AriaToastContent className="min-w-0 flex-1">
-              <Text slot="title" className="text-small break-words">
-                {options.text}
-              </Text>
-            </AriaToastContent>
-            {options.action === undefined ? null : (
-              <Button
-                variant="inverse"
-                onPress={() => {
-                  toast.content.acted.current = true
-                  options.action?.onAction()
-                  queue.close(toast.key)
-                }}
-              >
-                {options.action.label}
-              </Button>
-            )}
-            {/* slot="close": React Aria's toast wires the press to closing this toast. The negative
-                margin lets the 44px target sit in the padding of the toast. */}
-            <IconButton slot="close" variant="inverse" aria-label={en.common.close} className="-me-2">
-              <X aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
-            </IconButton>
+            <div className="flex min-w-0 flex-1 basis-32 items-center gap-2">
+              {Icon === null ? null : (
+                <Icon aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className={cx('shrink-0', tone.iconColor)} />
+              )}
+              <AriaToastContent className="min-w-0 flex-1">
+                <Text slot="title" className="text-small break-words">
+                  {options.text}
+                </Text>
+              </AriaToastContent>
+            </div>
+            <div className="ms-auto flex items-center gap-2">
+              {options.action === undefined ? null : (
+                <Button
+                  variant="inverse"
+                  onPress={() => {
+                    toast.content.acted.current = true
+                    options.action?.onAction()
+                    queue.close(toast.key)
+                  }}
+                >
+                  {options.action.label}
+                </Button>
+              )}
+              {/* slot="close": React Aria's toast wires the press to closing this toast. The negative
+                  margin lets the 44px target sit in the padding of the toast. */}
+              <IconButton slot="close" variant="inverse" aria-label={en.common.close} className="-me-2">
+                <X aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
+              </IconButton>
+            </div>
           </AriaToast>
         )
       }}

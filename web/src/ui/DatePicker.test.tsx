@@ -251,6 +251,18 @@ describe('DatePicker', () => {
     expect(await screen.findByRole('grid')).toBeInTheDocument()
   })
 
+  // S29 Task 7: at 200% text on a phone the segments and the 44px button are wider than the field, and the button
+  // stood 30px past the window. jsdom has no layout, so this checks what keeps it inside: the box wraps, the
+  // segments ask for their own width (flex-auto, so the button drops to a second line once they need the first),
+  // and the line of the button is packed to the end side.
+  it('the box wraps: the calendar button drops under the segments instead of leaving the field', () => {
+    const { group } = setup()
+    expect(group).toHaveClass('flex', 'flex-wrap', 'items-center', 'justify-end')
+    const input = within(group).getAllByRole('spinbutton')[0]?.parentElement
+    expect(input).toHaveClass('min-h-touch', 'flex-auto')
+    expect(input).not.toHaveClass('flex-1')
+  })
+
   it('marks each segment as the documented touch-target exception of design-language section 12 (S58)', () => {
     const { group } = setup()
     for (const segment of within(group).getAllByRole('spinbutton')) expect(segment).toHaveAttribute('data-touch-exception', 'date-segment')

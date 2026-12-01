@@ -227,19 +227,21 @@ describe('Dialog', () => {
   // Without a figure the skirt is on the box that scrolls, and its 85% cap counts the border: below
   // md the cap grows by the skirt, so the part that shows is 85% of the visible viewport, as it was
   // before the skirt. With a figure the skirt is on the frame, and the box inside keeps 85%.
-  const SKIRT_CAP = 'max-md:max-h-[calc(var(--visual-viewport-height)*0.85_+_1.5rem)]'
+  // S29 Task 7 (bug 17): the cap is also never more than what a toast at the top of the screen leaves under it
+  // (--toast-reserve, written by ToastRegion; nothing when there is no toast), so the sheet's title is not covered.
+  const SKIRT_CAP = 'max-md:max-h-[min(calc(var(--visual-viewport-height)*0.85_+_1.5rem),calc(var(--visual-viewport-height)_-_var(--toast-reserve,0px)_+_1.5rem))]'
 
   it('without a figure, below md the cap of the sheet grows by its skirt', () => {
     setup()
     const modal = screen.getByRole('dialog').parentElement as HTMLElement
-    expect(modal).toHaveClass('max-h-[calc(var(--visual-viewport-height)*0.85)]', SKIRT_CAP)
+    expect(modal).toHaveClass('max-h-[min(calc(var(--visual-viewport-height)*0.85),calc(var(--visual-viewport-height)_-_var(--toast-reserve,0px)))]', SKIRT_CAP)
   })
 
   it('with a figure the box that scrolls keeps the 85% cap, and nothing adds the skirt to it', () => {
     setup({ figure: <span data-testid="figure">Archi</span> })
     const scroller = screen.getByRole('dialog').parentElement as HTMLElement
     const frame = scroller.parentElement as HTMLElement
-    expect(scroller).toHaveClass('max-h-[calc(var(--visual-viewport-height)*0.85)]')
+    expect(scroller).toHaveClass('max-h-[min(calc(var(--visual-viewport-height)*0.85),calc(var(--visual-viewport-height)_-_var(--toast-reserve,0px)))]')
     expect(scroller).not.toHaveClass(SKIRT_CAP)
     expect(frame).not.toHaveClass(SKIRT_CAP)
   })
@@ -267,7 +269,7 @@ describe('Dialog', () => {
     expect(overlay).toHaveClass('fixed', 'inset-x-0', 'top-0', 'h-(--visual-viewport-height)')
     expect(overlay).not.toHaveClass('inset-0')
     // The sheet is limited by the same height, not by the full screen behind the keyboard.
-    expect(dialog.parentElement).toHaveClass('max-h-[calc(var(--visual-viewport-height)*0.85)]')
+    expect(dialog.parentElement).toHaveClass('max-h-[min(calc(var(--visual-viewport-height)*0.85),calc(var(--visual-viewport-height)_-_var(--toast-reserve,0px)))]')
   })
 
   // A figure (Archi) stands on the top edge of the sheet, outside its scrolling box, so it is
@@ -281,7 +283,7 @@ describe('Dialog', () => {
     expect(dialog).not.toContainElement(figure)
     // The box that scrolls holds the dialog, and is limited by the visible viewport as before.
     const scroller = dialog.parentElement as HTMLElement
-    expect(scroller).toHaveClass('overflow-y-auto', 'max-h-[calc(var(--visual-viewport-height)*0.85)]')
+    expect(scroller).toHaveClass('overflow-y-auto', 'max-h-[min(calc(var(--visual-viewport-height)*0.85),calc(var(--visual-viewport-height)_-_var(--toast-reserve,0px)))]')
     expect(scroller).not.toContainElement(figure)
   })
 

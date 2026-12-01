@@ -128,10 +128,15 @@ export function AppShell() {
                   frame.ownPhoneHeader && 'max-lg:border-b-0 max-lg:pt-0',
                 )}
               >
+                {/* A least height and flex-wrap, not a fixed row (S29, bug 14): with large text the logo
+                    and the group of the chip no longer fit one line, so the group drops under the logo
+                    and the bar grows, instead of the page growing wider than the window. At the usual
+                    size everything fits one line of exactly this height. The gap is between columns
+                    only: the wrapped lines are rows of 44px targets and need no air between them. */}
                 <div
                   className={cx(
-                    'flex h-14 items-center gap-3 px-page lg:h-topbar lg:gap-3.5 lg:px-gutter',
-                    frame.ownPhoneHeader && 'max-lg:h-0',
+                    'flex min-h-14 flex-wrap items-center gap-x-3 px-page lg:min-h-topbar lg:gap-x-3.5 lg:px-gutter',
+                    frame.ownPhoneHeader && 'max-lg:h-0 max-lg:min-h-0',
                   )}
                 >
                   <div className={cx('contents', frame.ownPhoneHeader && 'max-lg:hidden')}>
@@ -151,7 +156,8 @@ export function AppShell() {
                   {/* The place of ShellToolbar. flex-1 pushes the chip and the profile to the end;
                       min-w-0 lets a long control shrink instead of pushing them off the bar. */}
                   <div ref={setToolbar} className="hidden min-w-0 flex-1 items-center justify-end gap-2 lg:flex" />
-                  <div className={cx('ms-auto flex shrink-0 items-center gap-2', frame.ownPhoneHeader && 'max-lg:hidden')}>
+                  {/* min-w-0 and not shrink-0: a group that refuses to shrink is what widened the page. */}
+                  <div className={cx('ms-auto flex min-w-0 items-center gap-2', frame.ownPhoneHeader && 'max-lg:hidden')}>
                     <ProgressChip />
                     <ProfileMenu />
                   </div>

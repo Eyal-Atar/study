@@ -123,6 +123,8 @@ export function TaskRow({
       // minutes and focus, then its place on the calendar. A finished task has only the first.
       title={<UserText clamp>{task.title}</UserText>}
       done={finished}
+      // The check and the menu sit on the line of the name, so the details have the whole width under it.
+      detailsWide
       subtitle={
         <>
           <p className="truncate tabular-nums">

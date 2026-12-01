@@ -147,6 +147,30 @@ describe('AppShell', () => {
     expect(await banner.findByRole('link', { name: en.shell.progressChip(5, 3) })).toHaveAttribute('href', '/progress')
   })
 
+  // S29 Task 7 (bug 14): at 200% text the bar was one row that could not break, 449px wide on a 390px phone, and the
+  // letter on the profile button was cut. jsdom has no layout, so this checks what keeps the bar inside the window:
+  // the row wraps and grows (a least height, not a fixed one), and the group of the chip may shrink.
+  it('the bar wraps instead of widening the page', async () => {
+    open('/exams')
+    const profile = await profileButton()
+    const group = profile.parentElement
+    expect(group).toHaveClass('ms-auto', 'flex', 'min-w-0', 'items-center')
+    expect(group).not.toHaveClass('shrink-0')
+    const row = group?.parentElement
+    expect(row).toHaveClass('flex', 'flex-wrap', 'min-h-14', 'lg:min-h-topbar')
+    expect(row).not.toHaveClass('h-14')
+    expect(row).not.toHaveClass('lg:h-topbar')
+  })
+
+  // The calendar draws its own header below lg, so there the bar still folds to nothing: the least height too.
+  it('on the calendar the bar still folds to nothing below lg', async () => {
+    open('/calendar')
+    const row = within(await screen.findByRole('navigation', { name: en.shell.mainNav })).getAllByRole('link')[0]?.parentElement?.parentElement
+    await waitFor(() => {
+      expect(row).toHaveClass('max-lg:h-0', 'max-lg:min-h-0')
+    })
+  })
+
   it('without an answer from GET /progress the shell has no chip and no error', async () => {
     open('/settings')
 

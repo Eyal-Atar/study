@@ -147,10 +147,13 @@ export const ACTS: Record<string, Act> = {
     await page.waitForSelector('[role=dialog]:has-text("Where should I move this block?")', { timeout: 5000 })
     await sleep(900)
   },
-  // A press on a busy time (a commitment or an event) opens its sheet.
+  // A press on a busy time (a commitment or an event) opens its sheet. The press is at the middle of its height,
+  // which boxOf brought to the middle of the screen: a busy time has no check to miss, and one of several hours is
+  // taller than what shows of the day between the sticky header and the bar at 200%, so a press near its top went
+  // to the day strip that lay over it and changed the day (S29 Task 7).
   pressBusy: async (page, _viewport, arg) => {
     const box = await boxOf(page, `[data-busy-id="${needArg('pressBusy', arg)}"]`)
-    await page.mouse.click(box.x + 20, box.y + Math.min(12, box.height / 2))
+    await page.mouse.click(box.x + 20, box.y + box.height / 2)
     await openDialog(page)
   },
   // The check of a block: Done, then the toast and the XP on their way.
@@ -158,6 +161,16 @@ export const ACTS: Record<string, Act> = {
     const box = await boxOf(page, `[data-check="${needArg('checkBlock', arg)}"]`)
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await sleep(500)
+  },
+  // Done on a block, and while its toast with Undo is still there (10 seconds), the same block's sheet is opened: the
+  // toast stands at the top of the screen, above the sheet (S29, bug 17). The sheet is opened from the keyboard
+  // (the focus on the block, then Enter): at 200% the toast at the bottom lies over the block and would take a press.
+  checkThenPress: async (page, viewport, arg) => {
+    const id = needArg('checkThenPress', arg)
+    await ACTS.checkBlock?.(page, viewport, id)
+    await page.focus(`[data-block-id="${id}"]`)
+    await page.keyboard.press('Enter')
+    await openDialog(page)
   },
   // "I have free time now" opens its sheet.
   freeTime: async (page, viewport) => {

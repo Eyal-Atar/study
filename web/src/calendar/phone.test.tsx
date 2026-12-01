@@ -50,6 +50,24 @@ describe('PhoneHeader', () => {
     await userEvent.click(screen.getByRole('button', { name: en.calendar.page.nextWeek }))
     expect(onWeek.mock.calls).toEqual([[-1], [1]])
   })
+
+  // S29 Task 7 (bug 14): at 200% text the two groups at the end, which never shrank, made the page 510px wide on a
+  // 390px phone. jsdom has no layout, so this checks what keeps the row inside: it wraps, the chip and the profile
+  // drop to a second line at the end side, and the title is cut rather than widening the row.
+  it('wraps instead of widening the page: the row wraps, and no group at its end refuses to shrink', async () => {
+    renderBoard(<PhoneHeader date="2026-11-26" today={TODAY} onWeek={vi.fn()} />, { api: api() })
+    const header = screen.getByRole('banner')
+    expect(header).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-x-3')
+    const title = screen.getByRole('heading', { level: 1 })
+    expect(title).toHaveClass('truncate')
+    expect(title.parentElement).toHaveClass('min-w-0', 'flex-1')
+    const nav = screen.getByRole('group', { name: en.calendar.page.dateNav })
+    expect(nav).toHaveClass('min-w-0')
+    expect(nav).not.toHaveClass('shrink-0')
+    const chips = (await screen.findByRole('button', { name: en.shell.profile })).parentElement
+    expect(chips).toHaveClass('ms-auto', 'min-w-0')
+    expect(chips).not.toHaveClass('shrink-0')
+  })
 })
 
 describe('DayStrip', () => {
@@ -203,6 +221,17 @@ describe('TasksSheet', () => {
     const labels = screen.getByText(en.today.blocks).parentElement
     expect(labels).toHaveClass('flex', 'flex-wrap', 'items-baseline', 'justify-between', 'gap-x-3')
     expect(labels).not.toHaveClass('gap-3')
+  })
+
+  // S29 Task 7 (bug 18): at 200% text the bar broke into several lines and became a card of a third of the screen.
+  // It is one line for the title and at most one for the count, each cut at its end, and never taller than 6rem.
+  it('the bar is two lines at most: the title and the count are each cut, and its height is capped', () => {
+    setup()
+    const bar = screen.getByRole('button', { name: new RegExp(en.today.blocks) })
+    expect(bar).toHaveClass('max-h-24', 'overflow-hidden')
+    const title = within(bar).getByText(en.today.blocks)
+    const count = within(bar).getByText(en.calendar.side.peekLeft(3, durationText(195)))
+    for (const line of [title, count]) expect(line).toHaveClass('max-w-full', 'min-w-0', 'truncate')
   })
 
   it('opens a dialog with the blocks, without skipped ones, and the two buttons', async () => {

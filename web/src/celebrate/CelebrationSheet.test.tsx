@@ -74,7 +74,7 @@ describe('CelebrationSheet: a sheet taller than the screen', () => {
     )
     const dialog = screen.getByRole('dialog')
     const scroller = dialog.parentElement
-    expect(scroller).toHaveClass('overflow-y-auto', 'max-h-[calc(var(--visual-viewport-height)*0.85)]')
+    expect(scroller).toHaveClass('overflow-y-auto', 'max-h-[min(calc(var(--visual-viewport-height)*0.85),calc(var(--visual-viewport-height)_-_var(--toast-reserve,0px)))]')
     // The primary Close of the footer, and the X: both named Close, both inside.
     const closes = within(dialog).getAllByRole('button', { name: t.close })
     expect(closes).toHaveLength(2)

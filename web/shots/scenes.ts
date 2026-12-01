@@ -309,6 +309,10 @@ export const SCENES: readonly Scene[] = [
   cal('calendar-split-row', 'data', 'The row that offers to split a block that was put off three times.', { data: ['split'] }),
   cal('calendar-break', 'data', 'The break after 90 minutes in a row: Archi at his tea.', { data: ['break'] }),
   cal('calendar-done-toast', 'data', 'The toast after Done on the 12:00 block.', { act: 'checkBlock:b7', full: false }),
+  cal('calendar-sheet-toast', 'data', 'The toast of Done at the top of the screen, above a sheet that opened while it shows.', {
+    act: 'checkThenPress:b7',
+    full: false,
+  }),
   cal('calendar-closure-sheet', 'data', 'The closure sheet that opens by itself on the evening of an exam.', {
     data: ['closure', 'one'],
     clock: EVENING,

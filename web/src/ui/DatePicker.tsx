@@ -46,7 +46,11 @@ export interface DatePickerProps extends Omit<AriaDatePickerProps<DateValue>, 'c
 // segment or on the button, so the box shows it with data-focus-within.
 // Invalid and focused together keeps the danger border, as in a TextField (data-[invalid] is
 // emitted after data-[focus-within]).
-const GROUP_CLASS = `${FIELD_BOX_CLASS} flex cursor-text items-center ${FIELD_FOCUS_WITHIN_CLASS}`
+// The box wraps (S29): with large text on a phone the segments and the 44px button no longer fit one
+// line, and the button drops under them, at the end side (justify-end), instead of standing past the
+// edge of the window. The segments ask for their own width (flex-auto) so that the wrap can happen,
+// and grow to fill the line as before, so on one line justify-end changes nothing.
+const GROUP_CLASS = `${FIELD_BOX_CLASS} flex flex-wrap cursor-text items-center justify-end ${FIELD_FOCUS_WITHIN_CLASS}`
 
 // A day: a 44px circle. Today is not marked, only the chosen day is. A day that cannot be chosen is
 // muted (and crossed out when it is unavailable, not only out of range), never transparent.
@@ -73,7 +77,7 @@ export function DatePicker({ label, description, errorMessage, ...props }: DateP
     <AriaDatePicker {...props} isInvalid={errorMessage !== undefined} className={FIELD_CLASS}>
       <Label className={FIELD_LABEL_CLASS}>{label}</Label>
       <Group className={GROUP_CLASS}>
-        <DateInput className="flex min-h-touch flex-1 cursor-text items-center ps-3">
+        <DateInput className="flex min-h-touch flex-auto cursor-text items-center ps-3">
           {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} data-touch-exception="date-segment" />}
         </DateInput>
         <Button className={ICON_BUTTON_CLASS}>

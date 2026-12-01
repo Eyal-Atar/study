@@ -71,8 +71,15 @@ const OVERLAY =
 // of Archi, archie.css).
 const SHAPE =
   'w-full rounded-t-sheet bg-surface shadow-sheet max-md:-mb-6 max-md:border-b-[1.5rem] max-md:border-surface md:max-w-md md:rounded-card md:border md:border-line md:shadow-overlay transition-[translate,opacity] duration-(--duration-spring) ease-(--ease-spring) md:duration-(--duration-slow) md:ease-standard data-[entering]:translate-y-full data-[entering]:opacity-0 md:data-[entering]:translate-y-2 data-[exiting]:translate-y-2 data-[exiting]:opacity-0 data-[exiting]:duration-(--duration-slow) data-[exiting]:ease-standard'
-const SCROLLER = 'max-h-[calc(var(--visual-viewport-height)*0.85)] overflow-y-auto pb-[env(safe-area-inset-bottom)]'
-const SKIRT_CAP = 'max-md:max-h-[calc(var(--visual-viewport-height)*0.85_+_1.5rem)]'
+// The limit also leaves free what a toast at the top of the screen takes (S29, bug 17): --toast-reserve
+// is where the toast region ends, written on the root by ToastRegion only while it stands at the top
+// (toast.tsx), and 0 otherwise. A toast of the usual size ends well inside the 15% a full sheet leaves,
+// so the limit is the 85% as before; with large text the toast is taller than that, and the sheet gives
+// way for as long as it is there (the box scrolls) instead of having its title covered.
+const SCROLLER =
+  'max-h-[min(calc(var(--visual-viewport-height)*0.85),calc(var(--visual-viewport-height)_-_var(--toast-reserve,0px)))] overflow-y-auto pb-[env(safe-area-inset-bottom)]'
+const SKIRT_CAP =
+  'max-md:max-h-[min(calc(var(--visual-viewport-height)*0.85_+_1.5rem),calc(var(--visual-viewport-height)_-_var(--toast-reserve,0px)_+_1.5rem))]'
 const MODAL = cx(SCROLLER, SHAPE, SKIRT_CAP)
 const FIGURE = 'pointer-events-none absolute bottom-full start-4'
 

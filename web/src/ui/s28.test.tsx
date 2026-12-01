@@ -149,4 +149,32 @@ describe('CollapsibleSection', () => {
     render(<Demo start />)
     expect(screen.getByText('סילבוס')).toBeVisible()
   })
+
+  // S29 Task 7: at 200% text on a phone the summary, which never shrank, and the action beside the heading left the
+  // title a column one letter wide, and the chevron lay over "Add" (the settings' Busy time). jsdom has no layout, so
+  // this checks what gives the title room: the heading row wraps, the title asks for 6rem before it shares a line,
+  // the summary may shrink and wrap, and the heading asks for 10rem before the action shares its line.
+  it('wraps: the title keeps a line of its own before it is squeezed, and the summary may shrink', () => {
+    render(<Demo />)
+    const trigger = screen.getByRole('button', { name: /Materials/ })
+    expect(trigger).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-x-2')
+    expect(screen.getByText('Materials')).toHaveClass('min-w-0', 'flex-1', 'basis-24')
+    const summary = screen.getByText('3 Files')
+    expect(summary).toHaveClass('min-w-0')
+    expect(summary).not.toHaveClass('shrink-0')
+    expect(trigger.querySelector('svg')).toHaveClass('ms-auto', 'shrink-0')
+  })
+
+  it('wraps with an action: the action drops under the heading, at the end side', () => {
+    render(
+      <CollapsibleSection title="Busy time" summary="3 busy times" isExpanded onExpandedChange={vi.fn()} action={<button type="button">Add</button>}>
+        <p>Rows</p>
+      </CollapsibleSection>,
+    )
+    const heading = screen.getByRole('heading', { level: 2, name: /Busy time/ })
+    expect(heading).toHaveClass('min-w-0', 'flex-1', 'basis-40')
+    const row = heading.parentElement
+    expect(row).toHaveClass('flex', 'flex-wrap', 'items-center', 'justify-end', 'gap-x-2')
+    expect(row).toContainElement(screen.getByRole('button', { name: 'Add' }))
+  })
 })

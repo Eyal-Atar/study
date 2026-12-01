@@ -94,9 +94,13 @@ export function ExamHeader({ exam, today, canEdit = true }: { exam: Exam; today:
   const difficulty = f.difficultyLevels[exam.difficulty - 1] ?? String(exam.difficulty)
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
+      {/* The row wraps (S29): the name asks for 10rem (basis-40) before it shares a line, so with large
+          text it takes a line of its own, under the initial, and the pencil drops under it at the end
+          side, instead of the name breaking inside its words in what the two leave. At the usual size
+          the three fit one line on any phone, and the name grows into the rest as before. */}
+      <div className="flex flex-wrap items-center gap-3">
         <ExamInitial name={exam.name} colorIndex={exam.color_index} size="lg" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <PageHeader
             title={exam.name}
             userTitle
@@ -112,6 +116,7 @@ export function ExamHeader({ exam, today, canEdit = true }: { exam: Exam; today:
         {editing || !canEdit ? null : (
           <IconButton
             variant="secondary"
+            className="ms-auto"
             aria-label={t.header.editLabel}
             onPress={() => {
               setEditing(true)

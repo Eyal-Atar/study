@@ -30,6 +30,8 @@ const counts = (block: Block) => block.state !== 'missed' && block.state !== 'sk
 // The bar ends 70px before the edge (S40): Archi's anchor stands in that corner of the same row,
 // 8px from the edge and 56px wide, and 6px of air separate the two. On a phone narrower than 390px
 // the count no longer fits beside the title, so it wraps under it instead of being cut.
+// With large text (S29, bug 18) the bar stays a bar: one line for the title and at most one for the
+// count, each cut at its end, and never taller than 6rem (max-h-24); the sheet it opens has the rest.
 export function TasksSheet({
   todayData,
   tz,
@@ -57,14 +59,14 @@ export function TasksSheet({
           onPress={() => {
             setOpen(true)
           }}
-          className={cx('flex min-h-touch w-full cursor-pointer flex-col items-stretch rounded-sheet px-4 pt-2 pb-2.5 text-start', FOCUS_RING)}
+          className={cx('flex max-h-24 min-h-touch w-full cursor-pointer flex-col items-stretch overflow-hidden rounded-sheet px-4 pt-2 pb-2.5 text-start', FOCUS_RING)}
         >
           <span aria-hidden="true" className="mx-auto mb-2 h-1 w-9 rounded-full bg-line" />
           <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <span className="font-semibold">{en.today.blocks}</span>
+            <span className="max-w-full min-w-0 truncate font-semibold">{en.today.blocks}</span>
             {/* A day with no block is not "all done": the end of the bar says nothing then. */}
             {counted.length === 0 ? null : (
-              <span className="text-small text-ink-muted tabular-nums">{en.calendar.side.peekLeft(left.length, durationText(minutes))}</span>
+              <span className="max-w-full min-w-0 truncate text-small text-ink-muted tabular-nums">{en.calendar.side.peekLeft(left.length, durationText(minutes))}</span>
             )}
           </span>
         </AriaButton>

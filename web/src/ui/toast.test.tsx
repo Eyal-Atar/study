@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useEffect, useState, type ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { Dialog } from './Dialog'
 import { ToastProvider, ToastRegion } from './toast'
@@ -220,6 +220,88 @@ describe('toast', () => {
     })
     expect(region).toHaveAttribute('data-placement', 'bottom')
     expect(region).toHaveClass(...BOTTOM)
+  })
+
+  // S29 Task 7 (bug 17): at 200% text the toast at the top was taller than the 15% a full sheet leaves above it, and
+  // covered the sheet's title for its 10 seconds. Two things keep it off the title. The toast itself wraps: its text
+  // has the first line and Undo and the close button drop to a second, so it is two lines and not one word a line.
+  // And the region says how far down it reaches (--toast-reserve on the root), which the sheet's height limit leaves free.
+  it('wraps: the icon and the text share a box that asks for a line, and the buttons are a group at the end side', () => {
+    const toast = setup()
+    act(() => {
+      toast.show({ text: 'Marked as done.', tone: 'success', action: { label: en.common.undo, onAction: vi.fn() } })
+    })
+    const item = screen.getByRole('alertdialog')
+    expect(item).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-x-2')
+    const text = within(item).getByText('Marked as done.')
+    const box = text.closest('.basis-32')
+    expect(box).toHaveClass('flex', 'min-w-0', 'flex-1', 'basis-32', 'items-center', 'gap-2')
+    expect(box?.querySelector('svg')).not.toBeNull()
+    const buttons = screen.getByRole('button', { name: en.common.undo }).parentElement
+    expect(buttons).toHaveClass('ms-auto', 'flex', 'items-center', 'gap-2')
+    expect(buttons).toContainElement(screen.getByRole('button', { name: en.common.close }))
+  })
+
+  describe('the room the sheet leaves for it', () => {
+    let observed: Element[] = []
+    let fire: (() => void) | undefined
+    beforeEach(() => {
+      observed = []
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            fire = callback
+          }
+          observe(el: Element) {
+            observed.push(el)
+          }
+          disconnect() {
+            observed = []
+          }
+        },
+      )
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+      document.documentElement.style.removeProperty('--toast-reserve')
+    })
+    const reserve = () => document.documentElement.style.getPropertyValue('--toast-reserve')
+
+    it('at the top the region writes where it ends, plus 8px of air, follows its size, and clears it when the sheet closes', () => {
+      let bottom = 167.2
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ bottom }) as DOMRect)
+      const toast = setup(<Sheet />)
+      expect(reserve()).toBe('')
+      act(() => {
+        toast.show({ text: 'Marked as done.', action: { label: 'Undo', onAction: vi.fn() } })
+      })
+      const region = screen.getByRole('region', { name: en.common.notifications, hidden: true })
+      expect(observed).toEqual([region])
+      expect(reserve()).toBe('176px')
+      // A second toast makes the stack taller.
+      bottom = 290
+      act(() => {
+        fire?.()
+      })
+      expect(reserve()).toBe('298px')
+      act(() => {
+        sheet.close?.()
+      })
+      expect(reserve()).toBe('')
+      expect(observed).toEqual([])
+    })
+
+    it('at the bottom the region reserves nothing', () => {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ bottom: 700 }) as DOMRect)
+      const toast = setup()
+      act(() => {
+        toast.show({ text: 'Saved' })
+      })
+      expect(reserve()).toBe('')
+      expect(observed).toEqual([])
+    })
   })
 
   // S40: Archi's anchor stands on the bottom bar of a phone, so the shell lifts the stack over him.

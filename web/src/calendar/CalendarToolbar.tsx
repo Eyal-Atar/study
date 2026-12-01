@@ -24,10 +24,12 @@ export interface CalendarToolbarProps {
 // prototype): back to today, the two arrows, the range on screen, and the day and week switch.
 // A change of the query alone does not move the focus (useRouteFocus), so the focus stays on the
 // control that was pressed; the range is a live region, so a screen reader hears where it went.
+// The row wraps (S29, bug 14): with large text the day and week switch drops under the rest instead of
+// pushing the chip and the profile off the bar; the range is cut first. At the usual size it is one line.
 export function CalendarToolbar({ view, rangeText, onToday, onPrevious, onNext, onView }: CalendarToolbarProps) {
   const p = en.calendar.page
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
       <Button variant="secondary" onPress={onToday}>
         {en.board.today}
       </Button>
@@ -39,10 +41,11 @@ export function CalendarToolbar({ view, rangeText, onToday, onPrevious, onNext, 
           <ChevronRight aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
         </IconButton>
       </div>
-      <span aria-live="polite" className="min-w-0 truncate font-semibold tabular-nums">
+      {/* flex-1: the range takes what is left and is cut there, so it never forces a second line by itself. */}
+      <span aria-live="polite" className="min-w-0 flex-1 truncate font-semibold tabular-nums">
         {rangeText}
       </span>
-      <div className="ms-auto shrink-0">
+      <div className="ms-auto min-w-0">
         <SegmentedControl aria-label={en.calendar.view} options={VIEWS} value={view} onChange={onView} />
       </div>
     </div>

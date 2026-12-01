@@ -121,6 +121,18 @@ describe('ExamPage', () => {
     expect(screen.getByRole('button', { name: t.header.editLabel })).toHaveTextContent('')
   })
 
+  // S29 Task 7: at 200% text the name was squeezed between the initial and the pencil and broke inside its words.
+  // jsdom has no layout, so this checks what gives it room: the row wraps, the name asks for 10rem before it shares
+  // a line, and the pencil keeps to the end side when it drops under the name.
+  it('the header row wraps: the name takes a line of its own before it is squeezed', async () => {
+    openRoute(examServer(), '/exams/e1')
+    const heading = await screen.findByRole('heading', { level: 1, name: EXAM.name })
+    const box = heading.closest('.flex-1')
+    expect(box).toHaveClass('min-w-0', 'flex-1', 'basis-40')
+    expect(box?.parentElement).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-3')
+    expect(screen.getByRole('button', { name: t.header.editLabel })).toHaveClass('ms-auto')
+  })
+
   it('the initial beside the name is in the colour of the exam, and the name is the only h1', async () => {
     const { container } = openRoute(examServer(), '/exams/e1')
     const heading = await screen.findByRole('heading', { level: 1, name: EXAM.name })

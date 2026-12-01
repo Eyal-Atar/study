@@ -130,6 +130,44 @@ describe('List', () => {
     expect(within(row).getByRole('button', { name: 'Menu' })).toBeInTheDocument()
   })
 
+  // S29 Task 7 (recorded in S58): on a phone the details of a task were cut about 170px in, because the check and
+  // the menu took the end of every line. With detailsWide they sit on the title's line and the details have the
+  // whole width under it.
+  it('detailsWide: the trailing controls sit on the line of the title, and the subtitle has the whole width under both', () => {
+    render(
+      <List aria-label="Tasks">
+        <ListRow detailsWide leading="A" title="Practice" subtitle="Practice, 60 min. Focus 5/10" trailing={<button type="button">Menu</button>} />
+      </List>,
+    )
+    const row = screen.getByRole('listitem')
+    const line = within(row).getByText('Practice').parentElement?.parentElement as HTMLElement
+    const end = within(row).getByRole('button', { name: 'Menu' }).parentElement as HTMLElement
+    expect(line).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-x-2')
+    expect(line).toContainElement(end)
+    // The 44px targets do not make a one-line title taller: they reach into the row's own space above and below.
+    expect(end).toHaveClass('-my-2.5', 'shrink-0')
+    // At 200% text the line wraps: the title asks for 6rem first, and the controls are never wider than the line.
+    expect(within(row).getByText('Practice').parentElement).toHaveClass('min-w-0', 'flex-1', 'basis-24')
+    expect(end).toHaveClass('ms-auto', 'max-w-full', 'flex-wrap', 'justify-end')
+    expect(end).not.toHaveClass('max-w-[50%]')
+    const subtitle = within(row).getByText('Practice, 60 min. Focus 5/10')
+    expect(line).not.toContainElement(subtitle)
+    expect(line.parentElement).toContainElement(subtitle)
+  })
+
+  it('without detailsWide the trailing controls stay at the end of the whole row', () => {
+    render(
+      <List aria-label="Tasks">
+        <ListRow title="Practice" subtitle="Practice, 60 min" trailing={<button type="button">Menu</button>} />
+      </List>,
+    )
+    const row = screen.getByRole('listitem')
+    const end = within(row).getByRole('button', { name: 'Menu' }).parentElement as HTMLElement
+    expect(end.parentElement).toBe(row)
+    expect(end).toHaveClass('max-w-[50%]')
+    expect(end).not.toHaveClass('-my-2.5')
+  })
+
   it('is a named list of rows with a title and a subtitle, each a soft canvas tile like the task of the prototype', () => {
     render(
       <List aria-label="Later today">

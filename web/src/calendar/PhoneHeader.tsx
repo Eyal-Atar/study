@@ -13,6 +13,10 @@ import { shortDate, weekdayLong } from './days'
 //
 // Between the date and the chip, the previous and next week: the swipe on the grid has a visible
 // button (S32 final review, I2). The prototype has no such buttons; a recorded deviation.
+//
+// The row wraps (S29, bug 14): with large text the chip and the profile drop to a second line, at the
+// end side, and the title keeps the first with the arrows. No group refuses to shrink, which is what
+// made the page wider than the phone; at the usual size everything fits one line as before.
 export function PhoneHeader({
   date,
   today,
@@ -26,12 +30,12 @@ export function PhoneHeader({
 }) {
   const p = en.calendar.page
   return (
-    <header className={cx('flex items-center gap-3 bg-surface px-page', padNotch && 'pt-[env(safe-area-inset-top)]')}>
+    <header className={cx('flex flex-wrap items-center gap-x-3 bg-surface px-page', padNotch && 'pt-[env(safe-area-inset-top)]')}>
       <div className="min-w-0 flex-1 py-2">
         <h1 className="truncate text-title font-semibold">{date === today ? en.board.today : weekdayLong(date)}</h1>
         <p className="text-small text-ink-muted tabular-nums">{shortDate(date)}</p>
       </div>
-      <div role="group" aria-label={p.dateNav} className="flex shrink-0 items-center">
+      <div role="group" aria-label={p.dateNav} className="flex min-w-0 items-center">
         <IconButton
           aria-label={p.previousWeek}
           onPress={() => {
@@ -49,7 +53,7 @@ export function PhoneHeader({
           <ChevronRight aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
         </IconButton>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ms-auto flex min-w-0 items-center gap-2">
         <ProgressChip />
         <ProfileMenu />
       </div>
