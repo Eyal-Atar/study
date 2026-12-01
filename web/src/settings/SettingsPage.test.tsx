@@ -597,6 +597,10 @@ describe('SettingsPage other sections', () => {
     open(server(), '/settings#export')
     await ready()
     expect(screen.getByRole('button', { name: en.settings.export.title })).toHaveAttribute('aria-expanded', 'true')
+    // The row comes into view and takes the focus, so the student lands on it.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: en.settings.export.title })).toHaveFocus()
+    })
     expect(document.getElementById('export')).toContainElement(screen.getByRole('button', { name: en.settings.export.button }))
   })
 
@@ -605,6 +609,9 @@ describe('SettingsPage other sections', () => {
     await ready()
     const trigger = within(screen.getByRole('heading', { level: 2, name: new RegExp(`^${en.notifications.title}`) })).getByRole('button')
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => {
+      expect(trigger).toHaveFocus()
+    })
   })
 
   it('hosts the reminder settings of S16 in one card, with no card inside it', async () => {

@@ -124,6 +124,16 @@ describe('CommitmentsSection', () => {
     expect(within(alert).getByRole('button', { name: en.common.retry })).toBeInTheDocument()
   })
 
+  it('"Add" on a folded section opens it, so the new row will show', async () => {
+    const user = open(server([]))
+    await ready()
+    await user.click(trigger())
+    expect(trigger()).toHaveAttribute('aria-expanded', 'false')
+    await user.click(within(card()).getByRole('button', { name: t.add }))
+    await user.click(screen.getByRole('button', { name: en.common.cancel }))
+    expect(trigger()).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('is open at first, with the number of busy times as its summary, and keeps Add in its heading row', async () => {
     open(server([row('c0', 0), row('c2', 2), row('c3', 3, { title: 'הרצאה', kind: 'class' })]))
     await ready()

@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useMe, type Me } from '../api/me'
 import { DELETE_ACCOUNT_PATH } from '../app/routes'
@@ -63,6 +63,24 @@ export function SettingsPage() {
   )
 }
 
+// A link that names a section of this page (`#reminders`, `#export`): the section opens, comes into
+// view and its first button (the heading trigger, the export row) takes the focus, so the student
+// lands on it and not on the body (InstallHint, which held the focus, is gone here). On mount and on
+// a hash change of the mounted page.
+function useHashSection(id: string, open: () => void): void {
+  const { hash } = useLocation()
+  const named = hash === `#${id}`
+  useEffect(() => {
+    if (!named) return
+    open()
+    const target = document.getElementById(id)
+    if (target === null) return
+    // jsdom has no scrollIntoView.
+    if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start' })
+    target.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+  }, [named, id, open])
+}
+
 // What the folded Reminders section says about this device.
 function remindersSummary(status: DeviceReminderStatus | null): string | undefined {
   if (status === 'unavailable') return en.notifications.summaryUnavailable
@@ -74,8 +92,11 @@ function remindersSummary(status: DeviceReminderStatus | null): string | undefin
 // S16: reminders on this device and the lead time, in one section. Closed at first, unless the link
 // came for it (InstallHint's "Show me how").
 function RemindersSection() {
-  const { hash } = useLocation()
-  const [expanded, setExpanded] = useState(() => hash === `#${REMINDERS_SECTION_ID}`)
+  const [expanded, setExpanded] = useState(false)
+  const openSection = useCallback(() => {
+    setExpanded(true)
+  }, [])
+  useHashSection(REMINDERS_SECTION_ID, openSection)
   const [status, setStatus] = useState<DeviceReminderStatus | null>(null)
   const onStatus = useCallback((next: DeviceReminderStatus) => {
     setStatus(next)
@@ -105,8 +126,11 @@ const ROW = cx(
 // under it, in place (a sheet would add a layer for one paragraph and one button); "Delete my
 // account" goes to its page, which says what is deleted.
 function AccountCard() {
-  const { hash } = useLocation()
-  const [exportOpen, setExportOpen] = useState(() => hash === `#${EXPORT_SECTION_ID}`)
+  const [exportOpen, setExportOpen] = useState(false)
+  const openExport = useCallback(() => {
+    setExportOpen(true)
+  }, [])
+  useHashSection(EXPORT_SECTION_ID, openExport)
   const panelId = useId()
   return (
     <Card role="region" title={en.settingsScreen.prefs.accountTitle}>
@@ -128,7 +152,10 @@ function AccountCard() {
               aria-hidden="true"
               size={16}
               strokeWidth={ICON_STROKE}
-              className={cx('shrink-0 text-ink-muted motion-safe:transition-transform', exportOpen && 'rotate-90')}
+              className={cx(
+                'shrink-0 text-ink-muted motion-safe:transition-transform motion-safe:duration-(--duration-fast)',
+                exportOpen && 'rotate-90',
+              )}
             />
           </button>
           <div id={panelId} hidden={!exportOpen} className="pb-3">

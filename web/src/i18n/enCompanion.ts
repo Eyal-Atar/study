@@ -97,7 +97,7 @@ export const enCompanion = {
         'Study preferences is how many hours a day I plan, and when. After you save, I’ll offer to update your plan.',
         'Busy time is your work, classes and other fixed hours. I schedule around them.',
         'Reminders lets me remind you before each block. You turn them on for each device.',
-        'Appearance switches between Day and Dusk, or lets me choose by the hour.',
+        'Appearance switches between Day and Dusk, or lets me follow your device’s dark mode.',
       ],
     },
   },

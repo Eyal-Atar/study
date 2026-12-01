@@ -110,6 +110,8 @@ export function CommitmentsSection() {
           variant="quiet"
           className="-me-3"
           onPress={() => {
+            // A folded section opens, so the row the dialog adds shows when it closes.
+            setExpanded(true)
             setEditing({ group: null })
           }}
         >

@@ -52,7 +52,7 @@ export function CollapsibleSection({
         slot="trigger"
         className={cx(
           'group flex min-h-14 w-full cursor-pointer items-center gap-2 rounded-control text-start',
-          'transition-colors duration-(--duration-fast) data-[hovered]:bg-surface-muted',
+          'motion-safe:transition-colors motion-safe:duration-(--duration-fast) data-[hovered]:bg-surface-muted',
           FOCUS_RING,
         )}
       >
@@ -65,7 +65,7 @@ export function CollapsibleSection({
           aria-hidden="true"
           size={18}
           strokeWidth={ICON_STROKE}
-          className="shrink-0 text-ink-muted transition-transform group-aria-expanded:rotate-180"
+          className="shrink-0 text-ink-muted group-aria-expanded:rotate-180 motion-safe:transition-transform motion-safe:duration-(--duration-fast)"
         />
       </Button>
     </Heading>
