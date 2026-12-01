@@ -27,6 +27,7 @@ export const PROGRESS: Progress = {
 }
 
 // A long-time student on level 22 (the bonsai stage), for the tall-garden scene.
+// Must list the same badge keys as TALL_CELEBRATED in shots/scenes.ts.
 const TALL: Progress = {
   ...PROGRESS,
   total_xp: 21_400,

@@ -55,12 +55,13 @@ export const SHOT_PARAM = '__shot'
 
 // What this device already celebrated, so that a celebration sheet does not open by itself on the progress board
 // (the shape of celebrate/seen.ts): the day of the clock, level 2, and the three badges the demo student earned.
+// (progress-tall-garden uses TALL_CELEBRATED below.)
 const CELEBRATED = {
   'archi.celebrated.user-a': JSON.stringify({ day: TODAY, level: 2, badges: ['first_task', 'task_master_10', 'xp_1000', 'iron_will_7'] }),
-  // (progress-tall-garden uses TALL_CELEBRATED below.)
 }
 
 // The tall-garden fixture (shots/app/server/progress.ts, data flag 'tall'): level 22, the bonsai stage, and its badges.
+// Must list the same badge keys as TALL in shots/app/server/progress.ts.
 const TALL_CELEBRATED = {
   'archi.celebrated.user-a': JSON.stringify({
     day: TODAY,
