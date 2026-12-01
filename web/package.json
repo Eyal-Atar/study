@@ -11,6 +11,7 @@
     "preview": "vite preview --port 5173 --strictPort",
     "shots": "node shots/run/shoot.ts",
     "shots:prototype": "node shots/run/prototype.ts",
+    "icons": "node shots/run/icons.ts",
     "archie:art": "node scripts/archie-art/build.mjs"
   },
   "devEngines": {
