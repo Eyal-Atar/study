@@ -1,12 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { createFakeApi, type ApiCall } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
 import { COMPLETED_AT, examResult, jobFixture, meFixture, resultFixture } from '../test/onboardingFixtures'
 import type { MePatch } from '../api/me'
+import { POLL_INTERVAL_MS } from './api'
 import type { Exam, ExamCreate } from './types'
 
 // A server that behaves like the API across the whole onboarding: exams are kept, PATCH /me changes
@@ -44,15 +45,23 @@ function daysFromToday(days: number) {
   return { iso: `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, typed: pad(d.getDate()) + pad(d.getMonth() + 1) + String(d.getFullYear()) }
 }
 
+// The job is read every POLL_INTERVAL_MS (2s). On real timers the test waited those 2s for the second
+// read inside the 4s it gives the summary, so a busy machine had only 2s for the rest (S29 Task 15). The
+// clock is fake, and moves on with real time (shouldAdvanceTime) for the clicks and the typing; the test
+// moves it past the poll instead of waiting for it.
 beforeEach(() => {
   sessionStorage.clear()
+  vi.useFakeTimers({ shouldAdvanceTime: true })
 })
 
-// Five screens and a polled job in one test: it can pass 5s on a busy machine, so it has its own
-// budget of 15s.
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+// Five screens and a job in one test: it can pass 5s on a busy machine, so it has its own budget of 15s.
 describe('the onboarding, end to end', { timeout: 15_000 }, () => {
   it('/ → exams → skip materials → the two questions → building → done → /calendar', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) })
     const { fake } = server()
     const { router } = renderRoute('/', { auth: createFakeAuth(fakeSession()), api: fake.api })
 
@@ -102,6 +111,8 @@ describe('the onboarding, end to end', { timeout: 15_000 }, () => {
     expect(fake.calls('POST', '/commitments')).toHaveLength(0)
     expect(await screen.findByText(en.building.stages.analyzing)).toBeInTheDocument()
     expect(router.state.location.search).toBe('?job=j1')
+    // The next read of the job, now rather than in 2s.
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
     expect(await screen.findByRole('heading', { name: en.building.doneTitle }, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.getByText(en.building.examTasks(8))).toBeInTheDocument()
     // The summary stays although the onboarding is now over on the server.

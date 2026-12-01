@@ -4,7 +4,7 @@
 // Skipped, with the reason, on a machine without Google Chrome (npm run shots needs it too).
 import fs from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { chromium, type Browser } from 'playwright-core'
+import { chromium, type Browser, type BrowserServer } from 'playwright-core'
 import { keysVerdict, walkKeys } from './keys.ts'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -14,6 +14,10 @@ const hasChrome = fs.existsSync(CHROME)
 const BASE = '<style>button:focus-visible, a:focus-visible { outline: 2px solid blue; outline-offset: 2px; } button, a { margin: 8px; }</style>'
 
 let browser: Browser | null = null
+// Chrome is started as a server only to be killed at the end: a graceful browser.close() waits for Chrome's own
+// shutdown, which took 10-15 s while the rest of npm test loaded the machine (past the 10 s of afterAll), and
+// the profile is a temporary one with nothing to save. kill() ends the process and removes that profile.
+let server: BrowserServer | null = null
 
 async function findings(html: string) {
   if (browser === null) throw new Error('no browser')
@@ -30,10 +34,11 @@ async function findings(html: string) {
 
 describe.skipIf(!hasChrome)('the Tab walk in Chrome', () => {
   beforeAll(async () => {
-    browser = await chromium.launch({ channel: 'chrome', headless: true })
+    server = await chromium.launchServer({ channel: 'chrome', headless: true })
+    browser = await chromium.connect(server.wsEndpoint())
   })
   afterAll(async () => {
-    await browser?.close()
+    await server?.kill()
   })
 
   it('is clean on a page where every stop has a ring', async () => {
