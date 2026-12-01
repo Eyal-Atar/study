@@ -29,7 +29,7 @@ from app.domain.planner import (
 )
 from app.domain.planner import assign as assign_module
 from app.domain.planner.dependencies import optional_layer
-from app.domain.rounds import NewRound, RoundSource, RoundTopic, study_rounds
+from app.domain.rounds import RoundSource, RoundTopic, round_tasks, study_rounds
 from tests.planner.factories import JLM, NOW, by_day, make_exam, make_profile, make_task
 from tests.planner.strategies import PROPERTY_SETTINGS, PlannerInputs, planner_inputs
 
@@ -821,34 +821,8 @@ def test_a_line_keeps_learning_under_the_cap(inputs: PlannerInputs) -> None:
                 assert learning <= context.new_cap[day.index]
 
 
-# Task 9: the rounds study_rounds makes, as tasks the planner schedules. The conversion is
-# the one the analysis service will make (Task 13): a round's key becomes a task id, its
-# depends_on_key that round's id, and the topic's weight goes on the task.
-
-
-def _round_tasks(
-    exam: Exam,
-    topics: Sequence[RoundTopic],
-    rounds: Sequence[NewRound],
-    ids: Iterator[UUID] | None = None,
-) -> list[Task]:
-    weight = {topic.id: topic.weight for topic in topics}
-    keyed = [uuid4() if ids is None else next(ids) for _ in rounds]
-    return [
-        make_task(
-            exam,
-            new.minutes,
-            new.kind,
-            id=keyed[new.key],
-            focus=new.focus,
-            depends_on=new.depends_on if new.depends_on_key is None else keyed[new.depends_on_key],
-            topic_id=new.topic_id,
-            topic_weight=weight[new.topic_id],
-            gap_days=new.gap_days,
-            optional=new.optional,
-        )
-        for new in rounds
-    ]
+# Task 9: the rounds study_rounds makes, as tasks the planner schedules, converted by the
+# domain's round_tasks (Task 16), as the bank and the analysis service (Task 13) do.
 
 
 def _study_dates(profile: Profile, result: PlanResult) -> dict[UUID, list[date]]:
@@ -920,7 +894,7 @@ def test_every_topic_is_met_on_two_study_days(
     profile = make_profile()
     assert len(study_days(profile, [exam], NOW)) == days
     rounds = study_rounds(topics, _sources(tasks), days, minutes)
-    board_tasks = [*tasks, *_round_tasks(exam, topics, rounds, ids)]
+    board_tasks = [*tasks, *round_tasks(exam, topics, rounds, lambda _: next(ids))]
     result = plan(profile, [exam], board_tasks, [], NOW)
     dates = _study_dates(profile, result)
     _assert_gaps(board_tasks, dates)
@@ -952,7 +926,7 @@ def test_a_recall_whose_gap_does_not_fit_before_the_exam_is_a_shortfall() -> Non
     assert [(new.kind, new.round, new.depends_on) for new in rounds] == [
         (TaskKind.RECALL, 1, learns[-1].id)
     ]
-    (recall,) = _round_tasks(exam, [topic], rounds)
+    (recall,) = round_tasks(exam, [topic], rounds, lambda _: uuid4())
     profile = make_profile()
     result = plan(profile, [exam], [*learns, recall], [], NOW)
     dates = _study_dates(profile, result)
@@ -982,7 +956,7 @@ def test_the_later_rounds_are_the_optional_layer_and_keep_their_gaps() -> None:
         (TaskKind.RECALL, 2),
         (TaskKind.RECALL, 3),
     ]
-    made = _round_tasks(exam, [topic], rounds)
+    made = round_tasks(exam, [topic], rounds, lambda _: uuid4())
     tasks = [learn, *made]
     assert optional_layer(tasks) == {made[3].id}
     profile = make_profile()

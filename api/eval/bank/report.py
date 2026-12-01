@@ -14,8 +14,14 @@ regressions. Rules that hold for everything written here:
   counting. The Markdown puts that number beside the mean wherever it is below the number of
   boards (or periods) of the group, and always beside the two ``between_*`` means.
 - The same input gives the same summary, except the time fields (``generated_at``, ``timing``).
+
+Since S47 the planner track is also grouped by fill (``by_fill``: f50, f100, saved) and by load
+(``by_load``: enough, ``work_share`` >= 1.0; short, < 1.0; at_most_1, <= 1.0), both without the
+Moed B boards; the targets follow chapter 7 of the S47 plan, each with a role: ``hard`` (K2-K14)
+or ``reported``.
 """
 
+import copy
 import datetime as dt
 import hashlib
 import math
@@ -24,12 +30,18 @@ import statistics
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Final
 
 from app.domain.planner import plan
 from eval.bank.boards import Board, planner_tasks
-from eval.bank.metrics import SCHEDULE_METRIC_IDS, Value, schedule_metrics
+from eval.bank.metrics import (
+    S47_METRIC_IDS,
+    SCHEDULE_METRIC_IDS,
+    Value,
+    s47_metrics,
+    schedule_metrics,
+)
 from eval.bank.paths import API_DIR
 from eval.bank.students import (
     BEHAVIORS,
@@ -53,7 +65,7 @@ PROBE_IDS: Final = (
     "miss_mid_core_added",
     "miss_mid_churn",
 )
-ROW_METRIC_IDS: Final = (*SCHEDULE_METRIC_IDS, *PROBE_IDS)
+ROW_METRIC_IDS: Final = (*SCHEDULE_METRIC_IDS, *S47_METRIC_IDS, *PROBE_IDS)
 STUDENT_METRIC_IDS: Final = (
     "coverage",
     "coverage_learned",
@@ -91,6 +103,12 @@ DIRECTION: Final[Mapping[str, str]] = {
     "gap_blocks_over_25_share": "down",
     "gap_blocks_over_45_share": "down",
     "gap_sims_short_share": "down",
+    "work_share": "info",
+    "unscheduled_list_core_minutes": "down",
+    "unscheduled_rounds_minutes": "down",
+    "days_filled_share": "up",
+    "fallback_a": "down",
+    "fallback_b": "down",
     "miss_first_core_reported": "down",
     "miss_mid_core_reported": "down",
     "miss_first_core_added": "down",
@@ -114,6 +132,8 @@ MINUTES_METRICS: Final = frozenset(
     {
         "unscheduled_minutes",
         "unscheduled_core_minutes",
+        "unscheduled_list_core_minutes",
+        "unscheduled_rounds_minutes",
         "max_new_minutes_day",
         "miss_first_core_reported",
         "miss_mid_core_reported",
@@ -130,7 +150,8 @@ MINUTES_METRICS: Final = frozenset(
 # - minutes, both tracks: 5.
 # - planner-track counts (empty_days, longest_empty_run, miss_*_churn): 0.05. The planner
 #   track is deterministic, so any real change of a mean over hundreds of boards counts.
-# - planner-track shares and weight means: 0.01.
+# - planner-track shares and weight means: 0.01 (the guard's rates fallback_a and fallback_b
+#   included).
 # - students' coverage metrics: 0.02, and students' churn and churn_per_replan (and
 #   review_failures): 0.5. These move with the seed: on 198 periods, seeds 1/2/3 gave typical
 #   coverage 0.795 / 0.798 / 0.786 and churn_per_replan 3.84 / 4.11 / 4.14.
@@ -159,6 +180,11 @@ THRESHOLDS: Final[Mapping[str, float]] = {
     "gap_blocks_over_25_share": SHARE_THRESHOLD,
     "gap_blocks_over_45_share": SHARE_THRESHOLD,
     "gap_sims_short_share": SHARE_THRESHOLD,
+    "unscheduled_list_core_minutes": MINUTES_THRESHOLD,
+    "unscheduled_rounds_minutes": MINUTES_THRESHOLD,
+    "days_filled_share": SHARE_THRESHOLD,
+    "fallback_a": SHARE_THRESHOLD,
+    "fallback_b": SHARE_THRESHOLD,
     "miss_first_core_reported": MINUTES_THRESHOLD,
     "miss_mid_core_reported": MINUTES_THRESHOLD,
     "miss_first_core_added": MINUTES_THRESHOLD,
@@ -186,37 +212,159 @@ def threshold(metric: str) -> float:
 # The count behind these means is always shown: a board with no value is left out of them.
 ALWAYS_COUNTED: Final = frozenset({"between_util", "between_next_share"})
 
-# (id, metric, scope, target code). "overall" is the planner track over every board;
-# "behavior:<id>" is the students of that behaviour.
+# The groups of the planner track by fill and by load (S47), in this order. Moed B boards are
+# in neither: the product's builder fills them far below their budget and adds no rounds.
+FILL_GROUPS: Final = ("f50", "f100", "saved")
+LOAD_GROUPS: Final = ("enough", "short", "at_most_1")
+MOED_B_SITTING: Final = "moed_b"
+
+
+@dataclass(frozen=True, slots=True)
+class Target:
+    """One target. scope: "overall", "behavior:<id>", "profile:<id>", "fill:<group>" or
+    "load:<group>"; "profile:*" and "fill:*" stand for every group the summary has, but
+    those in ``skip``. role: "hard" (K2-K14 of chapter 7 of the S47 plan) or "reported".
+    base_metric: the baseline metric a relative target compares with, when it is not its
+    own (K8)."""
+
+    id: str
+    metric: str
+    scope: str
+    code: str
+    role: str = "hard"
+    base_metric: str | None = None
+    skip: tuple[str, ...] = field(default=())
+
+
 TARGETS: Final = (
-    ("s47_empty_days", "empty_days", "overall", "eq_0"),
-    ("s47_days_util_ge90_share", "days_util_ge90_share", "overall", "eq_1"),
-    ("s47_last20_core_share", "last20_core_share", "overall", "ge_0.15"),
-    ("s47_between_util", "between_util", "overall", "higher_than_baseline"),
-    ("s47_between_next_share", "between_next_share", "overall", "higher_than_baseline"),
-    ("s47_miss_first_core_reported", "miss_first_core_reported", "overall", "lower_than_baseline"),
-    ("s47_miss_mid_core_reported", "miss_mid_core_reported", "overall", "lower_than_baseline"),
-    ("s47_miss_first_core_added", "miss_first_core_added", "overall", "lower_than_baseline"),
-    ("s47_miss_mid_core_added", "miss_mid_core_added", "overall", "lower_than_baseline"),
-    ("s47_longest_empty_run", "longest_empty_run", "overall", "le_3"),
-    ("s48_coverage_typical", "coverage", "behavior:typical", "higher_than_baseline"),
-    ("s48_coverage_struggling", "coverage", "behavior:struggling", "higher_than_baseline"),
-    (
+    # Reported only: overall holds the Moed B boards and the 4-day boards (K2 judges the
+    # empty days on load:enough and fill:f100; 90% on every day is out of reach, K12).
+    Target("s47_empty_days", "empty_days", "overall", "eq_0", "reported"),
+    Target("s47_days_util_ge90_share", "days_util_ge90_share", "overall", "eq_1", "reported"),
+    # K2
+    Target("s47_k2_empty_days", "empty_days", "load:enough", "eq_0"),
+    Target("s47_k2_empty_days", "empty_days", "fill:f100", "eq_0"),
+    # K3 (on moed_b only the share)
+    Target("s47_k3_empty_day_share", "empty_day_share", "fill:*", "not_higher_than_baseline"),
+    Target("s47_k3_empty_day_share", "empty_day_share", "profile:*", "not_higher_than_baseline"),
+    Target("s47_k3_longest_empty_run", "longest_empty_run", "fill:*", "not_higher_than_baseline"),
+    Target(
+        "s47_k3_longest_empty_run",
+        "longest_empty_run",
+        "profile:*",
+        "not_higher_than_baseline",
+        skip=(MOED_B_SITTING,),
+    ),
+    # K4, K5
+    Target("s47_longest_empty_run", "longest_empty_run", "overall", "le_3"),
+    Target("s47_last20_core_share", "last20_core_share", "overall", "ge_0.15"),
+    Target("s47_last20_core_share", "last20_core_share", "profile:*", "ge_0.15"),
+    # K6, K7
+    Target("s47_between_util", "between_util", "overall", "higher_than_baseline"),
+    Target("s47_between_next_share", "between_next_share", "overall", "higher_than_baseline"),
+    Target("s47_miss_first_core_added", "miss_first_core_added", "overall", "lower_than_baseline"),
+    Target("s47_miss_mid_core_added", "miss_mid_core_added", "overall", "lower_than_baseline"),
+    Target(
+        "s47_miss_first_core_reported",
+        "miss_first_core_reported",
+        "overall",
+        "lower_than_baseline",
+        "reported",
+    ),
+    Target(
+        "s47_miss_mid_core_reported",
+        "miss_mid_core_reported",
+        "overall",
+        "lower_than_baseline",
+        "reported",
+    ),
+    # K8, K9, K10
+    Target(
+        "s47_k8_unscheduled_list_core_minutes",
+        "unscheduled_list_core_minutes",
+        "fill:*",
+        "not_higher_than_baseline",
+        base_metric="unscheduled_core_minutes",
+    ),
+    Target("s47_k9_planned_coverage", "planned_coverage", "fill:*", "not_lower_than_baseline"),
+    Target("s47_k10_coverage_typical", "coverage", "behavior:typical", "not_lower_than_baseline"),
+    Target(
+        "s47_k10_coverage_struggling",
+        "coverage",
+        "behavior:struggling",
+        "not_lower_than_baseline",
+    ),
+    # K12, K14
+    Target(
+        "s47_k12_days_util_ge90_share", "days_util_ge90_share", "fill:f100", "higher_than_baseline"
+    ),
+    Target("s47_k14_fallback_a", "fallback_a", "load:at_most_1", "le_0.01"),
+    Target("s47_k14_fallback_a", "fallback_a", "fill:*", "le_0.01"),
+    Target("s47_k14_fallback_a", "fallback_a", "profile:*", "le_0.01"),
+    Target("s47_k14_fallback_b", "fallback_b", "load:at_most_1", "le_0.05"),
+    Target("s47_k14_fallback_b", "fallback_b", "fill:*", "le_0.05"),
+    Target("s47_k14_fallback_b", "fallback_b", "profile:*", "le_0.05"),
+    # Reported (chapter 7)
+    Target("s47_days_filled_share", "days_filled_share", "load:enough", "eq_1", "reported"),
+    Target(
+        "s47_topics_met_twice_share",
+        "topics_met_twice_share",
+        "overall",
+        "not_lower_than_baseline",
+        "reported",
+    ),
+    Target(
+        "s47_new_over60_day_share",
+        "new_over60_day_share",
+        "overall",
+        "lower_than_baseline",
+        "reported",
+    ),
+    Target(
+        "s47_moed_b_empty_day_share",
+        "empty_day_share",
+        "profile:moed_b",
+        "lower_than_baseline",
+        "reported",
+    ),
+    Target(
+        "s47_moed_b_last20_core_share",
+        "last20_core_share",
+        "profile:moed_b",
+        "higher_than_baseline",
+        "reported",
+    ),
+    # S48
+    Target(
+        "s48_coverage_typical", "coverage", "behavior:typical", "higher_than_baseline", "reported"
+    ),
+    Target(
+        "s48_coverage_struggling",
+        "coverage",
+        "behavior:struggling",
+        "higher_than_baseline",
+        "reported",
+    ),
+    Target(
         "s48_churn_per_replan_typical",
         "churn_per_replan",
         "behavior:typical",
         "not_higher_than_baseline",
+        "reported",
     ),
-    (
+    Target(
         "s48_churn_per_replan_struggling",
         "churn_per_replan",
         "behavior:struggling",
         "not_higher_than_baseline",
+        "reported",
     ),
 )
 # The metrics of the targets, for the short table on the screen.
 TARGET_METRICS: Final = (
+    "work_share",
     "empty_days",
+    "empty_day_share",
     "days_util_ge90_share",
     "day_util_mean",
     "last20_core_share",
@@ -227,6 +375,12 @@ TARGET_METRICS: Final = (
     "miss_first_core_added",
     "miss_mid_core_reported",
     "miss_mid_core_added",
+    "unscheduled_core_minutes",
+    "unscheduled_list_core_minutes",
+    "planned_coverage",
+    "days_filled_share",
+    "fallback_a",
+    "fallback_b",
 )
 
 _CODE: Final = re.compile(r"^[a-z0-9][a-z0-9_:.\-]{0,79}$")
@@ -255,8 +409,10 @@ def run_planner_track(boards: Sequence[Board]) -> list[dict[str, Value | str]]:
             "course_type": board.course_type,
             "source": board.source,
             "fill": board.fill,
+            "sitting": board.sitting,
         }
         row.update(schedule_metrics(board, result))
+        row.update(s47_metrics(board, result))
         for which in ("first", "mid"):
             probe = missed_day_probe(board, result, which)
             row[f"miss_{which}_core_reported"] = None if probe is None else probe.core_reported
@@ -396,22 +552,70 @@ def _period_value(period: PeriodResult, metric: str) -> float | int | None:
     return value
 
 
+def fill_group(row: Mapping[str, Any]) -> str | None:
+    """The row's group of FILL_GROUPS: "saved" for a saved run, f<fill x 100> for a case;
+    None for a Moed B board (by its "sitting"), which no fill group holds."""
+    if row.get("sitting") == MOED_B_SITTING:
+        return None
+    if row.get("source") == "saved":
+        return "saved"
+    fill = row.get("fill")
+    return None if not isinstance(fill, int | float) else f"f{round(fill * 100)}"
+
+
+def load_groups(row: Mapping[str, Any]) -> list[str]:
+    """The row's groups of LOAD_GROUPS by work_share: enough (>= 1.0) or short (< 1.0), and
+    at_most_1 (<= 1.0). None for a Moed B board or a row with no work_share."""
+    share = row.get("work_share")
+    if row.get("sitting") == MOED_B_SITTING or not isinstance(share, int | float):
+        return []
+    groups = ["enough" if share >= 1.0 else "short"]
+    if share <= 1.0:
+        groups.append("at_most_1")
+    return groups
+
+
+def _grouped(
+    rows: Sequence[Mapping[str, Any]],
+    order: Sequence[str],
+    groups_of: Callable[[Mapping[str, Any]], Sequence[str]],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The aggregate of each group in ``order`` that holds a row."""
+    section: dict[str, Any] = {}
+    counts: dict[str, Any] = {}
+    for key in order:
+        group = [row for row in rows if key in groups_of(row)]
+        if group:
+            section[key], counts[key] = _aggregate(group, ROW_METRIC_IDS, _row_value)
+    return section, counts
+
+
+def _fill_groups(rows: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
+    def groups_of(row: Mapping[str, Any]) -> list[str]:
+        key = fill_group(row)
+        return [] if key is None else [key]
+
+    return _grouped(rows, FILL_GROUPS, groups_of)
+
+
 def _planner_section(
     rows: Sequence[Mapping[str, Any]],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     section: dict[str, Any] = {}
     counts: dict[str, Any] = {}
     section["overall"], counts["overall"] = _aggregate(rows, ROW_METRIC_IDS, _row_value)
-    for name, field in (
+    for name, key_field in (
         ("by_course_type", "course_type"),
         ("by_profile", "profile_id"),
         ("by_case", "list_id"),
     ):
         section[name] = {}
         counts[name] = {}
-        for key in sorted({str(row[field]) for row in rows}):
-            group = [row for row in rows if row[field] == key]
+        for key in sorted({str(row[key_field]) for row in rows}):
+            group = [row for row in rows if row[key_field] == key]
             section[name][key], counts[name][key] = _aggregate(group, ROW_METRIC_IDS, _row_value)
+    section["by_fill"], counts["by_fill"] = _fill_groups(rows)
+    section["by_load"], counts["by_load"] = _grouped(rows, LOAD_GROUPS, load_groups)
     return section, counts
 
 
@@ -459,19 +663,39 @@ def _students_section(
     return section, section_n
 
 
+# The summary section of each kind of scope.
+_SCOPE_SECTIONS: Final = {
+    "behavior": ("students", "by_behavior"),
+    "profile": ("planner", "by_profile"),
+    "fill": ("planner", "by_fill"),
+    "load": ("planner", "by_load"),
+}
+
+
 def _targets(planner: Mapping[str, Any], behaviors: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """TARGETS with each wildcard scope expanded over the groups the summary has."""
+    sections = {"planner": planner, "students": {"by_behavior": behaviors}}
     targets: list[dict[str, Any]] = []
-    for target_id, metric, scope, code in TARGETS:
-        group = planner["overall"] if scope == "overall" else behaviors.get(scope.split(":")[1], {})
-        targets.append(
-            {
-                "id": target_id,
-                "metric": metric,
+    for target in TARGETS:
+        if target.scope.endswith(":*"):
+            kind = target.scope.split(":")[0]
+            names = [n for n in _dig(sections, _SCOPE_SECTIONS[kind]) if n not in target.skip]
+            scopes = [f"{kind}:{name}" for name in names]
+        else:
+            scopes = [target.scope]
+        for scope in scopes:
+            group = _dig(sections, _scope_path(scope))
+            item: dict[str, Any] = {
+                "id": target.id,
+                "metric": target.metric,
                 "scope": scope,
-                "value": group.get(metric),
-                "target": code,
+                "value": group.get(target.metric),
+                "target": target.code,
+                "role": target.role,
             }
-        )
+            if target.base_metric is not None:
+                item["base_metric"] = target.base_metric
+            targets.append(item)
     return targets
 
 
@@ -579,8 +803,8 @@ def target_status(
     """met, not met, or n/a.
 
     A relative target is judged by the metric's threshold (``threshold(metric)``, passed in):
-    a change inside it is no change, so "lower" and "higher" are not met and "not higher" is
-    met. 0 (the default) compares exactly.
+    a change inside it is no change, so "lower" and "higher" are not met and "not higher" and
+    "not lower" are met. 0 (the default) compares exactly.
 
     n/a: no value, or a target against a baseline that is not there. A target against the
     baseline is also n/a ("n/a (n changed)") when fewer values are behind the mean than in the
@@ -609,6 +833,8 @@ def target_status(
         return _met(value - base > limit)
     if code == "not_higher_than_baseline":
         return _met(value - base <= limit)
+    if code == "not_lower_than_baseline":
+        return _met(base - value <= limit)
     raise ValueError("unknown target code")
 
 
@@ -671,6 +897,9 @@ def _compared_groups(summary: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
     groups: dict[str, tuple[str, ...]] = {"overall": ("planner", "overall")}
     for course_type in planner.get("by_course_type", {}):
         groups[f"course_type={course_type}"] = ("planner", "by_course_type", course_type)
+    for name, section in (("profile", "by_profile"), ("fill", "by_fill"), ("load", "by_load")):
+        for key in planner.get(section, {}):
+            groups[f"{name}={key}"] = ("planner", section, key)
     for behavior in students.get("by_behavior", {}):
         groups[f"behavior={behavior}"] = ("students", "by_behavior", behavior)
     for course_type, behaviors in students.get("by_course_type", {}).items():
@@ -688,8 +917,74 @@ def _int_or_none(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def with_by_fill(
+    baseline: Mapping[str, Any], rows: Sequence[Mapping[str, Any]] | None = None
+) -> dict[str, Any]:
+    """The baseline with planner.by_fill (and its value counts), for a baseline from before
+    S47 that has none; a baseline that has it is returned as it is (a copy).
+
+    With the baseline's rows (each with its "sitting"), by_fill is aggregated from them as
+    a run does, Moed B boards left out. Without them it comes from by_case: each list id's
+    mean (``:f50``, ``:f100``, ``saved:``) weighted by its value count, which counts the
+    Moed B boards too, since by_case does. "by_fill_from" says which ("rows", "by_case").
+    by_load is never derived: a baseline has no work_share.
+    """
+    derived: dict[str, Any] = copy.deepcopy(dict(baseline))
+    planner = derived.setdefault("planner", {})
+    if "by_fill" in planner:
+        return derived
+    counts = derived.setdefault("value_counts", {}).setdefault("planner", {})
+    if rows is not None:
+        planner["by_fill"], counts["by_fill"] = _fill_groups(rows)
+        derived["by_fill_from"] = "rows"
+        return derived
+    case_means = planner.get("by_case", {})
+    case_counts = counts.get("by_case", {})
+    by_fill: dict[str, Any] = {}
+    by_fill_n: dict[str, Any] = {}
+    for key in FILL_GROUPS:
+        cases = [case for case in case_means if _case_fill(case) == key]
+        if not cases:
+            continue
+        metrics = sorted({metric for case in cases for metric in case_means[case]})
+        means: dict[str, float | None] = {}
+        n_of: dict[str, int] = {
+            "rows": sum(int(case_counts.get(c, {}).get("rows", 0)) for c in cases)
+        }
+        for metric in metrics:
+            weighted = 0.0
+            total = 0
+            for case in cases:
+                value = case_means[case].get(metric)
+                n = int(case_counts.get(case, {}).get(metric, 0))
+                if value is not None and n > 0:
+                    weighted += float(value) * n
+                    total += n
+            means[metric] = _round(weighted / total) if total else None
+            n_of[metric] = total
+        by_fill[key] = means
+        by_fill_n[key] = n_of
+    planner["by_fill"] = by_fill
+    counts["by_fill"] = by_fill_n
+    derived["by_fill_from"] = "by_case"
+    return derived
+
+
+def _case_fill(list_id: str) -> str | None:
+    if list_id.startswith("saved:"):
+        return "saved"
+    for key in ("f50", "f100"):
+        if list_id.endswith(f":{key}"):
+            return key
+    return None
+
+
 def compare_summaries(summary: Mapping[str, Any], baseline: Mapping[str, Any]) -> list[Change]:
     """Every (group, metric) with a direction that has a value in the baseline.
+
+    The groups are overall, each course type, profile, fill group and load group, and each
+    behaviour (alone and by course type). A baseline with no by_fill gets it from by_case
+    (``with_by_fill``); one with no by_load has nothing to compare there.
 
     By the metric's direction and threshold (see THRESHOLDS): improved, worsened or unchanged.
     But a mean never counts as better when fewer values are behind it: with the same rows in
@@ -698,6 +993,7 @@ def compare_summaries(summary: Mapping[str, Any], baseline: Mapping[str, Any]) -
     A mean that is None now while the baseline has one is ``lost_values``. A metric with no
     value in the baseline has nothing to compare with and is left out.
     """
+    baseline = with_by_fill(baseline)
     base_groups = _compared_groups(baseline)
     changes: list[Change] = []
     for group, path in _compared_groups(summary).items():
@@ -853,21 +1149,30 @@ def _group_table(
 
 
 def _target_rows(summary: Mapping[str, Any], baseline: Mapping[str, Any] | None) -> list[list[str]]:
+    """One row per target. A relative target compares with its base_metric in the baseline
+    when it has one (K8), else with its own metric."""
     rows: list[list[str]] = []
     for target in summary.get("targets", []):
         path = _scope_path(target["scope"])
         metric = target["metric"]
+        base_metric = target.get("base_metric") or metric
         now = target.get("value")
-        base = _dig(baseline, path).get(metric)
+        base = _dig(baseline, path).get(base_metric)
         counts = _counts_of(summary, path)
-        base_counts = _counts_of(baseline, path)
+        base_counts = dict(_counts_of(baseline, path))
+        if base_metric != metric and base_metric in base_counts:
+            base_counts[metric] = base_counts[base_metric]
+        goal = target["target"]
+        if base_metric != metric:
+            goal += f" ({base_metric})"
         rows.append(
             [
                 target["id"],
                 metric,
                 target["scope"],
+                target.get("role", "hard"),
                 _cell(metric, now, counts, base, base_counts, compared=baseline is not None),
-                target["target"],
+                goal,
                 target_status(
                     target["target"],
                     now,
@@ -886,10 +1191,11 @@ def _target_rows(summary: Mapping[str, Any], baseline: Mapping[str, Any] | None)
 def _scope_path(scope: str) -> tuple[str, ...]:
     if scope == "overall":
         return ("planner", "overall")
-    return ("students", "by_behavior", scope.split(":")[1])
+    kind, _, name = scope.partition(":")
+    return (*_SCOPE_SECTIONS[kind], name)
 
 
-_TARGET_HEADERS: Final = ("target", "metric", "scope", "today", "goal", "status")
+_TARGET_HEADERS: Final = ("target", "metric", "scope", "role", "today", "goal", "status")
 
 
 def render_markdown(
@@ -902,6 +1208,8 @@ def render_markdown(
     students, the performance and, with a baseline, every cell as ``now (base, delta)``
     plus the regressions. Numbers and codes only."""
     compared = baseline is not None
+    if baseline is not None:
+        baseline = with_by_fill(baseline)
     planner = summary.get("planner", {})
     students = summary.get("students", {})
     lines = [
@@ -924,8 +1232,18 @@ def render_markdown(
             f"{baseline.get('planner_fingerprint', '-')}. Each cell is now (base, change)."
         )
         lines += _unlike_warning(summary, baseline)
+        lines += _by_fill_note(baseline)
 
-    lines += ["", "## Targets (S47, S48)", ""]
+    lines += [
+        "",
+        "## Targets (S47, S48)",
+        "",
+        "role hard: K2-K14 of chapter 7 of the S47 plan; reported: written down, never judged. "
+        "Not in this table: K1 (N4, a test of the planner and of the bank), K11 (Performance "
+        "below) and K13 (N5, which the guard of plan() ensures; fallback_a and fallback_b "
+        "count its replacements).",
+        "",
+    ]
     target_rows = _target_rows(summary, baseline)
     day_util = planner.get("overall", {}).get("day_util_mean")
     day_util_counts = _counts_of(summary, ("planner", "overall"))
@@ -934,6 +1252,7 @@ def render_markdown(
             "s47_day_util_mean",
             "day_util_mean",
             "overall",
+            "reported",
             _cell(
                 "day_util_mean",
                 day_util,
@@ -953,6 +1272,20 @@ def render_markdown(
     groups += [(t, ("planner", "by_course_type", t)) for t in types]
     lines += ["", "## Planner track by course type", ""]
     lines += _group_table(summary, baseline, groups, ROW_METRIC_IDS, "course type")
+
+    lines += ["", "## Planner track by fill (Moed B boards left out)", ""]
+    lines += _group_table(
+        summary, baseline, _section_groups(summary, "by_fill"), ROW_METRIC_IDS, "fill"
+    )
+
+    lines += [
+        "",
+        "## Planner track by load (work_share; Moed B boards left out; no baseline before S47)",
+        "",
+    ]
+    lines += _group_table(
+        summary, baseline, _section_groups(summary, "by_load"), ROW_METRIC_IDS, "load"
+    )
 
     lines += ["", "## Planner track by profile", ""]
     profile_groups = [(p, ("planner", "by_profile", p)) for p in planner.get("by_profile", {})]
@@ -995,6 +1328,22 @@ def render_markdown(
     return "\n".join(lines) + "\n"
 
 
+def _section_groups(summary: Mapping[str, Any], section: str) -> list[tuple[str, Sequence[str]]]:
+    return [(key, ("planner", section, key)) for key in summary.get("planner", {}).get(section, {})]
+
+
+def _by_fill_note(baseline: Mapping[str, Any]) -> list[str]:
+    source = baseline.get("by_fill_from")
+    if source == "by_case":
+        return [
+            "The baseline has no by_fill: it is the by_case means weighted by their value "
+            "counts, Moed B boards included."
+        ]
+    if source == "rows":
+        return ["The baseline has no by_fill: it is aggregated from its rows file."]
+    return []
+
+
 def _unlike_warning(summary: Mapping[str, Any], baseline: Mapping[str, Any]) -> list[str]:
     """The warning line when the seed or the counts differ from the baseline's (or none)."""
     unlike = [
@@ -1027,7 +1376,8 @@ def _regressions(summary: Mapping[str, Any], baseline: Mapping[str, Any]) -> lis
     changes = compare_summaries(summary, baseline)
     tally = Counter(change.verdict for change in changes)
     lines = [
-        f"Compared {len(changes)} values (course type x metric, behavior x metric): "
+        f"Compared {len(changes)} values (course type, profile, fill and load x metric; "
+        "behavior x metric): "
         f"{tally['improved']} improved, {tally['worsened']} worsened, "
         f"{tally['unchanged']} unchanged, {tally['fewer_values']} fewer_values, "
         f"{tally['lost_values']} lost_values. A change counts above the metric's threshold "
@@ -1069,9 +1419,18 @@ def render_console(summary: Mapping[str, Any], baseline: Mapping[str, Any] | Non
     groups += [(t, ("planner", "by_course_type", t)) for t in planner.get("by_course_type", {})]
     lines: list[str] = []
     if baseline is not None:
+        baseline = with_by_fill(baseline)
         lines += _unlike_warning(summary, baseline)
         lines += [_regression_count(compare_summaries(summary, baseline)), ""]
     lines += _table(_TARGET_HEADERS, _target_rows(summary, baseline))
     lines += [""]
     lines += _group_table(summary, baseline, groups, TARGET_METRICS, "course type")
+    lines += [""]
+    lines += _group_table(
+        summary, baseline, _section_groups(summary, "by_fill"), TARGET_METRICS, "fill"
+    )
+    lines += [""]
+    lines += _group_table(
+        summary, baseline, _section_groups(summary, "by_load"), TARGET_METRICS, "load"
+    )
     return "\n".join(lines)

@@ -23,15 +23,16 @@ that each topic is met twice even when the minutes are few. ROUND_ORDER is the s
 the order of the design document is ("final_review", "recall_1", ...).
 
 A round carries no title: the caller names it after its topic, which is user content,
-and the interface shows its kind.
+and the interface shows its kind. `round_tasks` turns the rounds into planner tasks, the
+one conversion the case bank and the analysis service share.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
 
-from app.domain.planner import TaskKind
+from app.domain.planner import Exam, Task, TaskKind
 
 ROUNDS_SHARE_PERCENT: Final = 20
 ROUND_ORDER: Final = ("recall_1", "final_review", "recall_2", "recall_3", "recall_4")
@@ -191,3 +192,34 @@ def study_rounds(
                 continue
             offer(topic, number)
     return tuple(rounds)
+
+
+def round_tasks(
+    exam: Exam,
+    topics: Sequence[RoundTopic],
+    rounds: Sequence[NewRound],
+    new_id: Callable[[int], UUID],
+) -> tuple[Task, ...]:
+    """The rounds of one exam as planner tasks, in their order. Pure.
+
+    Each round's task id is new_id(round.key), so the ids are as deterministic as new_id;
+    a depends_on_key becomes that round's id, and the task carries its topic's weight
+    (every round's topic is one of `topics`).
+    """
+    weight = {topic.id: topic.weight for topic in topics}
+    ids = {new.key: new_id(new.key) for new in rounds}
+    return tuple(
+        Task(
+            id=ids[new.key],
+            exam_id=exam.id,
+            kind=new.kind,
+            estimated_minutes=new.minutes,
+            focus=new.focus,
+            depends_on=new.depends_on if new.depends_on_key is None else ids[new.depends_on_key],
+            topic_id=new.topic_id,
+            topic_weight=weight[new.topic_id],
+            gap_days=new.gap_days,
+            optional=new.optional,
+        )
+        for new in rounds
+    )

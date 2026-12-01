@@ -3,6 +3,11 @@
 A board is a profile (Task 2) with its exams, the domain tasks of every exam and an
 eval-side map from each task to its topic. Boards are built from a case (synthetic list, at
 a fill) or from a saved run, for every profile; ids are deterministic.
+
+Since S47 a board is what the product makes: the analysis's list is built for
+analysis_budget(budget) and its tasks carry their topic and its weight; the code adds the
+study rounds (``study_rounds``) out of what the list leaves of the budget. A Moed B board
+has no rounds, as the Moed B service adds none.
 """
 
 import datetime as dt
@@ -12,7 +17,8 @@ from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
 
-from app.domain.planner import Exam, Profile, Task, exam_budgets
+from app.domain.planner import Exam, Profile, Task, exam_budgets, last_study_day, study_days
+from app.domain.rounds import RoundSource, RoundTopic, analysis_budget, round_tasks, study_rounds
 from eval.bank.cases import Case
 from eval.bank.clock import NOW, stable_id
 from eval.bank.profiles import EvalProfile
@@ -56,6 +62,10 @@ class Board:
     exam_minutes: int | None
     gap: str | None
     gap_value: int | None
+    # The code-made rounds of every exam, after the list's tasks (S47), and the sitting of
+    # the profile ("a" or "moed_b").
+    rounds: tuple[Task, ...] = ()
+    sitting: str = "a"
 
 
 def _exam_days(profile: EvalProfile, default_days: int) -> list[int]:
@@ -106,19 +116,26 @@ def build_board(base: Case | TaskList, profile: EvalProfile, *, fill: float | No
         for i, days in enumerate(_exam_days(profile, default_days))
     )
     budgets = exam_budgets(profile.profile, exams, NOW)
+    open_days = [day.date for day in study_days(profile.profile, exams, NOW) if day.windows]
+    moed_b = profile.timeline.sitting == "moed_b"
 
     tasks: list[Task] = []
+    rounds: list[Task] = []
     topics: dict[UUID, TopicRef] = {}
     task_topic: dict[UUID, UUID] = {}
     for index, exam in enumerate(exams):
         budget = budgets[exam.id]
         if budget <= 0:
             continue
+        # The analysis gets analysis_budget(budget), as in the product; Moed B's builder
+        # gets the whole budget, as the Moed B service gives it.
         if isinstance(base, Case):
-            exam_list = synthetic_list(base, budget, fill if fill is not None else 1.0)
+            exam_list = synthetic_list(
+                base, analysis_budget(budget), fill if fill is not None else 1.0
+            )
         else:
-            exam_list = scale_saved(base, budget)
-        if profile.timeline.sitting == "moed_b":
+            exam_list = scale_saved(base, analysis_budget(budget))
+        if moed_b:
             exam_list = moed_b_list(exam_list, budget, profile.profile.daily_study_minutes)
         ids = {t.key: stable_id(board_id, index, t.key) for t in exam_list.tasks}
         used = {t.topic for t in exam_list.tasks if t.topic is not None}
@@ -140,7 +157,12 @@ def build_board(base: Case | TaskList, profile: EvalProfile, *, fill: float | No
                 exam_id=exam.id,
                 has_tasks=False,
             )
+        weights = {topic.key: topic.weight for topic in exam_list.topics}
+        own: list[Task] = []
         for item in exam_list.tasks:
+            item_topic = (
+                None if item.topic is None else stable_id(board_id, index, "topic", item.topic)
+            )
             task = Task(
                 id=ids[item.key],
                 exam_id=exam.id,
@@ -148,10 +170,17 @@ def build_board(base: Case | TaskList, profile: EvalProfile, *, fill: float | No
                 estimated_minutes=item.minutes,
                 focus=item.focus,
                 depends_on=None if item.depends_on is None else ids.get(item.depends_on),
+                topic_id=item_topic,
+                topic_weight=None if item.topic is None else weights[item.topic],
             )
-            tasks.append(task)
-            if item.topic is not None:
-                task_topic[task.id] = stable_id(board_id, index, "topic", item.topic)
+            own.append(task)
+            if item_topic is not None:
+                task_topic[task.id] = item_topic
+        tasks.extend(own)
+        if not moed_b:
+            rounds.extend(
+                _rounds(board_id, index, exam, exam_list, own, budget, open_days, profile)
+            )
     return Board(
         id=board_id,
         list_id=list_id,
@@ -168,7 +197,43 @@ def build_board(base: Case | TaskList, profile: EvalProfile, *, fill: float | No
         exam_minutes=exam_minutes,
         gap=profile.gap,
         gap_value=profile.gap_value,
+        rounds=tuple(rounds),
+        sitting=profile.timeline.sitting,
     )
+
+
+def _rounds(
+    board_id: str,
+    index: int,
+    exam: Exam,
+    exam_list: TaskList,
+    own: Sequence[Task],
+    budget: int,
+    open_days: Sequence[dt.date],
+    profile: EvalProfile,
+) -> tuple[Task, ...]:
+    """The study rounds of one exam, as the analysis service adds them (Task 13 of S47).
+
+    The topics are the list's topics with tasks (position: their order in the list); the
+    window is the exam's study days (days with windows, up to its last study day, from
+    now); the minutes are what the list leaves of the budget. Ids:
+    stable_id(board_id, index, "round", key).
+    """
+    used = {t.topic for t in exam_list.tasks if t.topic is not None}
+    topics = [
+        RoundTopic(id=stable_id(board_id, index, "topic", t.key), weight=t.weight, position=i)
+        for i, t in enumerate(exam_list.topics)
+        if t.key in used
+    ]
+    sources = [
+        RoundSource(id=t.id, kind=t.kind, topic_id=t.topic_id, position=i)
+        for i, t in enumerate(own)
+    ]
+    last = last_study_day(exam, profile.profile)
+    window_days = sum(1 for day in open_days if day <= last)
+    minutes = max(0, budget - sum(t.estimated_minutes for t in own))
+    made = study_rounds(topics, sources, window_days, minutes)
+    return round_tasks(exam, topics, made, lambda key: stable_id(board_id, index, "round", key))
 
 
 def build_boards(
@@ -198,9 +263,5 @@ def build_boards(
 
 
 def planner_tasks(board: Board) -> tuple[Task, ...]:
-    """The tasks ``plan()`` is given for the board.
-
-    S47: call the domain's study_rounds here, as the analysis service does, so the bank
-    measures the code-made rounds too.
-    """
-    return board.tasks
+    """The tasks ``plan()`` is given for the board: the list's, then the rounds."""
+    return (*board.tasks, *board.rounds)

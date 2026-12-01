@@ -15,6 +15,7 @@ import pytest
 
 from app.domain.planner import (
     Exam,
+    FillFallback,
     Interval,
     PlannedBlock,
     PlanResult,
@@ -34,11 +35,13 @@ from eval.bank.cases import load_cases
 from eval.bank.clock import NOW, TZ, stable_id
 from eval.bank.metrics import (
     NEW_KINDS,
+    S47_METRIC_IDS,
     SCHEDULE_METRIC_IDS,
     day_capacity,
     exam_coverage,
     is_core,
     planned_coverage,
+    s47_metrics,
     schedule_metrics,
     topic_of,
 )
@@ -127,6 +130,7 @@ def _board(
     exam_minutes: int | None = None,
     gap: str | None = None,
     gap_value: int | None = None,
+    rounds: Sequence[Task] = (),
 ) -> Board:
     return Board(
         id="test:board",
@@ -144,6 +148,7 @@ def _board(
         exam_minutes=exam_minutes,
         gap=gap,
         gap_value=gap_value,
+        rounds=tuple(rounds),
     )
 
 
@@ -158,13 +163,19 @@ def _block(task: Task, day: int, minutes: int, *, hour: int = 10) -> PlannedBloc
     )
 
 
-def _result(blocks: Sequence[PlannedBlock], unscheduled: Sequence[Unscheduled] = ()) -> PlanResult:
+def _result(
+    blocks: Sequence[PlannedBlock],
+    unscheduled: Sequence[Unscheduled] = (),
+    *,
+    fallback: FillFallback | None = None,
+) -> PlanResult:
     return PlanResult(
         blocks=tuple(blocks),
         removed=(),
         unscheduled=tuple(unscheduled),
         warnings=(),
         shortfalls=(),
+        fallback=fallback,
     )
 
 
@@ -278,7 +289,9 @@ def test_util_uses_window_cap() -> None:
 def test_capacity_follows_the_planners_day_rule() -> None:
     # One evening window cut by sleep at 20:00: 17:00-20:00 = 180 against a cap of 240.
     # 180 is two chunks: 180 - 180 - 10 - 20 < 0. 150 is two chunks: 180 - 150 - 30 = 0, fits.
-    # So a 180-minute window holds 150 (0.83 of it), not 180.
+    # So the measure gives a 180-minute window 150 (0.83 of it): that holds for items of up
+    # to 90 minutes. It is the yardstick, not the planner's limit: one whole simulation can
+    # fill the window, and the utilisation against 150 is clipped at 1.0.
     one = _board(
         [_exam("a", 3)],
         [],
@@ -644,3 +657,175 @@ def test_metrics_on_real_board() -> None:
             assert value is None or type(value) in (int, float)
         assert metrics["active_days"] == len(day_capacity(board))
         assert metrics["planned_coverage"] is not None
+
+
+# --- S47 Task 16: the rounds in the coverage, and the new row fields --------------------
+
+
+def _round(
+    key: str,
+    exam: Exam,
+    topic: TopicRef,
+    *,
+    kind: TaskKind = TaskKind.FINAL_REVIEW,
+    minutes: int = 50,
+    optional: bool = False,
+) -> Task:
+    return Task(
+        id=stable_id("test", "round", key),
+        exam_id=exam.id,
+        kind=kind,
+        estimated_minutes=minutes,
+        topic_id=topic.id,
+        topic_weight=topic.weight,
+        gap_days=0 if kind is TaskKind.FINAL_REVIEW else 2,
+        optional=optional,
+    )
+
+
+def test_a_round_does_not_move_its_topics_target_but_its_minutes_count() -> None:
+    """Test 4: the target of a topic comes from the list's core tasks only. Topic t01
+    (weight 2) has a core task of 100 and a final review of 50: the target stays 100, so
+    50 minutes of the task are 0.5 with or without the round; 50 + 30 of the round are
+    0.8; 100 + 50 are capped at 1.0. Topic t02 (weight 2) has only its task, 100, half
+    done: the exam is the mean of the two."""
+    exam = _exam("a", 6)
+    one = _topic("t01", exam, 2)
+    two = _topic("t02", exam, 2)
+    a = _task("k1", exam, minutes=100)
+    b = _task("k2", exam, minutes=100)
+    final = _round("r0", exam, one)
+    task_topic = {a.id: one.id, b.id: two.id}
+    plain = _board([exam], [a, b], topics=[one, two], task_topic=task_topic)
+    with_round = _board([exam], [a, b], topics=[one, two], task_topic=task_topic, rounds=[final])
+    half = {a.id: 50, b.id: 50}
+    assert exam_coverage(plain, exam.id, half) == pytest.approx(0.5)
+    assert exam_coverage(with_round, exam.id, half) == pytest.approx(0.5)
+    assert exam_coverage(with_round, exam.id, half | {final.id: 30}) == pytest.approx(
+        0.5 * 0.8 + 0.5 * 0.5
+    )
+    assert exam_coverage(with_round, exam.id, {a.id: 100, b.id: 50, final.id: 50}) == (
+        pytest.approx(0.5 * 1.0 + 0.5 * 0.5)
+    )
+    # A topic that only rounds touch has no target: it is not counted.
+    three = _topic("t03", exam, 4)
+    alone = _round("r1", exam, three)
+    lone = _board(
+        [exam],
+        [a],
+        topics=[one, three],
+        task_topic={a.id: one.id},
+        rounds=[alone],
+    )
+    assert exam_coverage(lone, exam.id, {a.id: 100, alone.id: 50}) == pytest.approx(1.0)
+
+
+def test_the_s47_row_fields() -> None:
+    assert S47_METRIC_IDS == (
+        "work_share",
+        "unscheduled_list_core_minutes",
+        "unscheduled_rounds_minutes",
+        "days_filled_share",
+        "fallback_a",
+        "fallback_b",
+    )
+
+
+def test_unscheduled_minutes_split_into_the_list_and_the_rounds() -> None:
+    """Test 5: the list's core task (60), a core recall (20) and an optional recall (20)
+    left out: 100 in all, 80 core, of which 60 the list's and 20 the rounds' (the core
+    rounds only: the optional recall is in unscheduled_minutes alone)."""
+    exam = _exam("a", 12)
+    topic = _topic("t01", exam, 3)
+    listed = _task("k1", exam, minutes=60)
+    recall = _round("r0", exam, topic, kind=TaskKind.RECALL, minutes=20)
+    extra = _round("r1", exam, topic, kind=TaskKind.RECALL, minutes=20, optional=True)
+    board = _board(
+        [exam],
+        [listed],
+        topics=[topic],
+        task_topic={listed.id: topic.id},
+        rounds=[recall, extra],
+    )
+    result = _result([], [_left_out(listed), _left_out(recall), _left_out(extra)])
+    plain = schedule_metrics(board, result)
+    new = s47_metrics(board, result)
+    assert (plain["unscheduled_minutes"], plain["unscheduled_core_minutes"]) == (100, 80)
+    assert new["unscheduled_list_core_minutes"] == 60
+    assert new["unscheduled_rounds_minutes"] == 20
+
+    # No rounds and no optional tasks: the list's core minutes are the core minutes.
+    bare = _board([exam], [listed])
+    bare_result = _result([], [_left_out(listed)])
+    assert s47_metrics(bare, bare_result)["unscheduled_list_core_minutes"] == 60
+    assert schedule_metrics(bare, bare_result)["unscheduled_core_minutes"] == 60
+    assert s47_metrics(bare, _result([]))["unscheduled_rounds_minutes"] == 0
+
+
+def test_work_share_is_all_the_planners_minutes_over_the_capacity() -> None:
+    """Five days of 240 (1,200): the list's 600 and a round of 50, core or optional
+    alike, are 650 / 1200."""
+    exam = _exam("a", 6)
+    topic = _topic("t01", exam, 2)
+    listed = _task("k1", exam, minutes=600)
+    extra = _round("r0", exam, topic, kind=TaskKind.RECALL, minutes=50, optional=True)
+    board = _board([exam], [listed], topics=[topic], rounds=[extra])
+    assert sum(day_capacity(board).values()) == 1200
+    assert s47_metrics(board, _result([]))["work_share"] == pytest.approx(650 / 1200)
+    no_days = _board([_exam("b", 1)], [])
+    assert day_capacity(no_days) == {}
+    assert s47_metrics(no_days, _result([]))["work_share"] is None
+
+
+def test_days_filled_share_by_hand_on_three_days() -> None:
+    """A day is filled when what is left of its capacity is under 30, or it is 90% used.
+    Three study days (the exam on day 4, one rest day).
+
+    Days of 200: 175 leaves 25 (filled, at 0.875); 165 leaves 35 at 0.825 (not); day 2 is
+    empty. 1/3. Days of 400: 360 is 0.9 and leaves 40 (filled); 355 is 0.8875 (not); 400
+    (filled). 2/3."""
+    exam = _exam("a", 4)
+    task = _task("k1", exam, minutes=600)
+    small = _board([exam], [task], profile=replace(_profile(), daily_study_minutes=200))
+    assert list(day_capacity(small).values()) == [200, 200, 200]
+    blocks = [_block(task, 0, 175), _block(task, 1, 165)]
+    assert s47_metrics(small, _result(blocks))["days_filled_share"] == pytest.approx(1 / 3)
+
+    large = _board([exam], [task], profile=replace(_profile(), daily_study_minutes=400))
+    assert list(day_capacity(large).values()) == [400, 400, 400]
+    blocks = [_block(task, 0, 360), _block(task, 1, 355), _block(task, 2, 400)]
+    assert s47_metrics(large, _result(blocks))["days_filled_share"] == pytest.approx(2 / 3)
+
+
+@pytest.mark.parametrize(
+    ("fallback", "expected"),
+    [
+        (None, (0, 0)),
+        (FillFallback.BASE_REPORTS_NONE, (1, 0)),
+        (FillFallback.BASE_REPORTS_LESS_FIXED, (0, 1)),
+    ],
+)
+def test_fallback_flags_follow_the_plan_result(
+    fallback: FillFallback | None, expected: tuple[int, int]
+) -> None:
+    exam = _exam("a", 6)
+    board = _board([exam], [_task("k1", exam)])
+    metrics = s47_metrics(board, _result([], fallback=fallback))
+    assert (metrics["fallback_a"], metrics["fallback_b"]) == expected
+
+
+def test_s47_metrics_on_real_boards() -> None:
+    cases = [case for case in load_cases() if case.id.startswith("s01")]
+    for profile_id in ("full_time", "moed_b"):
+        (board,) = build_boards(
+            cases, (), [profile_by_id(load_profiles(), profile_id)], fills=(1.0,)
+        )
+        result = plan(board.profile, board.exams, planner_tasks(board), (), board.now)
+        metrics = s47_metrics(board, result)
+        assert tuple(metrics) == S47_METRIC_IDS
+        assert schedule_metrics(board, result)["unscheduled_core_minutes"] == (
+            metrics["unscheduled_list_core_minutes"] + metrics["unscheduled_rounds_minutes"]  # type: ignore[operator]
+        )
+        assert metrics["fallback_a"] in (0, 1)
+        assert metrics["fallback_b"] in (0, 1)
+        assert 0 < metrics["work_share"] <= 1.5  # type: ignore[operator]

@@ -41,6 +41,8 @@ SAVED_COURSE_TYPE: Final = "problem_solving"
 SAVED_SCHEMA: Final = 1
 _ALLOWED_KINDS: Final = frozenset(k.value for k in TaskKind)
 _DEFAULT_WEAK_TOPICS: Final = 2
+# The kind of Moed B's general reviews, as the Moed B service asks for it (decision 3 of S47).
+MOED_B_GENERAL_KIND: Final = TaskKind.FINAL_REVIEW
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -399,7 +401,8 @@ def scale_saved(run: TaskList, budget: int) -> TaskList:
 def moed_b_list(base: TaskList, budget: int, daily_minutes: int) -> TaskList:
     """The Moed B plan of ``base``, built by the product's ``build_moed_b_tasks``.
 
-    The weak topics are the two heaviest (the first of equal weights). Titles are dropped:
+    The weak topics are the two heaviest (the first of equal weights), and the general
+    reviews are MOED_B_GENERAL_KIND, as the service makes them. Titles are dropped:
     the builder gets the keys as names and its titles are never read back.
     """
     topics = [
@@ -428,6 +431,7 @@ def moed_b_list(base: TaskList, budget: int, daily_minutes: int) -> TaskList:
         notes=None,
         budget_minutes=budget,
         max_simulation_minutes=daily_minutes,
+        general_kind=MOED_B_GENERAL_KIND,
     )
     topic_key = {t.id: t.name for t in topics}  # the name holds the key
     new_tasks = tuple(

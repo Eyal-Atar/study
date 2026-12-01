@@ -23,7 +23,7 @@ from eval.bank import report
 from eval.bank.boards import build_boards
 from eval.bank.cases import load_cases
 from eval.bank.clock import NOW
-from eval.bank.metrics import SCHEDULE_METRIC_IDS
+from eval.bank.metrics import S47_METRIC_IDS, SCHEDULE_METRIC_IDS
 from eval.bank.paths import SAVED_RUNS_FILE
 from eval.bank.profiles import load_profiles
 from eval.bank.students import BEHAVIORS, PeriodResult
@@ -167,7 +167,17 @@ def test_quick_run_end_to_end(quick_run: QuickRun) -> None:
         "plan_p95_seconds",
     }
     planner = summary["planner"]
-    assert set(planner) == {"overall", "by_course_type", "by_profile", "by_case"}
+    # S47 Task 16: the groups by fill and by load beside the S46a ones.
+    assert set(planner) == {
+        "overall",
+        "by_course_type",
+        "by_profile",
+        "by_case",
+        "by_fill",
+        "by_load",
+    }
+    assert set(planner["by_fill"]) == {"f100"}
+    assert set(planner["overall"]) >= set(S47_METRIC_IDS)
     assert set(planner["overall"]) >= set(SCHEDULE_METRIC_IDS)
     assert "miss_first_core_reported" in planner["overall"]
     assert set(planner["by_profile"]) == {"full_time", "marathon"}
@@ -182,6 +192,8 @@ def test_quick_run_end_to_end(quick_run: QuickRun) -> None:
     assert summary["value_counts"]["planner"]["overall"]["between_util"] == 1
     assert summary["planner"]["by_profile"]["full_time"]["between_util"] is None
     assert "Case bank: planner track" in quick_run.markdown
+    assert "## Planner track by fill" in quick_run.markdown
+    assert "## Planner track by load" in quick_run.markdown
     assert "# Case bank baseline" not in quick_run.markdown
 
 
@@ -1143,3 +1155,264 @@ def test_quick_run_writes_its_rows(quick_run: QuickRun) -> None:
             assert metric in row
     # The summary keeps its own file: the rows are not in it.
     assert "rows" not in quick_run.summary
+
+
+# --- S47 Task 16: groups by fill and by load, the K targets, the wider regressions --------
+
+
+def _s47_row(
+    board_id: str,
+    *,
+    profile: str = "full_time",
+    source: str = "synthetic",
+    fill: float | None = 1.0,
+    sitting: str = "a",
+    **metrics: float | int | None,
+) -> dict[str, Any]:
+    row = _row(board_id, "essay", **metrics)
+    row.update({"profile_id": profile, "source": source, "fill": fill, "sitting": sitting})
+    return row
+
+
+def _s47_summary(rows: list[dict[str, Any]], periods: list[PeriodResult] | None = None) -> Any:
+    return report.summarize(
+        rows,
+        periods or [],
+        seed=1,
+        timings={"planner_track_seconds": 1.0, "students_seconds": 0.0},
+        counts={"boards": len(rows), "periods": len(periods or [])},
+    )
+
+
+def test_summary_groups_by_fill_and_by_load_without_moed_b() -> None:
+    """Test 6. Rows: f50 (work 0.6, 3 empty days), f100 (work 1.0, 1), f100 (work 1.4, 0),
+    a saved run (work 0.9, 2), and a moed_b f100 board (work 0.3, 9) that neither group
+    counts. by_fill: f50 3, f100 0.5, saved 2. by_load: enough (>= 1.0) 1.0 and 1.4 -> 0.5;
+    short (< 1.0) 0.6 and 0.9 -> 2.5; at_most_1 (<= 1.0) 0.6, 1.0, 0.9 -> 2."""
+    rows = [
+        _s47_row("a:f50:full_time", fill=0.5, work_share=0.6, empty_days=3),
+        _s47_row("a:f100:full_time", work_share=1.0, empty_days=1),
+        _s47_row("a:f100:marathon", profile="marathon", work_share=1.4, empty_days=0),
+        _s47_row("saved:x:m:full_time", source="saved", fill=None, work_share=0.9, empty_days=2),
+        _s47_row("a:f100:moed_b", profile="moed_b", sitting="moed_b", work_share=0.3, empty_days=9),
+    ]
+    summary = _s47_summary(rows)
+    planner = summary["planner"]
+    assert list(planner["by_fill"]) == ["f50", "f100", "saved"]
+    assert {k: v["empty_days"] for k, v in planner["by_fill"].items()} == {
+        "f50": 3.0,
+        "f100": 0.5,
+        "saved": 2.0,
+    }
+    assert list(planner["by_load"]) == ["enough", "short", "at_most_1"]
+    assert {k: v["empty_days"] for k, v in planner["by_load"].items()} == {
+        "enough": 0.5,
+        "short": 2.5,
+        "at_most_1": 2.0,
+    }
+    counts = summary["value_counts"]["planner"]
+    assert counts["by_fill"]["f100"]["rows"] == 2
+    assert counts["by_load"]["at_most_1"]["rows"] == 3
+    # moed_b is still in overall and in its profile.
+    assert counts["overall"]["rows"] == 5
+    assert planner["by_profile"]["moed_b"]["empty_days"] == 9.0
+    report.check_codes_only(summary)
+    text = report.render_markdown(summary)
+    assert "## Planner track by fill" in text
+    assert "## Planner track by load" in text
+
+
+def test_the_row_carries_the_sitting_and_the_s47_fields() -> None:
+    cases = [c for c in load_cases() if c.id.startswith("s03")]
+    profiles = [p for p in load_profiles() if p.id in ("full_time", "moed_b")]
+    rows = report.run_planner_track(build_boards(cases, (), profiles, fills=(1.0,)))
+    assert [row["sitting"] for row in rows] == ["a", "moed_b"]
+    for row in rows:
+        for metric in S47_METRIC_IDS:
+            assert metric in row
+    assert report.ROW_METRIC_IDS == (*SCHEDULE_METRIC_IDS, *S47_METRIC_IDS, *report.PROBE_IDS)
+
+
+def _baseline_with_cases() -> dict[str, Any]:
+    """A baseline without by_fill: two cases at f50 and f100 and a saved run. f100:
+    a:f100 empty_days 1.0 over 4 values (5 rows), b:f100 3.0 over 1 value (2 rows)."""
+    base = _fake({})
+    base["planner"]["by_case"] = {
+        "a:f50": {"empty_days": 2.0},
+        "a:f100": {"empty_days": 1.0},
+        "b:f100": {"empty_days": 3.0},
+        "saved:x:m": {"empty_days": 4.0},
+    }
+    base["value_counts"] = {
+        "planner": {
+            "by_case": {
+                "a:f50": {"rows": 5, "empty_days": 5},
+                "a:f100": {"rows": 5, "empty_days": 4},
+                "b:f100": {"rows": 2, "empty_days": 1},
+                "saved:x:m": {"rows": 3, "empty_days": 3},
+            }
+        }
+    }
+    return base
+
+
+def test_a_baseline_without_by_fill_gets_it_from_by_case() -> None:
+    """Test 6: f100 = (1.0 x 4 + 3.0 x 1) / 5 = 1.4, over 5 values and 7 rows; by_load has
+    no baseline."""
+    derived = report.with_by_fill(_baseline_with_cases())
+    by_fill = derived["planner"]["by_fill"]
+    assert by_fill == {
+        "f50": {"empty_days": 2.0},
+        "f100": {"empty_days": 1.4},
+        "saved": {"empty_days": 4.0},
+    }
+    counts = derived["value_counts"]["planner"]["by_fill"]["f100"]
+    assert counts == {"rows": 7, "empty_days": 5}
+    assert derived["by_fill_from"] == "by_case"
+    assert "by_load" not in derived["planner"]
+    # A baseline that has by_fill keeps it.
+    kept = report.with_by_fill(derived)
+    assert kept["planner"]["by_fill"] == by_fill
+
+
+def test_a_baseline_by_fill_from_its_rows_leaves_moed_b_out() -> None:
+    """With the baseline's rows, by_fill is aggregated exactly as now: the moed_b row (9)
+    does not count, so f100 is 1.0 rather than the by_case mean."""
+    rows = [
+        _s47_row("a:f100:full_time", empty_days=1),
+        _s47_row("a:f100:moed_b", profile="moed_b", sitting="moed_b", empty_days=9),
+    ]
+    derived = report.with_by_fill(_baseline_with_cases(), rows)
+    assert derived["planner"]["by_fill"]["f100"]["empty_days"] == 1.0
+    assert derived["value_counts"]["planner"]["by_fill"]["f100"]["rows"] == 1
+    assert derived["by_fill_from"] == "rows"
+
+
+def test_compare_lists_profile_and_fill_regressions() -> None:
+    """Test 7: a regression confined to one profile, or to one fill group, is listed."""
+    now = _s47_summary(
+        [
+            _s47_row("a:f100:full_time", last20_core_share=0.30),
+            _s47_row("a:f100:worker", profile="worker", last20_core_share=0.10),
+        ]
+    )
+    base = _s47_summary(
+        [
+            _s47_row("a:f100:full_time", last20_core_share=0.10),
+            _s47_row("a:f100:worker", profile="worker", last20_core_share=0.30),
+        ]
+    )
+    changes = {(c.group, c.metric): c.verdict for c in report.compare_summaries(now, base)}
+    assert changes[("overall", "last20_core_share")] == "unchanged"
+    assert changes[("profile=worker", "last20_core_share")] == "worsened"
+    assert changes[("profile=full_time", "last20_core_share")] == "improved"
+    assert changes[("fill=f100", "last20_core_share")] == "unchanged"
+    section = _regression_section(report.render_markdown(now, base))
+    assert "profile=worker" in section
+
+    # A baseline from S46a (no by_fill): the fill group is still compared, from by_case.
+    old = _baseline_with_cases()
+    current = _s47_summary([_s47_row("a:f100:full_time", empty_days=3)])
+    verdicts = {(c.group, c.metric): c.verdict for c in report.compare_summaries(current, old)}
+    assert verdicts[("fill=f100", "empty_days")] == "worsened"
+
+
+def _targets_of(summary: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
+    return {(t["id"], t["scope"]): t for t in summary["targets"]}
+
+
+def test_the_s47_targets_follow_chapter_seven() -> None:
+    rows = [
+        _s47_row("a:f50:full_time", fill=0.5, work_share=0.5, fallback_b=0),
+        _s47_row("a:f100:full_time", work_share=1.2, fallback_a=0, fallback_b=1),
+        _s47_row("a:f100:moed_b", profile="moed_b", sitting="moed_b", work_share=0.3),
+    ]
+    periods = [
+        _period("a:f100:full_time", "typical", 0.5, 4),
+        _period("a:f100:full_time", "struggling", 0.4, 4),
+    ]
+    targets = _targets_of(_s47_summary(rows, periods))
+    goals = {key: (t["metric"], t["target"], t["role"]) for key, t in targets.items()}
+    # The two absolute targets on overall are reported only: overall has moed_b and 4-day
+    # boards; K2 judges empty days on load:enough and fill:f100.
+    assert goals[("s47_empty_days", "overall")] == ("empty_days", "eq_0", "reported")
+    assert goals[("s47_days_util_ge90_share", "overall")][2] == "reported"
+    assert goals[("s47_k2_empty_days", "load:enough")] == ("empty_days", "eq_0", "hard")
+    assert goals[("s47_k2_empty_days", "fill:f100")] == ("empty_days", "eq_0", "hard")
+    for scope in ("fill:f50", "fill:f100", "profile:full_time", "profile:moed_b"):
+        assert goals[("s47_k3_empty_day_share", scope)] == (
+            "empty_day_share",
+            "not_higher_than_baseline",
+            "hard",
+        )
+    assert ("s47_k3_longest_empty_run", "profile:full_time") in goals
+    assert ("s47_k3_longest_empty_run", "profile:moed_b") not in goals  # K3: share only
+    assert goals[("s47_longest_empty_run", "overall")] == ("longest_empty_run", "le_3", "hard")
+    assert goals[("s47_last20_core_share", "profile:moed_b")] == (
+        "last20_core_share",
+        "ge_0.15",
+        "hard",
+    )
+    for metric in ("between_util", "between_next_share"):
+        assert goals[(f"s47_{metric}", "overall")][1:] == ("higher_than_baseline", "hard")
+    for metric in ("miss_first_core_added", "miss_mid_core_added"):
+        assert goals[(f"s47_{metric}", "overall")][1:] == ("lower_than_baseline", "hard")
+    k8 = targets[("s47_k8_unscheduled_list_core_minutes", "fill:f100")]
+    assert (k8["target"], k8["base_metric"]) == (
+        "not_higher_than_baseline",
+        "unscheduled_core_minutes",
+    )
+    assert goals[("s47_k9_planned_coverage", "fill:f50")][1] == "not_lower_than_baseline"
+    assert goals[("s47_k10_coverage_typical", "behavior:typical")] == (
+        "coverage",
+        "not_lower_than_baseline",
+        "hard",
+    )
+    assert ("s47_k10_coverage_struggling", "behavior:struggling") in goals
+    assert goals[("s47_k12_days_util_ge90_share", "fill:f100")][1] == "higher_than_baseline"
+    k14 = targets[("s47_k14_fallback_b", "load:at_most_1")]
+    assert (k14["target"], k14["role"], k14["value"]) == ("le_0.05", "hard", 0.0)
+    assert targets[("s47_k14_fallback_b", "fill:f100")]["value"] == 1.0
+    assert goals[("s47_k14_fallback_a", "profile:full_time")][1] == "le_0.01"
+    assert goals[("s47_days_filled_share", "load:enough")][2] == "reported"
+    assert goals[("s48_coverage_typical", "behavior:typical")][2] == "reported"
+
+
+def test_k8_compares_the_lists_minutes_with_the_baselines_core_minutes() -> None:
+    """K8 on fill:f100: 40 list minutes now against 50 core minutes in the baseline: met."""
+    now = _s47_summary([_s47_row("a:f100:full_time", unscheduled_list_core_minutes=40)])
+    base = _s47_summary([_s47_row("a:f100:full_time", unscheduled_core_minutes=50)])
+    text = report.render_markdown(now, base)
+    line = next(
+        line
+        for line in text.splitlines()
+        if line.startswith("| s47_k8_unscheduled_list_core_minutes") and "fill:f100" in line
+    )
+    assert "40 (50, -10)" in line
+    assert line.rstrip().endswith("| met |")
+    # by_load has no baseline: its relative targets are n/a.
+    assert report.target_status("not_lower_than_baseline", 0.5, None) == "n/a"
+    assert report.target_status("not_lower_than_baseline", 0.5, 0.505, threshold=0.01) == "met"
+    assert report.target_status("not_lower_than_baseline", 0.5, 0.52, threshold=0.01) == "not met"
+
+
+def test_compare_reads_the_baselines_rows_for_by_fill(tmp_path: Path) -> None:
+    """A baseline from before S47 (no by_fill, rows without a sitting): by_fill comes from
+    its rows file, the moed_b profile's rows left out by the profiles file."""
+    base = _baseline_with_cases()
+    summary_path = tmp_path / "baseline-2026-01-01.json"
+    rows = [
+        {**_row("a:f100:full_time", "essay", empty_days=1)},
+        {**_row("a:f100:moed_b", "essay", empty_days=9), "profile_id": "moed_b"},
+    ]
+    for row in rows:
+        row.pop("plan_seconds")
+    (tmp_path / "baseline-2026-01-01-rows.json").write_text(
+        json.dumps({"schema": 1, "rows": rows}), encoding="utf-8"
+    )
+    derived = bank_eval.baseline_with_by_fill(base, summary_path)
+    assert derived["by_fill_from"] == "rows"
+    assert derived["planner"]["by_fill"]["f100"]["empty_days"] == 1.0
+    # No rows file: from by_case.
+    alone = bank_eval.baseline_with_by_fill(base, tmp_path / "other.json")
+    assert alone["by_fill_from"] == "by_case"

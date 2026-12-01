@@ -2,6 +2,7 @@
 and spaced recall rounds after each topic's learning, within the minutes left for them."""
 
 import ast
+import datetime as dt
 from collections.abc import Sequence
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -11,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.domain import rounds as rounds_module
-from app.domain.planner import TaskKind
+from app.domain.planner import Exam, Task, TaskKind
 from app.domain.rounds import (
     RECALL_GAPS,
     ROUND_ORDER,
@@ -20,6 +21,7 @@ from app.domain.rounds import (
     RoundSource,
     RoundTopic,
     analysis_budget,
+    round_tasks,
     study_rounds,
 )
 from tests.planner.strategies import PROPERTY_SETTINGS
@@ -351,3 +353,53 @@ def test_every_learned_topic_gets_a_first_recall_when_twenty_minutes_each_fit(
     result = study_rounds(topics, tasks, window_days, minutes)
     if topics and minutes > 0:
         assert {r.topic_id for r in result if r.kind is RECALL and r.round == 1} == learned
+
+
+# round_tasks (S47 Task 16): the rounds as planner tasks, the one conversion the bank and
+# the analysis service (Task 13) share.
+
+
+def test_round_tasks_turn_each_round_into_a_task_with_ids_from_new_id() -> None:
+    """Forty study days, one topic of weight 3 with a learn: the first two recalls, the
+    final review and the optional third recall. Each key gets new_id(key); a later recall
+    depends on its earlier round's task, the first on the learn."""
+    exam = Exam(id=uuid4(), exam_date=dt.date(2026, 12, 31), difficulty=3)
+    topic = _topic(3, 0)
+    learn = _source(LEARN, topic, 0)
+    made = study_rounds([topic], [learn], 40, 1000)
+    ids = {key: uuid4() for key in range(len(made))}
+    calls: list[int] = []
+
+    def new_id(key: int) -> UUID:
+        calls.append(key)
+        return ids[key]
+
+    tasks = round_tasks(exam, [topic], made, new_id)
+    assert isinstance(tasks, tuple)
+    assert sorted(calls) == list(range(len(made)))
+    assert [task.id for task in tasks] == [ids[new.key] for new in made]
+    assert tasks == tuple(
+        Task(
+            id=ids[new.key],
+            exam_id=exam.id,
+            kind=new.kind,
+            estimated_minutes=new.minutes,
+            focus=new.focus,
+            depends_on=new.depends_on if new.depends_on_key is None else ids[new.depends_on_key],
+            topic_id=topic.id,
+            topic_weight=3,
+            gap_days=new.gap_days,
+            optional=new.optional,
+        )
+        for new in made
+    )
+    assert [(t.kind, t.depends_on) for t in tasks] == [
+        (RECALL, learn.id),
+        (FINAL, None),
+        (RECALL, ids[0]),
+        (RECALL, ids[2]),
+    ]
+    assert [t.optional for t in tasks] == [False, False, False, True]
+    # Deterministic: the same new_id gives the same tasks.
+    assert round_tasks(exam, [topic], made, lambda key: ids[key]) == tasks
+    assert round_tasks(exam, [topic], (), new_id) == ()

@@ -9,6 +9,10 @@ Constraints exactly. Two rules keep them valid once the domain Task changes in S
 - Whether a task is core comes only from ``is_core``: ``task.optional`` when the domain
   has it, otherwise every task is core.
 
+Since S47 a board also has the code-made rounds (``board.rounds``): their minutes count
+wherever a task's do, but a topic's coverage target comes from the list's tasks alone
+(``exam_coverage``). ``s47_metrics`` adds the fields the S47 targets need.
+
 Days are study days: a block belongs to ``study_date(profile, block.interval.start)``,
 and a block's minutes are ``block.interval.minutes``. Shares that use a ceiling
 (``ceil(0.1 n)``, ``ceil(0.2 n)``) are computed on integers, never on floats.
@@ -26,6 +30,7 @@ from typing import Final
 from uuid import UUID
 
 from app.domain.planner import (
+    FillFallback,
     PlannedBlock,
     PlanResult,
     Task,
@@ -79,6 +84,20 @@ SCHEDULE_METRIC_IDS: Final = (
     "gap_sims_short_share",
 )
 
+# The S47 fields of a board's row (s47_metrics), in this order.
+S47_METRIC_IDS: Final = (
+    "work_share",
+    "unscheduled_list_core_minutes",
+    "unscheduled_rounds_minutes",
+    "days_filled_share",
+    "fallback_a",
+    "fallback_b",
+)
+# A day counts as filled when less than this is left of its capacity (the planner's
+# shortest part), or when it is FILLED_PERCENT used.
+FILLED_LEFT_MINUTES: Final = 30
+FILLED_PERCENT: Final = 90
+
 _Placed = Sequence[tuple[Task, PlannedBlock]]
 
 
@@ -126,7 +145,10 @@ def fits_day(windows: tuple[int, ...], daily: int) -> int:
     in the fewest chunks of at most MAX_CHUNK_MINUTES; 0 when none fits.
 
     Once a day is bound by its windows, the breaks and the window reserves make a share of
-    the raw window sum unreachable (one 180-minute window holds 150). A day bound by
+    the raw window sum unreachable for items of up to MAX_CHUNK_MINUTES: one 180-minute
+    window holds 150 of them. That is this measure's yardstick, not the planner's limit: a
+    single longer item, such as a whole simulation, can fill the window, and the
+    utilisation measured against this capacity is clipped at 1.0. A day bound by
     daily_study_minutes keeps it. Cached: few distinct days exist over the whole bank.
     """
     total = min(daily, sum(windows))
@@ -148,20 +170,23 @@ def _chunks(total: int) -> list[int]:
 def exam_coverage(board: Board, exam_id: UUID, minutes_by_task: Mapping[UUID, int]) -> float | None:
     """The weighted coverage of one exam's topics by these minutes.
 
-    target_t is the estimate of the exam's core tasks of topic t; only topics with a
-    target count. Each counts with its weight, up to its target: Σ (w_t / W) x
-    min(1, m_t / target_t), where m_t holds the minutes of every task of topic t, core or
-    optional. None when no topic counts (W == 0), as for an exam with no tasks.
+    target_t is the estimate of the core tasks of topic t in the exam's list
+    (``board.tasks``), never of its rounds: a yardstick that grew with the rounds could
+    show less coverage for more study. Only topics with a target count. Each counts with
+    its weight, up to its target: Σ (w_t / W) x min(1, m_t / target_t), where m_t holds
+    the minutes of every task of topic t, core or optional, rounds included. None when no
+    topic counts (W == 0), as for an exam with no tasks.
     """
     target: dict[UUID, int] = defaultdict(int)
     got: dict[UUID, int] = defaultdict(int)
     refs: dict[UUID, TopicRef] = {}
+    listed = {task.id for task in board.tasks}
     for task in planner_tasks(board):
         ref = topic_of(board, task)
         if ref is None or ref.exam_id != exam_id:
             continue
         refs[ref.id] = ref
-        if is_core(task):
+        if is_core(task) and task.id in listed:
             target[ref.id] += task.estimated_minutes
         got[ref.id] += minutes_by_task.get(task.id, 0)
     counted = [ref for topic_id, ref in refs.items() if target[topic_id] > 0]
@@ -209,6 +234,59 @@ def schedule_metrics(board: Board, result: PlanResult) -> dict[str, Value]:
     metrics.update(_gap_metrics(board, blocks))
     if tuple(metrics) != SCHEDULE_METRIC_IDS:
         raise RuntimeError("schedule metric keys out of step with the table")
+    return metrics
+
+
+def s47_metrics(board: Board, result: PlanResult) -> dict[str, Value]:
+    """The S47 fields of the board's row (S47_METRIC_IDS), for one plan of the board.
+
+    - work_share: the minutes of every task the planner got (core and optional, list and
+      rounds) over the sum of day_capacity; None with no capacity.
+    - unscheduled_list_core_minutes: the report's minutes of the list's core tasks.
+    - unscheduled_rounds_minutes: the report's minutes of the core rounds; with the list's
+      it makes unscheduled_core_minutes (an optional round is only in unscheduled_minutes).
+    - days_filled_share: over the active days, the share with less than
+      FILLED_LEFT_MINUTES left of the capacity or at least FILLED_PERCENT used.
+    - fallback_a, fallback_b: 1 when the guard of plan() took the fill without spread
+      because it reports no core work (a) or fewer minutes of the kinds that never fall
+      (b), else 0; their means are the guard's rates.
+    """
+    tasks = {task.id: task for task in planner_tasks(board)}
+    listed = {task.id for task in board.tasks}
+    capacity = day_capacity(board)
+    planned: dict[dt.date, int] = defaultdict(int)
+    for block in result.blocks:
+        _task(tasks, block.task_id)
+        planned[_day(board, block)] += block.interval.minutes
+    list_core = 0
+    rounds_core = 0
+    for item in result.unscheduled:
+        task = _task(tasks, item.task_id)
+        if not is_core(task):
+            continue
+        if task.id in listed:
+            list_core += item.minutes
+        else:
+            rounds_core += item.minutes
+    total_capacity = sum(capacity.values())
+    filled = sum(
+        1
+        for day, minutes in capacity.items()
+        if minutes - planned.get(day, 0) < FILLED_LEFT_MINUTES
+        or planned.get(day, 0) * 100 >= minutes * FILLED_PERCENT
+    )
+    metrics: dict[str, Value] = {
+        "work_share": _share(
+            sum(task.estimated_minutes for task in tasks.values()), total_capacity
+        ),
+        "unscheduled_list_core_minutes": list_core,
+        "unscheduled_rounds_minutes": rounds_core,
+        "days_filled_share": _share(filled, len(capacity)),
+        "fallback_a": int(result.fallback is FillFallback.BASE_REPORTS_NONE),
+        "fallback_b": int(result.fallback is FillFallback.BASE_REPORTS_LESS_FIXED),
+    }
+    if tuple(metrics) != S47_METRIC_IDS:
+        raise RuntimeError("S47 metric keys out of step with S47_METRIC_IDS")
     return metrics
 
 

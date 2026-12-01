@@ -18,7 +18,9 @@ beside its baseline and the regressions are listed. ``--quick`` is a small subse
 and local work. A baseline needs the whole bank: ``--write-baseline`` refuses every sampling
 flag (``--quick``, ``--periods``, ``--saved``, ``--reps``). Beside each JSON summary go the
 per-board rows of the planner track (``bank-<UTC>-rows.json``, ``baseline-<today>-rows.json``;
-codes and numbers, without ``plan_seconds``); ``--compare`` reads only the summary. Exit code
+codes and numbers, without ``plan_seconds``); ``--compare`` reads the summary, and for a
+baseline from before S47 (no ``by_fill``) also its rows file when it is there
+(``baseline_with_by_fill``). Exit code
 0 on success, 1 when a period could not run, 2 on a refusal.
 
 No network, no database, no ``ANTHROPIC_API_KEY``. No title, topic name or course name is read
@@ -33,6 +35,7 @@ import time
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 # Running a file puts its own folder on sys.path, not api/; add api/ so that `app` imports.
 API_DIR = Path(__file__).resolve().parent.parent
@@ -60,6 +63,29 @@ def baseline_paths(eval_dir: Path, today: dt.date) -> tuple[Path, Path, Path]:
         eval_dir / f"baseline-{today:%Y-%m-%d}.md",
         eval_dir / f"baseline-{today:%Y-%m-%d}-rows.json",
     )
+
+
+def baseline_with_by_fill(baseline: Mapping[str, Any], compare_path: Path) -> dict[str, Any]:
+    """The baseline with planner.by_fill (``report.with_by_fill``): from the rows file beside
+    it (``<name>-rows.json``) when it has none and that file is there, each row's sitting
+    taken from the profiles file (the S46a rows have none); otherwise from its by_case."""
+    if "by_fill" in baseline.get("planner", {}):
+        return report.with_by_fill(baseline)
+    rows_path = compare_path.with_name(f"{compare_path.stem}-rows.json")
+    try:
+        loaded = json.loads(rows_path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return report.with_by_fill(baseline)
+    rows = loaded.get("rows") if isinstance(loaded, dict) else None
+    if not isinstance(rows, list):
+        return report.with_by_fill(baseline)
+    sittings = {profile.id: profile.timeline.sitting for profile in load_profiles()}
+    filled = [
+        {"sitting": sittings.get(str(row.get("profile_id")), "a"), **row}
+        for row in rows
+        if isinstance(row, dict)
+    ]
+    return report.with_by_fill(baseline, filled)
 
 
 def write_outputs(
@@ -189,6 +215,7 @@ def _planner(args: argparse.Namespace) -> int:
         if not isinstance(baseline, dict) or baseline.get("schema") != report.SCHEMA:
             print("error: the --compare file is not a bank result of this schema", file=sys.stderr)
             return 2
+        baseline = baseline_with_by_fill(baseline, Path(args.compare))
 
     cases, profiles, saved, boards = _inputs(quick=args.quick, saved_path=saved_path)
     behaviors: list[Behavior] = [b for b in BEHAVIORS if not args.quick or b.id in QUICK_BEHAVIORS]
