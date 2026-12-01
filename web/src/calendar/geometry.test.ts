@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeBlock } from '../test/boardFixtures'
-import { busyColumn, gridSpan, HOUR_PX, localMinutes, titleLines, toPx } from './geometry'
+import { busyColumns, gridSpan, HOUR_PX, localMinutes, titleLines, toPx } from './geometry'
 import { ghostOf } from './ghost'
 import { makeBusy } from './testFixtures'
 
@@ -28,13 +28,13 @@ describe('gridSpan', () => {
     const busy = makeBusy({ starts_at: '2026-11-16T22:15:00Z', ends_at: '2026-11-16T22:45:00Z' })
     const span = gridSpan({ ...none, sleep: '01:00', busy: [busy] })
     expect(span).toEqual({ startMin: 480, endMin: 1500 })
-    expect(busyColumn(busy, DAYS, span, TZ)).toEqual({ date: '2026-11-16', startMin: 1455, endMin: 1485 })
+    expect(busyColumns(busy, DAYS, span, TZ)).toEqual([{ date: '2026-11-16', startMin: 1455, endMin: 1485 }])
   })
   it('keeps the tail of a night whose column is outside the days in its own column', () => {
     const busy = makeBusy({ starts_at: '2026-11-14T22:30:00Z', ends_at: '2026-11-15T07:00:00Z' })
     const span = gridSpan({ ...none, sleep: '01:00', busy: [busy] })
     expect(span.startMin).toBe(480)
-    expect(busyColumn(busy, DAYS, span, TZ)).toEqual({ date: '2026-11-15', startMin: 480, endMin: 540 })
+    expect(busyColumns(busy, DAYS, span, TZ)).toEqual([{ date: '2026-11-15', startMin: 480, endMin: 540 }])
   })
   it('rounds wake and sleep to whole hours', () => {
     expect(gridSpan(none)).toEqual({ startMin: 480, endMin: 1380 })
@@ -66,20 +66,36 @@ describe('gridSpan', () => {
   })
 })
 
-describe('busyColumn', () => {
+describe('busyColumns', () => {
   const span = { startMin: 480, endMin: 1380 }
   it('puts a 22:00–06:00 shift in the column it starts in, cut at the span end', () => {
     const shift = makeBusy({ starts_at: '2026-11-16T20:00:00Z', ends_at: '2026-11-17T04:00:00Z' })
-    expect(busyColumn(shift, DAYS, span, TZ)).toEqual({ date: '2026-11-16', startMin: 1320, endMin: 1380 })
+    expect(busyColumns(shift, DAYS, span, TZ)).toEqual([{ date: '2026-11-16', startMin: 1320, endMin: 1380 }])
   })
   it('puts the tail of that shift in the column before when the span reaches past midnight', () => {
     const wide = { startMin: 480, endMin: 1560 }
     const tail = makeBusy({ starts_at: '2026-11-16T22:00:00Z', ends_at: '2026-11-17T04:00:00Z' })
-    expect(busyColumn(tail, DAYS, wide, TZ)).toEqual({ date: '2026-11-16', startMin: 1440, endMin: 1560 })
+    expect(busyColumns(tail, DAYS, wide, TZ)).toEqual([{ date: '2026-11-16', startMin: 1440, endMin: 1560 }])
   })
-  it('is null outside the days or the span', () => {
-    expect(busyColumn(makeBusy({ starts_at: '2026-12-01T08:00:00Z', ends_at: '2026-12-01T09:00:00Z' }), DAYS, span, TZ)).toBeNull()
-    expect(busyColumn(makeBusy({ starts_at: '2026-11-16T01:00:00Z', ends_at: '2026-11-16T02:00:00Z' }), DAYS, span, TZ)).toBeNull()
+  // S29 Task 12: cut at midnight, an event of several days is drawn in each of its days.
+  it('draws busy time of two nights in every column it covers, the hanging part and the rest apart', () => {
+    const wide = { startMin: 480, endMin: 1560 }
+    // 22:00 on the 16th to 10:00 on the 18th in Jerusalem.
+    const trip = makeBusy({ starts_at: '2026-11-16T20:00:00Z', ends_at: '2026-11-18T08:00:00Z' })
+    expect(busyColumns(trip, ['2026-11-16', '2026-11-17', '2026-11-18'], wide, TZ)).toEqual([
+      { date: '2026-11-16', startMin: 1320, endMin: 1560 },
+      { date: '2026-11-17', startMin: 480, endMin: 1560 },
+      { date: '2026-11-18', startMin: 480, endMin: 600 },
+    ])
+    // Without its last day on screen, the last piece only hangs under the day before.
+    expect(busyColumns(trip, DAYS, wide, TZ)).toEqual([
+      { date: '2026-11-16', startMin: 1320, endMin: 1560 },
+      { date: '2026-11-17', startMin: 480, endMin: 1560 },
+    ])
+  })
+  it('is empty outside the days or the span', () => {
+    expect(busyColumns(makeBusy({ starts_at: '2026-12-01T08:00:00Z', ends_at: '2026-12-01T09:00:00Z' }), DAYS, span, TZ)).toEqual([])
+    expect(busyColumns(makeBusy({ starts_at: '2026-11-16T01:00:00Z', ends_at: '2026-11-16T02:00:00Z' }), DAYS, span, TZ)).toEqual([])
   })
 })
 

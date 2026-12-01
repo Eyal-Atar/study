@@ -1,6 +1,7 @@
 import type { BusyItem } from '../availability/types'
 import { addDays, dateIn } from '../board/time'
 import type { Block } from '../board/types'
+import { dayPieces } from './busyTime'
 import type { CalendarView } from './calendarUrl'
 
 // Minutes from midnight of the column's day. endMin goes up to 1560 (26:00): a block just after
@@ -122,19 +123,36 @@ function placeBusy(item: BusyItem, days: string[], span: GridSpan, tz: string): 
   return { date: ownDate, ownDate, startMin, endMin, tail }
 }
 
-// The column a busy item is drawn in, clipped to the span; null when it is outside the days or the span.
-export function busyColumn(
-  item: BusyItem,
-  days: string[],
-  span: GridSpan,
-  tz: string,
-): { date: string; startMin: number; endMin: number } | null {
-  const placed = placeBusy(item, days, span, tz)
-  if (placed === null) return null
-  const start = Math.max(placed.startMin, span.startMin)
-  const end = Math.min(placed.endMin, span.endMin)
-  if (end <= start) return null
-  return { date: placed.date, startMin: start, endMin: end }
+export interface BusyPlace {
+  date: string
+  startMin: number
+  endMin: number
+}
+
+// The columns a busy item is drawn in, clipped to the span; none when it is outside the days or the span.
+// It is cut at every midnight first (S29 Task 12), so an event of several days is drawn in each day's
+// column. A piece in the early morning hangs under the column before, as far as that column reaches,
+// and what is left of it goes to its own column; pieces that meet in one column are drawn as one.
+export function busyColumns(item: BusyItem, days: string[], span: GridSpan, tz: string): BusyPlace[] {
+  const places: BusyPlace[] = []
+  function put(date: string, startMin: number, endMin: number) {
+    const start = Math.max(startMin, span.startMin)
+    const end = Math.min(endMin, span.endMin)
+    if (end <= start) return
+    const last = places.at(-1)
+    if (last?.date === date && last.endMin === start) last.endMin = end
+    else places.push({ date, startMin: start, endMin: end })
+  }
+  for (const piece of dayPieces(item, tz)) {
+    const placed = placeBusy({ ...item, starts_at: piece.starts_at, ends_at: piece.ends_at }, days, span, tz)
+    if (placed === null) continue
+    put(placed.date, placed.startMin, placed.endMin)
+    // The rest of a piece that hangs under the column before, past where that column ends.
+    if (placed.date !== placed.ownDate && placed.endMin > span.endMin && days.includes(placed.ownDate)) {
+      put(placed.ownDate, span.endMin - 1440, placed.endMin - 1440)
+    }
+  }
+  return places
 }
 
 export function toPx(min: number, span: GridSpan, hourPx: number): number {

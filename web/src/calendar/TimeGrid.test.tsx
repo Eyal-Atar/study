@@ -280,6 +280,42 @@ describe('TimeGrid', () => {
     expect(button.textContent).toBe(`Work ${range}`)
   })
 
+  // S29 Task 12: busy time of three days is drawn in each day's column, and every piece opens the item.
+  it('busy time of three days is drawn in the column of each day, and each piece opens the same item', async () => {
+    const user = userEvent.setup()
+    // 10:00 on Tuesday the 24th to 10:00 on Thursday the 26th in Jerusalem.
+    const item = makeBusy({ id: 'trip', title: 'Trip', starts_at: '2026-11-24T08:00:00Z', ends_at: '2026-11-26T08:00:00Z' })
+    const { onOpenBusy } = setup({ busy: [item] })
+    const name = en.calendar.grid.busyLabel('Trip', formatRange(item, TZ))
+    for (const date of ['2026-11-24', '2026-11-25', '2026-11-26']) {
+      const pieces = within(column(date)).getAllByRole('button', { name })
+      expect(pieces).toHaveLength(1)
+      const [piece] = pieces
+      if (piece === undefined) throw new Error(`no piece on ${date}`)
+      onOpenBusy.mockClear()
+      await user.click(piece)
+      expect(onOpenBusy).toHaveBeenCalledWith(item)
+    }
+    // The middle day is busy from the top of the grid to its bottom; the last day from the top to 10:00.
+    const middle = within(column('2026-11-25')).getByRole('button', { name })
+    expect(middle.style.top).toBe('1px')
+    expect(middle.style.height).toBe(`${String(toPx(1560, SPAN, HOUR) - 3)}px`)
+    const last = within(column('2026-11-26')).getByRole('button', { name })
+    expect(last.style.top).toBe('1px')
+    expect(last.style.height).toBe(`${String(toPx(600, SPAN, HOUR) - 3)}px`)
+    expect(within(column('2026-11-27')).queryByRole('button', { name })).not.toBeInTheDocument()
+  })
+
+  it('busy time from 22:00 to 02:00 is one piece, hanging under the first day as before', () => {
+    const item = makeBusy({ id: 'late', title: 'Late', starts_at: '2026-11-24T20:00:00Z', ends_at: '2026-11-25T00:00:00Z' })
+    setup({ busy: [item] })
+    const name = en.calendar.grid.busyLabel('Late', formatRange(item, TZ))
+    const piece = within(column('2026-11-24')).getByRole('button', { name })
+    expect(piece.style.top).toBe(`${String(toPx(1320, SPAN, HOUR) + 1)}px`)
+    expect(piece.style.height).toBe(`${String(toPx(1560, SPAN, HOUR) - toPx(1320, SPAN, HOUR) - 3)}px`)
+    expect(within(column('2026-11-25')).queryByRole('button', { name })).not.toBeInTheDocument()
+  })
+
   it('busy time without a title is called Busy, and opens', async () => {
     const user = userEvent.setup()
     const item = makeBusy({ source: 'event', kind: null, title: null, starts_at: '2026-11-24T12:00:00Z', ends_at: '2026-11-24T14:00:00Z' })

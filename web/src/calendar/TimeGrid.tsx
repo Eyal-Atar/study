@@ -12,7 +12,7 @@ import './calendar.css'
 import { CalendarBlock, GRID_INSTRUCTIONS_ID } from './CalendarBlock'
 import type { CalendarView } from './calendarUrl'
 import { weekdayShort } from './days'
-import { busyColumn, localMinutes, toPx, type CheckReach, type GridSpan } from './geometry'
+import { busyColumns, localMinutes, toPx, type CheckReach, type GridSpan } from './geometry'
 import type { Ghost } from './ghost'
 import { GhostBlock } from './GhostBlock'
 import { useBlockDrag } from './useBlockDrag'
@@ -210,12 +210,13 @@ export function TimeGrid({
     note(block.study_date, at.top)
   }
   const busySlots: { item: BusyItem; date: string; top: number; height: number }[] = []
+  // Busy time of several days has a piece in each day's column (S29 Task 12); every piece opens the item.
   for (const item of busy) {
-    const at = busyColumn(item, days, span, tz)
-    if (at === null) continue
-    const placed = slot(at.startMin, at.endMin)
-    busySlots.push({ item, date: at.date, ...placed })
-    note(at.date, placed.top)
+    for (const at of busyColumns(item, days, span, tz)) {
+      const placed = slot(at.startMin, at.endMin)
+      busySlots.push({ item, date: at.date, ...placed })
+      note(at.date, placed.top)
+    }
   }
 
   // A short item is raised to the minimum height, but only as far as the next item of its column
@@ -379,6 +380,7 @@ export function TimeGrid({
               </div>
             ) : null}
 
+            {/* One piece per item in a column: busyColumns joins the pieces that meet. */}
             {(busyByDay.get(date) ?? []).map(({ item, top, height: h }) => (
               <BusyBlock key={`${item.source}-${item.id}-${item.starts_at}`} item={item} tz={tz} top={top} height={h} onOpen={onOpenBusy} />
             ))}
