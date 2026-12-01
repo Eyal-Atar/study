@@ -14,6 +14,7 @@ import { DatePicker } from '../ui/DatePicker'
 import { Dialog } from '../ui/Dialog'
 import { Note } from '../ui/Note'
 import { cx } from '../ui/styles'
+import { TextArea } from '../ui/TextArea'
 import { TextField } from '../ui/TextField'
 import { useClosureActions } from './closureActions'
 import { validateMoedB, type MoedBDraft, type MoedBErrors } from './moedBForm'
@@ -147,7 +148,7 @@ export function MoedBForm({ item, onDone, onPendingChange, onStale, autoFocus = 
       ) : null}
       {/* The notes only with topics: the server takes nothing from them but the names of topics. */}
       {hasTopics ? (
-        <TextField
+        <TextArea
           label={m.notes}
           description={m.notesHint}
           maxLength={NOTES_MAX}

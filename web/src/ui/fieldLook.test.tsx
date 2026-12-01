@@ -4,7 +4,6 @@ import { I18nProvider } from 'react-aria-components'
 import { describe, expect, it } from 'vitest'
 import { LOCALE } from '../i18n/locale'
 import { CheckboxCards } from './CheckboxCards'
-import { CompactSelect } from './CompactSelect'
 import { DatePicker } from './DatePicker'
 import { OptionGrid } from './OptionGrid'
 import { RadioCards } from './RadioCards'
@@ -82,8 +81,8 @@ describe('the white of fields and choice cards', () => {
   })
 
   // A compact select is a button-like control with a label, so its border stays the quiet line.
-  it('CompactSelect', () => {
-    render(<CompactSelect aria-label="Type" value="a" options={OPTIONS} onChange={noop} />)
+  it('Select with an aria-label', () => {
+    render(<Select aria-label="Type" value="a" options={OPTIONS} onChange={noop} />)
     expectField(screen.getByRole('button', { name: /Type/ }), 'line')
   })
 

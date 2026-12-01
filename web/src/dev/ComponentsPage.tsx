@@ -33,7 +33,7 @@ import { ColoursSection, ExamPaletteSection, ShapeSection, TypographySection } f
 import { BadgeStonesSection, GardenSceneSection } from './gardenSections'
 import { DialogSection, PageHeaderSection, ToastSection } from './overlaySections'
 import { NoteSection, OptionGridSection, SegmentedControlSection } from './s27Sections'
-import { CollapsibleSectionSection, CompactSelectSection, SwitchSection } from './s28Sections'
+import { CollapsibleSectionSection, SelectInRowSection, SwitchSection } from './s28Sections'
 import { ActionCardSection, BlockCheckSection, ProgressRingSection } from './s32Sections'
 import { S34Sections } from './s34Sections'
 import { ShellSection } from './shellSections'
@@ -120,7 +120,7 @@ export function ComponentsPage() {
         <OptionGridSection />
         {/* S28 */}
         <SwitchSection />
-        <CompactSelectSection />
+        <SelectInRowSection />
         <CollapsibleSectionSection />
         {/* S32 */}
         <BlockCheckSection />

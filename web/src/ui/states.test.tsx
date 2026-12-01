@@ -5,6 +5,7 @@ import { Inbox, TeaCupIcon } from './icons'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { Button } from './Button'
+import { ErrorFigure } from '../companion/ErrorFigure'
 import { EmptyState, ErrorState, LoadingState, Skeleton } from './states'
 
 function skeletonRows(root: HTMLElement) {
@@ -198,7 +199,7 @@ describe('ErrorState', () => {
 
   // S58 Task 13 (C1): an error that replaces a whole screen has Archi above it, centred.
   it('with figure, Archi in flow stands above the message, all centred, and he is decorative', () => {
-    render(<ErrorState figure message={en.errors.unreachable} onRetry={vi.fn()} />)
+    render(<ErrorState figure={<ErrorFigure />} message={en.errors.unreachable} onRetry={vi.fn()} />)
     const alert = screen.getByRole('alert')
     expect(alert).toHaveClass('items-center', 'text-center')
     // A message of two lines breaks evenly, without a lone last word.

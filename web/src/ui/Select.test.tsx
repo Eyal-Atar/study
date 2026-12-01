@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
-import { Select, type SelectOption } from './Select'
+import { Select, type LabelledSelectProps, type SelectOption } from './Select'
 
 const OPTIONS: readonly SelectOption[] = [
   { value: 'a', label: 'Reading' },
@@ -10,7 +10,7 @@ const OPTIONS: readonly SelectOption[] = [
   { value: 'c', label: 'Review' },
 ]
 
-function setup(props: Partial<Parameters<typeof Select>[0]> = {}) {
+function setup(props: Partial<LabelledSelectProps> = {}) {
   const onChange = vi.fn()
   render(<Select label="Type" value="a" options={OPTIONS} onChange={onChange} {...props} />)
   return { onChange, trigger: screen.getByRole('button', { name: /Type/ }) }
@@ -243,5 +243,17 @@ describe('Select', () => {
     expect(text).toHaveAttribute('dir', 'auto')
     expect(text).toHaveClass('user-text-truncate')
     expect(text?.parentElement).not.toHaveClass('truncate')
+  })
+})
+
+describe('Select with an aria-label and no visible label', () => {
+  it('is a button named by the aria-label and the value, and has no label element', () => {
+    const { container } = render(<Select aria-label="File type a.pdf" value="a" options={OPTIONS} onChange={vi.fn()} />)
+    const trigger = screen.getByRole('button', { name: /File type a\.pdf/ })
+    expect(trigger).toHaveTextContent('Reading')
+    // React Aria's hidden native select (for forms) has a label of its own, hidden from everyone.
+    const visible = [...container.querySelectorAll('label')].filter((label) => label.closest('[aria-hidden="true"]') === null)
+    expect(visible).toEqual([])
+    expect(screen.queryByText('File type a.pdf')).toBeNull()
   })
 })

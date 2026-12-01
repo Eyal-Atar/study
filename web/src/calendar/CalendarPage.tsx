@@ -27,6 +27,7 @@ import { Button } from '../ui/Button'
 import { ButtonLink } from '../ui/ButtonLink'
 import { useModalOpen } from '../ui/modalOpen'
 import { Note } from '../ui/Note'
+import { ErrorFigure } from '../companion/ErrorFigure'
 import { ErrorState, LoadingState } from '../ui/states'
 import { archiMoment, noteArchiInterrupt } from './archi'
 import { useHiddenBusy } from './busyActions'
@@ -432,7 +433,7 @@ export function CalendarPage() {
   const failure =
     failed === null ? null : (
       <ErrorState
-        figure
+        figure={<ErrorFigure />}
         message={errorMessage(failed.error)}
         onRetry={() => {
           void failed.refetch()

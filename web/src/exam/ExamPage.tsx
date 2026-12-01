@@ -6,6 +6,7 @@ import { useMe } from '../api/me'
 import { en } from '../i18n/en'
 import { useExams } from '../onboarding/api'
 import { PageHeader } from '../ui/PageHeader'
+import { ErrorFigure } from '../companion/ErrorFigure'
 import { EmptyState, ErrorState, LoadingState } from '../ui/states'
 import { ICON_STROKE } from '../ui/styles'
 import { ButtonLink } from '../ui/ButtonLink'
@@ -91,7 +92,7 @@ export function ExamPage() {
     return (
       <Frame>
         <ErrorState
-          figure
+          figure={<ErrorFigure />}
           message={errorMessage(exams.error)}
           onRetry={() => {
             void exams.refetch()

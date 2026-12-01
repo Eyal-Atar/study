@@ -242,3 +242,14 @@ describe('the focus ring', () => {
     expect(found).toEqual([])
   })
 })
+
+// The base components are the lowest layer: an import upwards makes a cycle and keeps them from
+// being used before there is a session (S29 Task 11).
+describe('the layers', () => {
+  it('no file of ui/ imports from companion/ (tests aside)', () => {
+    const found = FILES.filter((file) => file.name.startsWith('ui/') && !/\.test\.tsx?$/.test(file.name)).flatMap((file) =>
+      linesWith(file.text, /from\s+['"]\.\.\/companion\//).map((line) => `${file.name}:${line}`),
+    )
+    expect(found).toEqual([])
+  })
+})

@@ -11,7 +11,7 @@ import {
   Text,
 } from 'react-aria-components'
 import { en } from '../i18n/en'
-import { cx, ICON_STROKE } from './styles'
+import { cx, FOCUS_RING, ICON_STROKE } from './styles'
 import { UserText } from './UserText'
 import { FIELD_BOX_CLASS, FIELD_CLASS, FIELD_DESCRIPTION_CLASS, FIELD_ERROR_CLASS, FIELD_LABEL_CLASS } from './TextField'
 
@@ -23,20 +23,47 @@ export interface SelectOption {
   userContent?: boolean
 }
 
-export interface SelectProps {
-  label: string
+interface SelectBase {
   // The value of the chosen option. A value that no option has shows the placeholder.
   value: string
   options: readonly SelectOption[]
   onChange: (value: string) => void
   // Typed with `| undefined` like every field (see TextFieldProps), so a caller can pass a condition.
+  isDisabled?: boolean | undefined
+}
+
+// A field of a form: a visible label above the box, as wide as its column.
+export interface LabelledSelectProps extends SelectBase {
+  label: string
+  'aria-label'?: never
   description?: string | undefined
   // Shown under the field and linked to it; the field is invalid while it is set.
   errorMessage?: string | undefined
-  isDisabled?: boolean | undefined
   // Shown in the trigger while nothing is chosen.
   placeholder?: string | undefined
 }
+
+// Inside a row of a list (the kind of a file), where fifteen visible labels would be noise: only an
+// accessible name, which carries the item ("File type syllabus.pdf"), and a button as wide as its
+// value, with the look of a secondary Button.
+export interface InRowSelectProps extends SelectBase {
+  'aria-label': string
+  label?: never
+  description?: never
+  errorMessage?: never
+  placeholder?: never
+}
+
+export type SelectProps = LabelledSelectProps | InRowSelectProps
+
+// The compact trigger: its value and its chevron say what it is, so it has the quiet line of a
+// secondary button. Disabled is muted and never transparent.
+const COMPACT_TRIGGER_CLASS = cx(
+  'inline-flex min-h-touch max-w-full cursor-pointer items-center gap-2 rounded-control border border-line bg-field px-3 text-small font-medium text-ink',
+  'transition-colors duration-(--duration-fast) data-[hovered]:bg-surface-muted data-[pressed]:bg-surface-muted',
+  'data-[disabled]:cursor-not-allowed data-[disabled]:bg-surface-muted data-[disabled]:text-ink-muted',
+  FOCUS_RING,
+)
 
 // The trigger is the box of a TextField. It is a button, so its focus shows only for the keyboard.
 // React Aria marks the whole field as invalid (data-invalid on the root) and not the button, so the
@@ -62,16 +89,14 @@ function keyOf(index: number): string {
 
 // One choice from a list that is too long for RadioCards (task kinds, topics). React Aria's Select
 // and not the browser's: the same look, focus and direction as the other fields, and a list a test can open.
-export function Select({
-  label,
-  value,
-  options,
-  onChange,
-  description,
-  errorMessage,
-  isDisabled,
-  placeholder = en.common.choose,
-}: SelectProps) {
+export function Select(props: SelectProps) {
+  const { value, options, onChange, isDisabled } = props
+  const ariaLabel = props['aria-label']
+  const compact = ariaLabel !== undefined
+  const label = props.label
+  const description = props.description
+  const errorMessage = props.errorMessage
+  const placeholder = props.placeholder ?? en.common.choose
   const chosen = options.findIndex((option) => option.value === value)
   const chosenOption = options[chosen]
   return (
@@ -84,12 +109,15 @@ export function Select({
       placeholder={placeholder}
       isDisabled={isDisabled ?? false}
       isInvalid={errorMessage !== undefined}
-      className={`group ${FIELD_CLASS}`}
+      {...(compact ? { 'aria-label': ariaLabel } : {})}
+      className={compact ? 'inline-flex max-w-full' : `group ${FIELD_CLASS}`}
     >
-      <Label className={FIELD_LABEL_CLASS}>{label}</Label>
-      <Button className={TRIGGER_CLASS}>
+      {compact ? null : <Label className={FIELD_LABEL_CLASS}>{label}</Label>}
+      <Button className={compact ? COMPACT_TRIGGER_CLASS : TRIGGER_CLASS}>
         {/* A user-content value is cut at the END of its text by UserText, so SelectValue does not truncate it too. */}
-        <SelectValue className={cx('min-w-0 flex-1 data-[placeholder]:text-ink-muted', chosenOption?.userContent !== true && 'truncate')}>
+        <SelectValue
+          className={cx('min-w-0', compact ? '' : 'flex-1 data-[placeholder]:text-ink-muted', chosenOption?.userContent !== true && 'truncate')}
+        >
           {({ isPlaceholder, defaultChildren }) =>
             !isPlaceholder && chosenOption?.userContent === true ? <UserText truncate>{chosenOption.label}</UserText> : defaultChildren
           }
@@ -105,7 +133,10 @@ export function Select({
       {/* It floats, so it has the shadow, and it is as wide as its trigger. */}
       <Popover
         offset={4}
-        className="w-(--trigger-width) rounded-card border border-line bg-surface p-1 shadow-overlay motion-safe:transition-opacity motion-safe:duration-(--duration-slow) data-[entering]:opacity-0 data-[exiting]:opacity-0"
+        className={cx(
+          compact ? 'min-w-(--trigger-width)' : 'w-(--trigger-width)',
+          'rounded-card border border-line bg-surface p-1 shadow-overlay motion-safe:transition-opacity motion-safe:duration-(--duration-slow) data-[entering]:opacity-0 data-[exiting]:opacity-0',
+        )}
       >
         {/* no ring: the list box only holds the focus while an option is the one in focus; each option has its ring. */}
         <ListBox className="max-h-72 overflow-auto outline-none">

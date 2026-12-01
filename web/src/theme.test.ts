@@ -478,7 +478,18 @@ describe('dusk: the block', () => {
     expect(duskBlock).toMatch(/color-scheme:\s*dark;/)
     expect(duskBlock).toMatch(/--scrim-opacity:\s*60%;/)
     for (const s of ['raised', 'overlay', 'lift', 'sheet']) {
-      expect(duskBlock).toMatch(new RegExp(`--shadow-${s}:[^;]*rgb\\(0 0 0 /`))
+      expect(duskBlock).toMatch(new RegExp(`--shadow-${s}-value:[^;]*rgb\\(0 0 0 /`))
+    }
+  })
+
+  // Bug 21: a Tailwind utility reads a @theme shadow by its VALUE (it inlines the colour), so an
+  // override of the token itself in the Dusk block never reached shadow-overlay. The token reads a
+  // variable, and the day and Dusk values are those variables.
+  it('the shadow utilities read a variable, so Dusk changes them', () => {
+    for (const s of ['raised', 'overlay', 'lift', 'sheet']) {
+      expect(css).toMatch(new RegExp(`--shadow-${s}:\\s*var\\(--shadow-${s}-value\\);`))
+      expect(css).toMatch(new RegExp(`:root \\{[^}]*--shadow-${s}-value:`))
+      expect(duskBlock).not.toMatch(new RegExp(`--shadow-${s}:`))
     }
   })
 
@@ -574,7 +585,7 @@ describe('dusk: the rules outside the block', () => {
   // the glow stretched down long pages. It is one viewport high, at the top, and does not repeat.
   it('the lantern glow is one viewport high, whatever the page height', () => {
     const rule = /:root\[data-theme='dusk'\] body \{([^}]*)\}/.exec(css)?.[1] ?? ''
-    expect(rule).toMatch(/background-size:\s*100% 100vh;/)
+    expect(rule).toMatch(/background-size:\s*100% 100svh;/)
     expect(rule).toMatch(/background-repeat:\s*no-repeat;/)
   })
 

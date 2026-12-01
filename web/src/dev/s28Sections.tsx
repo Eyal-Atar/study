@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { en } from '../i18n/en'
 import { CollapsibleSection } from '../ui/CollapsibleSection'
-import { CompactSelect } from '../ui/CompactSelect'
+import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { sample } from './sampleContent'
 import { Example, FIELD_GRID, Section } from './Section'
 
-// The components S28 added (Switch, CompactSelect, CollapsibleSection; Note came from S27). Their texts are here
+// The components S28 added (Switch, Select in a row, CollapsibleSection; Note came from S27). Their texts are here
 // and not in devText.ts, so the two scopes that run side by side add to different files; like
 // devText.ts, this module is reached only through the import() of the dev route.
 const t = {
@@ -17,7 +17,7 @@ const t = {
     label: 'Me time every day',
     description: 'A fixed time every day when I won’t schedule study.',
   },
-  compactSelect: {
+  selectInRow: {
     chosen: 'Inside a row: as wide as its value, with no visible label',
     disabled: 'Disabled',
     // The name of the control carries the file it is about (a file name is user content).
@@ -60,28 +60,28 @@ export function SwitchSection() {
   )
 }
 
-function DemoCompactSelect({ isDisabled }: { isDisabled?: boolean }) {
+function DemoSelectInRow({ isDisabled }: { isDisabled?: boolean }) {
   const [value, setValue] = useState('syllabus')
   return (
-    <CompactSelect
-      aria-label={t.compactSelect.label}
+    <Select
+      aria-label={t.selectInRow.label}
       value={value}
-      options={t.compactSelect.kinds}
+      options={t.selectInRow.kinds}
       onChange={setValue}
       isDisabled={isDisabled}
     />
   )
 }
 
-export function CompactSelectSection() {
+export function SelectInRowSection() {
   return (
-    <Section id="compact-select">
+    <Section id="select-in-row">
       <div className={FIELD_GRID}>
-        <Example caption={t.compactSelect.chosen}>
-          <DemoCompactSelect />
+        <Example caption={t.selectInRow.chosen}>
+          <DemoSelectInRow />
         </Example>
-        <Example caption={t.compactSelect.disabled}>
-          <DemoCompactSelect isDisabled />
+        <Example caption={t.selectInRow.disabled}>
+          <DemoSelectInRow isDisabled />
         </Example>
       </div>
     </Section>

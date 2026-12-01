@@ -1,7 +1,5 @@
 import { CircleAlert, type IconType } from './icons'
 import type { ReactNode } from 'react'
-import { Archie } from '../archie/Archie'
-import { useArchiInContent } from '../companion/contentArchi'
 import { en } from '../i18n/en'
 import { useOnline } from '../offline/online'
 import { Button } from './Button'
@@ -136,8 +134,9 @@ export interface ErrorStateProps {
   // Given when trying again can help (a failed load). Without it there is no button.
   onRetry?: () => void
   retryLabel?: string
-  // An error that takes the place of a whole screen (S58): Archi in flow above it, all centred.
-  figure?: boolean
+  // An error that takes the place of a whole screen (S58): what is given (Archi in flow, the
+  // ErrorFigure of companion/) is drawn above the message, all centred.
+  figure?: ReactNode
 }
 
 // Content that failed to load, in the place of the content. role="alert" announces it at once.
@@ -145,11 +144,12 @@ export interface ErrorStateProps {
 // the start like the paragraph it replaces; with `figure`, when nothing else of the screen could be
 // shown, it is a centred column under Archi, like an empty state (design language 5.8). For a failed
 // action (a save) use a toast or the error of the field instead.
-export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = en.common.retry, figure = false }: ErrorStateProps) {
+export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = en.common.retry, figure }: ErrorStateProps) {
+  const hasFigure = figure !== undefined && figure !== null && figure !== false
   return (
-    <div role="alert" className={cx('flex flex-col gap-3', figure ? 'items-center text-center' : 'items-start')}>
-      {figure ? <ErrorFigure /> : null}
-      {figure ? (
+    <div role="alert" className={cx('flex flex-col gap-3', hasFigure ? 'items-center text-center' : 'items-start')}>
+      {hasFigure ? figure : null}
+      {hasFigure ? (
         // Centred, the icon is part of the first line, so it stays beside the words however they
         // wrap, and a message of two lines breaks evenly, with no lone last word.
         <p className="max-w-prose text-body text-balance break-words text-ink">
@@ -168,18 +168,6 @@ export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = 
           {retryLabel}
         </Button>
       )}
-    </div>
-  )
-}
-
-// Archi above a whole-screen error. He is in the content, so the anchor stays away while he is
-// (one Archi on the screen, S58: companion/contentArchi.ts).
-function ErrorFigure() {
-  useArchiInContent()
-  return (
-    // The width of a card illustration.
-    <div className="w-[160px]">
-      <Archie mood="flow" size="card" decorative />
     </div>
   )
 }

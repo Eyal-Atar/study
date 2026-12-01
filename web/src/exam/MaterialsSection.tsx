@@ -4,8 +4,8 @@ import { en } from '../i18n/en'
 import { useExams, useMaterials, type Material, type MaterialKind } from '../onboarding/api'
 import { ExamMaterials } from '../onboarding/ExamMaterials'
 import { CollapsibleSection } from '../ui/CollapsibleSection'
-import { CompactSelect } from '../ui/CompactSelect'
 import { Note } from '../ui/Note'
+import { Select } from '../ui/Select'
 import { useToast } from '../ui/useToast'
 import { hasAiTasks, useExamTasks, useUpdateMaterialKind } from './analysis'
 
@@ -87,7 +87,7 @@ export function MaterialsSection({ examId }: MaterialsSectionProps) {
           heading={t.title}
           onCountChange={onCountChange}
           kindControl={(material) => (
-            <CompactSelect
+            <Select
               aria-label={t.kindLabel(material.filename)}
               value={material.kind}
               options={KIND_OPTIONS}

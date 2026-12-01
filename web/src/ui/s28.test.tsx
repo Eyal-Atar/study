@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { CollapsibleSection } from './CollapsibleSection'
-import { CompactSelect } from './CompactSelect'
+import { Select } from './Select'
 import { Switch } from './Switch'
 
 describe('Switch', () => {
@@ -75,14 +75,14 @@ describe('Switch', () => {
   })
 })
 
-describe('CompactSelect', () => {
+describe('Select with an aria-label (the compact one)', () => {
   const OPTIONS = [
     { value: 'syllabus', label: 'סילבוס' },
     { value: 'past_exam', label: 'Past exam' },
   ]
 
   it('is a button named by aria-label and the value, with no visible label', () => {
-    render(<CompactSelect aria-label="File type a.pdf" value="syllabus" options={OPTIONS} onChange={vi.fn()} />)
+    render(<Select aria-label="File type a.pdf" value="syllabus" options={OPTIONS} onChange={vi.fn()} />)
     const trigger = screen.getByRole('button', { name: /File type a\.pdf/ })
     expect(trigger).toHaveTextContent('סילבוס')
     expect(trigger).toHaveClass('min-h-touch')
@@ -92,7 +92,7 @@ describe('CompactSelect', () => {
   it('opens with the keyboard and reports the chosen value', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    render(<CompactSelect aria-label="File type a.pdf" value="syllabus" options={OPTIONS} onChange={onChange} />)
+    render(<Select aria-label="File type a.pdf" value="syllabus" options={OPTIONS} onChange={onChange} />)
     await user.tab()
     await user.keyboard('{Enter}')
     expect(screen.getByRole('option', { name: 'סילבוס' })).toHaveAttribute('aria-selected', 'true')
@@ -102,7 +102,7 @@ describe('CompactSelect', () => {
 
   it('does not open while disabled, and is muted, not transparent', async () => {
     const user = userEvent.setup()
-    render(<CompactSelect aria-label="Type" value="syllabus" options={OPTIONS} onChange={vi.fn()} isDisabled />)
+    render(<Select aria-label="Type" value="syllabus" options={OPTIONS} onChange={vi.fn()} isDisabled />)
     const trigger = screen.getByRole('button')
     await user.click(trigger)
     expect(screen.queryByRole('listbox')).toBeNull()

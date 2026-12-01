@@ -3,7 +3,8 @@ import { useId, useState } from 'react'
 import { CheckboxCards } from '../ui/CheckboxCards'
 import { DatePicker } from '../ui/DatePicker'
 import { RadioCards } from '../ui/RadioCards'
-import { Select, type SelectProps } from '../ui/Select'
+import { Select, type LabelledSelectProps } from '../ui/Select'
+import { TextArea } from '../ui/TextArea'
 import { TextField, type TextFieldProps } from '../ui/TextField'
 import { TimeField } from '../ui/TimeField'
 import { devText } from './devText'
@@ -25,6 +26,11 @@ function DemoTextField({
   )
 }
 
+function DemoTextArea() {
+  const [value, setValue] = useState('')
+  return <TextArea label={t.textField.notes} description={t.textField.notesDescription} value={value} onChange={setValue} />
+}
+
 export function TextFieldSection() {
   return (
     <Section id="text-field">
@@ -44,6 +50,9 @@ export function TextFieldSection() {
         <Example caption={t.textField.disabled}>
           <DemoTextField label={t.textField.email} initial={t.textField.emailValue} isDisabled />
         </Example>
+        <Example caption={t.textField.textArea}>
+          <DemoTextArea />
+        </Example>
       </div>
     </Section>
   )
@@ -54,7 +63,7 @@ function DemoSelect({
   initial = '',
   errorWhenEmpty,
   ...props
-}: Omit<SelectProps, 'value' | 'onChange' | 'errorMessage'> & { initial?: string; errorWhenEmpty?: string }) {
+}: Omit<LabelledSelectProps, 'value' | 'onChange' | 'errorMessage'> & { initial?: string; errorWhenEmpty?: string }) {
   const [value, setValue] = useState(initial)
   return <Select {...props} value={value} onChange={setValue} errorMessage={value === '' ? errorWhenEmpty : undefined} />
 }

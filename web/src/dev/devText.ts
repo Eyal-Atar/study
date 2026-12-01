@@ -48,7 +48,7 @@ export const SECTIONS = [
   { id: 'option-grid', title: 'OptionGrid' },
   // S28
   { id: 'switch', title: 'Switch' },
-  { id: 'compact-select', title: 'CompactSelect' },
+  { id: 'select-in-row', title: 'Select in a row' },
   { id: 'collapsible-section', title: 'CollapsibleSection' },
   // S32
   { id: 'block-check', title: 'BlockCheck' },
@@ -206,6 +206,10 @@ export const devText = {
     topicError: 'Give the topic a name.',
     email: 'Email address',
     emailValue: 'student@example.com',
+    // TextArea, the several-line sibling of TextField.
+    textArea: 'TextArea: three lines, resizable up and down, with a description',
+    notes: 'Notes',
+    notesDescription: 'Anything that helps me plan around it.',
   },
   select: {
     chosen: 'With a chosen value',

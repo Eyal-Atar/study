@@ -12,6 +12,7 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { List, ListRow } from '../ui/List'
 import { PageHeader } from '../ui/PageHeader'
+import { ErrorFigure } from '../companion/ErrorFigure'
 import { ErrorState, LoadingState } from '../ui/states'
 import { ICON_STROKE } from '../ui/styles'
 import { ExamChip, ExamInitial, ExamProgressBar } from '../ui/ExamMark'
@@ -243,7 +244,7 @@ export function ExamsPage() {
         <LoadingState shape="card" />
       ) : exams.isError ? (
         <ErrorState
-          figure
+          figure={<ErrorFigure />}
           message={errorMessage(exams.error)}
           onRetry={() => {
             void exams.refetch()
