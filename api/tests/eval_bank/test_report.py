@@ -167,7 +167,7 @@ def test_quick_run_end_to_end(quick_run: QuickRun) -> None:
         "plan_p95_seconds",
     }
     planner = summary["planner"]
-    # S47 Task 16: the groups by fill and by load beside the S46a ones.
+    # S47 Task 16: the groups by fill and by load beside the S46a ones; Task 18: K14's.
     assert set(planner) == {
         "overall",
         "by_course_type",
@@ -175,6 +175,7 @@ def test_quick_run_end_to_end(quick_run: QuickRun) -> None:
         "by_case",
         "by_fill",
         "by_load",
+        "k14",
     }
     assert set(planner["by_fill"]) == {"f100"}
     assert set(planner["overall"]) >= set(S47_METRIC_IDS)
@@ -194,6 +195,7 @@ def test_quick_run_end_to_end(quick_run: QuickRun) -> None:
     assert "Case bank: planner track" in quick_run.markdown
     assert "## Planner track by fill" in quick_run.markdown
     assert "## Planner track by load" in quick_run.markdown
+    assert "## Planner track K14" in quick_run.markdown
     assert "# Case bank baseline" not in quick_run.markdown
 
 
@@ -1188,7 +1190,8 @@ def test_summary_groups_by_fill_and_by_load_without_moed_b() -> None:
     """Test 6. Rows: f50 (work 0.6, 3 empty days), f100 (work 1.0, 1), f100 (work 1.4, 0),
     a saved run (work 0.9, 2), and a moed_b f100 board (work 0.3, 9) that neither group
     counts. by_fill: f50 3, f100 0.5, saved 2. by_load: enough (>= 1.0) 1.0 and 1.4 -> 0.5;
-    short (< 1.0) 0.6 and 0.9 -> 2.5; at_most_1 (<= 1.0) 0.6, 1.0, 0.9 -> 2."""
+    short (< 1.0) 0.6 and 0.9 -> 2.5; at_most_1 (<= 1.0) 0.6, 1.0, 0.9 -> 2; ge_half (>= 0.5,
+    S47 Task 18) all four -> 1.5."""
     rows = [
         _s47_row("a:f50:full_time", fill=0.5, work_share=0.6, empty_days=3),
         _s47_row("a:f100:full_time", work_share=1.0, empty_days=1),
@@ -1204,11 +1207,12 @@ def test_summary_groups_by_fill_and_by_load_without_moed_b() -> None:
         "f100": 0.5,
         "saved": 2.0,
     }
-    assert list(planner["by_load"]) == ["enough", "short", "at_most_1"]
+    assert list(planner["by_load"]) == ["enough", "short", "at_most_1", "ge_half"]
     assert {k: v["empty_days"] for k, v in planner["by_load"].items()} == {
         "enough": 0.5,
         "short": 2.5,
         "at_most_1": 2.0,
+        "ge_half": 1.5,
     }
     counts = summary["value_counts"]["planner"]
     assert counts["by_fill"]["f100"]["rows"] == 2
@@ -1372,8 +1376,11 @@ def test_the_s47_targets_follow_chapter_seven() -> None:
     assert goals[("s47_k12_days_util_ge90_share", "fill:f100")][1] == "higher_than_baseline"
     k14 = targets[("s47_k14_fallback_b", "load:at_most_1")]
     assert (k14["target"], k14["role"], k14["value"]) == ("le_0.05", "hard", 0.0)
-    assert targets[("s47_k14_fallback_b", "fill:f100")]["value"] == 1.0
-    assert goals[("s47_k14_fallback_a", "profile:full_time")][1] == "le_0.01"
+    # K14 per fill and profile is judged on the at_most_1 boards of the group (S47 Task 18):
+    # the f100 board has work_share 1.2, so f100 has no K14 group; f50 has its 0.5 board.
+    assert ("s47_k14_fallback_b", "k14_fill:f100") not in targets
+    assert targets[("s47_k14_fallback_b", "k14_fill:f50")]["value"] == 0.0
+    assert goals[("s47_k14_fallback_a", "k14_profile:full_time")][1] == "le_0.01"
     assert goals[("s47_days_filled_share", "load:enough")][2] == "reported"
     assert goals[("s48_coverage_typical", "behavior:typical")][2] == "reported"
 
@@ -1416,3 +1423,103 @@ def test_compare_reads_the_baselines_rows_for_by_fill(tmp_path: Path) -> None:
     # No rows file: from by_case.
     alone = bank_eval.baseline_with_by_fill(base, tmp_path / "other.json")
     assert alone["by_fill_from"] == "by_case"
+
+
+# --- S47 Task 18: K14 on at_most_1 within each group, single-exam boards, work_share >= 0.5 --
+
+
+def test_k14_is_judged_on_at_most_1_within_each_profile_and_fill() -> None:
+    """Rows (work_share, fallback_a): full_time f100 (0.8, 1), full_time f100 (1.3, 0: not
+    at_most_1), full_time f50 (0.5, 0), marathon f100 with 3 exams (0.9, 0), and a moed_b
+    board (0.3, 1) that no K14 group holds. On the whole full_time profile fallback_a would
+    be 1/3; on at_most_1 within it, 1/2. f100: 1/2 (0.8 and 0.9); f50: 0. Single-exam:
+    1/2; several exams: 0."""
+    rows = [
+        _s47_row("a:f100:full_time", work_share=0.8, exams=1, fallback_a=1, fallback_b=0),
+        _s47_row("b:f100:full_time", work_share=1.3, exams=1, fallback_a=0, fallback_b=0),
+        _s47_row("a:f50:full_time", fill=0.5, work_share=0.5, exams=1, fallback_a=0, fallback_b=0),
+        _s47_row(
+            "a:f100:marathon",
+            profile="marathon",
+            work_share=0.9,
+            exams=3,
+            fallback_a=0,
+            fallback_b=0,
+        ),
+        _s47_row(
+            "a:f100:moed_b",
+            profile="moed_b",
+            sitting="moed_b",
+            work_share=0.3,
+            exams=1,
+            fallback_a=1,
+            fallback_b=0,
+        ),
+    ]
+    summary = _s47_summary(rows)
+    k14 = summary["planner"]["k14"]
+    assert {k: v["fallback_a"] for k, v in k14["by_profile"].items()} == {
+        "full_time": 0.5,
+        "marathon": 0.0,
+    }
+    assert {k: v["fallback_a"] for k, v in k14["by_fill"].items()} == {"f50": 0.0, "f100": 0.5}
+    assert {k: v["fallback_a"] for k, v in k14["by_exams"].items()} == {
+        "single": 0.5,
+        "multi": 0.0,
+    }
+    counts = summary["value_counts"]["planner"]["k14"]
+    assert counts["by_profile"]["full_time"]["rows"] == 2
+    assert counts["by_exams"]["single"]["rows"] == 2
+
+    targets = _targets_of(summary)
+    hard = targets[("s47_k14_fallback_a", "k14_profile:full_time")]
+    assert (hard["target"], hard["role"], hard["value"]) == ("le_0.01", "hard", 0.5)
+    assert targets[("s47_k14_fallback_a", "k14_fill:f100")]["value"] == 0.5
+    assert targets[("s47_k14_fallback_b", "k14_fill:f50")]["target"] == "le_0.05"
+    assert ("s47_k14_fallback_a", "profile:full_time") not in targets
+    assert ("s47_k14_fallback_a", "fill:f100") not in targets
+    assert ("s47_k14_fallback_a", "load:at_most_1") in targets
+    single = targets[("s47_k14_fallback_a_single_exam", "k14_exams:single")]
+    assert (single["role"], single["value"]) == ("reported", 0.5)
+    assert targets[("s47_k14_fallback_a_multi_exam", "k14_exams:multi")]["value"] == 0.0
+    assert ("s47_k14_fallback_b_single_exam", "k14_exams:single") in targets
+
+    report.check_codes_only(summary)
+    text = report.render_markdown(summary)
+    assert "## Planner track K14" in text
+    line = next(
+        line
+        for line in text.splitlines()
+        if line.startswith("| s47_k14_fallback_a ") and "k14_profile:full_time" in line
+    )
+    assert line.rstrip().endswith("| not met |")
+
+
+def test_empty_days_are_reported_on_boards_with_half_the_work() -> None:
+    """by_load gains ge_half (work_share >= 0.5, Moed B left out): 0.5 and 1.2 count, 0.4
+    and the moed_b board do not. Its empty_days target is reported, eq_0."""
+    rows = [
+        _s47_row("a:f50:full_time", fill=0.5, work_share=0.4, empty_days=4),
+        _s47_row("b:f50:full_time", fill=0.5, work_share=0.5, empty_days=2),
+        _s47_row("a:f100:full_time", work_share=1.2, empty_days=0),
+        _s47_row("a:f100:moed_b", profile="moed_b", sitting="moed_b", work_share=0.6, empty_days=9),
+    ]
+    summary = _s47_summary(rows)
+    assert summary["planner"]["by_load"]["ge_half"]["empty_days"] == 1.0
+    assert summary["value_counts"]["planner"]["by_load"]["ge_half"]["rows"] == 2
+    target = _targets_of(summary)[("s47_empty_days_half_work", "load:ge_half")]
+    assert (target["metric"], target["target"], target["role"], target["value"]) == (
+        "empty_days",
+        "eq_0",
+        "reported",
+        1.0,
+    )
+
+
+def test_the_row_carries_the_number_of_exams() -> None:
+    cases = [c for c in load_cases() if c.id.startswith("s03")]
+    profiles = [p for p in load_profiles() if p.id in ("full_time", "marathon")]
+    rows = report.run_planner_track(build_boards(cases, (), profiles, fills=(1.0,)))
+    exams = {str(row["profile_id"]): row["exams"] for row in rows}
+    assert exams["full_time"] == 1
+    assert isinstance(exams["marathon"], int) and exams["marathon"] > 1

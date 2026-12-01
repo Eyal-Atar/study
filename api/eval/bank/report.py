@@ -16,9 +16,11 @@ regressions. Rules that hold for everything written here:
 - The same input gives the same summary, except the time fields (``generated_at``, ``timing``).
 
 Since S47 the planner track is also grouped by fill (``by_fill``: f50, f100, saved) and by load
-(``by_load``: enough, ``work_share`` >= 1.0; short, < 1.0; at_most_1, <= 1.0), both without the
-Moed B boards; the targets follow chapter 7 of the S47 plan, each with a role: ``hard`` (K2-K14)
-or ``reported``.
+(``by_load``: enough, ``work_share`` >= 1.0; short, < 1.0; at_most_1, <= 1.0; ge_half, >= 0.5),
+both without the Moed B boards; the targets follow chapter 7 of the S47 plan, each with a role:
+``hard`` (K2-K14) or ``reported``. K14 is judged on the at_most_1 boards of each profile and
+each fill group (``k14``: ``by_profile``, ``by_fill``), and reported apart for the boards with
+one exam and with several (``k14.by_exams``: single, multi).
 """
 
 import copy
@@ -215,17 +217,19 @@ ALWAYS_COUNTED: Final = frozenset({"between_util", "between_next_share"})
 # The groups of the planner track by fill and by load (S47), in this order. Moed B boards are
 # in neither: the product's builder fills them far below their budget and adds no rounds.
 FILL_GROUPS: Final = ("f50", "f100", "saved")
-LOAD_GROUPS: Final = ("enough", "short", "at_most_1")
+LOAD_GROUPS: Final = ("enough", "short", "at_most_1", "ge_half")
 MOED_B_SITTING: Final = "moed_b"
+# K14's groups: the at_most_1 boards of each profile and fill group, and by number of exams.
+EXAM_GROUPS: Final = ("single", "multi")
 
 
 @dataclass(frozen=True, slots=True)
 class Target:
-    """One target. scope: "overall", "behavior:<id>", "profile:<id>", "fill:<group>" or
-    "load:<group>"; "profile:*" and "fill:*" stand for every group the summary has, but
-    those in ``skip``. role: "hard" (K2-K14 of chapter 7 of the S47 plan) or "reported".
-    base_metric: the baseline metric a relative target compares with, when it is not its
-    own (K8)."""
+    """One target. scope: "overall", "behavior:<id>", "profile:<id>", "fill:<group>",
+    "load:<group>", or K14's "k14_profile:<id>", "k14_fill:<group>" and "k14_exams:<group>";
+    a scope ending in ":*" stands for every group the summary has, but those in ``skip``.
+    role: "hard" (K2-K14 of chapter 7 of the S47 plan) or "reported". base_metric: the
+    baseline metric a relative target compares with, when it is not its own (K8)."""
 
     id: str
     metric: str
@@ -298,14 +302,25 @@ TARGETS: Final = (
     Target(
         "s47_k12_days_util_ge90_share", "days_util_ge90_share", "fill:f100", "higher_than_baseline"
     ),
+    # K14 on the work_share <= 1.0 boards: all of them, and those of each fill and profile.
     Target("s47_k14_fallback_a", "fallback_a", "load:at_most_1", "le_0.01"),
-    Target("s47_k14_fallback_a", "fallback_a", "fill:*", "le_0.01"),
-    Target("s47_k14_fallback_a", "fallback_a", "profile:*", "le_0.01"),
+    Target("s47_k14_fallback_a", "fallback_a", "k14_fill:*", "le_0.01"),
+    Target("s47_k14_fallback_a", "fallback_a", "k14_profile:*", "le_0.01"),
     Target("s47_k14_fallback_b", "fallback_b", "load:at_most_1", "le_0.05"),
-    Target("s47_k14_fallback_b", "fallback_b", "fill:*", "le_0.05"),
-    Target("s47_k14_fallback_b", "fallback_b", "profile:*", "le_0.05"),
+    Target("s47_k14_fallback_b", "fallback_b", "k14_fill:*", "le_0.05"),
+    Target("s47_k14_fallback_b", "fallback_b", "k14_profile:*", "le_0.05"),
+    # Boards with one exam, and with several, reported apart (chapter 7, K14).
+    Target(
+        "s47_k14_fallback_a_single_exam", "fallback_a", "k14_exams:single", "le_0.01", "reported"
+    ),
+    Target("s47_k14_fallback_a_multi_exam", "fallback_a", "k14_exams:multi", "le_0.01", "reported"),
+    Target(
+        "s47_k14_fallback_b_single_exam", "fallback_b", "k14_exams:single", "le_0.05", "reported"
+    ),
+    Target("s47_k14_fallback_b_multi_exam", "fallback_b", "k14_exams:multi", "le_0.05", "reported"),
     # Reported (chapter 7)
     Target("s47_days_filled_share", "days_filled_share", "load:enough", "eq_1", "reported"),
+    Target("s47_empty_days_half_work", "empty_days", "load:ge_half", "eq_0", "reported"),
     Target(
         "s47_topics_met_twice_share",
         "topics_met_twice_share",
@@ -410,6 +425,7 @@ def run_planner_track(boards: Sequence[Board]) -> list[dict[str, Value | str]]:
             "source": board.source,
             "fill": board.fill,
             "sitting": board.sitting,
+            "exams": len(board.exams),
         }
         row.update(schedule_metrics(board, result))
         row.update(s47_metrics(board, result))
@@ -564,15 +580,42 @@ def fill_group(row: Mapping[str, Any]) -> str | None:
 
 
 def load_groups(row: Mapping[str, Any]) -> list[str]:
-    """The row's groups of LOAD_GROUPS by work_share: enough (>= 1.0) or short (< 1.0), and
-    at_most_1 (<= 1.0). None for a Moed B board or a row with no work_share."""
+    """The row's groups of LOAD_GROUPS by work_share: enough (>= 1.0) or short (< 1.0),
+    at_most_1 (<= 1.0) and ge_half (>= 0.5). None for a Moed B board or a row with no
+    work_share."""
     share = row.get("work_share")
     if row.get("sitting") == MOED_B_SITTING or not isinstance(share, int | float):
         return []
     groups = ["enough" if share >= 1.0 else "short"]
     if share <= 1.0:
         groups.append("at_most_1")
+    if share >= 0.5:
+        groups.append("ge_half")
     return groups
+
+
+def exam_group(row: Mapping[str, Any]) -> str | None:
+    """The row's group of EXAM_GROUPS by its number of exams (None when it has none)."""
+    exams = row.get("exams")
+    if not isinstance(exams, int) or exams < 1:
+        return None
+    return "single" if exams == 1 else "multi"
+
+
+def _k14_groups(rows: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """K14's groups: the at_most_1 rows of each profile, fill group and number of exams."""
+    capped = [row for row in rows if "at_most_1" in load_groups(row)]
+    profiles = sorted({str(row["profile_id"]) for row in capped})
+    section: dict[str, Any] = {}
+    counts: dict[str, Any] = {}
+    section["by_profile"], counts["by_profile"] = _grouped(
+        capped, profiles, lambda row: [str(row["profile_id"])]
+    )
+    section["by_fill"], counts["by_fill"] = _fill_groups(capped)
+    section["by_exams"], counts["by_exams"] = _grouped(
+        capped, EXAM_GROUPS, lambda row: [] if exam_group(row) is None else [str(exam_group(row))]
+    )
+    return section, counts
 
 
 def _grouped(
@@ -616,6 +659,7 @@ def _planner_section(
             section[name][key], counts[name][key] = _aggregate(group, ROW_METRIC_IDS, _row_value)
     section["by_fill"], counts["by_fill"] = _fill_groups(rows)
     section["by_load"], counts["by_load"] = _grouped(rows, LOAD_GROUPS, load_groups)
+    section["k14"], counts["k14"] = _k14_groups(rows)
     return section, counts
 
 
@@ -669,6 +713,9 @@ _SCOPE_SECTIONS: Final = {
     "profile": ("planner", "by_profile"),
     "fill": ("planner", "by_fill"),
     "load": ("planner", "by_load"),
+    "k14_profile": ("planner", "k14", "by_profile"),
+    "k14_fill": ("planner", "k14", "by_fill"),
+    "k14_exams": ("planner", "k14", "by_exams"),
 }
 
 
@@ -1287,6 +1334,14 @@ def render_markdown(
         summary, baseline, _section_groups(summary, "by_load"), ROW_METRIC_IDS, "load"
     )
 
+    lines += [
+        "",
+        "## Planner track K14 (work_share <= 1.0 boards by profile, fill and exams; Moed B "
+        "boards left out)",
+        "",
+    ]
+    lines += _group_table(summary, baseline, _k14_table_groups(summary), K14_METRICS, "group")
+
     lines += ["", "## Planner track by profile", ""]
     profile_groups = [(p, ("planner", "by_profile", p)) for p in planner.get("by_profile", {})]
     lines += _group_table(summary, baseline, profile_groups, ROW_METRIC_IDS, "profile")
@@ -1326,6 +1381,18 @@ def render_markdown(
         lines += ["", "## Regressions", ""]
         lines += _regressions(summary, baseline)
     return "\n".join(lines) + "\n"
+
+
+K14_METRICS: Final = ("work_share", "fallback_a", "fallback_b")
+
+
+def _k14_table_groups(summary: Mapping[str, Any]) -> list[tuple[str, Sequence[str]]]:
+    k14 = summary.get("planner", {}).get("k14", {})
+    return [
+        (f"{kind}={key}", ("planner", "k14", section, key))
+        for kind, section in (("profile", "by_profile"), ("fill", "by_fill"), ("exams", "by_exams"))
+        for key in k14.get(section, {})
+    ]
 
 
 def _section_groups(summary: Mapping[str, Any], section: str) -> list[tuple[str, Sequence[str]]]:
