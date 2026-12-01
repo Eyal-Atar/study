@@ -6,7 +6,7 @@ import { codeText, unscheduledText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { UNDO_TIMEOUT_MS, useToast } from '../ui/useToast'
 import { useBlockActions } from './actions'
-import { boardKey, reviewKey, todayKey, useBoardUserId } from './api'
+import { boardKey, LEAD_GC_MS, reviewKey, todayKey, useBoardUserId } from './api'
 import { useOfferReplan } from './offerReplan'
 import { dateIn, dayLabel, formatTime, useProfileTimezone } from './time'
 import type { Block, RescheduleResult, Review, SkipResult, Today } from './types'
@@ -36,6 +36,8 @@ export function useReview(): UseQueryResult<Review, ApiError> {
     queryFn: ({ signal }) => api.get<Review>('/review', { signal }),
     enabled: userId !== null,
     refetchInterval: REFRESH_MS,
+    // Archi's sheet reads this answer from the cache after the calendar left the tree (LEAD_GC_MS).
+    gcTime: LEAD_GC_MS,
   })
 }
 

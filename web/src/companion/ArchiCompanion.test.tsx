@@ -358,6 +358,39 @@ describe('what he brings up first', () => {
     expect(cards()[0]).toHaveAccessibleName(en.review.title)
   })
 
+  // The calendar is the only screen that asks for the review. TanStack drops an answer no screen
+  // watches after gcTime (5 minutes by default), so without a long gcTime on that query the
+  // same-day rule would find nothing to trust once the student had left the calendar.
+  it('long after the calendar left the tree, the review it read is still his first word', async () => {
+    const { fake, queryClient, router } = open('/calendar')
+    fake.on('GET /review', twoPlanned())
+    await queryClient.invalidateQueries({ queryKey: reviewKey(USER) })
+    await waitFor(() => {
+      expect(queryClient.getQueryData(reviewKey(USER))).toEqual(twoPlanned())
+    })
+
+    // The timers are faked only from here to the end of the wait: the query arms its removal with
+    // setTimeout as its last observer leaves, and the library's own waits need the real one.
+    const at = new Date(2026, 10, 24, 11, 25)
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(at)
+    await act(async () => {
+      await router.navigate('/exams')
+    })
+    expect(queryClient.getQueryCache().find({ queryKey: reviewKey(USER) })?.getObserversCount()).toBe(0)
+    // Twenty minutes with no screen watching the review: four times the default gcTime.
+    act(() => {
+      vi.advanceTimersByTime(20 * 60_000)
+    })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(at.getTime() + 20 * 60_000))
+
+    const user = userEvent.setup()
+    await press(user)
+    expect(sheet()).toHaveAccessibleName(en.review.lead(2))
+    expect(cards()[0]).toHaveAccessibleName(en.review.title)
+  })
+
   it('the same answer from yesterday is not trusted: he asks how to help', async () => {
     const { user, queryClient } = open('/exams')
     await anchor()

@@ -31,6 +31,13 @@ export function reviewKey(userId: string | null) {
 // screen asks again every minute, and when the window regains focus (TanStack's default).
 const REFRESH_MS = 60_000
 
+// How long the review and the plan without a range stay in the cache after the last screen that
+// watched them left. Archi's sheet reads them from the cache on any screen (companion/lead.ts) and
+// trusts them for the day they were read on; only the calendar asks for them, and TanStack's default
+// (5 minutes) would drop them soon after the student left it, so he would ask "How can I help?"
+// while a review waits. A day covers that rule; the key, the request and the staleness are as before.
+export const LEAD_GC_MS = 24 * 60 * 60_000
+
 export function useBoardUserId(): string | null {
   const auth = useAuth()
   // Offline: the snapshot owner, so the restored cache keys match.
@@ -75,6 +82,8 @@ export function usePlan(
     },
     enabled: enabled && userId !== null,
     refetchInterval: REFRESH_MS,
+    // The plan without a range is the one Archi's sheet reads (LEAD_GC_MS).
+    ...(from === undefined && to === undefined && saved && enabled ? { gcTime: LEAD_GC_MS } : {}),
     ...(keepPrevious ? { placeholderData: keepPreviousData } : {}),
   })
 }

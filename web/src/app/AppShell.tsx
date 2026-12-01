@@ -3,6 +3,7 @@ import { useRef, useState, type MouseEvent } from 'react'
 import { NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { useCelebrationInbox } from '../celebrate/inbox'
 import { ArchiCompanion } from '../companion/ArchiCompanion'
+import { hasAnchor } from '../companion/screenOf'
 import { useArchiShownInContent } from '../companion/contentArchi'
 import { useBloomListener } from '../garden/bloomPlay'
 import { en } from '../i18n/en'
@@ -71,7 +72,8 @@ function destinationClass({ isActive }: { isActive: boolean }) {
 // Archi stands in the corner of every screen that has the bar (S40, ArchiCompanion): one press opens
 // his sheet.
 export function AppShell() {
-  const onboarding = useLocation().pathname.startsWith('/onboarding')
+  const { pathname } = useLocation()
+  const onboarding = pathname.startsWith('/onboarding')
   const main = useRef<HTMLElement>(null)
   // The place for ShellToolbar: a state and not a ref, so the screens render again once it exists.
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
@@ -203,8 +205,9 @@ export function AppShell() {
               <Outlet />
             </main>
             {/* Lifted above Archi's anchor on the screens that have it (S40), and not while a screen
-                draws him in its content and the anchor stays away (S58). */}
-            <ToastRegion lifted={!onboarding && !bare && !archiInContent} />
+                draws him in its content and the anchor stays away (S58), nor on a screen of the shell
+                that has no anchor (S29: deleting the account, hasAnchor). */}
+            <ToastRegion lifted={!onboarding && !bare && !archiInContent && hasAnchor(pathname)} />
             {/* S38: one live region for the life of the shell, on every screen, the bare one too. */}
             <OfflineAnnouncer />
             {/* S56 Task 11: sends the Done presses kept offline once the connection is back. */}

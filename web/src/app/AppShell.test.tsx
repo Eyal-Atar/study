@@ -387,6 +387,21 @@ describe('Archi’s anchor (S40)', () => {
     expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]')
   })
 
+  // S29: the screen that deletes the account has no anchor (companion/screenOf.ts), so nothing to stand above.
+  it('on the screen that deletes the account, without him, the toasts stay where they were', async () => {
+    open('/settings/delete-account')
+    await screen.findByRole('heading', { level: 1, name: en.settings.deleteAccount.title })
+    await shellMounted()
+    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
+    act(() => {
+      toasts.api?.show({ text: 'Saved' })
+    })
+
+    const region = screen.getByRole('region', { name: en.common.notifications })
+    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
+    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]')
+  })
+
   it('in the onboarding, without him, the toasts stay where they were', async () => {
     renderRoute('/onboarding/exams', { auth: createFakeAuth(fakeSession()), api: onboardingApi() })
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
