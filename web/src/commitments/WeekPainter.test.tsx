@@ -263,4 +263,9 @@ describe('WeekPainter', () => {
     fireEvent.pointerUp(document, { pointerId: 1 })
     expect(onChange).toHaveBeenCalledTimes(1)
   })
+
+  it('marks each cell as the documented touch-target exception of design-language section 12 (S58)', () => {
+    render(<Harness />)
+    expect(cell(0, 10)).toHaveAttribute('data-touch-exception', 'week-painter-cell')
+  })
 })

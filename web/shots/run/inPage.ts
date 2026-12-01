@@ -15,6 +15,9 @@ export interface TargetFact extends Size {
   // A link inside a sentence (WCAG 2.5.8 exception).
   inline: boolean
   disabled: boolean
+  // A touch-target exception of design-language section 12: data-touch-exception on the element, or the
+  // name given to a library's hidden element recognised by its structure (null otherwise).
+  exception: string | null
 }
 
 export interface TextFact {
@@ -110,6 +113,15 @@ export function collectPageFacts(): PageFacts {
   }
 
   // ---- touch targets
+  // Inside a visually hidden wrapper (React Aria's VisuallyHidden sets clip-path on it): the element or one of its two parents.
+  const clippedBox = (el: Element): boolean => {
+    let node: Element | null = el
+    for (let i = 0; i < 3 && node !== null; i++, node = node.parentElement) {
+      const cs = getComputedStyle(node)
+      if (cs.clipPath !== 'none') return true
+    }
+    return false
+  }
   const TARGETS =
     'a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemradio], [role=checkbox], [role=radio], [role=switch], [role=option], [role=slider], [role=spinbutton], input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex="-1"])'
   const targets: TargetFact[] = []
@@ -134,6 +146,11 @@ export function collectPageFacts(): PageFacts {
       }
     }
     const parent = el.parentElement
+    // React Aria's hidden elements cannot carry a mark, so they are recognised by their structure: the
+    // native input of a radio or checkbox inside a clipped wrapper, and a dialog's 1x1 Dismiss button.
+    let exception = el.getAttribute('data-touch-exception')
+    if (exception === null && el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox') && clippedBox(el)) exception = 'hidden-input'
+    if (exception === null && el.tagName === 'BUTTON' && el.getAttribute('aria-label') === 'Dismiss' && r.width <= 1 && r.height <= 1) exception = 'dialog-dismiss'
     const inline = el.tagName === 'A' && parent !== null && ownText(parent) !== ''
     const text = el.textContent.replace(/\s+/g, ' ').trim().slice(0, 30)
     targets.push({
@@ -144,6 +161,7 @@ export function collectPageFacts(): PageFacts {
       label,
       inline,
       disabled: el.matches(':disabled') || el.closest('[aria-disabled="true"]') !== null,
+      exception,
     })
   }
 

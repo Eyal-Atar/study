@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TargetFact, TextFact } from './inPage.ts'
-import { consoleVerdict, documentedExceptions, offScaleText, overflowOf, smallTargets } from './checks.ts'
+import { consoleVerdict, DOCUMENTED_TARGETS, documentedExceptions, offScaleText, overflowOf, smallTargets } from './checks.ts'
 
 const target = (over: Partial<TargetFact>): TargetFact => ({
   desc: 'button.x "Go"',
@@ -10,6 +10,7 @@ const target = (over: Partial<TargetFact>): TargetFact => ({
   label: null,
   inline: false,
   disabled: false,
+  exception: null,
   ...over,
 })
 const text = (size: number, family = 'Rubik', weight = 400): TextFact => ({ desc: `p "t${String(size)}"`, size, family, weight, exception: null })
@@ -118,5 +119,27 @@ describe('documented exceptions (S58)', () => {
     const unknown: TextFact = { ...text(44, 'Rubik', 600), exception: 'banner' }
     expect(offScaleText([unknown]).map((r) => r.size)).toEqual([44])
     expect(documentedExceptions([unknown])).toEqual([])
+  })
+})
+
+describe('documented touch targets (S58)', () => {
+  it('skips a small target marked with a documented name and lists it apart, with the name', () => {
+    const result = smallTargets([target({ desc: 'span "dd"', w: 24, h: 24, exception: 'date-segment' })])
+    expect(result.small).toEqual([])
+    expect(result.documented).toEqual([{ desc: 'span "dd"', w: 24, h: 24, disabled: false, name: 'date-segment' }])
+  })
+
+  it('a small target marked with an unknown name is still small, and not documented', () => {
+    const result = smallTargets([target({ w: 24, h: 24, exception: 'banner' })])
+    expect(result.small).toHaveLength(1)
+    expect(result.documented).toEqual([])
+  })
+
+  it('a marked target of 44px is neither small nor documented', () => {
+    expect(smallTargets([target({ exception: 'date-segment' })]).documented).toEqual([])
+  })
+
+  it('names every exception of the touch-target table in design-language section 12', () => {
+    expect(Object.keys(DOCUMENTED_TARGETS).sort()).toEqual(['block-check-reach', 'date-segment', 'dialog-dismiss', 'hidden-input', 'short-block', 'week-painter-cell'])
   })
 })

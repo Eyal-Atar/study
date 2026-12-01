@@ -324,4 +324,24 @@ describe('CalendarBlock', () => {
       expect(el.querySelector('[data-check]')).toBeDisabled()
     })
   })
+
+  describe('documented touch-target exceptions of design-language section 12 (S58)', () => {
+    it('a block lower than 44px is marked short-block', () => {
+      expect(setup(makeBlock(), { height: 33 }).el).toHaveAttribute('data-touch-exception', 'short-block')
+    })
+
+    it('a 44px block is not marked', () => {
+      expect(setup(makeBlock(), { height: 44 }).el).not.toHaveAttribute('data-touch-exception')
+    })
+
+    it('the check of a short block between neighbours, lower than 44px, is marked block-check-reach', () => {
+      const { el } = setup(makeBlock(), { height: 21, reach: { up: 1.5, down: 1.5 } })
+      expect(el.querySelector('[data-check]')).toHaveAttribute('data-touch-exception', 'block-check-reach')
+    })
+
+    it('the check of a short block with room to reach 44px is not marked', () => {
+      const { el } = setup(makeBlock(), { height: 21, reach: { up: 1.5, down: 100 } })
+      expect(el.querySelector('[data-check]')).not.toHaveAttribute('data-touch-exception')
+    })
+  })
 })

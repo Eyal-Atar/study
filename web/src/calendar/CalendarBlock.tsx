@@ -131,6 +131,10 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
   // A short block's check is placed from the outer edges, past the 1px borders, as far as `reach` lets it.
   const past = checkReach(height, reach)
   const checkTop = checkFits ? 0 : -(1 + past.up)
+  // Documented exceptions to the 44px target (design-language section 12): the body of a block lower
+  // than 44px (its actions are in its sheet and on the keyboard), and a check its neighbours keep under 44px.
+  const shortBody = height < CHECK_PX
+  const checkShort = !checkFits && height + past.up + past.down < CHECK_PX
   const checkVars = {
     '--check-square': `${String(squareTop(look, height - BORDERS, checkTop, compact, showMeta))}px`,
     ...(checkFits ? {} : { '--check-top': `${String(checkTop)}px`, '--check-bottom': `${String(-(1 + past.down))}px` }),
@@ -173,6 +177,7 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
       aria-label={en.calendar.grid.blockLabel(name, range, block.exam_name, en.board.kinds[block.task_kind], state, block.pinned)}
       aria-describedby={GRID_INSTRUCTIONS_ID}
       data-block-id={block.id}
+      {...(shortBody ? { 'data-touch-exception': 'short-block' } : {})}
       {...(lifted ? { 'data-lifted': '' } : {})}
       {...gestures}
       onClick={open}
@@ -215,6 +220,7 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
             aria-label={done ? en.board.uncompleteLabel(name) : en.board.completeLabel(name)}
             isDisabled={readOnly || actions.pending(block.id)}
             dataId={block.id}
+            touchException={checkShort ? 'block-check-reach' : undefined}
             className={cx(
               'absolute end-0 z-[2] [&>span]:ms-auto [&>span]:mt-(--check-square) [&>span]:self-start',
               checkFits ? 'inset-y-0' : 'top-(--check-top) bottom-(--check-bottom)',

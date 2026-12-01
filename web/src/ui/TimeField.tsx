@@ -109,7 +109,7 @@ export function TimeField({ label, value, onChange, description, errorMessage, i
       />
       <Label className={FIELD_LABEL_CLASS}>{label}</Label>
       <DateInput dir="ltr" className={INPUT_CLASS}>
-        {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} />}
+        {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} data-touch-exception="date-segment" />}
       </DateInput>
       {description === undefined ? null : (
         <Text slot="description" className={FIELD_DESCRIPTION_CLASS}>

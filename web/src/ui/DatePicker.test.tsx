@@ -250,4 +250,9 @@ describe('DatePicker', () => {
     await user.click(button)
     expect(await screen.findByRole('grid')).toBeInTheDocument()
   })
+
+  it('marks each segment as the documented touch-target exception of design-language section 12 (S58)', () => {
+    const { group } = setup()
+    for (const segment of within(group).getAllByRole('spinbutton')) expect(segment).toHaveAttribute('data-touch-exception', 'date-segment')
+  })
 })

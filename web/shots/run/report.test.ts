@@ -15,6 +15,7 @@ const row = (over: Partial<ShotRow> = {}): ShotRow => ({
   overflow: { scroll: false, px: 0, elements: [] },
   smallTargets: [],
   inlineLinks: [],
+  documentedTargets: [],
   offScale: [],
   documented: [],
   contrast: { checked: 10, ok: 10, fail: [], ariaHidden: 0, ariaHiddenLow: [], disabled: 0, disabledLow: [], min: 7 },
@@ -84,5 +85,22 @@ describe('formatReport, documented sizes (S58)', () => {
     expect(report).toContain('| 0 | 1 | 0 |')
     expect(report).toContain('- documented size: 44px timer, 1 elements: span "65"')
     expect(exitCode([marked], { strict: true })).toBe(0)
+  })
+})
+
+describe('formatReport, documented targets (S58)', () => {
+  const meta = { date: 'd', commit: 'c', theme: 'both', viewport: 'both', filter: '' }
+  const marked = () => row({ documentedTargets: [{ desc: 'span "dd"', w: 24, h: 24, disabled: false, name: 'date-segment' }, { desc: 'span "mm"', w: 24, h: 24, disabled: false, name: 'date-segment' }, { desc: 'input', w: 13, h: 13, disabled: false, name: 'hidden-input' }] })
+
+  it('has a documented targets column, a summary line and one detail line per name', () => {
+    const report = formatReport([marked()], meta)
+    expect(report).toContain('| small targets | documented targets | off-scale sizes |')
+    expect(report).toContain('Documented targets: 3')
+    expect(report).toContain('| 0 | 3 | 0 |')
+    expect(report).toContain('- documented targets: date-segment 2, hidden-input 1')
+  })
+
+  it('does not fail a strict run', () => {
+    expect(exitCode([marked()], { strict: true })).toBe(0)
   })
 })

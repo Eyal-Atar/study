@@ -231,4 +231,10 @@ describe('TimeField', () => {
 
     expect(hour).toHaveFocus()
   })
+
+  it('marks each segment as the documented touch-target exception of design-language section 12 (S58)', () => {
+    const { hour, minute } = setup({ initial: '08:30' })
+    expect(hour).toHaveAttribute('data-touch-exception', 'date-segment')
+    expect(minute).toHaveAttribute('data-touch-exception', 'date-segment')
+  })
 })

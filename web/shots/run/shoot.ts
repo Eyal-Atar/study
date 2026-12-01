@@ -164,6 +164,7 @@ const blankRow = (job: Job, files: string[]): ShotRow => ({
   overflow: { scroll: false, px: 0, elements: [] },
   smallTargets: [],
   inlineLinks: [],
+  documentedTargets: [],
   offScale: [],
   documented: [],
   contrast: { checked: 0, ok: 0, fail: [], ariaHidden: 0, ariaHiddenLow: [], disabled: 0, disabledLow: [], min: 0 },
@@ -242,6 +243,7 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
       overflow: overflowOf(pageFacts),
       smallTargets: targets.small,
       inlineLinks: targets.inline,
+      documentedTargets: targets.documented,
       offScale: offScaleText(pageFacts.texts),
       documented: documentedExceptions(pageFacts.texts),
       contrast: pageFacts.contrast,
@@ -288,6 +290,7 @@ function summary(rows: readonly ShotRow[]): string {
     `console errors ${String(count((r) => r.consoleErrors.length))}`,
     `horizontal scroll ${String(rows.filter((r) => r.overflow.scroll).length)}`,
     `small targets ${String(count((r) => r.smallTargets.filter((t) => !t.disabled).length))}`,
+    `documented targets ${String(count((r) => r.documentedTargets.length))}`,
     `off-scale sizes ${String(count((r) => r.offScale.length))}`,
     `contrast fails ${String(count((r) => r.contrast.fail.length))}`,
   ].join(', ')

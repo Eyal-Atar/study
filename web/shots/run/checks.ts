@@ -6,6 +6,11 @@ export interface SmallTarget extends Size {
   disabled: boolean
 }
 
+// A small target the design language documents (section 12, touch-target exceptions): the name it carries.
+export interface DocumentedTarget extends SmallTarget {
+  name: string
+}
+
 export interface OffScaleSize {
   size: number
   count: number
@@ -20,10 +25,26 @@ export interface Overflow {
   elements: string[]
 }
 
+// The touch-target exceptions of design-language section 12, by the name an element carries in
+// data-touch-exception (or that collectPageFacts gives a library's hidden element it recognises). Each line
+// mirrors a row of that table; a name not listed here counts as a small target.
+export const DOCUMENTED_TARGETS: Record<string, string> = {
+  'week-painter-cell': 'commitments/WeekPainter.tsx: a cell on a phone narrower than 390',
+  'block-check-reach': 'calendar/CalendarBlock.tsx: the Done of a short block between two neighbours',
+  'short-block': 'calendar/CalendarBlock.tsx: the body of a block shorter than 44px',
+  'date-segment': 'ui/DatePicker.tsx, ui/TimeField.tsx: a date or time segment; the field is 44px',
+  'hidden-input': 'React Aria: the hidden input under a radio or checkbox card',
+  'dialog-dismiss': 'React Aria: the hidden 1x1 Dismiss button of a dialog',
+}
+
 // The effective size is the largest of the element, its absolute pseudo-elements and its label, on each axis.
-export function smallTargets(targets: readonly TargetFact[], min = 44): { small: SmallTarget[]; inline: SmallTarget[] } {
+export function smallTargets(
+  targets: readonly TargetFact[],
+  min = 44,
+): { small: SmallTarget[]; inline: SmallTarget[]; documented: DocumentedTarget[] } {
   const small: SmallTarget[] = []
   const inline: SmallTarget[] = []
+  const documented: DocumentedTarget[] = []
   for (const t of targets) {
     const parts: Size[] = [t, ...t.pseudo, ...(t.label === null ? [] : [t.label])]
     const w = Math.max(...parts.map((p) => p.w))
@@ -32,9 +53,10 @@ export function smallTargets(targets: readonly TargetFact[], min = 44): { small:
     const entry = { desc: t.desc, w, h, disabled: t.disabled }
     // A link inside a sentence is a WCAG exception: listed apart, never small.
     if (t.inline) inline.push(entry)
+    else if (t.exception !== null && Object.hasOwn(DOCUMENTED_TARGETS, t.exception)) documented.push({ ...entry, name: t.exception })
     else small.push(entry)
   }
-  return { small, inline }
+  return { small, inline, documented }
 }
 
 const SCALE = [12, 14, 16, 20, 26]

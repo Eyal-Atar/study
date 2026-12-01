@@ -196,6 +196,8 @@ export function WeekPainter({ firstHour, lastHour, painted, saved, onChange }: W
                   <button
                     type="button"
                     data-cell={key}
+                    // Narrower than 44px on a phone narrower than 390: a documented exception (design-language 12).
+                    data-touch-exception="week-painter-cell"
                     data-column={column}
                     data-row={row}
                     tabIndex={isActive ? 0 : -1}

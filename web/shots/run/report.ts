@@ -1,6 +1,6 @@
 // The report of a run: report.md for people and report.json (the rows as they are) for machines.
 import type { ContrastScan } from './inPage.ts'
-import type { OffScaleSize, Overflow, SmallTarget } from './checks.ts'
+import type { DocumentedTarget, OffScaleSize, Overflow, SmallTarget } from './checks.ts'
 
 export interface ShotRow {
   scene: string
@@ -19,6 +19,8 @@ export interface ShotRow {
   overflow: Overflow
   smallTargets: SmallTarget[]
   inlineLinks: SmallTarget[]
+  // Small targets marked as a touch-target exception of design-language section 12: never a failure.
+  documentedTargets: DocumentedTarget[]
   offScale: OffScaleSize[]
   // Sizes marked data-scale-exception: documented in design-language section 12, never a failure.
   documented: OffScaleSize[]
@@ -57,16 +59,17 @@ export function formatReport(rows: readonly ShotRow[], meta: ReportMeta): string
     `Console errors: ${String(sum((r) => r.consoleErrors.length))}`,
     `Shots with horizontal scroll: ${String(rows.filter((r) => r.overflow.scroll).length)}`,
     `Small targets (under 44px): ${String(sum(live))}`,
+    `Documented targets: ${String(sum((r) => r.documentedTargets.length))}`,
     `Off-scale text sizes: ${String(sum((r) => r.offScale.length))}`,
     `Documented sizes: ${String(sum((r) => r.documented.length))}`,
     `Text below the contrast threshold: ${String(sum((r) => r.contrast.fail.length))}`,
     '',
-    '| scene | viewport | theme | file | errors | warnings | overflow px | small targets | off-scale sizes | documented sizes | contrast fails |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| scene | viewport | theme | file | errors | warnings | overflow px | small targets | documented targets | off-scale sizes | documented sizes | contrast fails |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ]
   for (const r of rows) {
     lines.push(
-      `| ${cell(r.scene)} | ${String(r.width)} | ${r.theme} | ${cell(r.file)} | ${String(r.consoleErrors.length + (r.error === null ? 0 : 1))} | ${String(r.consoleWarnings.length)} | ${String(r.overflow.px)} | ${String(live(r))} | ${String(r.offScale.length)} | ${String(r.documented.length)} | ${String(r.contrast.fail.length)} |`,
+      `| ${cell(r.scene)} | ${String(r.width)} | ${r.theme} | ${cell(r.file)} | ${String(r.consoleErrors.length + (r.error === null ? 0 : 1))} | ${String(r.consoleWarnings.length)} | ${String(r.overflow.px)} | ${String(live(r))} | ${String(r.documentedTargets.length)} | ${String(r.offScale.length)} | ${String(r.documented.length)} | ${String(r.contrast.fail.length)} |`,
     )
   }
   for (const r of rows) {
@@ -78,6 +81,7 @@ export function formatReport(rows: readonly ShotRow[], meta: ReportMeta): string
       !r.overflow.scroll &&
       r.smallTargets.length === 0 &&
       r.inlineLinks.length === 0 &&
+      r.documentedTargets.length === 0 &&
       r.offScale.length === 0 &&
       r.documented.length === 0 &&
       r.contrast.fail.length === 0
@@ -90,6 +94,11 @@ export function formatReport(rows: readonly ShotRow[], meta: ReportMeta): string
     if (r.overflow.scroll) lines.push(`- horizontal scroll: ${String(r.overflow.px)}px${r.overflow.elements.length === 0 ? '' : `; ${r.overflow.elements.join('; ')}`}`)
     for (const t of r.smallTargets) lines.push(`- small target${t.disabled ? ' (disabled)' : ''}: ${t.desc} ${sizeOf(t)}`)
     for (const t of r.inlineLinks) lines.push(`- inline link, WCAG exception: ${t.desc} ${sizeOf(t)}`)
+    if (r.documentedTargets.length > 0) {
+      const byName = new Map<string, number>()
+      for (const t of r.documentedTargets) byName.set(t.name, (byName.get(t.name) ?? 0) + 1)
+      lines.push(`- documented targets: ${[...byName].map(([name, n]) => `${name} ${String(n)}`).join(', ')}`)
+    }
     for (const s of r.offScale) lines.push(`- off-scale size ${String(s.size)}px, ${String(s.count)} elements: ${s.examples.join('; ')}`)
     for (const s of r.documented) lines.push(`- documented size: ${String(s.size)}px${s.name === undefined ? '' : ` ${s.name}`}, ${String(s.count)} elements: ${s.examples.join('; ')}`)
     for (const c of r.contrast.fail) lines.push(`- contrast ${c.ratio.toFixed(2)} < ${String(c.need)}: "${c.text}" ${c.el} ${c.fg} on ${c.bg} ${c.size} ${c.note}`.trimEnd())

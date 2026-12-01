@@ -74,7 +74,7 @@ export function DatePicker({ label, description, errorMessage, ...props }: DateP
       <Label className={FIELD_LABEL_CLASS}>{label}</Label>
       <Group className={GROUP_CLASS}>
         <DateInput className="flex min-h-touch flex-1 cursor-text items-center ps-3">
-          {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} />}
+          {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} data-touch-exception="date-segment" />}
         </DateInput>
         <Button className={ICON_BUTTON_CLASS}>
           <CalendarIcon aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
