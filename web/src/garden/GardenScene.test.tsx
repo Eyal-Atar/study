@@ -5,7 +5,7 @@ import { isolate } from '../i18n/bidi'
 import { en } from '../i18n/en'
 import { examColor } from '../ui/examColor'
 import { GardenScene, PlantShape } from './GardenScene'
-import { SCENE_PX_AT_390, VIEWBOX_WIDTH } from './gardenShapes'
+import { SCENE_PX_AT_360, VIEWBOX_WIDTH } from './gardenShapes'
 import type { GardenModel, GardenPlant, GardenStone, Stage } from './model'
 
 // The garden scene of S33 (Task 5): the plant at the centre by stage, a plant per exam in its
@@ -191,10 +191,10 @@ describe('GardenScene', () => {
     }
   })
 
-  it('every hit area is at least 44px on a 390px phone, as drawn there (S58, P2)', () => {
+  it('every hit area is at least 44px on a 360px phone (and so 390), as drawn there (S58, P2)', () => {
     const { svg } = scene({ model: FULL, onSelect: vi.fn() })
 
-    const ratio = SCENE_PX_AT_390 / VIEWBOX_WIDTH
+    const ratio = SCENE_PX_AT_360 / VIEWBOX_WIDTH
     const hits = [...svg.querySelectorAll('[data-hit]')]
     expect(hits.length).toBeGreaterThan(0)
     for (const hit of hits) {

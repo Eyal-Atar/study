@@ -4,13 +4,14 @@ import type { Stage } from './model'
 // leaf, the pond and the raked lines of the sand. Its own file, like stoneShapes.ts, so parts.tsx
 // exports only components. Coordinates are from the base of the plant: up is negative y.
 
-// The scene is drawn on a 360-unit grid, scaled to the width of the page: on a 390px phone that is
-// 390 minus the two 18px gutters (S58, P2). A hit area of 44 units was only 43px there, so the
-// minimum is in units: the 44px target (`touch`) divided by that scale, rounded up. The drawing
-// does not change; only the invisible area around each thing grows.
+// The scene is drawn on a 360-unit grid, scaled to the width of the page: on the narrowest
+// supported phone (360px) that is 360 minus the two 18px gutters, 324px (S58, P2). A hit area of
+// 44 units was only 40px there, so the minimum is in units: the 44px target (`touch`) divided by
+// that scale, rounded up. A 390px phone gets more. The drawing does not change; only the
+// invisible area around each thing grows.
 export const VIEWBOX_WIDTH = 360
-export const SCENE_PX_AT_390 = 390 - 2 * 18
-export const HIT = Math.ceil((44 * VIEWBOX_WIDTH) / SCENE_PX_AT_390)
+export const SCENE_PX_AT_360 = 360 - 2 * 18
+export const HIT = Math.ceil((44 * VIEWBOX_WIDTH) / SCENE_PX_AT_360)
 
 // A small almond leaf, 6 units long, centred on its origin.
 export const LEAF = 'M-3 0c1.6-1.6 4.4-1.6 6 0-1.6 1.6-4.4 1.6-6 0Z'

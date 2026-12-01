@@ -20,7 +20,7 @@ export { PlantShape } from './parts'
   raked rings around its base; the exam plants in eight fixed places on both sides of it; the
   stones in a row in front; the streak flowers or buds in the front right corner.
 
-  With onSelect every item is a button of at least 44px on a 390px phone (HIT) with its short name; without it the
+  With onSelect every item is a button of at least 44px on a 360px phone (HIT) with its short name; without it the
   scene is a picture only (the before and after of the celebration sheet).
 */
 
@@ -252,7 +252,7 @@ export function GardenScene({ model, selected, onSelect, play, label, className 
       return {
         item: { kind: 'plant', id: plant.id },
         label: isolate(plant.name),
-        area: { kind: 'rect', x: -HIT / 2, y: -42, width: HIT, height: 46 },
+        area: { kind: 'rect', x: -HIT / 2, y: 4 - HIT, width: HIT, height: HIT },
         transform: `translate(${String(x)} ${String(BASE_Y)})`,
         data: { 'data-x': String(x) },
         art: <PlantShape growth={plant.growth} colorIndex={plant.colorIndex} />,
