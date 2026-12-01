@@ -78,6 +78,15 @@ describe('the progress board', () => {
     expect(fresh.querySelector('[data-archi-says]')).toBeNull()
   })
 
+  it('the level and the streak sit side by side at every width: two columns with no breakpoint (S58, P1)', async () => {
+    setup(makeProgress())
+    await screen.findByRole('heading', { level: 2, name: en.garden.days.title })
+    const row = section(t.level.title).parentElement
+    expect(row).toBe(section(t.streak.title).parentElement)
+    expect(row).toHaveClass('grid-cols-2')
+    expect(row?.className).not.toMatch(/md:/)
+  })
+
   it('the 14 leaves are a section after the two cards and before the badges', async () => {
     setup(makeProgress())
     const days = await screen.findByRole('heading', { level: 2, name: en.garden.days.title })

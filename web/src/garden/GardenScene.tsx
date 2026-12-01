@@ -5,7 +5,7 @@ import { cx } from '../ui/styles'
 import { StoneShape } from './BadgeStone'
 import './garden.css'
 import type { GardenItem, GardenModel } from './model'
-import { LEAF, POND, rakeLine, STAGE_ART } from './gardenShapes'
+import { HIT, LEAF, POND, rakeLine, STAGE_ART } from './gardenShapes'
 import { Leaf, PlantShape, StagePlant, StreakBranch, StreakBud, StreakFlower } from './parts'
 import { badgeName } from '../progress/badgeNames'
 
@@ -20,7 +20,7 @@ export { PlantShape } from './parts'
   raked rings around its base; the exam plants in eight fixed places on both sides of it; the
   stones in a row in front; the streak flowers or buds in the front right corner.
 
-  With onSelect every item is a button of at least 44 units with its short name; without it the
+  With onSelect every item is a button of at least 44px on a 390px phone (HIT) with its short name; without it the
   scene is a picture only (the before and after of the celebration sheet).
 */
 
@@ -44,7 +44,6 @@ const BASE_Y = 118
 const GROUND_Y = 112
 // The eight places of the exam plants, alternating left and right of the centre.
 const PLANT_X = [140, 220, 104, 256, 68, 292, 32, 328] as const
-const HIT = 44
 const RING_GAP = 7
 const MAX_STONES = 18
 const STONE_SCALE = 0.6

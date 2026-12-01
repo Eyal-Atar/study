@@ -5,6 +5,7 @@ import { isolate } from '../i18n/bidi'
 import { en } from '../i18n/en'
 import { examColor } from '../ui/examColor'
 import { GardenScene, PlantShape } from './GardenScene'
+import { SCENE_PX_AT_390, VIEWBOX_WIDTH } from './gardenShapes'
 import type { GardenModel, GardenPlant, GardenStone, Stage } from './model'
 
 // The garden scene of S33 (Task 5): the plant at the centre by stage, a plant per exam in its
@@ -187,6 +188,22 @@ describe('GardenScene', () => {
           ? Number(hit.getAttribute('r')) * 2
           : Math.min(Number(hit.getAttribute('width')), Number(hit.getAttribute('height')))
       expect(size).toBeGreaterThanOrEqual(44)
+    }
+  })
+
+  it('every hit area is at least 44px on a 390px phone, as drawn there (S58, P2)', () => {
+    const { svg } = scene({ model: FULL, onSelect: vi.fn() })
+
+    const ratio = SCENE_PX_AT_390 / VIEWBOX_WIDTH
+    const hits = [...svg.querySelectorAll('[data-hit]')]
+    expect(hits.length).toBeGreaterThan(0)
+    for (const hit of hits) {
+      const [w, h] =
+        hit.tagName === 'circle'
+          ? [Number(hit.getAttribute('r')) * 2, Number(hit.getAttribute('r')) * 2]
+          : [Number(hit.getAttribute('width')), Number(hit.getAttribute('height'))]
+      expect(w * ratio).toBeGreaterThanOrEqual(44)
+      expect(h * ratio).toBeGreaterThanOrEqual(44)
     }
   })
 

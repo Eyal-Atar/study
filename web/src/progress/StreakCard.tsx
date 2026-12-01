@@ -21,12 +21,12 @@ export function StreakCard({ progress }: { progress: Progress }) {
   const note = current === 0 ? t.start : studiedToday ? t.studiedToday : t.keepGoing
 
   return (
-    <Card role="region" aria-labelledby={titleId} className="flex flex-col gap-4">
+    <Card role="region" aria-labelledby={titleId} className="flex flex-col gap-3 sm:gap-4">
       {/* The number beside the leaf already reads the streak, so the heading is for the outline only. */}
       <h2 id={titleId} className="sr-only">
         {t.title}
       </h2>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
         <span
           aria-hidden="true"
           className="inline-flex shrink-0 items-center justify-center rounded-full bg-brand-soft"

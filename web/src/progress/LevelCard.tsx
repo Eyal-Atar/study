@@ -25,12 +25,12 @@ export function LevelCard({ progress }: { progress: Progress }) {
   const ring = <LevelRing size={RING_SIZE} stroke={RING_STROKE} percent={levelPercent(progress)} level={level} />
 
   return (
-    <Card role="region" aria-labelledby={titleId} className="flex flex-col gap-4">
+    <Card role="region" aria-labelledby={titleId} className="flex flex-col gap-3 sm:gap-4">
       {/* The text beside the ring already reads "Level 4", so the heading is for the outline only. */}
       <h2 id={titleId} className="sr-only">
         {t.title}
       </h2>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
         <div role="img" aria-label={atTop ? t.max : words}>{ring}</div>
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-title font-semibold tabular-nums">{t.level(level)}</p>

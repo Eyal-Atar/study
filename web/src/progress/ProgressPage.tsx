@@ -16,6 +16,7 @@ import { StreakCard } from './StreakCard'
 // The progress board (S19): level, XP, streak and badges, in a quiet tone (spec 7.9): no confetti,
 // no red. The garden leads (S33): it adds the exams and their tasks to GET /progress, and its one
 // motion plays once when the screen opens. The rest comes from GET /progress; the board only shows it.
+// The two cards share one row at every width (S58, P1); inside a half-width card the ring or leaf sits above its words on a phone.
 // The eye goes down the page in the order of weight: the garden, the level and the streak, the 14 days, the badges.
 export function ProgressPage() {
   const progress = useProgress()
@@ -58,7 +59,7 @@ export function ProgressPage() {
       ) : (
         <>
           <GardenCard progress={progress.data} />
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3">
             <LevelCard progress={progress.data} />
             <StreakCard progress={progress.data} />
           </div>
