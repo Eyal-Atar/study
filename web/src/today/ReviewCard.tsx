@@ -89,7 +89,12 @@ export function ReviewCard({ bare = false }: { bare?: boolean } = {}) {
   return (
     // Card takes no ref, so the element the focus effects search in wraps it. A real box and not
     // display: contents, which would drop the margin the screen puts between its sections.
-    <div ref={sectionRef} tabIndex={bare ? -1 : undefined} className={bare ? 'outline-none' : undefined}>
+    <div
+      ref={sectionRef}
+      tabIndex={bare ? -1 : undefined}
+      // no ring: a bare review takes the focus once when it opens (tabIndex -1), it is not a control.
+      className={bare ? 'outline-none' : undefined}
+    >
       {/* Done is the primary button of each row (S58, Eyal; it was secondary under S27 decision 4):
           the review asks what happened, and Done is green in the prototype (s2-03). */}
       <Shell bare={bare}>
@@ -97,7 +102,13 @@ export function ReviewCard({ bare = false }: { bare?: boolean } = {}) {
           blocks.length === 0 ? <p className="text-small text-ink-muted">{en.review.allDone}</p> : null
         ) : (
         <div className="space-y-1">
-          <h2 id="review-title" ref={headingRef} tabIndex={-1} className="text-body font-semibold outline-none">
+          <h2
+            id="review-title"
+            ref={headingRef}
+            tabIndex={-1}
+            // no ring: the heading takes the focus when the review opens (tabIndex -1), it is not a control.
+            className="text-body font-semibold outline-none"
+          >
             {en.review.title}
           </h2>
           <p className="text-small text-ink-muted">{blocks.length === 0 ? en.review.allDone : en.review.lead(blocks.length)}</p>

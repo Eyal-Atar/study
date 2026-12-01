@@ -105,8 +105,9 @@ export function Select({
       {/* It floats, so it has the shadow, and it is as wide as its trigger. */}
       <Popover
         offset={4}
-        className="w-(--trigger-width) rounded-card border border-line bg-surface p-1 shadow-overlay transition-opacity duration-(--duration-slow) data-[entering]:opacity-0 data-[exiting]:opacity-0"
+        className="w-(--trigger-width) rounded-card border border-line bg-surface p-1 shadow-overlay motion-safe:transition-opacity motion-safe:duration-(--duration-slow) data-[entering]:opacity-0 data-[exiting]:opacity-0"
       >
+        {/* no ring: the list box only holds the focus while an option is the one in focus; each option has its ring. */}
         <ListBox className="max-h-72 overflow-auto outline-none">
           {options.map((option, index) => (
             <ListBoxItem key={keyOf(index)} id={keyOf(index)} textValue={option.label} className={OPTION_CLASS}>

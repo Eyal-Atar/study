@@ -160,7 +160,11 @@ function EmptyExams({ onAdd }: { onAdd: (() => void) | null }) {
       <div className="w-full border-b border-line">
         <Archie mood="intentions" size="scene" eager />
       </div>
-      <h1 tabIndex={-1} className="outline-none font-display text-[2.125rem] leading-none font-bold text-balance text-ink">
+      <h1
+        tabIndex={-1}
+        // no ring: the heading takes the focus after a navigation (tabIndex -1), it is not a control.
+        className="outline-none font-display text-[2.125rem] leading-none font-bold text-balance text-ink"
+      >
         {t.list.empty}
       </h1>
       <p className="text-body text-ink-muted">{t.list.emptyHint}</p>

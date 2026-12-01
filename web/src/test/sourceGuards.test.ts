@@ -91,3 +91,154 @@ describe('the language rules of the source', () => {
     expect(HEBREW.test(String.fromCodePoint(0x5d0))).toBe(true)
   })
 })
+
+// S29 Task 8: the voice of the dictionary and the focus ring, checked on the source itself.
+// Strings of the dictionary files only: a key name such as already_analyzed is code, not text.
+
+const DICTIONARY = FILES.filter((file) => /^i18n\/en[A-Za-z]*\.ts$/.test(file.name))
+
+const stripNoise = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+
+// The string literals of a TypeScript source: 'single', "double" and `template` (a template is read
+// whole, its ${} parts included). Each comes with the key written before it on its line, or on a
+// line above it, which names it in the allow-lists.
+interface Literal {
+  text: string
+  key: string
+  line: number
+}
+function literalsOf(source: string): Literal[] {
+  const lines = stripNoise(source).split('\n')
+  const out: Literal[] = []
+  let key = ''
+  lines.forEach((line, index) => {
+    const own = /^\s*([A-Za-z_]\w*)\s*:/.exec(line)
+    if (own) key = own[1] ?? key
+    for (const match of line.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
+      const inline = /([A-Za-z_]\w*)\s*:\s*$/.exec(line.slice(0, match.index))
+      if (inline) key = inline[1] ?? key
+      out.push({ text: match[1] ?? match[2] ?? match[3] ?? '', key, line: index + 1 })
+    }
+  })
+  return out
+}
+
+const VOICE: [string, RegExp][] = [
+  ['an exclamation mark at the end or before a space', /!(\s|$)/],
+  ['three dots', /\.\.\./],
+  ['a middle dot', /·/],
+  ['Oops, Awesome or successfully', /\b(Oops|Awesome|successfully)\b/i],
+  ['the shared we', /\b(we|our|ours|us)\b/i],
+  ['American spelling', /analyz|\bcolor|canceled|organiz|favorite/i],
+]
+const voiceBreaks = (text: string) => VOICE.filter(([, pattern]) => pattern.test(text)).map(([name]) => name)
+
+// The sentences where Archi and the student really do something together (planning, talking), by
+// file, key and the words that carry the we. A new one needs a reason here.
+const SHARED_WE: [string, string, string][] = [
+  ['i18n/en.ts', 'title', 'are we preparing'],
+  ['i18n/enCalendarSide.ts', 'say', 'we keep pushing'],
+  ['i18n/enCalendarArchi.ts', 'review', 'Before we start'],
+  ['i18n/enCalendarArchi.ts', 'review', 'Then we’ll carry on'],
+  ['i18n/enCompanion.ts', 'body', 'where we’ll talk'],
+]
+
+describe('the voice of the dictionary', () => {
+  it('the patterns catch what they are for', () => {
+    expect(voiceBreaks('Done!')).toEqual(['an exclamation mark at the end or before a space'])
+    expect(voiceBreaks('Great! Next')).toHaveLength(1)
+    expect(voiceBreaks('Loading...')).toEqual(['three dots'])
+    expect(voiceBreaks('A · B')).toEqual(['a middle dot'])
+    expect(voiceBreaks('Oops, it broke')).toHaveLength(1)
+    expect(voiceBreaks('Saved successfully')).toHaveLength(1)
+    expect(voiceBreaks('We built it')).toEqual(['the shared we'])
+    expect(voiceBreaks('and we’ve moved it')).toEqual(['the shared we'])
+    expect(voiceBreaks('what are we preparing for')).toEqual(['the shared we'])
+    expect(voiceBreaks('Let us start')).toEqual(['the shared we'])
+    expect(voiceBreaks('Show me, then watch')).toEqual([])
+    expect(voiceBreaks('That is our plan')).toEqual(['the shared we'])
+    expect(voiceBreaks('Analyzing your file')).toEqual(['American spelling'])
+    expect(voiceBreaks('Pick a color')).toEqual(['American spelling'])
+    expect(voiceBreaks('Event canceled')).toEqual(['American spelling'])
+    expect(voiceBreaks('Calm. Colour. Analyse. Well…')).toEqual([])
+    // only text is read: a key name and a comment are not
+    const found = literalsOf("// Oops\nconst a = { already_analyzed: 'Already looked at', b: \"Hi!\" }")
+    expect(found.map((item) => item.text)).toEqual(['Already looked at', 'Hi!'])
+    expect(found.map((item) => item.key)).toEqual(['already_analyzed', 'b'])
+  })
+
+  it('the guard reads the dictionary files', () => {
+    expect(DICTIONARY.map((file) => file.name)).toEqual(
+      expect.arrayContaining(['i18n/en.ts', 'i18n/enCalendarArchi.ts', 'i18n/enCompanion.ts', 'i18n/enGarden.ts']),
+    )
+    expect(DICTIONARY.every((file) => !file.name.endsWith('.test.ts'))).toBe(true)
+  })
+
+  it('no text exclaims, trails off, uses a middle dot, gushes, shares a we or spells in American', () => {
+    const found = DICTIONARY.filter((file) => !file.name.endsWith('.test.ts')).flatMap((file) =>
+      literalsOf(file.text)
+        .filter((item) => voiceBreaks(item.text).length > 0)
+        .filter((item) => !(SHARED_WE.some(([f, k, words]) => f === file.name && k === item.key && item.text.includes(words)) && voiceBreaks(item.text).join() === 'the shared we'))
+        .map((item) => `${file.name}:${String(item.line)} [${voiceBreaks(item.text).join(', ')}] ${item.text.slice(0, 70)}`),
+    )
+    expect(found).toEqual([])
+  })
+
+  it('every shared we in the allow-list still stands in its file', () => {
+    for (const [file, key, words] of SHARED_WE) {
+      const source = DICTIONARY.find((item) => item.name === file)
+      const shared = literalsOf(source?.text ?? '').filter((item) => item.key === key && item.text.includes(words))
+      expect(shared.length, `${file} ${key} ${words}`).toBeGreaterThan(0)
+    }
+  })
+})
+
+// A string that holds outline-none holds a ring too (ring-, or FOCUS_RING in the same cx(...)), or
+// the line above says why it has none: `// no ring: <reason>`. An element with tabIndex -1 that only
+// the code focuses (a heading after a route change, a dialog) is the one reason that stands.
+function ringlessOutline(source: string): { line: number; text: string }[] {
+  const lines = source.split('\n')
+  const found: { line: number; text: string }[] = []
+  lines.forEach((line, index) => {
+    if (!/outline-none/.test(line)) return
+    if (/^\s*\/\//.test(line)) return
+    if (/\bring-/.test(line)) return
+    if (/FOCUS_RING/.test(line)) return
+    // the same cx(...) expression: from its opening call, to the parenthesis that closes it
+    let start = index
+    while (start > 0 && !/\bcx\(/.test(lines[start] ?? '') && index - start <= 8) start--
+    if (/\bcx\(/.test(lines[start] ?? '')) {
+      let depth = 0
+      let end = start
+      for (; end < lines.length; end++) {
+        for (const ch of lines[end] ?? '') depth += ch === '(' ? 1 : ch === ')' ? -1 : 0
+        if (depth <= 0) break
+      }
+      if (end >= index && /FOCUS_RING|\bring-/.test(lines.slice(start, end + 1).join('\n'))) return
+    }
+    let above = index - 1
+    while (above >= 0 && /^\s*(\{\/\*.*\*\/\}|\/\/.*)$/.test(lines[above] ?? '') && !/no ring:/.test(lines[above] ?? '')) above--
+    if (above >= 0 && /(\/\/|\{\/\*)\s*no ring: \S/.test(lines[above] ?? '')) return
+    found.push({ line: index + 1, text: line.trim().slice(0, 90) })
+  })
+  return found
+}
+
+describe('the focus ring', () => {
+  it('outline-none without a ring is caught, and a reason or a ring lets it pass', () => {
+    expect(ringlessOutline("const a = 'outline-none p-2'")).toHaveLength(1)
+    expect(ringlessOutline("const a = 'outline-none ring-2'")).toEqual([])
+    expect(ringlessOutline("const a = cx(\n  'outline-none',\n  FOCUS_RING,\n)")).toEqual([])
+    expect(ringlessOutline("const a = cx(\n  'outline-none',\n  'p-2',\n)")).toHaveLength(1)
+    expect(ringlessOutline("// no ring: the dialog takes focus itself\nconst a = 'outline-none'")).toEqual([])
+    expect(ringlessOutline("{/* no ring: a heading the route focuses */}\n<h1 className=\"outline-none\" />")).toEqual([])
+    expect(ringlessOutline("// no ring:\nconst a = 'outline-none'")).toHaveLength(1)
+    expect(ringlessOutline("// a note\nconst a = 'outline-none'")).toHaveLength(1)
+  })
+
+  it('every outline-none of the product has a ring or a written reason', () => {
+    const files = FILES.filter((file) => /\.tsx?$/.test(file.name) && !/\.test\.tsx?$/.test(file.name) && !file.name.startsWith('test/'))
+    const found = files.flatMap((file) => ringlessOutline(file.text).map((item) => `${file.name}:${String(item.line)} ${item.text}`))
+    expect(found).toEqual([])
+  })
+})

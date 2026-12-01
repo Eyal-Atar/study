@@ -1,6 +1,8 @@
 // @vitest-environment node
 /// <reference types="node" />
 import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { en } from './en'
 
@@ -184,13 +186,130 @@ describe('en: a day inside a sentence', () => {
 // The prototype and the glossary (archi-voice.md) name the hours a student cannot study "busy time",
 // in the calendar and in the settings alike: no student-facing text says "commitment".
 describe('en: one word for busy time', () => {
+  const literals = (source: string) => source.match(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g) ?? []
   const files = readdirSync(new URL('.', import.meta.url)).filter((name) => /^en[A-Za-z]*\.ts$/.test(name))
   it('reads every text file of the dictionary', () => {
     expect(files).toEqual(expect.arrayContaining(['en.ts', 'enCalendarCodes.ts', 'enCalendarSheets.ts', 'enCommitments.ts', 'enSettingsScreen.ts']))
   })
   it.each(files)('%s has no "commitment" inside a text', (name) => {
     const source = readFileSync(new URL(`./${name}`, import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '')
-    const literals = source.match(/'[^'\n]*'|`[^`]*`/g) ?? []
-    expect(literals.filter((text) => /\bcommitments?\b/i.test(text))).toEqual([])
+    expect(literals(source).filter((text) => /\bcommitments?\b/i.test(text))).toEqual([])
+  })
+  it('reads single, double and template strings alike', () => {
+    expect(literals(`a: 'one', b: "two commitment", c: \`three\``)).toEqual(["'one'", '"two commitment"', '`three`'])
+    expect(literals(`b: "Your commitments"`).filter((text) => /\bcommitments?\b/i.test(text))).toHaveLength(1)
+  })
+})
+
+// S29 Task 8: no dead key. Every leaf of the dictionary (a string, a function or a list) is read
+// by some product file: one under src that is neither a test nor a dictionary file (i18n/en*.ts).
+// A leaf counts as read when a file holds its last two path parts together ("timeline.scrollLabel"),
+// or, for a file that took the parent into a short name (`const t = en.exam.timeline`, then
+// `t.scrollLabel`), holds the parent (".timeline") and ".scrollLabel" both. The last name alone
+// would not do: title, label and intro stand in dozens of places, and a dead key with such a name
+// would never be found.
+//
+// A KNOWN LIMIT: this reads text, it does not analyse the code. A dead key whose own name and whose
+// parent's name happen to stand in one file for another reason is not caught. The test catches most
+// dead keys, not all of them.
+describe('en: no dead key', () => {
+  const SRC = fileURLToPath(new URL('..', import.meta.url))
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name)
+      return entry.isDirectory() ? walk(path) : [path]
+    })
+  const PRODUCT = walk(SRC)
+    .map((path) => relative(SRC, path).split(sep).join('/'))
+    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !file.startsWith('test/') && !/^i18n\/en[A-Za-z]*\.ts$/.test(file))
+    .map((file) => ({ file, text: readFileSync(join(SRC, file), 'utf8') }))
+
+  const leaves = (value: unknown, path: string[] = []): string[][] =>
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? Object.entries(value).flatMap(([key, child]) => leaves(child, [...path, key]))
+      : [path]
+
+  // Keys read by a dynamic index (en.board.kinds[kind]), which no text search can see: the whole
+  // section is allowed, and the line says where it is read. A new entry needs a place that reads it.
+  const DYNAMIC: [string, string][] = [
+    ['archie.alt', 'archie/Archie.tsx: en.archie.alt[mood]'],
+    ['codes', 'i18n/codes.ts: en.codes[code] for every error code of the API'],
+    ['board.kinds', 'TodayTasks, NextCard, CalendarBlock, BlockCard, FocusPage: en.board.kinds[block.task_kind]'],
+    ['building.stages', 'BuildingStep, AnalysisSection: en.building.stages[stage]'],
+    ['calendar.archi', 'calendar/archi.ts: en.calendar.archi[moment]'],
+    ['calendar.grid.problem', 'calendar/useBlockDrag.ts: en.calendar.grid.problem[problem]'],
+    ['calendar.sheets.commitment.kinds', 'calendar/CommitmentSheet.tsx: c.kinds[kind]'],
+    ['commitments.kinds', 'commitments/CommitmentDialog.tsx: en.commitments.kinds[k]'],
+    ['companion.screens', 'companion/ArchiSheet.tsx: t.screens[screen]'],
+    ['exam.tasks.kinds', 'exam/TaskRow.tsx, TaskForm.tsx, AnalysisPreview.tsx: t.kinds[kind]'],
+    ['focus.fiveTask', 'session/FocusPage.tsx: en.focus.fiveTask[block.task_kind]'],
+    ['garden.scene.stage', 'garden/model.ts, GardenScene.tsx, CelebrationSheet.tsx: text.scene.stage[stage]'],
+    ['onboardingMaterials.kinds', 'onboarding/MaterialItem.tsx, exam/MaterialsSection.tsx: t.kinds[kind]'],
+    ['onboardingSchedule.windows', 'onboarding/ScheduleStep.tsx, settings/PreferencesForm.tsx: t.windows[window]'],
+    // S29 Task 16: the progress section is read by badgeNames.ts and the badge list by key; whatever
+    // is dead in it is listed in .superpowers/s29/progress-deferred.md and removed there.
+    ['progress.badges', 'progress/badgeNames.ts: the badge names and descriptions are read by the key of the badge'],
+    ['progress.level.barLabel', 'S29 Task 16: no reader found; deferred, see progress-deferred.md'],
+  ]
+  const isDynamic = (path: string[]) =>
+    DYNAMIC.some(([section]) => path.join('.') === section || path.join('.').startsWith(`${section}.`))
+
+  // A file reads a key when it names the last two parts together, or takes the parent whole into a
+  // short name (`en.exam.timeline` not followed by a member or an index) and names `.key` too. A file
+  // that only reads other keys of the parent (`en.common.loading`) does not take it whole.
+  const isRead = (path: string[], files = PRODUCT) => {
+    const key = path[path.length - 1] ?? ''
+    const parent = (path.length > 1 ? path[path.length - 2] : 'en') ?? 'en'
+    const whole = new RegExp(`\\ben(\\.\\w+)*\\.${parent}\\b(?!\\s*[.\\[])`)
+    return files.some(
+      ({ text }) =>
+        text.includes(`${parent}.${key}`) ||
+        text.includes(`en${parent.charAt(0).toUpperCase()}${parent.slice(1)}.${key}`) ||
+        (whole.test(text) && text.includes(`.${key}`)),
+    )
+  }
+
+  it('the search finds a key that is read and one that is not', () => {
+    const sample = [{ file: 'a.tsx', text: 'const t = en.exam.timeline\nreturn t.scrollLabel' }]
+    expect(isRead(['exam', 'timeline', 'scrollLabel'], sample)).toBe(true)
+    expect(isRead(['exam', 'timeline', 'gone'], sample)).toBe(false)
+    expect(isRead(['exam', 'other', 'scrollLabel'], sample)).toBe(false)
+    expect(isRead(['exam', 'timeline', 'scrollLabel'], [{ file: 'b.tsx', text: 'en.exam.timeline.scrollLabel' }])).toBe(true)
+    // a file that reads other keys of the parent does not read this one
+    expect(isRead(['common', 'next'], [{ file: 'd.tsx', text: 'en.common.loading, x.next' }])).toBe(false)
+    expect(isRead(['common', 'next'], [{ file: 'e.tsx', text: 'const c = en.common\nc.next' }])).toBe(true)
+    expect(isRead(['pwa', 'fallback'], [{ file: 'f.ts', text: 'enPwa.fallback' }])).toBe(true)
+    // the name alone is not enough
+    expect(isRead(['exam', 'timeline', 'title'], [{ file: 'c.tsx', text: 'x.title' }])).toBe(false)
+  })
+
+  it('reads the product files and the leaves it is meant to read', () => {
+    const names = PRODUCT.map((item) => item.file)
+    expect(names).toContain('app/AppShell.tsx')
+    expect(names).not.toContain('i18n/en.ts')
+    const all = leaves(en).map((path) => path.join('.'))
+    expect(all).toContain('exam.timeline.scrollLabel')
+    expect(all).toContain('calendar.sheets.actions.groupNow')
+    expect(all.length).toBeGreaterThan(500)
+  })
+
+  it('every key of the dictionary is read somewhere in the product', () => {
+    const dead = leaves(en)
+      .filter((path) => !isDynamic(path))
+      .filter((path) => !isRead(path))
+      .map((path) => path.join('.'))
+    expect(dead).toEqual([])
+  })
+
+  it('the dynamic sections are still read by an index', () => {
+    expect(isDynamic(['board', 'kinds', 'learn'])).toBe(true)
+    expect(isDynamic(['board', 'kindsOther'])).toBe(false)
+    const unread = DYNAMIC.filter(([section]) => !section.startsWith('progress.') && !section.endsWith('barLabel'))
+      .filter(([section]) => {
+        const last = section.split('.').pop() ?? section
+        return !PRODUCT.some(({ text }) => new RegExp(`\\b${last}\\[`).test(text))
+      })
+      .map(([section]) => section)
+    expect(unread).toEqual([])
   })
 })

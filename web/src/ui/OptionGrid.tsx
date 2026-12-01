@@ -51,6 +51,7 @@ export function OptionGrid({ 'aria-label': label, options, value, onChange, ltr 
       selectedKeys={value === null ? [] : [value]}
       onSelectionChange={choose}
       className={cx(
+        // no ring: the grid only holds the focus while an option is the one in focus; each option has its ring.
         'grid max-h-80 gap-2 overflow-y-auto p-1 outline-none',
         columns === 4 ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-4',
       )}

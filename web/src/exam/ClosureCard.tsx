@@ -113,7 +113,12 @@ function ArchivedCard({ exam }: { exam: Exam }) {
     if (active === null || active === document.body) focusRef.current?.focus()
   }, [])
   return (
-    <div ref={focusRef} tabIndex={-1} className="outline-none">
+    <div
+      ref={focusRef}
+      tabIndex={-1}
+      // no ring: the card takes the focus once when it appears (tabIndex -1), it is not a control.
+      className="outline-none"
+    >
       <Card className="flex flex-col gap-3">
         {/* S33: here. The flower opens once, if the closure happened in this session. */}
         <div className="flex items-center gap-3">

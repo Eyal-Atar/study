@@ -40,9 +40,7 @@ export const en = {
     retry: 'Try again',
     undo: 'Undo',
     close: 'Close',
-    next: 'Next',
     back: 'Back',
-    skip: 'Skip',
     save: 'Save',
     cancel: 'Cancel',
     delete: 'Delete',
@@ -356,8 +354,6 @@ export const en = {
       in_progress: 'Now',
       overdue: 'Overdue',
       done: 'Done',
-      missed: 'Missed',
-      skipped: 'Skipped',
     },
     part: (index: number, count: number) => `Part ${String(index)} of ${String(count)}`,
     // blockName (blockName.ts): two parts of one task on one day must not share a button name.

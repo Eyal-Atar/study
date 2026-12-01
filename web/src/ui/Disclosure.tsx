@@ -31,7 +31,7 @@ export function Disclosure({ label, children, defaultExpanded = false }: Disclos
           aria-hidden="true"
           size={18}
           strokeWidth={ICON_STROKE}
-          className="transition-transform group-aria-expanded:rotate-180"
+          className="motion-safe:transition-transform group-aria-expanded:rotate-180"
         />
         {label}
       </Button>

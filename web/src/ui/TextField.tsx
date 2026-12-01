@@ -31,6 +31,7 @@ export const FIELD_ERROR_CLASS = 'text-small text-danger'
 // what makes a field a field), and text-body (16px) so iOS does not zoom the page on focus. A disabled box is muted
 // and never transparent, so its value stays readable (ink-muted on surface-muted is a checked pair).
 export const FIELD_BOX_CLASS =
+  // no ring: the box is only the base; each component that uses it adds its own focus (INPUT_CLASS, FIELD_FOCUS_WITHIN_CLASS).
   'min-h-touch w-full rounded-control border border-line-strong bg-field text-body text-ink outline-none transition-colors duration-(--duration-fast) data-[invalid]:border-danger data-[disabled]:border-line data-[disabled]:bg-surface-muted data-[disabled]:text-ink-muted'
 
 // A box whose focus is inside it (the segments of a date or of a time): the box shows it.
@@ -43,6 +44,7 @@ export const FIELD_FOCUS_WITHIN_CLASS =
 // (unreadable): the stacked variant is more specific, and keeps a focused placeholder on-brand.
 // A literal (the "." or ":" between segments) is never focused, so it needs no such rule.
 export const FIELD_SEGMENT_CLASS =
+  // no ring: the focused segment is filled with brand (data-[focused] below), which is its focus mark.
   'rounded-badge px-0.5 tabular-nums outline-none data-[placeholder]:text-ink-muted data-[type=literal]:text-ink-muted data-[focused]:bg-brand data-[focused]:text-on-brand data-[focused]:data-[placeholder]:text-on-brand'
 
 // A text input shows its focus for the pointer too (data-focused), because the caret is in it. The

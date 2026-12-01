@@ -312,6 +312,7 @@ export function FocusPage() {
             ref={heading}
             tabIndex={-1}
             aria-describedby={lineId}
+            // no ring: the heading takes the focus after a navigation (tabIndex -1), it is not a control.
             className="text-title font-semibold break-words text-ink outline-none"
           >
             {block === undefined ? en.focus.title : <UserText>{block.task_title}</UserText>}

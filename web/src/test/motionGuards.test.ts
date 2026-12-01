@@ -300,3 +300,164 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(/animate-(bounce|ping)\b/.test('className="animate-ping"')).toBe(true)
   })
 })
+
+// S29 Task 8 (bug 22): the gaps the S41 guards left, closed.
+
+// The Tailwind classes of motion (animate-, transition, duration-) in the strings of a .tsx file,
+// each with the variants before it (`motion-safe:`, `data-[entering]:`). Comments are not read.
+function motionTokens(source: string): { token: string; variants: string; literal: string }[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '')
+  const found: { token: string; variants: string; literal: string }[] = []
+  for (const literal of code.match(/'(?:[^'\\\n]|\\.)*'|"[^"\n]*"|`(?:[^`\\]|\\.)*`/g) ?? []) {
+    for (const word of literal.slice(1, -1).split(/\s+/)) {
+      const cut = word.lastIndexOf(':')
+      const variants = cut === -1 ? '' : word.slice(0, cut)
+      const base = word.slice(cut + 1)
+      if (/^(animate-[\w-]+|transition(-\S+)?|duration-\S+)$/.test(base)) found.push({ token: word, variants, literal })
+    }
+  }
+  return found
+}
+
+// transition-colors and the pulse of Skeleton are allowed (design language, section 8): the global
+// reduce rule ends both at once. So is the duration written beside a transition-colors in the same
+// string (it only times that colour change), and a string that holds motion-reduce:transition-none
+// (the calendar block, the progress ring and chip: it takes its own motion away).
+const motionBreaks = (source: string, file = '') =>
+  motionTokens(source)
+    .filter(({ token }) => !/(^|:)transition-colors$/.test(token) && !(token === 'animate-pulse' && file === 'ui/states.tsx'))
+    .filter(({ variants }) => !/\bmotion-(safe|reduce)\b/.test(variants))
+    .filter(({ token, literal }) => !(/(^|:)duration-/.test(token) && /(^|[\s'"`:])transition-colors(?=[\s'"`])/.test(literal)))
+    // a string that says motion-reduce:transition-none ends its own transition for whoever asked for less
+    .filter(({ literal }) => !/\bmotion-reduce:transition-none\b/.test(literal))
+    .map(({ token }) => token)
+
+// What stood in the product before this guard, each file with the exact classes it holds, written
+// without motion-safe: (the global reduce rule ends them at once). The list may only shrink: a
+// class of a new file, or a new class in one of these, is caught. Dialog and the block of the
+// calendar are the two exceptions the design language names; the rest is S29 Task 9 or later.
+const LEGACY_MOTION: Record<string, string[]> = {
+  // The spinner of a pending button turns for as long as the work lasts; the global reduce rule
+  // stops the turn and leaves the icon in place. S29 Task 9 may give it a still alternative.
+  'ui/Button.tsx': ['animate-spin'],
+  'ui/InkButton.tsx': ['animate-spin'],
+  // One of the two exceptions of the design language (section 8): the sheet and its backdrop; the
+  // global reduce rule puts the sheet in its place at once.
+  'ui/Dialog.tsx': [
+    'transition-opacity',
+    'duration-(--duration-slow)',
+    'transition-[translate,opacity]',
+    'duration-(--duration-spring)',
+    'md:duration-(--duration-slow)',
+    'data-[exiting]:duration-(--duration-slow)',
+  ],
+  // S29 Task 16: the fill of the progress bar belongs to the progress session, not fixed here
+  // (.superpowers/s29/progress-deferred.md). It wants motion-safe: like the others.
+  'ui/ProgressBar.tsx': ['transition-[width]'],
+}
+
+describe('S29 guards: a Tailwind motion class carries motion-safe:', () => {
+  it('motionBreaks catches a bare class and lets the safe ones pass', () => {
+    expect(motionBreaks(`<div className="transition-opacity duration-(--duration-slow)" />`)).toEqual(['transition-opacity', 'duration-(--duration-slow)'])
+    expect(motionBreaks(`cx('animate-spin', 'hover:transition-transform')`)).toEqual(['animate-spin', 'hover:transition-transform'])
+    expect(motionBreaks(`'motion-safe:transition-opacity motion-safe:duration-(--duration-slow)'`)).toEqual([])
+    expect(motionBreaks(`'motion-safe:data-[entering]:animate-in'`)).toEqual([])
+    expect(motionBreaks(`'transition-colors hover:transition-colors'`)).toEqual([])
+    // a duration beside transition-colors only times that change; beside another transition it is a break
+    expect(motionBreaks(`'transition-colors duration-(--duration-fast)'`)).toEqual([])
+    expect(motionBreaks(`'transition-opacity duration-(--duration-fast)'`)).toEqual(['transition-opacity', 'duration-(--duration-fast)'])
+    expect(motionBreaks(`'duration-(--duration-fast)'`)).toEqual(['duration-(--duration-fast)'])
+    // motion-reduce: takes motion away
+    expect(motionBreaks(`'motion-safe:transition-transform motion-reduce:transition-none'`)).toEqual([])
+    expect(motionBreaks(`'animate-pulse'`, 'ui/states.tsx')).toEqual([])
+    expect(motionBreaks(`'animate-pulse'`, 'ui/Other.tsx')).toEqual(['animate-pulse'])
+    expect(motionBreaks(`// transition-opacity in a comment\nconst a = 'p-2'`)).toEqual([])
+    expect(motionBreaks(`const style = { transitionProperty: 'width' }`)).toEqual([])
+  })
+
+  it('no file holds a bare motion class beyond the pinned list', () => {
+    const found: Record<string, string[]> = {}
+    for (const file of TSX) {
+      const breaks = motionBreaks(file.text, file.name)
+      if (breaks.length > 0) found[file.name] = breaks
+    }
+    expect(found).toEqual(LEGACY_MOTION)
+  })
+})
+
+// Keyframes may move opacity and transform only (translate, scale and rotate are transforms), as the
+// design language says. A keyframe that touches another property (width, height, top, color, a
+// filter) is caught unless its name is listed with the reason.
+const KEYFRAME_OK = /^(opacity|transform|translate|scale|rotate)$/
+const KEYFRAME_ALLOWED: [string, string][] = [
+  ['archie-ink', 'the ink of the flow mood draws an SVG stroke, and stroke-dashoffset is the only property that does'],
+]
+
+function keyframeProperties(css: string): { name: string; property: string }[] {
+  const out: { name: string; property: string }[] = []
+  const start = /@keyframes\s+([\w-]+)\s*\{/g
+  for (let match = start.exec(css); match !== null; match = start.exec(css)) {
+    let depth = 1
+    let end = start.lastIndex
+    for (; end < css.length && depth > 0; end++) {
+      if (css[end] === '{') depth++
+      else if (css[end] === '}') depth--
+    }
+    const body = css.slice(start.lastIndex, end - 1)
+    // the declarations inside the steps: the text between a step's braces
+    for (const block of body.match(/\{[^{}]*\}/g) ?? []) {
+      for (const declaration of block.slice(1, -1).split(';')) {
+        const property = declaration.split(':')[0]?.trim()
+        if (property) out.push({ name: match[1] ?? '', property })
+      }
+    }
+  }
+  return out
+}
+
+describe('S29 guards: keyframes touch opacity and transform only', () => {
+  it('keyframeProperties reads every step and catches a width or a filter', () => {
+    const sample = '@keyframes a { from { opacity: 0; transform: none } 50% { width: 1px } to { filter: blur(1px); scale: 2 } } @keyframes b { to { translate: 1px } }'
+    const props = keyframeProperties(sample)
+    expect(props.filter(({ property }) => !KEYFRAME_OK.test(property))).toEqual([
+      { name: 'a', property: 'width' },
+      { name: 'a', property: 'filter' },
+    ])
+    expect(props.filter(({ name }) => name === 'b')).toEqual([{ name: 'b', property: 'translate' }])
+    // a keyframe inside a media block is read too
+    expect(keyframeProperties('@media (x) { @keyframes c { to { height: 0 } } }')).toEqual([{ name: 'c', property: 'height' }])
+  })
+
+  it('every keyframe of the product stays on opacity and transform, or is listed with its reason', () => {
+    const found = CSS.flatMap((file) =>
+      keyframeProperties(file.css)
+        .filter(({ property }) => !KEYFRAME_OK.test(property))
+        .filter(({ name }) => !KEYFRAME_ALLOWED.some(([allowed]) => allowed === name))
+        .map(({ name, property }) => `${file.name} ${name}: ${property}`),
+    )
+    expect(found).toEqual([])
+    const names = CSS.flatMap((file) => keyframeProperties(file.css).map(({ name }) => name))
+    expect(names.length).toBeGreaterThan(10)
+    for (const [allowed] of KEYFRAME_ALLOWED) expect(names, allowed).toContain(allowed)
+  })
+})
+
+// The hop waits inside a sheet only for whoever did not ask for less motion: its rule must stand in
+// the no-preference block. archieCss.test.ts checks the rule is there; this checks where.
+describe('S29 guards: the hop delay of the sheet stays inside the no-preference block', () => {
+  const HOP_DELAY = /\[data-sheet\] \.archie-frame\.archie-hop \{\s*animation-delay: var\(--duration-slow\);\s*\}/
+  const archie = CSS.find((file) => file.name === 'archie/archie.css')?.css ?? ''
+
+  it('the check tells a rule inside the block from one outside it', () => {
+    const rule = '[data-sheet] .archie-frame.archie-hop { animation-delay: var(--duration-slow); }'
+    expect(HOP_DELAY.test(insideSafe(`.a{} ${SAFE} { ${rule} }`))).toBe(true)
+    expect(HOP_DELAY.test(outsideSafe(`.a{} ${SAFE} { ${rule} }`))).toBe(false)
+    expect(HOP_DELAY.test(insideSafe(`${SAFE} { .b{} } ${rule}`))).toBe(false)
+    expect(HOP_DELAY.test(outsideSafe(`${SAFE} { .b{} } ${rule}`))).toBe(true)
+  })
+
+  it('archie.css holds the rule inside the block and not outside it', () => {
+    expect(HOP_DELAY.test(insideSafe(archie))).toBe(true)
+    expect(HOP_DELAY.test(outsideSafe(archie))).toBe(false)
+  })
+})

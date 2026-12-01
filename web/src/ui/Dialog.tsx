@@ -122,8 +122,8 @@ export function Dialog({
       <AriaDialog
         role={role}
         aria-describedby={description === undefined ? undefined : descriptionId}
-        // The dialog itself takes the focus when it opens. It is not a control and Tab cannot
-        // reach it, so it has no ring; every control inside has its own.
+        // no ring: the dialog itself takes the focus when it opens. It is not a control and Tab
+        // cannot reach it; every control inside has its own.
         className={cx(COLUMN, 'p-card outline-none')}
       >
         <div className="flex items-start justify-between gap-2">

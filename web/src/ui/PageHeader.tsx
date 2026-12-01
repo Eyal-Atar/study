@@ -37,7 +37,11 @@ export function PageHeader({ title, subtitle, action, userTitle = false }: PageH
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
       {/* min-w-0: inside a flex row the block may shrink below a long word, which then breaks. */}
       <div className="min-w-0">
-        <h1 tabIndex={-1} className="text-display font-bold break-words text-ink outline-none">
+        <h1
+          tabIndex={-1}
+          // no ring: the heading takes the focus after a navigation (tabIndex -1), it is not a control.
+          className="text-display font-bold break-words text-ink outline-none"
+        >
           {userTitle ? <UserText>{title}</UserText> : title}
         </h1>
         {subtitle === undefined ? null : <p className="mt-1 text-small text-ink-muted">{subtitle}</p>}

@@ -219,6 +219,7 @@ export function Timeline({
             aria-label={t.scrollLabel}
             tabIndex={0}
             onScroll={onScroll}
+            // no ring: the frame around this box carries the ring (has-[:focus-visible] above), so the fade cannot mask it.
             className="snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-control outline-none"
             style={SCROLL_CUE}
           >

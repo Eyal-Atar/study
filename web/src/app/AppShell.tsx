@@ -177,6 +177,7 @@ export function AppShell() {
               ref={main}
               tabIndex={-1}
               className={cx(
+                // no ring: the screen takes the focus after a navigation (tabIndex -1), it is not a control.
                 'w-full outline-none',
                 // A bare screen brings its own padding, and has no bar at the bottom to clear.
                 !bare && 'pb-[calc(7rem+env(safe-area-inset-bottom))]',

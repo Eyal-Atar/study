@@ -57,7 +57,7 @@ export function Switch({ label, description, isSelected, onChange, isDisabled }:
                 {/* The knob moves toward the end side: right in the LTR app. */}
                 <span
                   className={cx(
-                    'size-4 rounded-full transition-transform',
+                    'size-4 rounded-full motion-safe:transition-transform',
                     knobColors(on, disabled),
                     on && 'translate-x-5',
                   )}

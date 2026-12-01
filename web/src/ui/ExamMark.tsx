@@ -61,7 +61,7 @@ export function ExamProgressBar({ colorIndex, value, max, 'aria-label': ariaLabe
       <div className="h-[5px] overflow-hidden rounded-full bg-track">
         <div
           data-fill=""
-          className={cx('h-full rounded-full transition-[width]', examColor(colorIndex).solid)}
+          className={cx('h-full rounded-full motion-safe:transition-[width]', examColor(colorIndex).solid)}
           style={{ width: `${String(percent)}%` }}
         />
       </div>

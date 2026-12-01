@@ -90,7 +90,8 @@ export function DatePicker({ label, description, errorMessage, ...props }: DateP
         </Text>
       )}
       <FieldError className={FIELD_ERROR_CLASS}>{errorMessage}</FieldError>
-      <Popover className="rounded-card border border-line bg-surface p-3 shadow-overlay transition-opacity duration-(--duration-slow) data-[entering]:opacity-0 data-[exiting]:opacity-0">
+      <Popover className="rounded-card border border-line bg-surface p-3 shadow-overlay motion-safe:transition-opacity motion-safe:duration-(--duration-slow) data-[entering]:opacity-0 data-[exiting]:opacity-0">
+        {/* no ring: the calendar dialog takes the focus when it opens, it is not a control; each day and arrow has its ring. */}
         <Dialog className="outline-none">
           <Calendar className="flex flex-col gap-2">
             {/* The arrows point where the months go: in LTR "previous" points left, "next" right. */}

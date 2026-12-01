@@ -108,6 +108,7 @@ export function ToastRegion({ lifted = false }: { lifted?: boolean }) {
       aria-label={en.common.notifications}
       data-placement={top ? 'top' : 'bottom'}
       className={cx(
+        // no ring: the region is a landmark for the queue, not a control; each toast button has its ring.
         'fixed inset-x-4 z-[60] mx-auto flex max-w-md flex-col gap-2 outline-none',
         top ? 'top-[calc(env(safe-area-inset-top)+1rem)]' : bottom,
       )}

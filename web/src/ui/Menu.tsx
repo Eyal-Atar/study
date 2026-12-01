@@ -29,8 +29,9 @@ export function Menu({ trigger, placement = 'bottom end', children }: MenuProps)
       <Popover
         placement={placement}
         offset={4}
-        className="min-w-44 rounded-card border border-line bg-surface p-1 shadow-overlay transition-opacity duration-(--duration-slow) data-[entering]:opacity-0 data-[exiting]:opacity-0"
+        className="min-w-44 rounded-card border border-line bg-surface p-1 shadow-overlay motion-safe:transition-opacity motion-safe:duration-(--duration-slow) data-[entering]:opacity-0 data-[exiting]:opacity-0"
       >
+        {/* no ring: the menu only holds the focus while an item is the one in focus; each item has its ring. */}
         <AriaMenu className="outline-none">{children}</AriaMenu>
       </Popover>
     </MenuTrigger>
