@@ -16,6 +16,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { ReplanOfferProvider } from '../plan/ReplanOffer'
 import { SettingsPage } from './SettingsPage'
+import { expectNoAxeViolations } from '../test/axe'
 
 const t = en.settings.preferences
 const s = en.settingsScreen
@@ -121,6 +122,7 @@ describe('SettingsPage preferences', () => {
     expect(within(group(t.restQuestion)).getByRole('radio', { name: t.restDays(2) })).toBeChecked()
     expect(screen.getByRole('switch', { name: t.hobbyLabel })).not.toBeChecked()
     expect(screen.queryByRole('group', { name: t.hobbyStart })).not.toBeInTheDocument()
+    await expectNoAxeViolations()
   })
 
   it('keeps a current value that is not one of the choices selectable', async () => {

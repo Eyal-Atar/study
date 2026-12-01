@@ -7,6 +7,7 @@ import { COMPLETED_AT, meFixture } from '../test/onboardingFixtures'
 import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
+import { expectNoAxeViolations } from '../test/axe'
 
 const t = en.settings.deleteAccount
 
@@ -40,6 +41,7 @@ describe('DeleteAccountPage', () => {
     expect(screen.getByRole('link', { name: t.exportLink })).toHaveAttribute('href', '/settings#export')
     expect(screen.getByRole('heading', { level: 2, name: t.whatTitle })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: t.back })).toHaveAttribute('href', '/settings')
+    await expectNoAxeViolations()
   })
 
   it('the button stays disabled until the word is typed exactly', async () => {

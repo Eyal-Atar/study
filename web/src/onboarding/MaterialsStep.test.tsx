@@ -13,6 +13,7 @@ import { createFakeStorage, type FakeStorage } from '../test/fakeStorage'
 import { ToastRegion } from '../ui/toast'
 import { MaterialsStep } from './MaterialsStep'
 import type { Exam, Material, MaterialRegister } from './types'
+import { expectNoAxeViolations } from '../test/axe'
 
 const exam: Exam = { id: 'e1', name: 'חדו"א', exam_date: '2027-01-20', difficulty: 3, created_at: '2026-11-16T08:00:00Z', color_index: 0 }
 
@@ -121,6 +122,7 @@ describe('MaterialsStep: the conversation', () => {
     const recap = en.onboardingFlow.examsRecap(['חדו"א'])
     expect(screen.getByText(recap.label, { exact: false })).toBeInTheDocument()
     expect(screen.getAllByText('חדו"א').length).toBeGreaterThan(1)
+    await expectNoAxeViolations(document.body, { fragment: true })
   })
 
   // S58 O10: the exams in the order of their dates, as in step 1, whatever order the server sends.

@@ -15,6 +15,7 @@ import { createFakeStorage } from '../test/fakeStorage'
 import { clearMarkedCells, setMarkedCells } from './markedHours'
 import { ScheduleStep } from './ScheduleStep'
 import { STEP_PATHS } from './steps'
+import { expectNoAxeViolations } from '../test/axe'
 
 const t = en.onboardingSchedule
 
@@ -121,6 +122,7 @@ describe('ScheduleStep', () => {
     await waitFor(() => {
       expect(note).toHaveTextContent(en.onboardingFlow.feasibility.none('Calculus'))
     })
+    await expectNoAxeViolations(document.body, { fragment: true })
   })
 
   it('the hours marked in step 4 and not saved yet count in the note', async () => {

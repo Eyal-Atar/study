@@ -22,6 +22,7 @@ import {
 import { clearMarkedCells, markedCells, setMarkedCells } from './markedHours'
 import { STEP_PATHS } from './steps'
 import type { Job, GenerateResult, Material } from './types'
+import { expectNoAxeViolations } from '../test/axe'
 
 // The poll is every 2 seconds, so a test that waits for a second answer waits a little longer.
 const POLL = { timeout: 4000 }
@@ -111,6 +112,7 @@ describe('BuildingStep', () => {
     const { router } = open(fake)
 
     expect(await screen.findByText(en.building.waitingMaterials)).toBeInTheDocument()
+    await expectNoAxeViolations()
     expect(generateCalls(fake)).toHaveLength(0)
 
     await waitFor(() => {

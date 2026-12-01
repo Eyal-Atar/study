@@ -7,6 +7,7 @@ import { en } from '../i18n/en'
 import { makeBlock, makePlan } from '../test/boardFixtures'
 import { problem } from '../test/fakeApi'
 import { CAL_NOW, CAL_TODAY, makeBusy, openCalendar, stubMedia } from './testFixtures'
+import { expectNoAxeViolations } from '../test/axe'
 
 // The calendar screen itself (S32 Task 13): the layout of each width, the toolbar, the sheets and
 // their ghosts, the XP moment, the break and the scroll. calendarFlow.test.tsx has the behaviour
@@ -132,6 +133,7 @@ describe('the calendar on a computer', () => {
     expect(header.getByRole('radiogroup', { name: en.calendar.view })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.calendar.page.heading(RANGE))
+    await expectNoAxeViolations()
   })
 
   it('?view=day has one column, and the arrows move by a day', async () => {

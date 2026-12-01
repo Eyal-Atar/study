@@ -14,6 +14,7 @@ import { problem } from '../test/fakeApi'
 import { focusView, type FocusViewInput } from './focusView'
 import { FIVE_MINUTES_MS, focusPath, focusStorageKey, writeSession, type FocusSession } from './focusSession'
 import { readPending } from './pendingDone'
+import { expectNoAxeViolations } from '../test/axe'
 
 // The focus screen (S42 Task 4) through the real routes, the real shell and a fake server. The clock
 // is frozen at CAL_NOW (11:25 in Jerusalem) and moves only when a test moves it.
@@ -156,6 +157,7 @@ describe('FocusPage, a block in focus', () => {
     const done = screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) })
     expect(isPrimary(done)).toBe(false)
     expect(screen.getAllByRole('button').filter(isPrimary)).toHaveLength(0)
+    await expectNoAxeViolations()
   })
 
   it('the h1 takes the focus after a navigation to the screen', async () => {

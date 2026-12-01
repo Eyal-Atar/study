@@ -7,6 +7,7 @@ import type { ExamCreate } from '../onboarding/types'
 import { problem, type ApiCall } from '../test/fakeApi'
 import { addDays, shortDate } from './dates'
 import { TODAY, examServer, openRoute, taskFixture } from '../test/examFixtures'
+import { expectNoAxeViolations } from '../test/axe'
 
 const t = en.exam
 const x = en.exams
@@ -83,6 +84,7 @@ describe('ExamsPage', () => {
     // The initial of the exam, its chip, the date and the progress.
     expect(rows[0]).toHaveTextContent('ח')
     expect(rows[0]).toHaveTextContent(x.list.chip(7))
+    await expectNoAxeViolations()
     expect(rows[0]).toHaveTextContent(`${shortDate(addDays(TODAY, 7))}. ${x.list.progress(42)}`)
     expect(rows[1]).toHaveTextContent(`${shortDate(addDays(TODAY, 20))}. ${x.list.noTasks}`)
     expect(screen.getByText(t.list.count(2))).toBeInTheDocument()

@@ -20,6 +20,7 @@ import { clearMarkedCells, markedCells, setMarkedCells } from './markedHours'
 import { ScheduleStep } from './ScheduleStep'
 import { flushDeletes, sendDelete, waitToDelete } from './pendingDeletes'
 import { STEP_PATHS } from './steps'
+import { expectNoAxeViolations } from '../test/axe'
 
 const t = en.onboardingFlow.fixedHours
 const painter = en.commitments.painter
@@ -117,6 +118,7 @@ describe('FixedHoursStep', () => {
     expect(await no()).toHaveAttribute('aria-pressed', 'false')
     expect(await yes()).toHaveAttribute('aria-pressed', 'false')
     expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    await expectNoAxeViolations(document.body, { fragment: true })
   })
 
   // S58 O4 (Eyal, option א): "No" only chooses; "Build my plan" is the one way forward.

@@ -7,6 +7,7 @@ import { COMPLETED_AT, examFixture, meFixture } from '../test/onboardingFixtures
 import { addDays, dayMonth, longDate, weekdayShort } from './dates'
 import { problem } from '../test/fakeApi'
 import { EXAM, TODAY, blockFixture, examServer, openRoute, taskFixture } from '../test/examFixtures'
+import { expectNoAxeViolations } from '../test/axe'
 
 const t = en.exam
 const f = en.onboardingExams
@@ -40,6 +41,7 @@ describe('ExamPage study day', () => {
     })
     const list = await screen.findByRole('list', { name: t.timeline.listLabel })
     expect(within(list).getAllByRole('listitem')).toHaveLength(7)
+    await expectNoAxeViolations()
   })
 
   it('at 09:00 the timeline asks GET /plan from today', async () => {

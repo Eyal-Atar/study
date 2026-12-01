@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
+import { expectNoAxeViolations } from '../test/axe'
 
 // prefers-reduced-motion as the system answers it; every other query is false.
 function mockReducedMotion(reduce: boolean) {
@@ -62,6 +63,7 @@ describe('LoginPage', () => {
     expect(screen.getByText(en.tagline)).toBeInTheDocument()
     expect(screen.getAllByRole('button')).toHaveLength(1)
     expect(screen.getByRole('main')).toBeInTheDocument()
+    await expectNoAxeViolations()
   })
 
   it('shows Archi, and the agreement line with the two documents as links', async () => {

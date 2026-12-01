@@ -20,6 +20,7 @@ import { ExamsStep } from './ExamsStep'
 import { clearMarkedCells, setMarkedCells } from './markedHours'
 import { STEP_PATHS } from './steps'
 import type { Exam, ExamCreate } from './types'
+import { expectNoAxeViolations } from '../test/axe'
 
 const t = en.onboardingExams
 const f = en.onboardingFlow.feasibility
@@ -143,6 +144,7 @@ describe('ExamsStep', () => {
   it('a saved busy time lowers the hours in the estimate', async () => {
     renderExams(examsApi([soonExam]).on('GET /commitments', { commitments: [busyTomorrow] }))
     expect(await screen.findByText(f.none('שפת C'))).toBeInTheDocument()
+    await expectNoAxeViolations(document.body, { fragment: true })
   })
 
   it('the hours marked in step 4 and not saved yet count in the estimate', async () => {
