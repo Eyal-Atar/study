@@ -15,7 +15,7 @@ export const enExams = {
     },
     progress: (percent: number) => `${String(percent)}% of the plan done`,
     noTasks: 'No tasks yet',
-    // '16 December 2026. 42% of the plan done'
+    // '16 Dec 2026. 42% of the plan done' (the abbreviated month keeps the subtitle on one line at 390px)
     rowDetail: (date: string, progress: string) => `${date}. ${progress}`,
     progressLabel: (name: string) => `Progress: ${isolate(name)}`,
   },

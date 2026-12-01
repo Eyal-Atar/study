@@ -5,7 +5,7 @@ import { en } from '../i18n/en'
 import { examFixture } from '../test/onboardingFixtures'
 import type { ExamCreate } from '../onboarding/types'
 import { problem, type ApiCall } from '../test/fakeApi'
-import { addDays, longDate } from './dates'
+import { addDays, shortDate } from './dates'
 import { TODAY, examServer, openRoute, taskFixture } from '../test/examFixtures'
 
 const t = en.exam
@@ -83,8 +83,8 @@ describe('ExamsPage', () => {
     // The initial of the exam, its chip, the date and the progress.
     expect(rows[0]).toHaveTextContent('ח')
     expect(rows[0]).toHaveTextContent(x.list.chip(7))
-    expect(rows[0]).toHaveTextContent(`${longDate(addDays(TODAY, 7))}. ${x.list.progress(42)}`)
-    expect(rows[1]).toHaveTextContent(`${longDate(addDays(TODAY, 20))}. ${x.list.noTasks}`)
+    expect(rows[0]).toHaveTextContent(`${shortDate(addDays(TODAY, 7))}. ${x.list.progress(42)}`)
+    expect(rows[1]).toHaveTextContent(`${shortDate(addDays(TODAY, 20))}. ${x.list.noTasks}`)
     expect(screen.getByText(t.list.count(2))).toBeInTheDocument()
     const bar = await within(rows[0] as HTMLElement).findByRole('progressbar')
     expect(bar).toHaveAttribute('aria-valuetext', x.list.progress(42))
@@ -121,7 +121,7 @@ describe('ExamsPage', () => {
     openRoute(fake, '/exams')
     const list = await screen.findByRole('list', { name: t.list.listTitle })
     expect(within(list).getByRole('link', { name: 'x' })).toBeInTheDocument()
-    expect(within(list).getByText(longDate(addDays(TODAY, 3)))).toBeInTheDocument()
+    expect(within(list).getByText(shortDate(addDays(TODAY, 3)))).toBeInTheDocument()
   })
 
   // Nothing in the row has a fixed width and the name can break.

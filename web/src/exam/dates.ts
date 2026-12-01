@@ -53,6 +53,7 @@ export function daysBetween(from: string, to: string): number {
 const WEEKDAY = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: 'UTC' })
 const DAY_MONTH = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const WEEKDAY_DAY_MONTH = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const SHORT_DATE = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const LONG_DATE = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 // "Tue"
@@ -63,6 +64,11 @@ export function weekdayShort(day: string): string {
 // "17 Nov"
 export function dayMonth(day: string): string {
   return DAY_MONTH.format(utc(day))
+}
+
+// "20 Jan 2027": the date in the exams list row, short enough for a one-line subtitle at 390px (S58).
+export function shortDate(day: string): string {
+  return SHORT_DATE.format(utc(day))
 }
 
 // "20 January 2027"

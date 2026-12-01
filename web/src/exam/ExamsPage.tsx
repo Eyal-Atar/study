@@ -24,7 +24,7 @@ import type { Exam } from '../onboarding/types'
 import { examProgress } from './examProgress'
 import type { ExamTask } from './types'
 import { tasksKey, useToday } from './api'
-import { dayMonth, daysBetween, longDate, todayIn } from './dates'
+import { dayMonth, daysBetween, shortDate, todayIn } from './dates'
 import { ExamFields } from './ExamFields'
 import { validateDraft, type ExamDraft, type ExamFieldErrors } from './examForm'
 
@@ -87,7 +87,7 @@ function ExamRow({ exam, today, tasks }: { exam: Exam; today: string; tasks: Exa
   // The progress and its words arrive together, so the bar never exists without its text.
   const shown = tasks === undefined ? null : examProgress(tasks)
   const detail = shown === null ? null : shown.total === 0 ? x.noTasks : x.progress(shown.percent)
-  const date = longDate(exam.exam_date)
+  const date = shortDate(exam.exam_date)
   const state = examState(exam)
   const line = detail === null ? date : x.rowDetail(date, detail)
   return (

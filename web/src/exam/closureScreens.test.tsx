@@ -11,7 +11,7 @@ import { problem } from '../test/fakeApi'
 import { examServer, openRoute, taskFixture } from '../test/examFixtures'
 import type { Material } from '../onboarding/types'
 import { examFixture } from '../test/onboardingFixtures'
-import { dayMonth, longDate } from './dates'
+import { dayMonth, longDate, shortDate } from './dates'
 
 vi.mock('../board/offerReplan', () => ({ useOfferReplan: () => vi.fn() }))
 
@@ -190,7 +190,7 @@ describe('the exams list with closures', () => {
     openRoute(fake, '/exams')
     const list = await screen.findByRole('list', { name: t.list.listTitle })
     await waitFor(() => {
-      expect(list).toHaveTextContent(`Retake. ${longDate('2026-12-20')}`)
+      expect(list).toHaveTextContent(`Retake. ${shortDate('2026-12-20')}`)
     })
   })
 })

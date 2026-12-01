@@ -7,7 +7,7 @@ import { reviewKey } from '../board/api'
 import { en } from '../i18n/en'
 import { examsKey, type Exam } from '../onboarding/api'
 import { makeBlock } from '../test/boardFixtures'
-import { createFakeApi } from '../test/fakeApi'
+import { createFakeApi, problem } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { COMPLETED_AT, examFixture, meFixture } from '../test/onboardingFixtures'
 import { renderRoute } from '../test/renderRoute'
@@ -101,6 +101,16 @@ afterEach(() => {
 })
 
 describe('the anchor', () => {
+  // S58 Task 16: a failed exams list is an error with Archi in it, so the anchor stays away.
+  it('is not shown while a failed exams list has Archi in its error', async () => {
+    const view = open('/exams', { exams: [] })
+    view.fake.on('GET /exams', () => Promise.reject(problem(500, 'internal_error')))
+    await view.queryClient.invalidateQueries({ queryKey: examsKey(USER) })
+    const alert = await screen.findByRole('alert')
+    expect(alert.querySelector('[data-mood]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: c.anchor })).not.toBeInTheDocument()
+  })
+
   it('is Archi alone: the exact place and size, no frame, no badge, and no motion class on the button', async () => {
     open('/exams')
     const button = await anchor()
