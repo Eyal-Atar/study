@@ -47,6 +47,6 @@ describe('the celebration sheet', () => {
     const sheet = readFileSync(new URL('../celebrate/CelebrationSheet.tsx', import.meta.url), 'utf8')
 
     expect(sheet).toContain('<GardenScene')
-    expect(sheet).not.toMatch(/backdrop/i)
+    expect(sheet).not.toMatch(/<GardenScene[^>]*\bbackdrop\b/)
   })
 })

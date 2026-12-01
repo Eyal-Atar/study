@@ -231,7 +231,7 @@ function Backdrop({ moving }: { moving: boolean }) {
   return (
     <g aria-hidden="true" data-part="backdrop" pointerEvents="none">
       <g data-part="sun" className={moving ? 'garden-sun-rise' : undefined}>
-        <circle cx={sun.cx} cy={sun.cy} r={sun.halo} className="fill-pebble" opacity={0.35} />
+        <circle cx={sun.cx} cy={sun.cy} r={sun.halo} className="fill-pebble" opacity={0.2} />
         <circle cx={sun.cx} cy={sun.cy} r={sun.r} className="fill-pebble" />
       </g>
       {clouds.map(({ x, y, scale }) => (
