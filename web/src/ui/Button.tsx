@@ -53,7 +53,7 @@ export function Button({ variant = 'primary', className, children, ref, ...props
     <AriaButton {...props} ref={ref} className={composeRenderProps(className, (custom) => cx(BASE, VARIANTS[variant], custom))}>
       {composeRenderProps(children, (content, { isPending }) => (
         <>
-          {isPending ? <LoaderCircle aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className="animate-spin" /> : null}
+          {isPending ? <LoaderCircle aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className="motion-safe:animate-spin" /> : null}
           {content}
         </>
       ))}

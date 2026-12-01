@@ -337,10 +337,6 @@ const motionBreaks = (source: string, file = '') =>
 // class of a new file, or a new class in one of these, is caught. Dialog and the block of the
 // calendar are the two exceptions the design language names; the rest is S29 Task 9 or later.
 const LEGACY_MOTION: Record<string, string[]> = {
-  // The spinner of a pending button turns for as long as the work lasts; the global reduce rule
-  // stops the turn and leaves the icon in place. S29 Task 9 may give it a still alternative.
-  'ui/Button.tsx': ['animate-spin'],
-  'ui/InkButton.tsx': ['animate-spin'],
   // One of the two exceptions of the design language (section 8): the sheet and its backdrop; the
   // global reduce rule puts the sheet in its place at once.
   'ui/Dialog.tsx': [
