@@ -10,7 +10,7 @@ import { KIND_ICON, Lock, MoveVertical } from '../ui/icons'
 import { cx, FOCUS_RING_NATIVE } from '../ui/styles'
 import { UserText } from '../ui/UserText'
 import type { CalendarView } from './calendarUrl'
-import { titleLines } from './geometry'
+import { CHECK_PX, checkReach, titleLines, type CheckReach } from './geometry'
 
 // The one element of the grid that holds the keyboard instructions; every block points at it.
 export const GRID_INSTRUCTIONS_ID = 'calendar-grid-instructions'
@@ -54,15 +54,14 @@ const LOOK = {
 // The block's 1px border, top and bottom: what is placed inside it is placed in the height less these.
 const BORDERS = 2
 // The check is 44px high (design language 5.8). A block lower than that, with its borders, cannot hold
-// it: the check is then centred on the block and reaches past its edges (S58, C8).
-const CHECK_FITS = 44 + BORDERS
+// it inside them: the check then reaches past the block's edges, into the free space around it (S58, C8).
+const CHECK_FITS = CHECK_PX + BORDERS
+const UNBOUNDED: CheckReach = { up: Infinity, down: Infinity }
 
-// Where the check's square goes, from the top of the check: on the title's line. The check starts at
-// the top of the block's padding box, or, on a block shorter than the check, 22px above its middle.
-// A number and not a class, because the middle moves with every height.
-function squareTop(height: number, look: (typeof LOOK)[CalendarView], compact: boolean, meta: boolean): number {
-  const inner = height - BORDERS
-  const checkTop = height < CHECK_FITS ? inner / 2 - 22 : 0
+// Where the check's square goes, from the top of the check: on the title's line. `checkTop` is where the
+// check starts, from the top of the block's padding box. A number and not a class, because it moves with
+// every height.
+function squareTop(look: (typeof LOOK)[CalendarView], inner: number, checkTop: number, compact: boolean, meta: boolean): number {
   // A centred block centres its lines: the title is half a meta line above the middle.
   const square = compact ? inner / 2 - (meta ? look.metaLine / 2 : 0) - 8 : look.squareTop
   return square - checkTop
@@ -104,6 +103,9 @@ export interface CalendarBlockProps {
   gestures?: BlockGestures | undefined
   // Without a network (S38): the check is disabled.
   readOnly?: boolean
+  // The free space past the block's edges that a short block's check may take (TimeGrid). Without it,
+  // a block alone: the check is 44px, centred.
+  reach?: CheckReach | undefined
 }
 
 // A study block on the grid (decision 4, audit guideline 13): the colour says which exam, the icon
@@ -111,7 +113,7 @@ export interface CalendarBlockProps {
 // transparent: a done block is muted and struck through, an overdue one is outlined in dashes.
 //
 // A div with role="button" and not a <button>: the check inside it is a button.
-export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = false, leaving = false, style, gestures, readOnly = false }: CalendarBlockProps) {
+export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = false, leaving = false, style, gestures, readOnly = false, reach = UNBOUNDED }: CalendarBlockProps) {
   const actions = useBlockActions()
   const color = examColor(block.exam_color_index)
   const look = LOOK[view]
@@ -122,10 +124,17 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
   const state = stateOf(block)
   const KindIcon = KIND_ICON[block.task_kind]
 
-  // "Will move" takes the meta line, which every block of 38px and more has.
+  // "Will move" takes the meta line (38px in the day, 32px in the week).
   const showMeta = titleLines(height, view).meta
   const compact = height < look.compact
   const checkFits = height >= CHECK_FITS
+  // A short block's check is placed from the outer edges, past the 1px borders, as far as `reach` lets it.
+  const past = checkReach(height, reach)
+  const checkTop = checkFits ? 0 : -(1 + past.up)
+  const checkVars = {
+    '--check-square': `${String(squareTop(look, height - BORDERS, checkTop, compact, showMeta))}px`,
+    ...(checkFits ? {} : { '--check-top': `${String(checkTop)}px`, '--check-bottom': `${String(-(1 + past.down))}px` }),
+  }
 
   // The day has room for the kind, the hours, the state and the lock in words. A week's column
   // does not: there the state takes the place of the hours, which the block's position already
@@ -168,7 +177,7 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
       {...gestures}
       onClick={open}
       onKeyDown={onKeyDown}
-      style={{ top, height, '--check-square': `${String(squareTop(height, look, compact, showMeta))}px`, ...style } as CSSProperties}
+      style={{ top, height, ...checkVars, ...style }}
       className={cx(
         // pan-y: a finger scrolls the day over a block, and a sideways one is the block's (Task 8).
         // The block does not clip: a short block's check reaches past it. Its body clips the text.
@@ -181,9 +190,8 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
         leaving ? color.borderStrong : done ? 'border-line' : color.line,
         (leaving || overdue) && 'border-dashed',
         // A leaving block lies under the ghost of what pushes it out, so it is raised above the ghosts.
-        // A short block is raised above the blocks next to it, so that its check, which reaches past
-        // its edges, takes the press there (S58: a missed Done costs more than a missed open).
-        lifted ? 'z-10 shadow-lift' : leaving ? 'z-30' : checkFits ? 'z-[1]' : 'z-[2]',
+        // A short block is not raised: its check reaches only into free space, over no other item.
+        lifted ? 'z-10 shadow-lift' : leaving ? 'z-30' : 'z-[1]',
         FOCUS_RING_NATIVE,
       )}
     >
@@ -195,8 +203,9 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
           <UserText truncate className={titleLook}>
             {block.task_title}
           </UserText>
-          {/* Last in the row, and laid over the end of the block: 44px wide, as high as the block, and
-              at least 44px high, centred on a shorter block. The square stays on the title's line. */}
+          {/* Last in the row, and laid over the end of the block: 44px wide, as high as the block, and on
+              a shorter block 44px high where the free space around it allows. The square stays on the
+              title's line. */}
           <BlockCheck
             isDone={done}
             onChange={(next) => {
@@ -208,8 +217,8 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
             dataId={block.id}
             className={cx(
               'absolute end-0 z-[2] [&>span]:ms-auto [&>span]:mt-(--check-square) [&>span]:self-start',
-              checkFits ? 'inset-y-0' : 'top-1/2 min-h-touch -translate-y-1/2',
-              // Drawn inside the check, which lies over the block's border and over its neighbours.
+              checkFits ? 'inset-y-0' : 'top-(--check-top) bottom-(--check-bottom)',
+              // Drawn inside the check, which lies over the block's border and the gaps beside it.
               'data-[focus-visible]:ring-inset data-[focus-visible]:ring-offset-0',
               look.square,
             )}

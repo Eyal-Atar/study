@@ -148,3 +148,24 @@ export function titleLines(heightPx: number, view: CalendarView): { lines: 1; me
   if (view === 'day') return { lines: 1, meta: heightPx >= 38 }
   return { lines: 1, meta: heightPx >= 32 }
 }
+
+// The check of a block is 44px high (design language 5.8, BlockCheck).
+export const CHECK_PX = 44
+
+// How far past the block's outer edges the check may reach: the free space above and below it, which
+// TimeGrid measures (half the gap to a neighbour, whose own check may reach into the other half).
+export interface CheckReach {
+  up: number
+  down: number
+}
+
+// How far the check of a block shorter than CHECK_FITS reaches past its edges: what is missing of the
+// 44px, half on each side, and where one side has no room, as much as there is on the other. Between two
+// neighbours it is less than 44px: the block's own height and the gaps (design language 12).
+export function checkReach(height: number, room: CheckReach): CheckReach {
+  const missing = Math.max(0, CHECK_PX - height)
+  let up = Math.min(room.up, missing / 2)
+  const down = Math.min(room.down, missing - up)
+  up = Math.min(room.up, missing - down)
+  return { up, down }
+}

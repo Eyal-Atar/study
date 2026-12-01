@@ -12,7 +12,7 @@ import './calendar.css'
 import { CalendarBlock, GRID_INSTRUCTIONS_ID } from './CalendarBlock'
 import type { CalendarView } from './calendarUrl'
 import { weekdayShort } from './days'
-import { busyColumn, localMinutes, toPx, type GridSpan } from './geometry'
+import { busyColumn, localMinutes, toPx, type CheckReach, type GridSpan } from './geometry'
 import type { Ghost } from './ghost'
 import { GhostBlock } from './GhostBlock'
 import { useBlockDrag } from './useBlockDrag'
@@ -249,6 +249,39 @@ export function TimeGrid({
     busyByDay.set(date, list)
   }
 
+  // Every item of a column as it is drawn (blocks and busy time, after raised()): where a short
+  // block's check may reach.
+  const boxesByDay = new Map<string, { top: number; bottom: number }[]>()
+  function box(date: string, top: number, h: number) {
+    const boxes = boxesByDay.get(date) ?? []
+    boxes.push({ top, bottom: top + h })
+    boxesByDay.set(date, boxes)
+  }
+  for (const block of visible) {
+    const own = blockSlots.get(block.id)
+    if (own !== undefined) box(block.study_date, own.top, raised(block.study_date, own))
+  }
+  for (const [date, list] of busyByDay) for (const placed of list) box(date, placed.top, placed.height)
+
+  // The free space above and below a block, for its check (S58, C8): half the gap to the item before
+  // and to the item after, since a block there may reach into the gap too; to the edge of the grid
+  // where there is none. The check never lies over another item, so pressing a block's square never
+  // marks its neighbour.
+  function reach(date: string, at: { top: number; height: number }): CheckReach {
+    const bottom = at.top + at.height
+    let above: number | null = null
+    let below: number | null = null
+    for (const other of boxesByDay.get(date) ?? []) {
+      if (other.top === at.top && other.bottom === bottom) continue
+      if (other.bottom <= at.top && (above === null || other.bottom > above)) above = other.bottom
+      if (other.top >= bottom && (below === null || other.top < below)) below = other.top
+    }
+    return {
+      up: Math.max(0, above === null ? at.top : (at.top - above) / 2),
+      down: Math.max(0, below === null ? height - bottom : (below - bottom) / 2),
+    }
+  }
+
   return (
     <div
       ref={rootRef}
@@ -360,7 +393,8 @@ export function TimeGrid({
                     {swipe.offset(block.id) > 0 ? (
                       <div
                         data-swipe-actions={block.id}
-                        className="absolute end-[3px] z-[2] flex overflow-hidden rounded-[10px]"
+                        // Above the blocks, and above a neighbour's check that reaches into the gap beside it.
+                        className="absolute end-[3px] z-[3] flex overflow-hidden rounded-[10px]"
                         style={{ top: at.top, height: Math.max(at.height, SWIPE_MIN_PX), width: SWIPE_WIDTH_PX }}
                       >
                         <button
@@ -391,6 +425,7 @@ export function TimeGrid({
                       view={view}
                       top={at.top}
                       height={at.height}
+                      reach={reach(date, at)}
                       onOpen={openBlock}
                       readOnly={readOnly}
                       leaving={leaving.has(block.id)}

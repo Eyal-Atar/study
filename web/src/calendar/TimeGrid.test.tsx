@@ -184,6 +184,42 @@ describe('TimeGrid', () => {
     expect(document.querySelector<HTMLElement>('[data-block-id="short"]')?.style.height).toBe('18px')
   })
 
+  // S58, C8: a short block's check reaches past it only into free space, never over a neighbour.
+  function reachOf(id: string): { up: number; down: number; height: number } {
+    const el = document.querySelector<HTMLElement>(`[data-block-id="${id}"]`)
+    if (el === null) throw new Error(`no block ${id}`)
+    const up = -parseFloat(el.style.getPropertyValue('--check-top')) - 1
+    const down = -parseFloat(el.style.getPropertyValue('--check-bottom')) - 1
+    return { up, down, height: parseFloat(el.style.height) + up + down }
+  }
+
+  it('two 30-minute blocks in a row: neither check reaches past half the gap between them', () => {
+    // 12:00–12:30 and 12:30–13:00 in Jerusalem: 21px each, 3px apart.
+    const upper = makeBlock({ id: 'upper', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:30:00Z', study_date: '2026-11-24' })
+    const lower = makeBlock({ id: 'lower', starts_at: '2026-11-24T10:30:00Z', ends_at: '2026-11-24T11:00:00Z', study_date: '2026-11-24' })
+    setup({ blocks: [upper, lower] })
+    expect(reachOf('upper').down).toBe(1.5)
+    expect(reachOf('lower').up).toBe(1.5)
+    // Where there is room, the rest of the 44px is taken on the free side.
+    expect(reachOf('upper')).toEqual({ up: 21.5, down: 1.5, height: 44 })
+    expect(reachOf('lower')).toEqual({ up: 1.5, down: 21.5, height: 44 })
+  })
+
+  it('a block between two neighbours: its check is its own height and the half gaps', () => {
+    const at = (h: string, m: string) => `2026-11-24T${h}:${m}:00Z`
+    const a = makeBlock({ id: 'a', starts_at: at('10', '00'), ends_at: at('10', '30'), study_date: '2026-11-24' })
+    const b = makeBlock({ id: 'b', starts_at: at('10', '30'), ends_at: at('11', '00'), study_date: '2026-11-24' })
+    const c = makeBlock({ id: 'c', starts_at: at('11', '00'), ends_at: at('11', '30'), study_date: '2026-11-24' })
+    setup({ blocks: [a, b, c] })
+    expect(reachOf('b')).toEqual({ up: 1.5, down: 1.5, height: 24 })
+  })
+
+  it('a lone 30-minute block: the check is 44px, centred', () => {
+    const lone = makeBlock({ id: 'lone', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:30:00Z', study_date: '2026-11-24' })
+    setup({ blocks: [lone] })
+    expect(reachOf('lone')).toEqual({ up: 11.5, down: 11.5, height: 44 })
+  })
+
   it('opens a block', async () => {
     const user = userEvent.setup()
     const block = makeBlock({ starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T11:30:00Z', study_date: '2026-11-24' })

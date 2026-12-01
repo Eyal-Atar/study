@@ -569,6 +569,15 @@ describe('the swipe of a block', () => {
     expect(blockEl(A).style.transform).toBe('')
   })
 
+  // S58, C8: a short block's check may reach into the gap beside the strip; the strip stays above it.
+  it('the open buttons lie above the blocks and their checks (z-[3])', async () => {
+    await setup()
+    swipe(blockEl(A), -80)
+    const strip = screen.getByRole('button', { name: en.board.deferLabel(blockName(A)) }).parentElement
+    expect(strip).toHaveAttribute('data-swipe-actions')
+    expect(strip).toHaveClass('z-[3]')
+  })
+
   it('Defer calls the action with defer', async () => {
     const user = userEvent.setup()
     const { spies } = await setup()

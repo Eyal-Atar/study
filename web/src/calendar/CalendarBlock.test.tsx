@@ -19,9 +19,10 @@ interface Options {
   height?: number
   lifted?: boolean
   leaving?: boolean
+  reach?: { up: number; down: number }
 }
 
-function setup(block: Block, { view = 'week', height = 69, lifted = false, leaving = false }: Options = {}) {
+function setup(block: Block, { view = 'week', height = 69, lifted = false, leaving = false, reach }: Options = {}) {
   const onOpen = vi.fn()
   const fake = createFakeApi()
     .on('GET /me', makeMe(TZ))
@@ -30,7 +31,7 @@ function setup(block: Block, { view = 'week', height = 69, lifted = false, leavi
     .on({ method: 'POST', path: /^\/blocks\/[^/]+\/complete$/ }, { block: { ...block, status: 'done', state: 'done' }, task_status: 'done' })
   renderBoard(
     <div className="relative">
-      <CalendarBlock block={block} tz={TZ} view={view} top={40} height={height} onOpen={onOpen} lifted={lifted} leaving={leaving} />
+      <CalendarBlock block={block} tz={TZ} view={view} top={40} height={height} onOpen={onOpen} lifted={lifted} leaving={leaving} {...(reach === undefined ? {} : { reach })} />
     </div>,
     { api: fake.api },
   )
@@ -192,21 +193,50 @@ describe('CalendarBlock', () => {
     expect(within(el).getByText('Now')).toBeInTheDocument()
   })
 
-  it('a short block: the check is at least 44px high, centred on the block and above its neighbours (S58)', () => {
+  // The check's reach past the block's outer edges, read from the variables the block sets.
+  function checkBox(el: HTMLElement): { up: number; down: number; height: number } {
+    const up = -parseFloat(el.style.getPropertyValue('--check-top')) - 1
+    const down = -parseFloat(el.style.getPropertyValue('--check-bottom')) - 1
+    return { up, down, height: parseFloat(el.style.height) + up + down }
+  }
+
+  it('a short block alone: the check is 44px high, centred on the block (S58)', () => {
     const { el } = setup(makeBlock(), { height: 31 })
     // The block no longer clips, so the check can reach past its edges; an inner box clips the text.
     expect(el).not.toHaveClass('overflow-hidden')
     expect(el.querySelector('[data-block-body]')).toHaveClass('overflow-hidden')
     const check = el.querySelector('[data-check]')
-    expect(check).toHaveClass('min-h-touch', 'top-1/2', '-translate-y-1/2', 'z-[2]', 'end-0')
+    expect(check).toHaveClass('top-(--check-top)', 'bottom-(--check-bottom)', 'z-[2]', 'end-0')
     expect(check).not.toHaveClass('inset-y-0')
+    expect(checkBox(el)).toEqual({ up: 6.5, down: 6.5, height: 44 })
+    expect(el).toHaveClass('z-[1]')
   })
 
-  it('a block of 44px and more: the check fills its height', () => {
-    const { el } = setup(makeBlock(), { height: 69 })
+  it('a short block between neighbours: the check reaches only as far as it is given', () => {
+    const { el } = setup(makeBlock(), { height: 21, reach: { up: 1.5, down: 1.5 } })
+    expect(checkBox(el)).toEqual({ up: 1.5, down: 1.5, height: 24 })
+  })
+
+  it('a short block with room on one side only: the check takes it there', () => {
+    const { el } = setup(makeBlock(), { height: 21, reach: { up: 1.5, down: 100 } })
+    expect(checkBox(el)).toEqual({ up: 1.5, down: 21.5, height: 44 })
+  })
+
+  it('45px, under CHECK_FITS (46): the check is placed past the borders, 45px high', () => {
+    const { el } = setup(makeBlock(), { height: 45 })
+    const check = el.querySelector('[data-check]')
+    expect(check).toHaveClass('top-(--check-top)', 'bottom-(--check-bottom)')
+    expect(check).not.toHaveClass('inset-y-0')
+    expect(checkBox(el)).toEqual({ up: 0, down: 0, height: 45 })
+    expect(el).toHaveClass('z-[1]')
+  })
+
+  it('46px, CHECK_FITS: the check fills the block inside its borders', () => {
+    const { el } = setup(makeBlock(), { height: 46 })
     const check = el.querySelector('[data-check]')
     expect(check).toHaveClass('inset-y-0', 'end-0')
-    expect(check).not.toHaveClass('-translate-y-1/2')
+    expect(check).not.toHaveClass('top-(--check-top)')
+    expect(el).toHaveClass('z-[1]')
   })
 
   it('the focus ring of the check is drawn inside it', () => {
