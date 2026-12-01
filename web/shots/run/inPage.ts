@@ -138,7 +138,8 @@ export function collectPageFacts(): PageFacts {
       if (!Number.isNaN(w) && !Number.isNaN(h)) pseudo.push({ w, h })
     }
     let label: Size | null = null
-    if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio') && (r.width <= 1 || r.height <= 1)) {
+    if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio') && (r.width <= 1 || r.height <= 1 || clippedBox(el))) {
+      // A visually hidden native input (React Aria's is 13x13) is never the target: its label is, whatever the input's own size.
       const found = el.closest('label') ?? (el.id === '' ? null : document.querySelector(`label[for="${CSS.escape(el.id)}"]`))
       if (found !== null) {
         const lr = found.getBoundingClientRect()
@@ -146,10 +147,9 @@ export function collectPageFacts(): PageFacts {
       }
     }
     const parent = el.parentElement
-    // React Aria's hidden elements cannot carry a mark, so they are recognised by their structure: the
-    // native input of a radio or checkbox inside a clipped wrapper, and a dialog's 1x1 Dismiss button.
+    // React Aria's hidden elements cannot carry a mark, so they are recognised by their structure: a dialog's
+    // 1x1 Dismiss button.
     let exception = el.getAttribute('data-touch-exception')
-    if (exception === null && el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox') && clippedBox(el)) exception = 'hidden-input'
     if (exception === null && el.tagName === 'BUTTON' && el.getAttribute('aria-label') === 'Dismiss' && r.width <= 1 && r.height <= 1) exception = 'dialog-dismiss'
     const inline = el.tagName === 'A' && parent !== null && ownText(parent) !== ''
     const text = el.textContent.replace(/\s+/g, ' ').trim().slice(0, 30)

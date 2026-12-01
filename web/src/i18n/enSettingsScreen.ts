@@ -11,7 +11,7 @@ export const enSettingsScreen = {
     replanReason: 'Your busy time changed. Should I update your plan to match?',
     // S58: the summary in the folded heading row; while loading it says en.common.loading.
     summary: (count: number) => (count === 0 ? 'None yet' : count === 1 ? '1 busy time' : `${String(count)} busy times`),
-    summaryError: 'Couldn’t load',
+    summaryError: 'I couldn’t load it',
   },
   // The rows of Study preferences (PreferencesForm) and the account card. The row title is the
   // name of what the row opens; its summary is the current value.

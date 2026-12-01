@@ -26,15 +26,25 @@ export interface Overflow {
 }
 
 // The touch-target exceptions of design-language section 12, by the name an element carries in
-// data-touch-exception (or that collectPageFacts gives a library's hidden element it recognises). Each line
-// mirrors a row of that table; a name not listed here counts as a small target.
-export const DOCUMENTED_TARGETS: Record<string, string> = {
-  'week-painter-cell': 'commitments/WeekPainter.tsx: a cell on a phone narrower than 390',
-  'block-check-reach': 'calendar/CalendarBlock.tsx: the Done of a short block between two neighbours',
-  'short-block': 'calendar/CalendarBlock.tsx: the body of a block shorter than 44px',
-  'date-segment': 'ui/DatePicker.tsx, ui/TimeField.tsx: a date or time segment; the field is 44px',
-  'hidden-input': 'React Aria: the hidden input under a radio or checkbox card',
-  'dialog-dismiss': 'React Aria: the hidden 1x1 Dismiss button of a dialog',
+// data-touch-exception (or that collectPageFacts gives the library's hidden Dismiss button). Each entry mirrors
+// a row of that table and holds the minimum the row justifies, like DOCUMENTED for text: a marked target below
+// its floor on an axis is a small target. A name not listed here counts as a small target.
+export const DOCUMENTED_TARGETS: Record<string, { w?: number; h?: number }> = {
+  // commitments/WeekPainter.tsx: a cell on a phone narrower than 390
+  'week-painter-cell': { h: 44, w: 32 },
+  // calendar/CalendarBlock.tsx: the Done of a short block between two neighbours
+  'block-check-reach': { h: 24 },
+  // calendar/CalendarBlock.tsx: the body of a block shorter than 44px (a 30 minute block in the week is 21px)
+  'short-block': { h: 20 },
+  // ui/DatePicker.tsx, ui/TimeField.tsx: a date or time segment; the field is 44px
+  'date-segment': { h: 24 },
+  // React Aria: the hidden 1x1 Dismiss button of a dialog
+  'dialog-dismiss': {},
+}
+
+const meetsFloor = (name: string, w: number, h: number): boolean => {
+  const floor = DOCUMENTED_TARGETS[name]
+  return floor !== undefined && w >= (floor.w ?? 0) && h >= (floor.h ?? 0)
 }
 
 // The effective size is the largest of the element, its absolute pseudo-elements and its label, on each axis.
@@ -53,7 +63,7 @@ export function smallTargets(
     const entry = { desc: t.desc, w, h, disabled: t.disabled }
     // A link inside a sentence is a WCAG exception: listed apart, never small.
     if (t.inline) inline.push(entry)
-    else if (t.exception !== null && Object.hasOwn(DOCUMENTED_TARGETS, t.exception)) documented.push({ ...entry, name: t.exception })
+    else if (t.exception !== null && Object.hasOwn(DOCUMENTED_TARGETS, t.exception) && meetsFloor(t.exception, w, h)) documented.push({ ...entry, name: t.exception })
     else small.push(entry)
   }
   return { small, inline, documented }
