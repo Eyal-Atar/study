@@ -17,11 +17,19 @@ from uuid import UUID, uuid5
 
 from app.domain.planner.assign import assign_days
 from app.domain.planner.availability import start_minute, study_date
-from app.domain.planner.dependencies import optional_layer, resolve_dependencies
-from app.domain.planner.fixed import BlockRole, FixedState, block_role, check_blocks, fixed_state
+from app.domain.planner.dependencies import optional_layer, recall_rounds, resolve_dependencies
+from app.domain.planner.fixed import (
+    BlockRole,
+    FixedState,
+    block_role,
+    check_blocks,
+    fixed_state,
+    missed_tasks,
+)
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import (
     BlockStatus,
+    BlockWhy,
     DayAssignment,
     Exam,
     ExamShortfall,
@@ -189,7 +197,17 @@ def _round(
         if with_optional
         else replace(state, tasks=tuple(task for task in state.tasks if task.id not in layer))
     )
-    assignment = _assign(profile, exams, offered, now, held, layer, spread=spread)
+    assignment = _assign(
+        profile,
+        exams,
+        offered,
+        now,
+        held,
+        layer,
+        spread=spread,
+        missed=missed_tasks(existing_blocks, start),
+        rounds=recall_rounds(tasks),
+    )
     placed = pack_assignment(state.tasks, assignment)
     result = PlanResult(
         blocks=number_parts(tasks, fixed, placed),
@@ -293,11 +311,7 @@ def _settle(
             return result
         if all(block.block_id is not None for block in round_.blocks):
             return replace(result, unscheduled=round_.unscheduled)
-        whys = {
-            (block.task_id, block.interval): block.why
-            for block in result.blocks
-            if block.block_id is None
-        }
+        whys = _new_whys(result)
         result = replace(
             result,
             blocks=tuple(
@@ -389,8 +403,8 @@ def _release_optional(
 
     Each round plans the board with chosen (`_board_with`) with keep_valid and
     without keep_optional, and the result is told in terms of existing_blocks: the
-    removed blocks add up, and a block that is not in existing_blocks is new. Core
-    minutes go down in every round, so this ends.
+    removed blocks add up, and a block that is not in existing_blocks is new, with the
+    why it had in chosen. Core minutes go down in every round, so this ends.
     """
     original = {block.id for block in existing_blocks}
     start = start_minute(now)
@@ -405,17 +419,29 @@ def _release_optional(
         if _core_minutes(again, layer) >= core:
             break
         removed = {*chosen.removed, *again.removed}
+        whys = _new_whys(chosen)
         chosen = replace(
             again,
             blocks=tuple(
                 block
                 if block.block_id is None or block.block_id in original
-                else replace(block, block_id=None)
+                else replace(block, block_id=None, why=whys.get((block.task_id, block.interval)))
                 for block in again.blocks
             ),
             removed=tuple(block.id for block in existing_blocks if block.id in removed),
         )
     return chosen
+
+
+def _new_whys(result: PlanResult) -> dict[tuple[UUID, Interval], BlockWhy | None]:
+    """(task, interval) -> the why of each of the result's new blocks. A round on the
+    board with the result (`_board_with`) sees them as blocks that stay, with None; this
+    gives them back the why they were placed with."""
+    return {
+        (block.task_id, block.interval): block.why
+        for block in result.blocks
+        if block.block_id is None
+    }
 
 
 def _board_with(
@@ -485,6 +511,8 @@ def _assign(
     layer: Collection[UUID],
     *,
     spread: bool = True,
+    missed: Collection[UUID] = (),
+    rounds: Mapping[UUID, int] | None = None,
 ) -> DayAssignment:
     """Assign what the fixed blocks leave, around them, with the optional layer of
     the input tasks, and with spread: a whole plan spreads the work over the exam's
@@ -499,6 +527,8 @@ def _assign(
     minutes (the earlier run on a tie): a split may cost a bite its own day or its
     size, never a task its place (review of S44). A board without a split task
     runs once, as before.
+
+    missed and rounds only label the items (see assign_days).
     """
 
     def run(
@@ -518,6 +548,8 @@ def _assign(
             optional_layer=layer,
             spread=spread,
             busy_is_blocks=True,
+            missed=missed,
+            rounds=rounds,
         )
 
     best = run(held)
@@ -543,44 +575,52 @@ def _minutes(assignment: DayAssignment) -> int:
 
 def pack_assignment(
     tasks: Sequence[Task], assignment: DayAssignment
-) -> list[tuple[UUID, Interval]]:
-    """The assigned days packed into timed intervals, as (task_id, interval) in day order.
+) -> list[tuple[UUID, Interval, BlockWhy | None]]:
+    """The assigned days packed into timed intervals, as (task_id, interval, why) in day
+    order: each part has the why of its day's item (a task has one item a day).
 
     tasks are the tasks that were assigned (what the fixed blocks leave of them).
     """
     tasks_by_id = {task.id: task for task in tasks}
     prerequisite = resolve_dependencies(tasks).prerequisite
-    return [
-        (task_id, interval)
-        for day_plan in assignment.days
-        if day_plan.items
-        for task_id, interval in pack_day(day_plan.day, day_plan.items, tasks_by_id, prerequisite)
-    ]
+    placed: list[tuple[UUID, Interval, BlockWhy | None]] = []
+    for day_plan in assignment.days:
+        if not day_plan.items:
+            continue
+        whys = {item.task_id: item.why for item in day_plan.items}
+        placed.extend(
+            (task_id, interval, whys[task_id])
+            for task_id, interval in pack_day(
+                day_plan.day, day_plan.items, tasks_by_id, prerequisite
+            )
+        )
+    return placed
 
 
 def number_parts(
     tasks: Sequence[Task],
     fixed: Sequence[ExistingBlock],
-    placed: Sequence[tuple[UUID, Interval]],
+    placed: Sequence[tuple[UUID, Interval, BlockWhy | None]],
 ) -> tuple[PlannedBlock, ...]:
     """The fixed blocks of the todo tasks and the new blocks, by (start, end); each
     task's blocks are numbered 1..n in that order. A fixed block keeps its id and its
-    pinned flag; a new block is not pinned."""
+    pinned flag, and has no why (it stays where it is); a new block is not pinned and
+    has the why it was placed with."""
     todo = {task.id for task in tasks if task.status is TaskStatus.TODO}
-    entries: list[tuple[UUID, Interval, UUID | None, bool]] = [
-        (block.task_id, block.interval, block.id, block.pinned)
+    entries: list[tuple[UUID, Interval, UUID | None, bool, BlockWhy | None]] = [
+        (block.task_id, block.interval, block.id, block.pinned, None)
         for block in fixed
         if block.task_id in todo
     ]
-    entries.extend((task_id, interval, None, False) for task_id, interval in placed)
+    entries.extend((task_id, interval, None, False, why) for task_id, interval, why in placed)
     # sorted() is stable, so equal intervals keep the order above.
     ordered = sorted(entries, key=lambda entry: (entry[1].start, entry[1].end))
     counts: dict[UUID, int] = defaultdict(int)
-    for task_id, _, _, _ in ordered:
+    for task_id, *_ in ordered:
         counts[task_id] += 1
     seen: dict[UUID, int] = defaultdict(int)
     blocks: list[PlannedBlock] = []
-    for task_id, interval, block_id, pinned in ordered:
+    for task_id, interval, block_id, pinned, why in ordered:
         seen[task_id] += 1
         blocks.append(
             PlannedBlock(
@@ -590,6 +630,7 @@ def number_parts(
                 part_count=counts[task_id],
                 block_id=block_id,
                 pinned=pinned,
+                why=why,
             )
         )
     return tuple(blocks)

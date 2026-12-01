@@ -76,6 +76,36 @@ def optional_layer(tasks: Sequence[Task]) -> frozenset[UUID]:
     )
 
 
+# The highest round a recall's why speaks of (BlockWhy.round).
+MAX_RECALL_ROUND = 4
+
+
+def recall_rounds(tasks: Sequence[Task]) -> dict[UUID, int]:
+    """Recall task -> its round, for the why of its blocks (S47 Task 10): 1 and one more
+    for each recall in a row up its chain of prerequisites, of any status, up to
+    MAX_RECALL_ROUND. Read from every input task, so a round whose earlier rounds are
+    done or covered by their blocks is still counted right."""
+    by_id = {task.id: task for task in tasks}
+    rounds: dict[UUID, int] = {}
+    for task in tasks:
+        if task.kind is not TaskKind.RECALL:
+            continue
+        count = 1
+        seen = {task.id}
+        node = by_id.get(task.depends_on) if task.depends_on is not None else None
+        while (
+            count < MAX_RECALL_ROUND
+            and node is not None
+            and node.kind is TaskKind.RECALL
+            and node.id not in seen
+        ):
+            count += 1
+            seen.add(node.id)
+            node = by_id.get(node.depends_on) if node.depends_on is not None else None
+        rounds[task.id] = count
+    return rounds
+
+
 def _cycle_members(prerequisite: Mapping[UUID, UUID]) -> frozenset[UUID]:
     """Each task has at most one prerequisite, so following them from any task
     either ends or runs into a cycle; every task is walked once."""

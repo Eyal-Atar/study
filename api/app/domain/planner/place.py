@@ -21,10 +21,18 @@ from uuid import UUID
 from app.domain.planner.assign import assign_days
 from app.domain.planner.availability import start_minute, study_date
 from app.domain.planner.capacity import BREAK_MINUTES, LONG_BREAK_MINUTES
-from app.domain.planner.fixed import BlockRole, block_role, check_blocks, fixed_state
+from app.domain.planner.dependencies import recall_rounds
+from app.domain.planner.fixed import (
+    BlockRole,
+    block_role,
+    check_blocks,
+    fixed_state,
+    missed_tasks,
+)
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import (
     BlockStatus,
+    BlockWhy,
     Exam,
     ExistingBlock,
     PlannedBlock,
@@ -118,9 +126,12 @@ def place_task(
     if task_id in board.after:
         after[task_id] = board.after[task_id]
 
-    placed: list[tuple[UUID, Interval]] = []
+    placed: list[tuple[UUID, Interval, BlockWhy | None]] = []
     warnings: tuple[PlanWarning, ...] = ()
     if left:
+        # Only for the why of the new blocks (assign_days): they never move a block.
+        missed = missed_tasks(existing_blocks, start)
+        rounds = recall_rounds(tasks)
         earliest = start if not_before is None else max(start, start_minute(not_before))
         held = {task_id: {study_date(profile, block.interval.start) for block in own}}
         # A split task tries with its held days, then without them, then without its bite:
@@ -145,6 +156,8 @@ def place_task(
                 simulation_days=board.simulation_days,
                 after=after,
                 held=held_days,
+                missed=missed,
+                rounds=rounds,
             )
             failure: tuple[UnscheduledReason, UUID | None] | None = None
             if assignment.unscheduled:
@@ -207,10 +220,10 @@ def _dependent_too_early(
     tasks: Sequence[Task],
     live: Sequence[ExistingBlock],
     own: Sequence[ExistingBlock],
-    placed: Sequence[tuple[UUID, Interval]],
+    placed: Sequence[tuple[UUID, Interval, BlockWhy | None]],
 ) -> UUID | None:
     """The first todo dependent (in input order) that the task's blocks would not precede."""
-    intervals = [block.interval for block in own] + [interval for _, interval in placed]
+    intervals = [block.interval for block in own] + [interval for _, interval, _ in placed]
     last_day = max(study_date(profile, interval.start) for interval in intervals)
     for dependent in tasks:
         if dependent.status is not TaskStatus.TODO or dependent.depends_on != task.id:

@@ -64,6 +64,18 @@ def block_role(block: ExistingBlock, start: dt.datetime) -> BlockRole:
     return BlockRole.HISTORY
 
 
+def missed_tasks(existing_blocks: Sequence[ExistingBlock], start: dt.datetime) -> frozenset[UUID]:
+    """The tasks with a history block that was not done: a missed one, or a planned one
+    that ended before the start (S47 Task 10: their new blocks are a catch_up). A
+    skipped block is the user's choice, not a miss."""
+    return frozenset(
+        block.task_id
+        for block in existing_blocks
+        if block.status is BlockStatus.MISSED
+        or (block.status is BlockStatus.PLANNED and block_role(block, start) is BlockRole.HISTORY)
+    )
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FixedState:
     """What the fixed blocks leave for the planner."""

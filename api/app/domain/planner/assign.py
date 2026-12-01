@@ -70,10 +70,16 @@ from app.domain.planner.capacity import (
     room,
     simulation_window,
 )
-from app.domain.planner.dependencies import Dependencies, resolve_dependencies, wait_days
+from app.domain.planner.dependencies import (
+    Dependencies,
+    recall_rounds,
+    resolve_dependencies,
+    wait_days,
+)
 from app.domain.planner.dependencies import optional_layer as find_optional_layer
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import (
+    BlockWhy,
     DayAssignment,
     DayItem,
     DayPlan,
@@ -88,6 +94,7 @@ from app.domain.planner.model import (
     Unscheduled,
     UnscheduledReason,
     WarningCode,
+    WhyCode,
 )
 
 # Kinds outside an exam's list of other tasks: a simulation goes first in its day,
@@ -303,6 +310,10 @@ class _Context:
     # Exams with no eligible day that have one once the busy time is put back (blocks
     # fill their days): their tasks are not reported no_study_days (see assign_days).
     days_without_busy: frozenset[UUID] = frozenset()
+    # Only for the why of each item (_why), never for where it goes: the tasks with a
+    # history block that was not done, and recall task -> its round (recall_rounds).
+    missed: frozenset[UUID] = frozenset()
+    rounds: Mapping[UUID, int] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -341,6 +352,8 @@ def assign_days(
     optional_layer: Collection[UUID] | None = None,
     spread: bool = False,
     busy_is_blocks: bool = False,
+    missed: Collection[UUID] = (),
+    rounds: Mapping[UUID, int] | None = None,
 ) -> DayAssignment:
     """Assign every todo task to study days, or report why it does not fit.
 
@@ -364,6 +377,12 @@ def assign_days(
     has no study days (no_study_days) only when it has none without that time either;
     when blocks fill its days, its tasks get the next reason that applies, usually
     not_enough_time. So plan() and a replan of its blocks give the same reason (N4).
+
+    missed and rounds only label the items (DayItem.why, see _why), and never change
+    where anything goes: missed are the tasks with a history block that was not done
+    (`missed_tasks`), and rounds maps each recall to its round (`recall_rounds`);
+    plan() and place_task() pass those of their input, and without rounds the rounds of
+    these tasks are used.
     """
     _check_input(exams, tasks)
     # study_days rejects a naive now, even when there is nothing to plan.
@@ -394,6 +413,11 @@ def assign_days(
     # goes before it.) The others may have failed only because of it. Every rerun
     # excludes one more task, so this ends. A simulation is never multi-day, and
     # keeps the day it was given in every run.
+    context = replace(
+        context,
+        missed=frozenset(missed),
+        rounds=MappingProxyType(dict(recall_rounds(tasks) if rounds is None else rounds)),
+    )
     if busy_is_blocks and busy:
         context = _with_days_without_busy(context, profile, exams, now)
     return _fill(context, profile, study, limits)
@@ -1091,7 +1115,7 @@ def _fill_day(context: _Context, progress: _Progress, day: _Day, pass_: _Pass) -
     _place_simulation(context, progress, day, pass_)
     while (choice := _next_task(context, progress, day, pass_)) is not None:
         task, minutes = choice
-        _place(progress, day, task, minutes)
+        _place(context, progress, day, task, minutes)
 
 
 def _fill_day_paced(context: _Context, progress: _Progress, day: _Day) -> None:
@@ -1105,7 +1129,7 @@ def _fill_day_paced(context: _Context, progress: _Progress, day: _Day) -> None:
     # choice per todo task.
     while (choice := _next_due(context, progress, day)) is not None:
         task, minutes, by_line = choice
-        _place(progress, day, task, minutes)
+        _place(context, progress, day, task, minutes)
         if by_line:
             progress.lined.add((day.index, task.id))
     _fill_empty_day(context, progress, day)
@@ -1130,7 +1154,7 @@ def _fill_empty_day(context: _Context, progress: _Progress, day: _Day) -> None:
             )
             if choice is not None:
                 task, minutes = choice
-                _place(progress, day, task, minutes)
+                _place(context, progress, day, task, minutes)
                 return
 
 
@@ -1315,7 +1339,7 @@ def _rescue_finals(context: _Context, progress: _Progress, active: Sequence[_Day
                     and _is_candidate(context, progress, day, task)
                     and day.fits(task.estimated_minutes)
                 ):
-                    _place(progress, day, task, task.estimated_minutes)
+                    _place(context, progress, day, task, task.estimated_minutes)
 
 
 def _place_simulation(context: _Context, progress: _Progress, day: _Day, pass_: _Pass) -> None:
@@ -1332,7 +1356,7 @@ def _place_simulation(context: _Context, progress: _Progress, day: _Day, pass_: 
             if _is_candidate(context, progress, day, task) and day.fits_simulation(
                 task.estimated_minutes
             ):
-                _place(progress, day, task, task.estimated_minutes)
+                _place(context, progress, day, task, task.estimated_minutes)
                 return
 
 
@@ -1458,9 +1482,9 @@ def _is_ready(
     return (context.dates[index] - context.dates[finished]).days >= wait
 
 
-def _place(progress: _Progress, day: _Day, task: Task, minutes: int) -> None:
+def _place(context: _Context, progress: _Progress, day: _Day, task: Task, minutes: int) -> None:
     day.add(
-        DayItem(task_id=task.id, minutes=minutes),
+        DayItem(task_id=task.id, minutes=minutes, why=_why(context, progress, day, task)),
         simulation=task.kind is TaskKind.SIMULATION,
     )
     progress.passes.setdefault(day.index, []).append(progress.current)
@@ -1479,6 +1503,58 @@ def _place(progress: _Progress, day: _Day, task: Task, minutes: int) -> None:
         progress.started.pop(task.id, None)
     else:
         progress.started.setdefault(task.id, task)
+
+
+# The why of each kind that rules 1-4 of _why leave, custom aside (S47 Task 10).
+_PHASE_WHY: Final[Mapping[TaskKind, WhyCode]] = MappingProxyType(
+    {
+        TaskKind.REVIEW: WhyCode.PHASE_LEARN,
+        TaskKind.LEARN: WhyCode.PHASE_LEARN,
+        TaskKind.PRACTICE: WhyCode.PHASE_PRACTICE,
+        TaskKind.FINAL_REVIEW: WhyCode.PHASE_FINAL,
+        TaskKind.SIMULATION: WhyCode.SIMULATION_SPREAD,
+        TaskKind.SIMULATION_REVIEW: WhyCode.AFTER_SIMULATION,
+    }
+)
+
+
+def _why(context: _Context, progress: _Progress, day: _Day, task: Task) -> BlockWhy | None:
+    """Why the task's item is on the day (S47 Task 10), the first rule that applies:
+    1. a task with a history block that was not done catches up (catch_up);
+    2. the optional layer: layer 3 for a recall, else 2 (4 is kept for S51);
+    3. a recall is a round (recall_round): its round, and the days since its direct
+       prerequisite's last day, when that was placed in this run or holds it back
+       (after); else None;
+    4. the phase of the task's kind (simulation_spread and after_simulation for a
+       simulation and its review); None for custom.
+    A label only: it is read from the state, and never changes it."""
+    if task.id in context.missed:
+        return BlockWhy(code=WhyCode.CATCH_UP)
+    if context.tier[task.id] is _Tier.OPTIONAL:
+        return BlockWhy(code=WhyCode.OPTIONAL_LAYER, layer=3 if task.kind is TaskKind.RECALL else 2)
+    if task.kind is TaskKind.RECALL:
+        last = _prerequisite_last_day(context, progress, task)
+        return BlockWhy(
+            code=WhyCode.RECALL_ROUND,
+            round=context.rounds.get(task.id, 1),
+            days=None if last is None else (day.date - last).days,
+        )
+    code = _PHASE_WHY.get(task.kind)
+    return None if code is None else BlockWhy(code=code)
+
+
+def _prerequisite_last_day(context: _Context, progress: _Progress, task: Task) -> dt.date | None:
+    """The last day of the task's direct prerequisite: the latest of the day its parts in
+    this run finished on and the day of its blocks that hold the task back (after is
+    that day plus the task's wait less one; see FixedState.after); None with neither."""
+    days: list[dt.date] = []
+    prerequisite = context.dependencies.prerequisite.get(task.id)
+    if prerequisite is not None and prerequisite in progress.finished:
+        days.append(context.dates[progress.finished[prerequisite]])
+    waits_past = context.after.get(task.id)
+    if waits_past is not None:
+        days.append(waits_past - dt.timedelta(days=max(0, task.gap_days - 1)))
+    return max(days, default=None)
 
 
 def _day_plans(study: Sequence[StudyDay], days: Sequence[_Day]) -> tuple[DayPlan, ...]:

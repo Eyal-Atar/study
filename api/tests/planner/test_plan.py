@@ -8,6 +8,7 @@ import pytest
 
 from app.domain.planner import (
     BlockStatus,
+    BlockWhy,
     ExamShortfall,
     ExistingBlock,
     FillFallback,
@@ -18,6 +19,7 @@ from app.domain.planner import (
     TaskKind,
     TaskStatus,
     UnscheduledReason,
+    WhyCode,
     assign_days,
     plan,
     replan,
@@ -36,6 +38,9 @@ from tests.planner.factories import (
 
 # The module, not the function the package exports under the same name.
 PLAN_MODULE = importlib.import_module("app.domain.planner.plan")
+# The why of a new learn block, and of a task with a missed block (S47 Task 10).
+LEARN = BlockWhy(code=WhyCode.PHASE_LEARN)
+CATCH_UP = BlockWhy(code=WhyCode.CATCH_UP)
 
 
 def Z(y: int, mo: int, d: int, h: int, mi: int = 0) -> datetime:
@@ -63,8 +68,8 @@ def test_a_long_task_spans_days_with_numbered_parts() -> None:
     a = make_task(exam, 300)
     result = plan(make_profile(), [exam], [a], [], NOW)
     assert result.blocks == (
-        PlannedBlock(task_id=a.id, interval=span(7, 11, 1), part_index=1, part_count=2),
-        PlannedBlock(task_id=a.id, interval=span(7, 8, 2), part_index=2, part_count=2),
+        PlannedBlock(task_id=a.id, interval=span(7, 11, 1), part_index=1, part_count=2, why=LEARN),
+        PlannedBlock(task_id=a.id, interval=span(7, 8, 2), part_index=2, part_count=2, why=LEARN),
     )
     assert result.unscheduled == ()
     assert result.shortfalls == ()
@@ -109,7 +114,9 @@ def test_done_and_pinned_blocks_are_busy() -> None:
     # A budget of 480, so the 240 fixed minutes leave A room on November 1.
     result = plan(make_profile(daily_study_minutes=480), [exam], [a], existing, NOW)
     assert result.blocks == (
-        PlannedBlock(task_id=a.id, interval=at(9, 10, 11, 10), part_index=1, part_count=1),
+        PlannedBlock(
+            task_id=a.id, interval=at(9, 10, 11, 10), part_index=1, part_count=1, why=LEARN
+        ),
     )
     assert result.removed == (candidate,)
 
@@ -121,7 +128,9 @@ def test_a_done_block_shortens_its_task() -> None:
     result = plan(make_profile(), [exam], [a], [b1], NOW)
     assert result.blocks == (
         PlannedBlock(task_id=a.id, interval=span(7, 8), part_index=1, part_count=2, block_id=b1.id),
-        PlannedBlock(task_id=a.id, interval=at(8, 10, 9, 10), part_index=2, part_count=2),
+        PlannedBlock(
+            task_id=a.id, interval=at(8, 10, 9, 10), part_index=2, part_count=2, why=LEARN
+        ),
     )
     assert result.removed == ()
     assert result.unscheduled == ()
@@ -153,7 +162,7 @@ def test_fixed_minutes_count_against_the_day() -> None:
     result = plan(make_profile(), [exam], [x, a], [done], NOW)
     # November 1 has 60 minutes of its budget left.
     assert result.blocks == (
-        PlannedBlock(task_id=a.id, interval=span(7, 9, 2), part_index=1, part_count=1),
+        PlannedBlock(task_id=a.id, interval=span(7, 9, 2), part_index=1, part_count=1, why=LEARN),
     )
 
 
@@ -286,7 +295,7 @@ def test_a_fresh_plan_removes_the_candidates() -> None:
     result = plan(make_profile(), [exam], [a], [c1], NOW)
     assert result.removed == (c1.id,)
     assert result.blocks == (
-        PlannedBlock(task_id=a.id, interval=span(7, 8), part_index=1, part_count=1),
+        PlannedBlock(task_id=a.id, interval=span(7, 8), part_index=1, part_count=1, why=LEARN),
     )
 
 
@@ -298,7 +307,9 @@ def test_history_blocks_do_nothing() -> None:
     result = plan(make_profile(), [exam], [a], [missed, past], Z(2026, 11, 2, 6))
     assert result.removed == ()
     assert result.blocks == (
-        PlannedBlock(task_id=a.id, interval=span(7, 8, 2), part_index=1, part_count=1),
+        PlannedBlock(
+            task_id=a.id, interval=span(7, 8, 2), part_index=1, part_count=1, why=CATCH_UP
+        ),
     )
 
 
@@ -311,7 +322,9 @@ def test_a_block_in_progress_stays() -> None:
         PlannedBlock(
             task_id=a.id, interval=span(7, 8), part_index=1, part_count=2, block_id=running.id
         ),
-        PlannedBlock(task_id=a.id, interval=at(8, 10, 9, 10), part_index=2, part_count=2),
+        PlannedBlock(
+            task_id=a.id, interval=at(8, 10, 9, 10), part_index=2, part_count=2, why=LEARN
+        ),
     )
     assert result.removed == ()
 

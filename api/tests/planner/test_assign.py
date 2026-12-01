@@ -639,9 +639,12 @@ def test_a_part_on_an_earlier_day_does_not_move_the_finished_day_back() -> None:
             index=index, date=nov(index + 1), windows=(480,), limit=240, takes_simulation=True
         )
 
+    days = [day(index) for index in range(4)]
+    # _place reads the context only for the why of the item (S47 Task 10).
+    context = assign_module._prepare(make_profile(), [exam], [task], days, {}, {})
     progress = assign_module._Progress()
-    assign_module._place(progress, day(3), task, 60)
-    assign_module._place(progress, day(1), task, 30)
+    assign_module._place(context, progress, days[3], task, 60)
+    assign_module._place(context, progress, days[1], task, 30)
     assert progress.finished == {task.id: 3}
 
 
