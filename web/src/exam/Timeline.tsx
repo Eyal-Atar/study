@@ -127,8 +127,8 @@ function hasMoreAfter(box: HTMLElement): boolean {
 }
 
 // Tracks hasMoreAfter for the scrolling box: on the first paint, on every scroll and when the box
-// changes size. No animation: the fade is there or not (index.css, [data-more-after]).
-function useMoreAfter(hasDays: boolean) {
+// changes size or the number of days changes. No animation: the fade is there or not (index.css, [data-more-after]).
+function useMoreAfter(dayCount: number) {
   const ref = useRef<HTMLDivElement>(null)
   const [moreAfter, setMoreAfter] = useState(false)
   const update = useCallback(() => {
@@ -136,7 +136,7 @@ function useMoreAfter(hasDays: boolean) {
   }, [])
   useLayoutEffect(() => {
     const box = ref.current
-    if (!hasDays || box === null) return
+    if (dayCount === 0 || box === null) return
     update()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(update)
@@ -144,7 +144,9 @@ function useMoreAfter(hasDays: boolean) {
     return () => {
       observer.disconnect()
     }
-  }, [hasDays, update])
+    // dayCount: a new range (the exam moved) is a new width, and jsdom or an old browser has no
+    // ResizeObserver to notice it.
+  }, [dayCount, update])
   return { ref, moreAfter, onScroll: update }
 }
 
@@ -188,7 +190,7 @@ export function Timeline({
     }
   })
   const max = Math.max(1, ...days.map((d) => d.planned))
-  const { ref: scrollRef, moreAfter, onScroll } = useMoreAfter(days.length > 0)
+  const { ref: scrollRef, moreAfter, onScroll } = useMoreAfter(days.length)
 
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3 rounded-card border border-line bg-surface p-card">

@@ -508,15 +508,10 @@ body {
 
 /* The timeline of an exam fades out at its end edge while there are more days past it (S58, X4;
    exam/Timeline.tsx sets data-more-after on scroll and drops it at the end of the row). The days
-   in the last 2rem go to transparent, so a cut day reads as "more this way". Logical by the
-   direction of the box, with no transition: it is there or not. */
+   in the last 2rem go to transparent, so a cut day reads as "more this way". The interface is LTR
+   only, so the end is the right; no transition: it is there or not. */
 [data-scroll-cue][data-more-after] {
   mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
-}
-/* An ancestor's dir and not :dir(rtl): the build lowers :dir() to a list of :lang(), which follows
-   the language and not the direction. */
-[dir='rtl'] [data-scroll-cue][data-more-after] {
-  mask-image: linear-gradient(to left, black calc(100% - 2rem), transparent);
 }
 
 /* The targets of a focus that code moves (the h1 of a screen after a navigation, <main> after

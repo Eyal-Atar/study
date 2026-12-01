@@ -66,21 +66,24 @@ export function MaterialItem({ filename, kind, status, tone, warnings = [], acti
 
   if (kindControl !== undefined) {
     // The exam screen (S58, X2): a select and a delete button beside the name left it a few letters
-    // on a phone. The name gets the first line with only the delete button; the status and the
-    // select are the second line, under the name (ps-8: the 20px icon and the gap of 12px); a note
-    // is under both, as wide as the row.
+    // on a phone. Below md the name gets the first line with only the delete button; the status and
+    // the select are the second line, under the name (ps-8: the 20px icon and the gap of 12px). From
+    // md there is room for one line again: the name row gives its parts to the line (md:contents)
+    // and the delete button goes last. A note is under the row, as wide as it.
     return (
       <li className={cx(ROW_TILE, 'flex flex-col gap-1')}>
-        <div data-part="name-row" className="flex min-h-touch items-center gap-3">
-          <span className="shrink-0">{icon}</span>
-          <div className="min-w-0 flex-1 text-body font-semibold text-ink">
-            <UserText truncate>{name}</UserText>
+        <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-3">
+          <div data-part="name-row" className="flex min-h-touch items-center gap-3 md:contents">
+            <span className="shrink-0">{icon}</span>
+            <div className="min-w-0 flex-1 text-body font-semibold text-ink">
+              <UserText truncate>{name}</UserText>
+            </div>
+            {actions === undefined ? null : <div className="flex shrink-0 items-center md:order-last">{actions}</div>}
           </div>
-          {actions === undefined ? null : <div className="flex shrink-0 items-center">{actions}</div>}
-        </div>
-        <div data-part="meta-row" className="flex items-center gap-2 ps-8">
-          <div className="min-w-0 flex-1 text-small break-words text-ink-muted">{statusLine}</div>
-          <div className="min-w-0 shrink-0">{kindControl}</div>
+          <div data-part="meta-row" className="flex items-center gap-2 ps-8 md:ps-0">
+            <div className="min-w-0 flex-1 text-small break-words text-ink-muted">{statusLine}</div>
+            <div className="min-w-0 shrink-0">{kindControl}</div>
+          </div>
         </div>
         {notes}
       </li>

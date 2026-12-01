@@ -119,6 +119,21 @@ describe('MaterialsSection', () => {
     expect(metaRow?.compareDocumentPosition(note) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
+  // Fix round 1: the two lines are for a phone. From md the row is one line again (jsdom has no
+  // media queries, so the classes are checked): the name row gives its parts to the line, and the
+  // delete button goes last, after the status and the kind.
+  it('from md the file row is one line, with the delete button last', async () => {
+    setup(server({ aiTasks: false }))
+    const row = (await screen.findByText('מבחן 2024')).closest('li')
+    if (row === null) throw new Error('no row')
+    const nameRow = row.querySelector('[data-part="name-row"]')
+    expect(nameRow).toHaveClass('md:contents')
+    expect(nameRow?.parentElement).toHaveClass('flex-col', 'md:flex-row')
+    const remove = within(row).getByRole('button', { name: en.onboardingMaterials.deleteNamed('מבחן 2024.pdf') })
+    expect(remove.parentElement).toHaveClass('md:order-last')
+    expect(row.querySelector('[data-part="meta-row"]')).toHaveClass('md:ps-0')
+  })
+
   it('is open for every exam, analyzed or not, with the files and their number in view', async () => {
     const first = setup(server({ aiTasks: false }))
     expect(await sectionButton()).toHaveAttribute('aria-expanded', 'true')

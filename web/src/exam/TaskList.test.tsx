@@ -104,8 +104,8 @@ describe('TaskList', () => {
     expect(item).toHaveTextContent(t.kinds.learn)
     expect(item).toHaveTextContent(t.minutes(60))
     expect(item).toHaveTextContent(t.focus(7))
-    // One line of details, with a comma and a period and no middle dot.
-    expect(item).toHaveTextContent(`${t.kinds.learn}, ${t.minutes(60)}. ${t.focus(7)}. `)
+    // The details, with a comma and a period and no middle dot; the next block is a line of its own (S58).
+    expect(item).toHaveTextContent(`${t.kinds.learn}, ${t.minutes(60)}. ${t.focus(7)}`)
     expect(item).not.toHaveTextContent('·')
     expect(item).toHaveTextContent(t.next(momentIn(blockFixture().starts_at, BROWSER_ZONE)))
     // The reason opens from the row's menu, and closes from it.
@@ -312,18 +312,39 @@ describe('TaskList', () => {
     }
   })
 
-  // S58 X1: a name is two lines at most, cut at its own end (a Hebrew name too), and the details
-  // are one line that is cut rather than wrapped.
-  it('a task name is two lines at most, and its details are one line', async () => {
-    openRoute(examServer({ tasks: [taskFixture({ id: 't8', title: LONG_TITLE })], topics: TOPICS, blocks: [blockFixture({ task_id: 't8' })] }), '/exams/e1')
+  // S58 X1: a name is two lines at most, cut at its own end (a Hebrew name too). A todo task has two
+  // one-line details, each cut rather than wrapped: kind, minutes and focus, then its place on the
+  // calendar (fix round 1: one line hid the focus and the calendar on a phone).
+  it('a task name is two lines at most; a todo task has two one-line details, the second its place on the calendar', async () => {
+    openRoute(
+      examServer({
+        tasks: [taskFixture({ id: 't8', title: LONG_TITLE }), taskFixture({ id: 't7', title: 'בלי בלוק' })],
+        topics: TOPICS,
+        blocks: [blockFixture({ task_id: 't8' })],
+      }),
+      '/exams/e1',
+    )
     await unfold()
     const title = await screen.findByText(LONG_TITLE)
     expect(title).toHaveAttribute('dir', 'auto')
     expect(title).toHaveClass('line-clamp-2', 'user-text-clamp')
-    const details = within(row(LONG_TITLE)).getByText((_, el) => el?.tagName === 'P' && el.textContent.startsWith(t.kinds.learn))
-    expect(details).toHaveClass('truncate')
-    // The next block is the last part of the line, so it is the first to be cut.
-    expect(details.textContent.endsWith(t.next(momentIn(blockFixture().starts_at, BROWSER_ZONE)))).toBe(true)
+    const lines = (name: string) => within(row(name)).getAllByText((_, el) => el?.tagName === 'P' && el.closest('[role="status"]') === null)
+    const placed = lines(LONG_TITLE)
+    expect(placed.map((p) => p.textContent)).toEqual([
+      t.details(t.kinds.learn, t.minutes(60), t.focus(5)),
+      t.next(momentIn(blockFixture().starts_at, BROWSER_ZONE)),
+    ])
+    for (const p of placed) {
+      expect(p).toHaveClass('truncate')
+      // Nothing inside forbids the ellipsis.
+      expect(p.querySelector('.whitespace-nowrap')).toBeNull()
+    }
+    expect(lines('בלי בלוק').map((p) => p.textContent)).toEqual([t.details(t.kinds.learn, t.minutes(60), t.focus(5)), t.notOnBoard])
+  })
+
+  it('a done task has one line of details', async () => {
+    await open()
+    expect(within(row('כלל השרשרת')).getAllByText((_, el) => el?.tagName === 'P')).toHaveLength(1)
   })
 
   it('a long topic name without spaces wraps beside its edit button', async () => {

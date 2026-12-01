@@ -223,6 +223,27 @@ describe('Timeline', () => {
       expect(box()).not.toHaveAttribute('data-more-after')
     })
 
+    it('measures again when the number of days changes, so the fade is never stale', () => {
+      measure(300)
+      const props = {
+        examId: 'e1',
+        examDate: EXAM_DATE,
+        today: TODAY,
+        restDays: 0,
+        range: timelineRange(TODAY, EXAM_DATE),
+        blocks: [],
+        error: null,
+        onRetry: vi.fn(),
+      }
+      const view = render(<Timeline {...props} />)
+      expect(box()).not.toHaveAttribute('data-more-after')
+      // The exam moved far off: more days, and now a row wider than the box.
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900)
+      const far = addDays(TODAY, 40)
+      view.rerender(<Timeline {...props} examDate={far} range={timelineRange(TODAY, far)} />)
+      expect(box()).toHaveAttribute('data-more-after', '')
+    })
+
     it('the focus ring is on the frame around the box, so the fade never hides it', () => {
       measure(900)
       show()

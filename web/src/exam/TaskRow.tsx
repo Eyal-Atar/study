@@ -119,8 +119,9 @@ export function TaskRow({
   return (
     <ListRow
       leading={<KindIcon kind={task.kind} colorIndex={colorIndex} />}
-      // Two lines at most and one line of details (S58): a long name is cut at its end instead of
-      // making the row four lines tall, and the next block, last on the line, is the first to go.
+      // A name of two lines at most (S58): a long name is cut at its end instead of making the row
+      // four lines tall. A todo task has two one-line details, each cut rather than wrapped: kind,
+      // minutes and focus, then its place on the calendar. A finished task has only the first.
       title={<UserText clamp>{task.title}</UserText>}
       done={finished}
       subtitle={
@@ -130,16 +131,12 @@ export function TaskRow({
                 width of the name. */}
             {task.status === 'skipped' ? <span className="font-semibold text-ink">{t.skipped}. </span> : null}
             {t.details(kindLabel(task.kind), t.minutes(task.estimated_minutes), t.focus(task.focus))}
-            {finished ? null : (
-              <>
-                {'. '}
-                {/* One piece: the day and the hour of the block are never split over two lines. */}
-                <span className="whitespace-nowrap">
-                  {nextBlock === undefined ? t.notOnBoard : t.next(momentIn(nextBlock.starts_at, timeZone))}
-                </span>
-              </>
-            )}
           </p>
+          {finished ? null : (
+            <p className="truncate tabular-nums">
+              {nextBlock === undefined ? t.notOnBoard : t.next(momentIn(nextBlock.starts_at, timeZone))}
+            </p>
+          )}
           {hasReason && showReason ? (
             <div className="mt-2">
               <Note role="status">
