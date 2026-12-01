@@ -1,4 +1,4 @@
-import type { CSSProperties, DOMAttributes, KeyboardEvent, MouseEvent } from 'react'
+import type { CSSProperties, DOMAttributes, KeyboardEvent } from 'react'
 import { useBlockActions } from '../board/actions'
 import { blockName } from '../board/blockName'
 import { formatRange } from '../board/time'
@@ -77,11 +77,6 @@ function stateOf(block: Block): string | null {
   return block.state === 'in_progress' || block.state === 'overdue' || block.state === 'done' ? STATE_TEXT[block.state] : null
 }
 
-// A press that began on a control inside the block (the check) is that control's, not the block's.
-function fromInnerControl(target: EventTarget): boolean {
-  return target instanceof Element && target.closest('button') !== null
-}
-
 // The gestures of the grid (Task 8, useBlockDrag and useSwipe), laid on the block by TimeGrid.
 export type BlockGestures = Pick<
   DOMAttributes<HTMLDivElement>,
@@ -112,10 +107,13 @@ export interface CalendarBlockProps {
 // at the start says which kind of work, and the check at the end marks it done. Nothing is
 // transparent: a done block is muted and struck through, an overdue one is outlined in dashes.
 //
-// A focusable div with role="group" and not a button (S29 Task 3): the check inside it is a button, and the
-// children of a button are presentational, so a check inside one would be a control in a control (axe
-// nested-interactive). Enter and Space open the block, a press too, and its description (the grid's
-// instructions) says so.
+// Three layers in one positioned frame (S29 Task 3): the block itself, a div with role="button" that draws
+// the box (its fill, border and stripe) and takes the press, the keys and the gestures; over it the text,
+// hidden from assistive technology (the button's name says all of it) and letting the pointer through;
+// and the check, a sibling of the button and never inside it. Inside, it would be a control in a control,
+// since the children of a button are presentational (axe nested-interactive); and the text inside would be
+// visible text that the name does not hold in one piece (axe label-content-name-mismatch). The text and
+// the check sit in a layer with the box's borders, so they are placed in its padding box as before.
 export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = false, leaving = false, style, gestures, readOnly = false, reach = UNBOUNDED }: CalendarBlockProps) {
   const actions = useBlockActions()
   const color = examColor(block.exam_color_index)
@@ -158,8 +156,7 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
 
   const titleLook = cx('flex-1', done ? 'font-normal text-ink-muted line-through' : 'font-semibold text-ink')
 
-  function open(event: MouseEvent<HTMLDivElement>) {
-    if (fromInnerControl(event.target)) return
+  function open() {
     onOpen(block)
   }
 
@@ -175,74 +172,83 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
 
   return (
     <div
-      role="group"
-      tabIndex={0}
-      aria-label={en.calendar.grid.blockLabel(name, range, block.exam_name, en.board.kinds[block.task_kind], state, block.pinned)}
-      aria-describedby={GRID_INSTRUCTIONS_ID}
-      data-block-id={block.id}
-      {...(shortBody ? { 'data-touch-exception': 'short-block' } : {})}
-      {...(lifted ? { 'data-lifted': '' } : {})}
-      {...gestures}
-      onClick={open}
-      onKeyDown={onKeyDown}
+      data-block-frame=""
       style={{ top, height, ...checkVars, ...style }}
       className={cx(
-        // pan-y: a finger scrolls the day over a block, and a sideways one is the block's (Task 8).
-        // The block does not clip: a short block's check reaches past it. Its body clips the text.
-        'calendar-block absolute inset-x-[3px] cursor-pointer touch-pan-y select-none rounded-[10px] border border-s-4 border-s-current ps-[7px] pe-0',
-        'transition-[color,background-color,border-color,box-shadow] duration-(--duration-base) motion-reduce:transition-none',
-        look.text,
-        // The colour of the exam is the block's currentColor: the stripe, the icon and the check's square.
+        'absolute inset-x-[3px] select-none',
+        // The colour of the exam is the frame's currentColor: the stripe, the icon and the check's square.
         color.text,
-        done ? 'bg-surface-muted' : overdue ? 'bg-surface' : color.soft,
-        leaving ? color.borderStrong : done ? 'border-line' : color.line,
-        (leaving || overdue) && 'border-dashed',
         // A leaving block lies under the ghost of what pushes it out, so it is raised above the ghosts.
         // A short block is not raised: its check reaches only into free space, over no other item.
-        lifted ? 'z-10 shadow-lift' : leaving ? 'z-30' : 'z-[1]',
-        FOCUS_RING_NATIVE,
+        lifted ? 'z-10' : leaving ? 'z-30' : 'z-[1]',
       )}
     >
-      {/* Not positioned: the check's place is the block, so the body clips the text and not the check. */}
-      <div data-block-body="" className={cx('h-full overflow-hidden', compact ? 'flex flex-col justify-center py-0' : 'py-1')}>
-        <div className={cx('flex items-start gap-[5px]', look.title)}>
-          <KindIcon size={look.icon} aria-hidden className="shrink-0" />
-          {/* One line in the day and in the week, cut at its end (S58: two lines broke words). */}
-          <UserText truncate className={titleLook}>
-            {block.task_title}
-          </UserText>
-          {/* Last in the row, and laid over the end of the block: 44px wide, as high as the block, and on
-              a shorter block 44px high where the free space around it allows. The square stays on the
-              title's line. */}
-          <BlockCheck
-            isDone={done}
-            onChange={(next) => {
-              if (next) actions.complete(block)
-              else actions.uncomplete(block)
-            }}
-            aria-label={done ? en.board.uncompleteLabel(name) : en.board.completeLabel(name)}
-            isDisabled={readOnly || actions.pending(block.id)}
-            dataId={block.id}
-            touchException={checkShort ? 'block-check-reach' : undefined}
-            className={cx(
-              'absolute end-0 z-[2] [&>span]:ms-auto [&>span]:mt-(--check-square) [&>span]:self-start',
-              checkFits ? 'inset-y-0' : 'top-(--check-top) bottom-(--check-bottom)',
-              // Drawn inside the check, which lies over the block's border and the gaps beside it.
-              'data-[focus-visible]:ring-inset data-[focus-visible]:ring-offset-0',
-              look.square,
-            )}
-          />
-        </div>
-        {showMeta ? (
-          <div className={cx('flex items-center gap-[5px]', !compact && 'mt-0.5', look.meta, done ? 'text-ink-muted' : 'text-ink', MetaIcon === null && look.indent)}>
-            {MetaIcon === null ? null : (
-              <span className={cx('flex shrink-0 justify-center', look.gutter)}>
-                <MetaIcon size={14} aria-hidden />
-              </span>
-            )}
-            <span className="min-w-0 flex-1 truncate tabular-nums">{metaText}</span>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label={en.calendar.grid.blockLabel(name, range, block.exam_name, en.board.kinds[block.task_kind], state, block.pinned)}
+        aria-describedby={GRID_INSTRUCTIONS_ID}
+        data-block-id={block.id}
+        {...(shortBody ? { 'data-touch-exception': 'short-block' } : {})}
+        {...(lifted ? { 'data-lifted': '' } : {})}
+        {...gestures}
+        onClick={open}
+        onKeyDown={onKeyDown}
+        className={cx(
+          // pan-y: a finger scrolls the day over a block, and a sideways one is the block's (Task 8).
+          'calendar-block absolute inset-0 cursor-pointer touch-pan-y rounded-[10px] border border-s-4 border-s-current',
+          'transition-[color,background-color,border-color,box-shadow] duration-(--duration-base) motion-reduce:transition-none',
+          look.text,
+          done ? 'bg-surface-muted' : overdue ? 'bg-surface' : color.soft,
+          leaving ? color.borderStrong : done ? 'border-line' : color.line,
+          (leaving || overdue) && 'border-dashed',
+          lifted && 'shadow-lift',
+          FOCUS_RING_NATIVE,
+        )}
+      />
+      {/* The box's borders, transparent, so the text and the check are placed in its padding box. */}
+      <div className={cx('pointer-events-none absolute inset-0 border border-s-4 border-transparent ps-[7px] pe-0', look.text)}>
+        {/* Not positioned: the check's place is the layer, so the body clips the text and not the check. */}
+        <div data-block-body="" aria-hidden="true" className={cx('h-full overflow-hidden', compact ? 'flex flex-col justify-center py-0' : 'py-1')}>
+          <div className={cx('flex items-start gap-[5px]', look.title)}>
+            <KindIcon size={look.icon} aria-hidden className="shrink-0" />
+            {/* One line in the day and in the week, cut at its end (S58: two lines broke words). */}
+            <UserText truncate className={titleLook}>
+              {block.task_title}
+            </UserText>
           </div>
-        ) : null}
+          {showMeta ? (
+            <div className={cx('flex items-center gap-[5px]', !compact && 'mt-0.5', look.meta, done ? 'text-ink-muted' : 'text-ink', MetaIcon === null && look.indent)}>
+              {MetaIcon === null ? null : (
+                <span className={cx('flex shrink-0 justify-center', look.gutter)}>
+                  <MetaIcon size={14} aria-hidden />
+                </span>
+              )}
+              <span className="min-w-0 flex-1 truncate tabular-nums">{metaText}</span>
+            </div>
+          ) : null}
+        </div>
+        {/* Laid over the end of the block, beside its button: 44px wide, as high as the block, and on
+            a shorter block 44px high where the free space around it allows. The square stays on the
+            title's line. */}
+        <BlockCheck
+          isDone={done}
+          onChange={(next) => {
+            if (next) actions.complete(block)
+            else actions.uncomplete(block)
+          }}
+          aria-label={done ? en.board.uncompleteLabel(name) : en.board.completeLabel(name)}
+          isDisabled={readOnly || actions.pending(block.id)}
+          dataId={block.id}
+          touchException={checkShort ? 'block-check-reach' : undefined}
+          className={cx(
+            'pointer-events-auto absolute end-0 z-[2] [&>span]:ms-auto [&>span]:mt-(--check-square) [&>span]:self-start',
+            checkFits ? 'inset-y-0' : 'top-(--check-top) bottom-(--check-bottom)',
+            // Drawn inside the check, which lies over the block's border and the gaps beside it.
+            'data-[focus-visible]:ring-inset data-[focus-visible]:ring-offset-0',
+            look.square,
+          )}
+        />
       </div>
     </div>
   )

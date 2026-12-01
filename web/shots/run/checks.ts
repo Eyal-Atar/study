@@ -123,16 +123,37 @@ export function consoleVerdict(errors: readonly string[], allow: readonly { patt
 }
 
 // axe findings against the scene's allow list: the rule must match exactly, and an entry with a target only covers
-// the elements whose selector contains it. A finding that is only partly allowed is split in two.
+// the elements whose selector holds it as a whole token: on its bounds, so '.px-1' is not '.px-10' or '.px-1\:x'
+// (an escaped colon is part of a class name) and 'header' is not 'theader'. With exact, only a selector that is
+// the target itself. A finding that is only partly allowed is split in two.
+const NAME_CHAR = /[\w\-\\]/
+
+export function selectorHolds(selector: string, target: string, exact = false): boolean {
+  if (exact) return selector === target
+  if (target === '') return false
+  const first = target.charAt(0)
+  const last = target.charAt(target.length - 1)
+  for (let at = selector.indexOf(target); at !== -1; at = selector.indexOf(target, at + 1)) {
+    const before = selector.charAt(at - 1)
+    const after = selector.charAt(at + target.length)
+    // A target that starts with a name (a tag) needs a bound before it; one that starts with . # [ brings its own.
+    const boundBefore = at === 0 || !NAME_CHAR.test(first) || !NAME_CHAR.test(before)
+    // A target that ends in a name needs a bound after it; one that ends in ] or ) brings its own.
+    const boundAfter = after === '' || !NAME_CHAR.test(last) || !NAME_CHAR.test(after)
+    if (boundBefore && boundAfter) return true
+  }
+  return false
+}
+
 export function axeVerdict(
   findings: readonly AxeFinding[],
-  allow: readonly { rule: string; why: string; target?: string }[] | undefined,
+  allow: readonly { rule: string; why: string; target?: string; exact?: boolean }[] | undefined,
 ): { failing: AxeFinding[]; allowed: AxeFinding[] } {
   const failing: AxeFinding[] = []
   const allowed: AxeFinding[] = []
   for (const f of findings) {
     const rules = (allow ?? []).filter((a) => a.rule === f.rule)
-    const reasonOf = (selector: string) => rules.find((a) => a.target === undefined || selector.includes(a.target))?.why
+    const reasonOf = (selector: string) => rules.find((a) => a.target === undefined || selectorHolds(selector, a.target, a.exact))?.why
     const ok: string[] = []
     const bad: string[] = []
     let why = ''

@@ -150,6 +150,8 @@ describe('the scene manifest', () => {
       for (const allow of scene.allowAxe ?? []) {
         expect(allow.why, scene.id).toBe('S29 Task 16')
         if (allow.target === undefined) expect(scene.route, scene.id).toBe('/progress')
+        // A bare class as a token would cover every element that has it: it is exact or it is not a target.
+        if (allow.target !== undefined && /^\.[\w\\:-]+$/.test(allow.target)) expect(allow.exact, `${scene.id} ${allow.target}`).toBe(true)
       }
     }
     expect(findScene('calendar-data')?.allowAxe?.map((a) => a.target)).toContain('[aria-label="4-day streak, level 2"]')

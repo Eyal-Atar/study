@@ -205,6 +205,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+// The frame around a block's button: it is placed, moved and slid as a whole, with the text and the check (S29 Task 3).
+function frameOf(el: HTMLElement): HTMLElement {
+  const frame = el.parentElement
+  if (frame === null) throw new Error('the block has no frame')
+  return frame
+}
+
 describe('the drag of a block by mouse', () => {
   it('a drag to free time sends PATCH on the 15-minute grid, with a ghost at the candidate while it lasts', async () => {
     const { fake, spies } = await setup()
@@ -253,7 +260,7 @@ describe('the drag of a block by mouse', () => {
     expect(live()).toHaveTextContent(en.move.refused)
     expect(patches(fake)).toEqual([])
     expect(el).not.toHaveAttribute('data-lifted')
-    expect(el.style.transform).toBe('')
+    expect(frameOf(el).style.transform).toBe('')
     expect(ghostEl()).toBeNull()
   })
 
@@ -285,7 +292,7 @@ describe('the drag of a block by mouse', () => {
     fireEvent.pointerDown(el, { ...mouse, clientX: 100, clientY: 500 })
     fireEvent.pointerMove(el, { ...mouse, clientX: 400, clientY: 500 + 60 * PX })
     expect(column(DAY).querySelector('[data-ghost]')).not.toBeNull()
-    expect(el.style.transform).not.toContain('translateX')
+    expect(frameOf(el).style.transform).not.toContain('translateX')
     fireEvent.pointerUp(el, { ...mouse, clientX: 400, clientY: 500 + 60 * PX })
     await waitFor(() => {
       expect(patches(fake)).toEqual([{ starts_at: '2026-11-25T13:00:00.000Z' }])
@@ -331,7 +338,7 @@ describe('the drag of a block by mouse', () => {
   it('pressing or clicking the check neither starts a drag nor opens the block', async () => {
     const user = userEvent.setup()
     const { fake, spies } = await setup()
-    const check = within(blockEl(A)).getByRole('button', { name: en.board.completeLabel(blockName(A)) })
+    const check = within(frameOf(blockEl(A))).getByRole('button', { name: en.board.completeLabel(blockName(A)) })
     fireEvent.pointerDown(check, { ...mouse, clientX: 100, clientY: 500 })
     fireEvent.pointerMove(check, { ...mouse, clientX: 100, clientY: 500 + 60 * PX })
     expect(ghostEl()).toBeNull()
@@ -540,7 +547,7 @@ describe('touch', () => {
     expect(el).not.toHaveAttribute('data-lifted')
     fireEvent.pointerMove(el, { ...touch, clientX: 100, clientY: 600 })
     expect(ghostEl()).toBeNull()
-    expect(el.style.transform).toBe('')
+    expect(frameOf(el).style.transform).toBe('')
     expect(screen.queryByRole('button', { name: en.board.deferLabel(blockName(A)) })).not.toBeInTheDocument()
     fireEvent.pointerUp(el, { ...touch, clientX: 100, clientY: 600 })
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -561,12 +568,12 @@ describe('the swipe of a block', () => {
     expect(defer).toHaveClass('bg-gold', 'text-ink')
     expect(skip).toHaveTextContent(en.review.skip)
     expect(skip).toHaveClass('bg-clay', 'text-on-clay')
-    expect(el.style.transform).toBe('translateX(-132px)')
+    expect(frameOf(el).style.transform).toBe('translateX(-132px)')
     await user.click(skip)
     expect(spies.onSwipeAction).toHaveBeenCalledWith(A, 'skip')
     expect(spies.onOpenBlock).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: en.review.skipLabel(blockName(A)) })).not.toBeInTheDocument()
-    expect(blockEl(A).style.transform).toBe('')
+    expect(frameOf(blockEl(A)).style.transform).toBe('')
   })
 
   // S58, C8: a short block's check may reach into the gap beside the strip; the strip stays above it.
@@ -591,7 +598,7 @@ describe('the swipe of a block', () => {
     const el = blockEl(A)
     swipe(el, -40)
     expect(screen.queryByRole('button', { name: en.board.deferLabel(blockName(A)) })).not.toBeInTheDocument()
-    expect(el.style.transform).toBe('')
+    expect(frameOf(el).style.transform).toBe('')
   })
 
   it('a done block has no swipe', async () => {
@@ -632,7 +639,7 @@ describe('the swipe of a block', () => {
     col.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, bottom: 0, right: 96, width: 96, height: 0, toJSON: () => ({}) })
     swipe(blockEl(A), -80)
     expect(screen.queryByRole('button', { name: en.board.deferLabel(blockName(A)) })).not.toBeInTheDocument()
-    expect(blockEl(A).style.transform).toBe('')
+    expect(frameOf(blockEl(A)).style.transform).toBe('')
   })
 
   it('a short block with another right under it does not swipe, and the one under it does', async () => {
@@ -878,12 +885,12 @@ describe('motion and clean-up', () => {
       const el = blockEl(A)
       mouseDrag(el, 120 * PX)
       mouseUp(el, 120 * PX)
-      expect(el.style.transition).toBe('')
-      expect(el.style.transitionProperty).toBe('')
+      expect(frameOf(el).style.transition).toBe('')
+      expect(frameOf(el).style.transitionProperty).toBe('')
       swipe(el, -80)
       fireEvent.keyDown(document, { key: 'Escape' })
-      expect(el.style.transform).toBe('')
-      expect(el.style.transitionProperty).toBe('')
+      expect(frameOf(el).style.transform).toBe('')
+      expect(frameOf(el).style.transitionProperty).toBe('')
       expect(animate).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
@@ -896,8 +903,8 @@ describe('motion and clean-up', () => {
     const el = blockEl(A)
     swipe(el, -80)
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(el.style.transitionProperty).toContain('transform')
-    expect(el.style.transitionProperty).toContain('box-shadow')
+    expect(frameOf(el).style.transitionProperty).toContain('transform')
+    expect(frameOf(el).style.transitionProperty).toContain('box-shadow')
   })
 
   it('every listener on document and window is removed, when a gesture ends and on unmount', async () => {

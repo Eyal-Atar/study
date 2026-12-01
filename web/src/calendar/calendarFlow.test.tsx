@@ -191,7 +191,7 @@ describe('what to do next (from today.test.tsx)', () => {
       return { ...LATER, pinned: true }
     })
     const grid = within(await screen.findByRole('group', { name: en.calendar.grid.label(RANGE) }))
-    await user.click(await grid.findByRole('group', { name: en.calendar.grid.blockLabel(LATER.task_title, '14:00–15:00', LATER.exam_name, en.board.kinds.learn, null, false) }))
+    await user.click(await grid.findByRole('button', { name: en.calendar.grid.blockLabel(LATER.task_title, '14:00–15:00', LATER.exam_name, en.board.kinds.learn, null, false) }))
     await user.click(await screen.findByRole('button', { name: en.board.pinLabel(blockName(LATER)) }))
     await waitFor(() => {
       expect(fake.calls('PATCH', `/blocks/${LATER.id}`)).toEqual([{ method: 'PATCH', path: `/blocks/${LATER.id}`, body: { pinned: true } }])

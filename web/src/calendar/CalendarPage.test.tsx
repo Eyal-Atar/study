@@ -68,7 +68,7 @@ function columns() {
 }
 
 function laterBlock() {
-  return screen.findByRole('group', {
+  return screen.findByRole('button', {
     name: en.calendar.grid.blockLabel(LATER.task_title, '14:00–15:00', LATER.exam_name, en.board.kinds.learn, null, false),
   })
 }

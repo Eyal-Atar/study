@@ -193,4 +193,27 @@ describe('axeVerdict', () => {
     expect(v.failing).toHaveLength(1)
     expect(v.failing[0]).toMatchObject({ count: 2, targets: ['.x', '.y'] })
   })
+
+  // S29 Task 3 review: a target is a whole token of the selector, never a piece of a longer class name.
+  it('matches a target only on the bounds of a token: .px-1 is not .px-10 or .px-1\\:x', () => {
+    const allow = [{ rule: 'r', why: 'w', target: '.px-1' }]
+    const v = axeVerdict([f('r', ['.px-10', '.card .px-12', '.px-1\\:x', '.px-1', 'header > .px-1.flex', '.a.px-1[aria-label="x"]', 'x.px-1'])], allow)
+    expect(v.allowed[0]?.targets).toEqual(['.px-1', 'header > .px-1.flex', '.a.px-1[aria-label="x"]', 'x.px-1'])
+    expect(v.failing[0]?.targets).toEqual(['.px-10', '.card .px-12', '.px-1\\:x'])
+  })
+
+  it('a target that names a tag or an attribute is bounded on both sides too', () => {
+    const v = axeVerdict([f('r', ['header a', 'theader a', '[aria-label="a"]', '[aria-label="ab"]'])], [
+      { rule: 'r', why: 'w', target: 'header' },
+      { rule: 'r', why: 'w', target: '[aria-label="a"]' },
+    ])
+    expect(v.allowed[0]?.targets).toEqual(['header a', '[aria-label="a"]'])
+    expect(v.failing[0]?.targets).toEqual(['theader a', '[aria-label="ab"]'])
+  })
+
+  it('an exact target covers only a selector that is the target itself', () => {
+    const v = axeVerdict([f('r', ['.px-1', 'header > .px-1', '.px-1.flex'])], [{ rule: 'r', why: 'w', target: '.px-1', exact: true }])
+    expect(v.allowed[0]?.targets).toEqual(['.px-1'])
+    expect(v.failing[0]?.targets).toEqual(['header > .px-1', '.px-1.flex'])
+  })
 })

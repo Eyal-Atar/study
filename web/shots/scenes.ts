@@ -39,8 +39,9 @@ export interface Scene {
   full?: boolean
   // A console error that is expected, with the reason.
   allowConsole?: { pattern: string; why: string }[]
-  // An axe rule that is expected on this scene, with the reason. With a target, only for elements whose selector contains it.
-  allowAxe?: { rule: string; why: string; target?: string }[]
+  // An axe rule that is expected on this scene, with the reason. With a target, only for elements whose selector holds
+  // it as a whole token (checks.ts selectorHolds); with exact too, only for a selector that is the target itself.
+  allowAxe?: { rule: string; why: string; target?: string; exact?: boolean }[]
   // One line: what this shot shows.
   note: string
 }
@@ -96,15 +97,16 @@ const REVIEW_OPENED = { ...CALM, 'archi.reviewOpened.user-a': TODAY }
 // S29 Task 3: the progress chip in the header of a signed-in screen (app/ProgressChip.tsx) is named "4-day streak,
 // level 2" and shows "4" and "2": its visible text is not one piece of its name (axe label-content-name-mismatch).
 // The chip belongs to S29 Task 16, which another session works on, so the finding waits there
-// (.superpowers/s29/progress-deferred.md). axe names the chip by whichever selector is unique on the page, and
-// the chip has no stable mark of its own, so each selector the report showed is a target.
+// (.superpowers/s29/progress-deferred.md). axe names the chip by whichever selector is unique on the page, and the
+// chip has no stable mark of its own, so each target points at the chip alone: its aria-label, a token of the long
+// selectors on the calendar's header, and the two one-class selectors axe printed elsewhere, exact, since as a
+// token a class would cover any element that has it.
 const WHY_PROGRESS = 'S29 Task 16'
-const CHIP_TARGETS = ['[aria-label="4-day streak, level 2"]', '.px-1', '.hover\\:bg-surface-muted'] as const
-const CHIP_DEFERRED: NonNullable<Scene['allowAxe']> = CHIP_TARGETS.map((target) => ({
-  rule: 'label-content-name-mismatch',
-  why: WHY_PROGRESS,
-  target,
-}))
+const CHIP_DEFERRED: NonNullable<Scene['allowAxe']> = [
+  { rule: 'label-content-name-mismatch', why: WHY_PROGRESS, target: '[aria-label="4-day streak, level 2"]' },
+  { rule: 'label-content-name-mismatch', why: WHY_PROGRESS, target: '.px-1', exact: true },
+  { rule: 'label-content-name-mismatch', why: WHY_PROGRESS, target: '.hover\\:bg-surface-muted', exact: true },
+]
 // The progress board is all S29 Task 16's: a finding there waits whatever its element.
 const PROGRESS_DEFERRED: NonNullable<Scene['allowAxe']> = [{ rule: 'label-content-name-mismatch', why: WHY_PROGRESS }]
 

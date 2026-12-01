@@ -77,9 +77,8 @@ function open() {
   return opened
 }
 
-// A block of the grid is a focusable group, since its check is a button inside it (S29 Task 3).
 function gridBlock(block: Block, range: string, state: string | null) {
-  return screen.findByRole('group', {
+  return screen.findByRole('button', {
     name: en.calendar.grid.blockLabel(block.task_title, range, block.exam_name, en.board.kinds.learn, state, false),
   })
 }

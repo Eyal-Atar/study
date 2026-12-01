@@ -558,6 +558,8 @@ describe('BlockActionsSheet, focus', () => {
       expect(screen.getByRole('group', { name: a.groupNow })).toHaveAttribute('data-action-group', 'now')
       expect(screen.getByRole('group', { name: a.groupOutcome })).toHaveAttribute('data-action-group', 'outcome')
       expect(screen.getByRole('group', { name: a.groupChange })).toHaveAttribute('data-action-group', 'change')
+      // A neutral name: on a block of another day the first group holds Done alone, not a start (review Minor).
+      expect(a.groupNow).toBe('Now')
     })
 
     it('Done and Defer sit side by side in two columns', async () => {

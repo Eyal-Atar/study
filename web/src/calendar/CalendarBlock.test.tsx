@@ -40,8 +40,16 @@ function setup(block: Block, { view = 'week', height = 69, lifted = false, leavi
   return { el, onOpen, fake }
 }
 
+// The frame that holds the block's button, its text and its check, side by side (S29 Task 3): it is placed by
+// top and height, and the text and the check are in it.
+function frameOf(el: HTMLElement): HTMLElement {
+  const frame = el.parentElement
+  if (frame === null || !frame.hasAttribute('data-block-frame')) throw new Error('the block has no frame')
+  return frame
+}
+
 function titleOf(el: HTMLElement): HTMLElement {
-  const title = el.querySelector<HTMLElement>('[data-user-text]')
+  const title = frameOf(el).querySelector<HTMLElement>('[data-user-text]')
   if (title === null) throw new Error('the block has no title')
   return title
 }
@@ -64,13 +72,14 @@ function soloIcon(kind: TaskKind): string {
 }
 
 describe('CalendarBlock', () => {
-  it('puts the kind icon first in the title row and the check last', () => {
+  it('puts the kind icon first in the title row, and the check last in the frame', () => {
     const { el } = setup(makeBlock({ task_title: TITLE }))
     const row = titleOf(el).parentElement
     expect(row?.firstElementChild?.tagName.toLowerCase()).toBe('svg')
     expect(row?.firstElementChild).toHaveAttribute('aria-hidden', 'true')
-    expect(row?.lastElementChild).toHaveAttribute('data-check', 'block-1')
     expect(row?.children[1]).toBe(titleOf(el))
+    // The check is laid over the end of the block, after its text (S29 Task 3: beside the button, not in the row).
+    expect(frameOf(el).querySelector('[data-block-body]')?.nextElementSibling).toHaveAttribute('data-check', 'block-1')
   })
 
   it.each<TaskKind>(['learn', 'practice', 'review', 'simulation', 'simulation_review', 'custom'])(
@@ -90,19 +99,38 @@ describe('CalendarBlock', () => {
     expect(title.textContent).toBe(TITLE)
   })
 
-  it('is a focusable group named by the function of the texts', () => {
+  it('is a control named by the function of the texts, with the check beside it and not in it', () => {
     const block = makeBlock({ task_title: TITLE })
     const { el } = setup(block)
-    // S29 Task 3: a group and not a button, since it holds a button (the check): the children of a button are
-    // presentational, so a check inside one is a control in a control (axe nested-interactive). Enter and Space
-    // still open it, and its description says so.
-    expect(el).toHaveAttribute('role', 'group')
+    expect(el).toHaveAttribute('role', 'button')
     expect(el).toHaveAttribute('tabindex', '0')
     expect(el).toHaveAttribute('aria-label', labelOf(block, null))
     expect(el).toHaveAttribute('aria-describedby')
-    expect(el.tagName.toLowerCase()).toBe('div')
-    const check = within(el).getByRole('button', { name: en.board.completeLabel(blockName(block)) })
-    expect(check.parentElement?.closest('button, [role="button"]')).toBeNull()
+    // S29 Task 3: the check is a sibling of the block's button inside the frame, never inside it (axe
+    // nested-interactive), and the button holds no visible text that its name would leave out (axe
+    // label-content-name-mismatch): what the block shows is drawn beside it, hidden from assistive technology.
+    const check = screen.getByRole('button', { name: en.board.completeLabel(blockName(block)) })
+    expect(el).not.toContainElement(check)
+    expect(check.closest('[role="button"]')).toBeNull()
+    expect(el.textContent).toBe('')
+    const frame = el.parentElement
+    expect(frame).toContainElement(check)
+    expect(titleOf(el).closest('[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it('the check is reached with Tab after the block, and Space on it marks the block done', async () => {
+    const user = userEvent.setup()
+    const block = makeBlock()
+    const { el, fake, onOpen } = setup(block)
+    await user.tab()
+    expect(el).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: en.board.completeLabel(blockName(block)) })).toHaveFocus()
+    await user.keyboard(' ')
+    await waitFor(() => {
+      expect(fake.calls('POST', '/blocks/block-1/complete')).toHaveLength(1)
+    })
+    expect(onOpen).not.toHaveBeenCalled()
   })
 
   it('changes colour and shadow with a transition that reduced motion removes', () => {
@@ -113,7 +141,7 @@ describe('CalendarBlock', () => {
   it('done: the check is pressed and the name is struck through', () => {
     const block = makeBlock({ status: 'done', state: 'done' })
     const { el } = setup(block)
-    expect(within(el).getByRole('button', { name: en.board.uncompleteLabel(blockName(block)) })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(frameOf(el)).getByRole('button', { name: en.board.uncompleteLabel(blockName(block)) })).toHaveAttribute('aria-pressed', 'true')
     expect(titleOf(el)).toHaveClass('line-through')
     expect(el).toHaveAttribute('aria-label', labelOf(block, en.board.states.done))
   })
@@ -122,14 +150,14 @@ describe('CalendarBlock', () => {
     const block = makeBlock({ state: 'overdue' })
     const { el } = setup(block)
     expect(el).toHaveClass('border-dashed')
-    expect(within(el).getByText(/Overdue/)).toBeInTheDocument()
+    expect(within(frameOf(el)).getByText(/Overdue/)).toBeInTheDocument()
     expect(el).toHaveAttribute('aria-label', labelOf(block, en.board.states.overdue))
   })
 
   it('in progress: the word in the meta line and in the name', () => {
     const block = makeBlock({ state: 'in_progress' })
     const { el } = setup(block)
-    expect(within(el).getByText(/Now/)).toBeInTheDocument()
+    expect(within(frameOf(el)).getByText(/Now/)).toBeInTheDocument()
     expect(el).not.toHaveClass('border-dashed')
     expect(el).toHaveAttribute('aria-label', labelOf(block, en.board.states.in_progress))
   })
@@ -137,83 +165,83 @@ describe('CalendarBlock', () => {
   it('locked: the word in the accessible name; in the day also in the meta line', () => {
     const { el } = setup(makeBlock({ pinned: true }), { view: 'day' })
     expect(el.getAttribute('aria-label')).toMatch(/, locked$/)
-    expect(within(el).getByText(/, locked$/)).toBeInTheDocument()
+    expect(within(frameOf(el)).getByText(/, locked$/)).toBeInTheDocument()
   })
 
   it('locked in the week: the lock is an icon beside the hours, and the word is in the name', () => {
     const plain = setup(makeBlock())
-    const icons = plain.el.querySelectorAll('svg').length
+    const icons = frameOf(plain.el).querySelectorAll('svg').length
     cleanup()
     const { el } = setup(makeBlock({ pinned: true }))
     expect(el.getAttribute('aria-label')).toMatch(/, locked$/)
-    expect(el.querySelectorAll('svg')).toHaveLength(icons + 1)
-    expect(within(el).getByText('14:00–15:00')).toBeInTheDocument()
+    expect(frameOf(el).querySelectorAll('svg')).toHaveLength(icons + 1)
+    expect(within(frameOf(el)).getByText('14:00–15:00')).toBeInTheDocument()
   })
 
   it('in the week the state takes the place of the hours; in the day both show', () => {
     const week = setup(makeBlock({ state: 'overdue' }))
-    expect(within(week.el).getByText('Overdue')).toBeInTheDocument()
-    expect(within(week.el).queryByText(/14:00/)).not.toBeInTheDocument()
+    expect(within(frameOf(week.el)).getByText('Overdue')).toBeInTheDocument()
+    expect(within(frameOf(week.el)).queryByText(/14:00/)).not.toBeInTheDocument()
     cleanup()
     const day = setup(makeBlock({ state: 'overdue' }), { view: 'day' })
-    expect(within(day.el).getByText(`${en.calendar.grid.meta(en.board.kinds.learn, '14:00–15:00')}${en.calendar.grid.metaState('Overdue')}`)).toBeInTheDocument()
+    expect(within(frameOf(day.el)).getByText(`${en.calendar.grid.meta(en.board.kinds.learn, '14:00–15:00')}${en.calendar.grid.metaState('Overdue')}`)).toBeInTheDocument()
   })
 
   it('week: one title line that truncates, never two lines broken inside a word (S58)', () => {
     const { el } = setup(makeBlock({ task_title: 'Introduction to probability: conditional expectation and variance' }), { height: 69 })
     expect(titleOf(el)).toHaveClass('user-text-truncate')
     expect(titleOf(el)).not.toHaveClass('calendar-title-2')
-    expect(el.querySelector('.calendar-title-2')).toBeNull()
+    expect(frameOf(el).querySelector('.calendar-title-2')).toBeNull()
   })
 
   it('week, 69px: one title line and the hours', () => {
     const { el } = setup(makeBlock(), { height: 69 })
     expect(titleOf(el)).toHaveClass('user-text-truncate')
-    expect(within(el).getByText('14:00–15:00')).toBeInTheDocument()
+    expect(within(frameOf(el)).getByText('14:00–15:00')).toBeInTheDocument()
   })
 
   it('week, 33px (45 minutes): the hours show', () => {
     const { el } = setup(makeBlock(), { height: 33 })
     expect(titleOf(el)).toHaveClass('user-text-truncate')
-    expect(within(el).getByText('14:00–15:00')).toBeInTheDocument()
+    expect(within(frameOf(el)).getByText('14:00–15:00')).toBeInTheDocument()
   })
 
   it('week, 31px: one title line, centred, and the hours only in the name', () => {
     const block = makeBlock()
     const { el } = setup(block, { height: 31 })
     expect(titleOf(el)).toHaveClass('user-text-truncate')
-    expect(within(el).queryByText(/14:00/)).not.toBeInTheDocument()
+    expect(within(frameOf(el)).queryByText(/14:00/)).not.toBeInTheDocument()
     expect(el.getAttribute('aria-label')).toContain('14:00–15:00')
   })
 
   it('day, 45px: one title line, and the kind with the hours', () => {
     const { el } = setup(makeBlock(), { view: 'day', height: 45 })
     expect(titleOf(el)).toHaveClass('user-text-truncate')
-    expect(within(el).getByText(en.calendar.grid.meta(en.board.kinds.learn, '14:00–15:00'))).toBeInTheDocument()
+    expect(within(frameOf(el)).getByText(en.calendar.grid.meta(en.board.kinds.learn, '14:00–15:00'))).toBeInTheDocument()
   })
 
   it('week, 45px: a block in progress says Now in place of the hours', () => {
     const { el } = setup(makeBlock({ state: 'in_progress' }), { height: 45 })
-    expect(within(el).getByText('Now')).toBeInTheDocument()
+    expect(within(frameOf(el)).getByText('Now')).toBeInTheDocument()
   })
 
   // The check's reach past the block's outer edges, read from the variables the block sets.
   function checkBox(el: HTMLElement): { up: number; down: number; height: number } {
-    const up = -parseFloat(el.style.getPropertyValue('--check-top')) - 1
-    const down = -parseFloat(el.style.getPropertyValue('--check-bottom')) - 1
-    return { up, down, height: parseFloat(el.style.height) + up + down }
+    const up = -parseFloat(frameOf(el).style.getPropertyValue('--check-top')) - 1
+    const down = -parseFloat(frameOf(el).style.getPropertyValue('--check-bottom')) - 1
+    return { up, down, height: parseFloat(frameOf(el).style.height) + up + down }
   }
 
   it('a short block alone: the check is 44px high, centred on the block (S58)', () => {
     const { el } = setup(makeBlock(), { height: 31 })
     // The block no longer clips, so the check can reach past its edges; an inner box clips the text.
     expect(el).not.toHaveClass('overflow-hidden')
-    expect(el.querySelector('[data-block-body]')).toHaveClass('overflow-hidden')
-    const check = el.querySelector('[data-check]')
+    expect(frameOf(el).querySelector('[data-block-body]')).toHaveClass('overflow-hidden')
+    const check = frameOf(el).querySelector('[data-check]')
     expect(check).toHaveClass('top-(--check-top)', 'bottom-(--check-bottom)', 'z-[2]', 'end-0')
     expect(check).not.toHaveClass('inset-y-0')
     expect(checkBox(el)).toEqual({ up: 6.5, down: 6.5, height: 44 })
-    expect(el).toHaveClass('z-[1]')
+    expect(frameOf(el)).toHaveClass('z-[1]')
   })
 
   it('a short block between neighbours: the check reaches only as far as it is given', () => {
@@ -228,31 +256,31 @@ describe('CalendarBlock', () => {
 
   it('45px, under CHECK_FITS (46): the check is placed past the borders, 45px high', () => {
     const { el } = setup(makeBlock(), { height: 45 })
-    const check = el.querySelector('[data-check]')
+    const check = frameOf(el).querySelector('[data-check]')
     expect(check).toHaveClass('top-(--check-top)', 'bottom-(--check-bottom)')
     expect(check).not.toHaveClass('inset-y-0')
     expect(checkBox(el)).toEqual({ up: 0, down: 0, height: 45 })
-    expect(el).toHaveClass('z-[1]')
+    expect(frameOf(el)).toHaveClass('z-[1]')
   })
 
   it('46px, CHECK_FITS: the check fills the block inside its borders', () => {
     const { el } = setup(makeBlock(), { height: 46 })
-    const check = el.querySelector('[data-check]')
+    const check = frameOf(el).querySelector('[data-check]')
     expect(check).toHaveClass('inset-y-0', 'end-0')
     expect(check).not.toHaveClass('top-(--check-top)')
-    expect(el).toHaveClass('z-[1]')
+    expect(frameOf(el)).toHaveClass('z-[1]')
   })
 
   it('the focus ring of the check is drawn inside it', () => {
     const { el } = setup(makeBlock())
-    expect(el.querySelector('[data-check]')).toHaveClass('data-[focus-visible]:ring-inset', 'data-[focus-visible]:ring-offset-0')
+    expect(frameOf(el).querySelector('[data-check]')).toHaveClass('data-[focus-visible]:ring-inset', 'data-[focus-visible]:ring-offset-0')
   })
 
   it('a click on the check completes the block and does not open it', async () => {
     const user = userEvent.setup()
     const block = makeBlock()
     const { el, onOpen, fake } = setup(block)
-    await user.click(within(el).getByRole('button', { name: en.board.completeLabel(blockName(block)) }))
+    await user.click(within(frameOf(el)).getByRole('button', { name: en.board.completeLabel(blockName(block)) }))
     await waitFor(() => {
       expect(fake.calls('POST', '/blocks/block-1/complete')).toHaveLength(1)
     })
@@ -263,7 +291,7 @@ describe('CalendarBlock', () => {
     const user = userEvent.setup()
     const block = makeBlock()
     const { el, onOpen } = setup(block)
-    within(el)
+    within(frameOf(el))
       .getByRole('button', { name: en.board.completeLabel(blockName(block)) })
       .focus()
     await user.keyboard('{Enter}')
@@ -275,7 +303,9 @@ describe('CalendarBlock', () => {
     const user = userEvent.setup()
     const block = makeBlock()
     const { el, onOpen } = setup(block)
-    await user.click(titleOf(el))
+    // The text lets the pointer through to the button under it; jsdom has no layout, so the click is on the button.
+    expect(titleOf(el).closest('.pointer-events-none')).not.toBeNull()
+    await user.click(el)
     expect(onOpen).toHaveBeenCalledTimes(1)
     expect(onOpen).toHaveBeenLastCalledWith(block)
     el.focus()
@@ -288,12 +318,12 @@ describe('CalendarBlock', () => {
   it('leaving: a dashed border and the words', () => {
     const { el } = setup(makeBlock(), { leaving: true })
     expect(el).toHaveClass('border-dashed')
-    expect(within(el).getByText('Will move')).toBeInTheDocument()
+    expect(within(frameOf(el)).getByText('Will move')).toBeInTheDocument()
   })
 
   it('leaving in a short week block: the words take the second line', () => {
     const { el } = setup(makeBlock(), { leaving: true, height: 45 })
-    expect(within(el).getByText('Will move')).toBeInTheDocument()
+    expect(within(frameOf(el)).getByText('Will move')).toBeInTheDocument()
     expect(titleOf(el)).toHaveClass('user-text-truncate')
   })
 
@@ -305,8 +335,8 @@ describe('CalendarBlock', () => {
 
   it('is placed by top and height, and has no transparency', () => {
     const { el } = setup(makeBlock(), { height: 45 })
-    expect(el.style.top).toBe('40px')
-    expect(el.style.height).toBe('45px')
+    expect(frameOf(el).style.top).toBe('40px')
+    expect(frameOf(el).style.height).toBe('45px')
     expect(el.outerHTML).not.toMatch(/opacity-|dir="ltr"/)
   })
 
@@ -325,7 +355,7 @@ describe('CalendarBlock', () => {
     const check = screen.getByRole('button', { name: en.board.completeLabel(blockName(block)) })
     await user.click(check)
     await waitFor(() => {
-      expect(el.querySelector('[data-check]')).toBeDisabled()
+      expect(frameOf(el).querySelector('[data-check]')).toBeDisabled()
     })
   })
 
@@ -340,12 +370,12 @@ describe('CalendarBlock', () => {
 
     it('the check of a short block between neighbours, lower than 44px, is marked block-check-reach', () => {
       const { el } = setup(makeBlock(), { height: 21, reach: { up: 1.5, down: 1.5 } })
-      expect(el.querySelector('[data-check]')).toHaveAttribute('data-touch-exception', 'block-check-reach')
+      expect(frameOf(el).querySelector('[data-check]')).toHaveAttribute('data-touch-exception', 'block-check-reach')
     })
 
     it('the check of a short block with room to reach 44px is not marked', () => {
       const { el } = setup(makeBlock(), { height: 21, reach: { up: 1.5, down: 100 } })
-      expect(el.querySelector('[data-check]')).not.toHaveAttribute('data-touch-exception')
+      expect(frameOf(el).querySelector('[data-check]')).not.toHaveAttribute('data-touch-exception')
     })
   })
 })

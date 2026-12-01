@@ -116,7 +116,7 @@ describe('the split offer on a computer', () => {
     expect(targets('2026-11-25')).toHaveLength(1)
     expect(targets('2026-11-26')).toHaveLength(1)
     expect(document.querySelectorAll('[data-ghost]')).toHaveLength(3)
-    expect(within(frictionBlock()).getByText(en.calendar.grid.ghostLeaving)).toBeInTheDocument()
+    expect(within(frictionBlock().parentElement as HTMLElement).getByText(en.calendar.grid.ghostLeaving)).toBeInTheDocument()
     // Closing the row takes the preview off the grid.
     await user.click(screen.getByRole('button', { name: en.calendar.side.banner.hide }))
     expect(document.querySelector('[data-ghost]')).toBeNull()
@@ -190,7 +190,7 @@ describe('the split offer on a computer', () => {
     await waitFor(() => {
       expect(document.querySelectorAll('[data-ghost][data-tone="target"]')).toHaveLength(3)
     })
-    expect(within(frictionBlock()).getByText(en.calendar.grid.ghostLeaving)).toBeInTheDocument()
+    expect(within(frictionBlock().parentElement as HTMLElement).getByText(en.calendar.grid.ghostLeaving)).toBeInTheDocument()
   })
 
   it('a stale plan (409) is one toast in Archi’s words, no block changes, and the offers are asked again', async () => {

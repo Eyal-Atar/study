@@ -289,7 +289,7 @@ describe('the celebration sheet on a computer', () => {
     server.answer = answer.promise
     // Done from the block's sheet closes that sheet; another block's sheet opens before the answer.
     await userEvent.click(
-      await screen.findByRole('group', { name: en.calendar.grid.blockLabel(LAST.task_title, '11:00–12:00', LAST.exam_name, en.board.kinds.learn, en.board.states.in_progress, false) }),
+      await screen.findByRole('button', { name: en.calendar.grid.blockLabel(LAST.task_title, '11:00–12:00', LAST.exam_name, en.board.kinds.learn, en.board.states.in_progress, false) }),
     )
     const actions = await screen.findByRole('dialog', { name: en.calendar.sheets.actions.title })
     await userEvent.click(within(actions).getByRole('button', { name: en.board.completeLabel(blockName(LAST)) }))
@@ -297,7 +297,7 @@ describe('the celebration sheet on a computer', () => {
       expect(anyDialog()).not.toBeInTheDocument()
     })
     await userEvent.click(
-      screen.getByRole('group', { name: en.calendar.grid.blockLabel(B1.task_title, '06:00–07:00', B1.exam_name, en.board.kinds.learn, en.board.states.done, false) }),
+      screen.getByRole('button', { name: en.calendar.grid.blockLabel(B1.task_title, '06:00–07:00', B1.exam_name, en.board.kinds.learn, en.board.states.done, false) }),
     )
     await screen.findByRole('dialog', { name: en.calendar.sheets.actions.title })
     await act(async () => {

@@ -146,7 +146,7 @@ afterEach(() => {
 describe('the calendar without a network', () => {
   it('shows the cached week with its blocks and the one notice, and no banner and no stale note', async () => {
     openOffline()
-    expect(await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })).toBeInTheDocument()
+    expect(await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })).toBeInTheDocument()
     expect(blockEl(TOMORROW)).toBeInTheDocument()
     expect(notice()).toHaveTextContent(en.offline.notice(asOf(NOW, CAL_TZ) ?? ''))
     expect(document.querySelectorAll('[data-offline-notice]')).toHaveLength(1)
@@ -157,8 +157,8 @@ describe('the calendar without a network', () => {
 
   it('every write is disabled: the checks on the grid and in the list, Done and Defer, free time and busy time', async () => {
     openOffline()
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
-    expect(within(blockEl(TOMORROW)).getByRole('button', { name: en.board.completeLabel(blockName(TOMORROW)) })).toBeDisabled()
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
+    expect(within(blockEl(TOMORROW).parentElement as HTMLElement).getByRole('button', { name: en.board.completeLabel(blockName(TOMORROW)) })).toBeDisabled()
     const next = await upNext()
     expect(next.getByRole('button', { name: en.board.completeLabel(blockName(NOW_BLOCK)) })).toBeDisabled()
     expect(next.getByRole('button', { name: en.board.deferLabel(blockName(NOW_BLOCK)) })).toBeDisabled()
@@ -173,7 +173,7 @@ describe('the calendar without a network', () => {
   it('a press on a block opens its sheet, which says why and has every action disabled', async () => {
     const user = userEvent.setup()
     openOffline()
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
     await user.click(blockEl(LATER))
     const dialog = within(await screen.findByRole('dialog', { name: en.calendar.sheets.actions.title }))
     expect(dialog.getByText(en.offline.blockOnly)).toBeInTheDocument()
@@ -188,7 +188,7 @@ describe('the calendar without a network', () => {
     const live: FocusSession = { v: 1, blockId: NOW_BLOCK.id, startedAt: NOW - 60_000, endsAt: NOW + 30 * 60_000, fiveEndsAt: null }
     window.localStorage.setItem(focusStorageKey(USER_ID), JSON.stringify(live))
     openOffline()
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
     await user.click(blockEl(NOW_BLOCK))
     const dialog = within(await screen.findByRole('dialog', { name: en.calendar.sheets.actions.title }))
     expect(dialog.getByRole('button', { name: en.focus.resume })).toBeEnabled()
@@ -205,7 +205,7 @@ describe('the calendar without a network', () => {
   it('a block does not move by keyboard, and a press on empty space opens no busy time', async () => {
     const user = userEvent.setup()
     openOffline()
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
     act(() => {
       blockEl(TOMORROW).focus()
     })
@@ -235,14 +235,14 @@ describe('the calendar without a network', () => {
       ])
     })
     openOffline({ fromSnapshot: true })
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
     const bar = within(screen.getByRole('complementary')).getByRole('progressbar')
     expect(bar).toHaveAttribute('aria-valuetext', en.calendar.side.examProgress(50))
   })
 
   it('a pending closure in the cache does not open its sheet', async () => {
     openOffline({ closures: true })
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30))
     })
@@ -252,7 +252,7 @@ describe('the calendar without a network', () => {
   it('the next week, never saved, says so, and does not show this week’s blocks under its header', async () => {
     const user = userEvent.setup()
     openOffline()
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
     await user.click(screen.getByRole('button', { name: en.calendar.page.nextWeek }))
     expect(await screen.findByText(en.offline.notSaved)).toBeInTheDocument()
     expect(document.querySelector('[data-block-id]')).toBeNull()
@@ -260,7 +260,7 @@ describe('the calendar without a network', () => {
 
   it('with the network back, the notice goes, the banner comes back and the buttons work', async () => {
     openOffline()
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
     expect(screen.getByRole('button', { name: en.calendar.side.freeTime })).toBeDisabled()
     act(() => {
       onlineManager.setOnline(true)
@@ -272,7 +272,7 @@ describe('the calendar without a network', () => {
     expect(screen.getByRole('button', { name: en.calendar.side.freeTime })).toBeEnabled()
     expect(screen.getByRole('button', { name: en.calendar.side.markBusy })).toBeEnabled()
     expect((await upNext()).getByRole('button', { name: en.board.completeLabel(blockName(NOW_BLOCK)) })).toBeEnabled()
-    expect(within(blockEl(TOMORROW)).getByRole('button', { name: en.board.completeLabel(blockName(TOMORROW)) })).toBeEnabled()
+    expect(within(blockEl(TOMORROW).parentElement as HTMLElement).getByRole('button', { name: en.board.completeLabel(blockName(TOMORROW)) })).toBeEnabled()
   })
 })
 
@@ -284,7 +284,7 @@ describe('the calendar without a network, on a phone', () => {
   it('the notice sits in the sticky block above the header, and the tasks sheet’s checks and buttons are disabled', async () => {
     const user = userEvent.setup()
     openOffline()
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
     // The page opens scrolled to now: in the sticky block, the notice stays on screen.
     const sticky = document.querySelector('[data-calendar-sticky]')
     expect(sticky).not.toBeNull()
@@ -305,7 +305,7 @@ describe('the calendar without a network, on a phone', () => {
 
   it('a swipe across the day still goes to the next day (navigation), and a tap makes no busy time', async () => {
     const { router } = openOffline()
-    await screen.findByText(LATER.task_title, { selector: '[data-block-id] *' })
+    await screen.findByText(LATER.task_title, { selector: '[data-block-frame] *' })
     const col = column(CAL_TODAY)
     fireEvent.pointerDown(col, { button: 0, pointerId: 2, pointerType: 'touch', clientX: 20, clientY: 600 })
     fireEvent.pointerUp(col, { button: 0, pointerId: 2, pointerType: 'touch', clientX: 20, clientY: 600 })

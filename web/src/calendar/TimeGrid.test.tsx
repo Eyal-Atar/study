@@ -104,15 +104,15 @@ describe('TimeGrid', () => {
     setup({ blocks: [block] })
     const el = column('2026-11-24').querySelector<HTMLElement>('[data-block-id="block-1"]')
     // 12:00–13:30 in Jerusalem
-    expect(el?.style.top).toBe(`${String(toPx(720, SPAN, HOUR) + 1)}px`)
-    expect(el?.style.height).toBe(`${String(1.5 * HOUR - 3)}px`)
+    expect(el?.parentElement?.style.top).toBe(`${String(toPx(720, SPAN, HOUR) + 1)}px`)
+    expect(el?.parentElement?.style.height).toBe(`${String(1.5 * HOUR - 3)}px`)
   })
 
   it('a block just after midnight stays in the column of its study date', () => {
     const block = makeBlock({ starts_at: '2026-11-24T22:30:00Z', ends_at: '2026-11-24T23:30:00Z', study_date: '2026-11-24' })
     setup({ blocks: [block] })
     const el = column('2026-11-24').querySelector<HTMLElement>('[data-block-id="block-1"]')
-    expect(el?.style.top).toBe(`${String(toPx(1470, SPAN, HOUR) + 1)}px`)
+    expect(el?.parentElement?.style.top).toBe(`${String(toPx(1470, SPAN, HOUR) + 1)}px`)
     expect(column('2026-11-25').querySelector('[data-block-id]')).toBeNull()
   })
 
@@ -132,7 +132,7 @@ describe('TimeGrid', () => {
     const block = makeBlock({ starts_at: '2026-10-24T22:30:00Z', ends_at: '2026-10-24T23:30:00Z', study_date: '2026-10-24' })
     setup({ days, today: '2026-10-20', blocks: [block], now: Date.parse('2026-10-20T09:00:00Z') })
     const el = document.querySelector<HTMLElement>('[data-block-id="block-1"]')
-    expect(parseFloat(el?.style.height ?? '0')).toBeGreaterThanOrEqual(18)
+    expect(parseFloat(el?.parentElement?.style.height ?? '0')).toBeGreaterThanOrEqual(18)
   })
 
   // S32 final review, M12: on that night a block can end before it starts on the wall clock; with
@@ -144,7 +144,7 @@ describe('TimeGrid', () => {
     const under = makeBlock({ id: 'under', starts_at: '2026-10-24T23:32:00Z', ends_at: '2026-10-25T00:00:00Z', study_date: '2026-10-24' })
     setup({ days, today: '2026-10-20', blocks: [back, under], now: Date.parse('2026-10-20T09:00:00Z') })
     const el = document.querySelector<HTMLElement>('[data-block-id="back"]')
-    expect(parseFloat(el?.style.height ?? '0')).toBeGreaterThan(0)
+    expect(parseFloat(el?.parentElement?.style.height ?? '0')).toBeGreaterThan(0)
   })
 
   it('a short block raised to the minimum height stops at the next block', () => {
@@ -154,10 +154,10 @@ describe('TimeGrid', () => {
     setup({ blocks: [next, short] })
     const a = document.querySelector<HTMLElement>('[data-block-id="short"]')
     const b = document.querySelector<HTMLElement>('[data-block-id="next"]')
-    const bottom = parseFloat(a?.style.top ?? '') + parseFloat(a?.style.height ?? '')
-    expect(bottom).toBeLessThan(parseFloat(b?.style.top ?? ''))
+    const bottom = parseFloat(a?.parentElement?.style.top ?? '') + parseFloat(a?.parentElement?.style.height ?? '')
+    expect(bottom).toBeLessThan(parseFloat(b?.parentElement?.style.top ?? ''))
     // Never below its true height.
-    expect(a?.style.height).toBe(`${String(0.25 * HOUR - 3)}px`)
+    expect(a?.parentElement?.style.height).toBe(`${String(0.25 * HOUR - 3)}px`)
   })
 
   it('a short block stops at busy time that follows it, and short busy time at a block', () => {
@@ -168,7 +168,9 @@ describe('TimeGrid', () => {
     setup({ blocks: [short, then], busy: [after, quick] })
     const box = (selector: string) => {
       const el = document.querySelector<HTMLElement>(selector)
-      return { top: parseFloat(el?.style.top ?? ''), height: parseFloat(el?.style.height ?? '') }
+      // A block is placed by its frame (S29 Task 3), busy time by itself.
+      const placed = el?.hasAttribute('data-block-id') === true ? el.parentElement : el
+      return { top: parseFloat(placed?.style.top ?? ''), height: parseFloat(placed?.style.height ?? '') }
     }
     const a = box('[data-block-id="short"]')
     expect(a.top + a.height).toBeLessThan(box('[data-busy-id="after"]').top)
@@ -181,16 +183,18 @@ describe('TimeGrid', () => {
   it('a short block with nothing after it has the minimum height', () => {
     const short = makeBlock({ id: 'short', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:15:00Z', study_date: '2026-11-24' })
     setup({ blocks: [short] })
-    expect(document.querySelector<HTMLElement>('[data-block-id="short"]')?.style.height).toBe('18px')
+    expect(document.querySelector<HTMLElement>('[data-block-id="short"]')?.parentElement?.style.height).toBe('18px')
   })
 
   // S58, C8: a short block's check reaches past it only into free space, never over a neighbour.
   function reachOf(id: string): { up: number; down: number; height: number } {
     const el = document.querySelector<HTMLElement>(`[data-block-id="${id}"]`)
-    if (el === null) throw new Error(`no block ${id}`)
-    const up = -parseFloat(el.style.getPropertyValue('--check-top')) - 1
-    const down = -parseFloat(el.style.getPropertyValue('--check-bottom')) - 1
-    return { up, down, height: parseFloat(el.style.height) + up + down }
+    // The frame around the block's button holds its place and its check (S29 Task 3).
+    const frame = el?.parentElement ?? null
+    if (el === null || frame === null) throw new Error(`no block ${id}`)
+    const up = -parseFloat(frame.style.getPropertyValue('--check-top')) - 1
+    const down = -parseFloat(frame.style.getPropertyValue('--check-bottom')) - 1
+    return { up, down, height: parseFloat(frame.style.height) + up + down }
   }
 
   it('two 30-minute blocks in a row: neither check reaches past half the gap between them', () => {
@@ -387,7 +391,7 @@ describe('TimeGrid', () => {
     expect(document.querySelector('[data-ghost]')).toBeNull()
     const el = document.querySelector<HTMLElement>('[data-block-id="block-1"]')
     if (el === null) throw new Error('no block')
-    expect(within(el).getByText('Will move')).toBeInTheDocument()
+    expect(within(el.parentElement as HTMLElement).getByText('Will move')).toBeInTheDocument()
   })
 
   it('the day view has one column and bigger blocks', () => {
