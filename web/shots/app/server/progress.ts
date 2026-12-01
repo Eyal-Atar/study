@@ -22,8 +22,33 @@ export const PROGRESS: Progress = {
   blocks_done: 12,
   streak: { current: 4, longest: 9, studied_today: true, today: TODAY },
   days: days([0, 100, 0, 0, 60, 120, 0, 90, 80, 0, 140, 120, 80, 60]),
-  badges: makeBadges({ first_task: '2026-11-12T09:00:00Z', task_master_10: '2026-11-20T18:03:00Z', xp_1000: '2026-11-22T10:00:00Z' }),
+  badges: makeBadges({ first_task: '2026-11-12T09:00:00Z', task_master_10: '2026-11-20T18:03:00Z', xp_1000: '2026-11-22T10:00:00Z', iron_will_7: '2026-11-21T20:00:00Z' }),
   archive: [],
+}
+
+// A long-time student on level 22 (the bonsai stage), for the tall-garden scene.
+const TALL: Progress = {
+  ...PROGRESS,
+  total_xp: 21_400,
+  level: 22,
+  level_start_xp: 21_000,
+  next_level_xp: 22_000,
+  blocks_done: 62,
+  streak: { current: 12, longest: 12, studied_today: true, today: TODAY },
+  badges: makeBadges({
+    first_task: '2026-10-12T09:00:00Z',
+    task_master_10: '2026-10-20T18:03:00Z',
+    task_master_20: '2026-10-28T18:03:00Z',
+    task_master_50: '2026-11-12T18:03:00Z',
+    iron_will_7: '2026-11-05T20:00:00Z',
+    iron_will_10: '2026-11-08T20:00:00Z',
+    knowledge_seeker_5: '2026-10-25T10:00:00Z',
+    knowledge_seeker_10: '2026-11-02T10:00:00Z',
+    knowledge_seeker_20: '2026-11-18T10:00:00Z',
+    xp_1000: '2026-10-22T10:00:00Z',
+    xp_5000: '2026-11-01T10:00:00Z',
+    xp_10000: '2026-11-14T10:00:00Z',
+  }),
 }
 
 // A student who has not studied yet: zero everywhere, on the clock of the scene.
@@ -42,6 +67,6 @@ export function progressRoutes(ctx: ShotContext): void {
       return { from, to: params.get('to') ?? addDays(from, 6), blocks: [], unplaced: [], undo: null, busy: [] }
     })
   }
-  const base = ctx.scene.state === 'empty' && ctx.scene.route === '/progress' ? NEW_USER : PROGRESS
+  const base = ctx.scene.state === 'empty' && ctx.scene.route === '/progress' ? NEW_USER : ctx.has('tall') ? TALL : PROGRESS
   ctx.fake.on('GET /progress', ctx.has('closure') ? { ...base, archive: closureArchive() } : base)
 }

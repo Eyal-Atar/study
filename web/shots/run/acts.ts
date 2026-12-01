@@ -67,6 +67,14 @@ async function clickSideAction(page: Page, viewport: Viewport, text: string): Pr
 }
 
 export const ACTS: Record<string, Act> = {
+  // The progress board's folded "See all badges" section (the page scrolls back up before the full-page shot).
+  openBadges: async (page) => {
+    await clickText(page, 'main h3 button', 'See all')
+    await page.evaluate(() => {
+      window.scrollTo(0, 0)
+    })
+    await sleep(400)
+  },
   // The fixed-hours question: "Yes, I do" opens the small week.
   answerYes: async (page) => {
     await clickText(page, 'main button', 'Yes, I do')

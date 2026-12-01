@@ -56,7 +56,17 @@ export const SHOT_PARAM = '__shot'
 // What this device already celebrated, so that a celebration sheet does not open by itself on the progress board
 // (the shape of celebrate/seen.ts): the day of the clock, level 2, and the three badges the demo student earned.
 const CELEBRATED = {
-  'archi.celebrated.user-a': JSON.stringify({ day: TODAY, level: 2, badges: ['first_task', 'task_master_10', 'xp_1000'] }),
+  'archi.celebrated.user-a': JSON.stringify({ day: TODAY, level: 2, badges: ['first_task', 'task_master_10', 'xp_1000', 'iron_will_7'] }),
+  // (progress-tall-garden uses TALL_CELEBRATED below.)
+}
+
+// The tall-garden fixture (shots/app/server/progress.ts, data flag 'tall'): level 22, the bonsai stage, and its badges.
+const TALL_CELEBRATED = {
+  'archi.celebrated.user-a': JSON.stringify({
+    day: TODAY,
+    level: 22,
+    badges: ['first_task', 'task_master_10', 'task_master_20', 'task_master_50', 'iron_will_7', 'iron_will_10', 'knowledge_seeker_5', 'knowledge_seeker_10', 'knowledge_seeker_20', 'xp_1000', 'xp_5000', 'xp_10000'],
+  }),
 }
 
 // The states that every route must have a scene for; checked in scenes.test.ts. A screen that has no such
@@ -200,6 +210,9 @@ export const SCENES: readonly Scene[] = [
   // ---- Progress ----
   scene('progress-data', '/progress', 'data', 'onboarded', 'The progress board of a student on level 2 with some badges.', { storage: CELEBRATED }),
   scene('progress-empty', '/progress', 'empty', 'onboarded', 'The progress board of a student who has not studied yet.', { storage: CELEBRATED }),
+  scene('progress-badges-open', '/progress', 'data', 'onboarded', 'The progress board with "See all badges" opened: every badge by group.', { storage: CELEBRATED, act: 'openBadges' }),
+  scene('progress-reduced-motion', '/progress', 'data', 'onboarded', 'The progress board with reduced motion: the end state at once.', { storage: CELEBRATED, reduced: true, viewports: ['phone'] }),
+  scene('progress-tall-garden', '/progress', 'data', 'onboarded', 'The progress board of a student on level 22 (the bonsai stage): the clouds beside a tall canopy.', { storage: TALL_CELEBRATED, data: ['tall'] }),
   scene('progress-loading', '/progress', 'loading', 'onboarded', 'The progress board while it loads.', { full: false }),
   scene('progress-error', '/progress', 'error', 'onboarded', 'The progress board when it could not load.', { full: false }),
   scene('progress-offline', '/progress', 'offline', 'onboarded', 'The progress board after the browser went offline.', { storage: CELEBRATED }),
