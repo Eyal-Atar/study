@@ -190,6 +190,8 @@ describe('ErrorState', () => {
     render(<ErrorState figure message={en.errors.unreachable} onRetry={vi.fn()} />)
     const alert = screen.getByRole('alert')
     expect(alert).toHaveClass('items-center', 'text-center')
+    // A message of two lines breaks evenly, without a lone last word.
+    expect(within(alert).getByText(en.errors.unreachable)).toHaveClass('text-balance')
     const frame = alert.querySelector('[data-mood]')
     expect(frame).toHaveAttribute('data-mood', 'flow')
     expect(frame).toHaveAttribute('data-size', 'card')

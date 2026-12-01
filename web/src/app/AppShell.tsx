@@ -3,6 +3,7 @@ import { useRef, useState, type MouseEvent } from 'react'
 import { NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { useCelebrationInbox } from '../celebrate/inbox'
 import { ArchiCompanion } from '../companion/ArchiCompanion'
+import { useArchiShownInContent } from '../companion/contentArchi'
 import { useBloomListener } from '../garden/bloomPlay'
 import { en } from '../i18n/en'
 import { InstallHint } from '../notifications/InstallHint'
@@ -81,6 +82,7 @@ export function AppShell() {
   // would never show again.
   const focusRoute = useMatch(`${FOCUS_PATH}/:blockId`) !== null
   const bare = frame.bare || focusRoute
+  const archiInContent = useArchiShownInContent()
   useRouteFocus(main)
   // Every Done of the session waits here for the calendar's celebration (S33), on every screen.
   useCelebrationInbox()
@@ -193,8 +195,9 @@ export function AppShell() {
               )}
               <Outlet />
             </main>
-            {/* Lifted above Archi's anchor on the screens that have it (S40). */}
-            <ToastRegion lifted={!onboarding && !bare} />
+            {/* Lifted above Archi's anchor on the screens that have it (S40), and not while a screen
+                draws him in its content and the anchor stays away (S58). */}
+            <ToastRegion lifted={!onboarding && !bare && !archiInContent} />
             {/* S38: one live region for the life of the shell, on every screen, the bare one too. */}
             <OfflineAnnouncer />
             {/* S56 Task 11: sends the Done presses kept offline once the connection is back. */}

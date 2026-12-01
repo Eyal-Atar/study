@@ -424,8 +424,9 @@ export function CalendarPage() {
   )
 
   // The answer the screen could not do without, when it failed and nothing of it is kept: then the
-  // calendar is an error with Archi (S58, C1), on a phone in the place of the grid and on a computer
-  // in the place of both columns, since the side panel has nothing it can trust either.
+  // calendar is an error with Archi (S58, C1), in the place of the grid. On a computer, when it is
+  // GET /today that failed, in the place of both columns, since the side panel has nothing it can
+  // trust either; when only GET /plan failed, the side panel and the banner stay.
   const failedQuery = todayData === undefined ? data.today : planData === undefined ? data.plan : null
   const failed = failedQuery !== null && failedQuery.isError && !(readOnly && data.plan.isPlaceholderData) ? failedQuery : null
   const failure =
@@ -438,6 +439,7 @@ export function CalendarPage() {
         }}
       />
     )
+  const wholeScreen = failed !== null && todayData === undefined
 
   // What stands in the place of the grid: the loading, an error, the empty calendar, or the grid.
   // The loading is the grid's own shape (GridSkeleton, S58), in the page's gutters on a phone.
@@ -568,7 +570,7 @@ export function CalendarPage() {
             />
           </ShellToolbar>
         )}
-        {failure !== null ? (
+        {wholeScreen ? (
           <div className="mx-auto max-w-md px-page py-section">{failure}</div>
         ) : (
           <div className="grid h-[calc(100dvh-var(--spacing-topbar))] grid-cols-[300px_1fr]">

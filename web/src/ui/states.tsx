@@ -140,11 +140,20 @@ export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = 
   return (
     <div role="alert" className={cx('flex flex-col gap-3', figure ? 'items-center text-center' : 'items-start')}>
       {figure ? <ErrorFigure /> : null}
-      <div className="flex items-start gap-2">
-        {/* The margin centres the 18px icon on the first line of the message (a 23px line). */}
-        <CircleAlert aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className="mt-0.5 shrink-0 text-danger" />
-        <p className="min-w-0 text-body break-words text-ink">{message}</p>
-      </div>
+      {figure ? (
+        // Centred, the icon is part of the first line, so it stays beside the words however they
+        // wrap, and a message of two lines breaks evenly, with no lone last word.
+        <p className="max-w-prose text-body text-balance break-words text-ink">
+          <CircleAlert aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className="me-2 inline-block -translate-y-px align-middle text-danger" />
+          {message}
+        </p>
+      ) : (
+        <div className="flex items-start gap-2">
+          {/* The margin centres the 18px icon on the first line of the message (a 23px line). */}
+          <CircleAlert aria-hidden="true" size={18} strokeWidth={ICON_STROKE} className="mt-0.5 shrink-0 text-danger" />
+          <p className="min-w-0 text-body break-words text-ink">{message}</p>
+        </div>
+      )}
       {onRetry === undefined ? null : (
         <Button variant="secondary" onPress={onRetry}>
           {retryLabel}

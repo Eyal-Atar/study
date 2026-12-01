@@ -346,6 +346,22 @@ describe('Archi’s anchor (S40)', () => {
     expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]')
   })
 
+  // S58 Task 13 (C10): an empty state that draws him hides the anchor, so nothing to stand above.
+  it('on an empty screen that draws him, with no anchor, the toasts stay where they were', async () => {
+    const api = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT })).on('GET /exams', []).api
+    renderRoute('/exams', { auth: createFakeAuth(fakeSession()), api })
+    await screen.findByText(en.exam.list.empty)
+    await shellMounted()
+    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
+    act(() => {
+      toasts.api?.show({ text: 'Saved' })
+    })
+
+    const region = screen.getByRole('region', { name: en.common.notifications })
+    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
+    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]')
+  })
+
   it('in the onboarding, without him, the toasts stay where they were', async () => {
     renderRoute('/onboarding/exams', { auth: createFakeAuth(fakeSession()), api: onboardingApi() })
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()

@@ -325,6 +325,7 @@ describe('the morning review opens by itself', () => {
     expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
     await aFrame()
     expect(toggle('review')).not.toHaveFocus()
+    expect(document.activeElement).toBe(document.body)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -386,6 +387,8 @@ describe('the morning review opens by itself', () => {
     expect(window.localStorage.getItem(KEY)).toBe(CAL_TODAY)
     await aFrame()
     expect(toggle('review')).not.toHaveFocus()
+    // The focus stayed where the page left it: nothing took it.
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('without a network it waits, unmarked; when the network comes back in the same visit it opens', async () => {

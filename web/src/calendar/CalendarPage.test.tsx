@@ -633,6 +633,17 @@ describe('the loading, the error and the empty calendar (S58)', () => {
     expect(screen.queryByRole('button', { name: en.companion.anchor })).not.toBeInTheDocument()
   })
 
+  it('on a computer, a failed GET /plan with today loaded keeps the side panel, and the error is in the grid’s place', async () => {
+    stubMedia({ desktop: true })
+    openCalendar('/calendar', { blocks: BLOCKS, plan: problem(0, 'network') })
+    const alert = await screen.findByRole('alert')
+    await waitFor(() => {
+      expect(document.querySelector('[data-calendar-side] aside')).not.toBeNull()
+    })
+    expect(alert.closest('[data-calendar-scroller]')).not.toBeNull()
+    expect(document.querySelector('[data-calendar-side] [data-skeleton-row]')).toBeNull()
+  })
+
   it.each([false, true])('the empty calendar has no anchor of Archi (desktop: %s)', async (desktop) => {
     stubMedia({ desktop })
     openCalendar('/calendar', { blocks: [] })
