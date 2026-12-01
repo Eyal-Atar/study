@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { renderHook, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +16,7 @@ import { USER_ID, makeBlock, makeMe, makePlan, renderBoard } from '../test/board
 import { ProgressPage } from './ProgressPage'
 import { makeBadges, makeProgress, newUserProgress } from './testFixtures'
 import type { ArchivedExam, Progress } from './types'
+import { ENTRANCE_MS, useEntrance } from './useEntrance'
 
 const t = en.progress
 
@@ -460,6 +461,117 @@ describe('the progress board', () => {
       })
       expect(screen.getByRole('region', { name: g.scene.title })).toBeInTheDocument()
       expect(container.querySelector('.garden-sway')).toBeNull()
+    })
+  })
+
+  // S60, Task 3: four small motions when the board comes in, once. The switch is data-entering on
+  // the board; the CSS (progress.css) hangs every motion on it.
+  describe('the entrance', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('the board is entering from the moment the data shows until 1,200ms later, and a refresh does not bring it back', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      vi.setSystemTime(new Date('2026-11-16T10:00:00Z'))
+      const { container, fake, queryClient } = setup(makeProgress())
+      await screen.findByText(t.level.level(2))
+      const board = container.querySelector('.progress-board')
+      expect(board).not.toBeNull()
+      expect(board).toHaveAttribute('data-entering')
+      // The clock also moves with real time here (shouldAdvanceTime), so the exact edge is checked on the hook below.
+      act(() => {
+        vi.advanceTimersByTime(1200)
+      })
+      expect(container.querySelector('.progress-board')).not.toHaveAttribute('data-entering')
+
+      fake.on('GET /progress', makeProgress({ total_xp: 2100, level: 3, level_start_xp: 2000, next_level_xp: 3000 }))
+      await queryClient.invalidateQueries({ queryKey: ['board', USER_ID] })
+      expect(await screen.findByText(t.level.level(3))).toBeInTheDocument()
+      expect(container.querySelector('.progress-board')).not.toBeNull()
+      expect(container.querySelector('.progress-board')).not.toHaveAttribute('data-entering')
+    })
+
+    it('useEntrance is true for exactly ENTRANCE_MS from the mount, and clears its timer when it leaves', () => {
+      vi.useFakeTimers()
+      expect(ENTRANCE_MS).toBe(1200)
+      const { result, unmount } = renderHook(() => useEntrance())
+      expect(result.current).toBe(true)
+      act(() => {
+        vi.advanceTimersByTime(ENTRANCE_MS - 1)
+      })
+      expect(result.current).toBe(true)
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(result.current).toBe(false)
+      const again = renderHook(() => useEntrance())
+      expect(vi.getTimerCount()).toBe(1)
+      again.unmount()
+      expect(vi.getTimerCount()).toBe(0)
+      unmount()
+    })
+
+    it('there is no board while loading, and none on an error', async () => {
+      const loading = createFakeApi().on('GET /me', makeMe()).on('GET /progress', new Promise(() => undefined))
+      const first = renderBoard(<ProgressPage />, { api: loading.api })
+      expect(screen.getByRole('status')).toBeInTheDocument()
+      expect(first.container.querySelector('.progress-board')).toBeNull()
+      first.unmount()
+      const { container } = setup(problem(503, 'unavailable'))
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+      expect(container.querySelector('.progress-board')).toBeNull()
+    })
+
+    it('the ring of the level fills from nothing by a transition, and its attribute is the final value', async () => {
+      setup(makeProgress())
+      const level = await screen.findByRole('region', { name: t.level.title })
+      const arc = level.querySelector('[data-part="arc"]')
+      expect(arc).toHaveClass(
+        'motion-safe:starting:[stroke-dasharray:0_100]',
+        'motion-safe:transition-[stroke-dasharray]',
+        'motion-safe:duration-(--duration-celebrate)',
+      )
+      expect(arc).toHaveAttribute('stroke-dasharray', '24.0 100')
+      expect(arc?.getAttribute('style') ?? '').not.toContain('dasharray')
+    })
+
+    it('the leaf of the streak sways for a live streak only', async () => {
+      const { unmount } = setup(makeProgress())
+      const streak = await screen.findByRole('region', { name: t.streak.title })
+      expect(streak.querySelectorAll('svg.progress-streak-sway')).toHaveLength(1)
+      unmount()
+      setup(makeProgress({ streak: { current: 0, longest: 0, studied_today: false, today: '2026-11-16' } }))
+      const fresh = await screen.findByRole('region', { name: t.streak.title })
+      expect(fresh.querySelector('svg')).not.toBeNull()
+      expect(fresh.querySelector('.progress-streak-sway')).toBeNull()
+    })
+
+    it('each stone of Earned settles in its turn, and the stones of the full grid do not', async () => {
+      setup(makeProgress())
+      const badges = await openAllBadges()
+      const earned = within(badges).getByRole('list', { name: t.badges.earnedTitle })
+      const tiles = within(earned).getAllByRole('listitem')
+      expect(tiles).toHaveLength(4)
+      const order = tiles.map((tile) => {
+        const settle = tile.querySelector<HTMLElement>('.progress-stone-settle')
+        expect(settle?.querySelector('svg[data-group]')).not.toBeNull()
+        return settle?.style.getPropertyValue('--i')
+      })
+      expect(order).toEqual(['0', '1', '2', '3'])
+      const panel = panelOf(badges)
+      expect(panel.querySelectorAll('svg[data-group]')).toHaveLength(18)
+      expect(panel.querySelector('.progress-stone-settle')).toBeNull()
+      expect(within(badges).getByRole('list', { name: t.badges.nextTitle }).querySelector('.progress-stone-settle')).toBeNull()
+    })
+
+    it('from the eighth stone on, the turn stays the seventh: the last one still ends in time', async () => {
+      const ten = Object.fromEntries(makeBadges().slice(0, 10).map((b) => [b.key, '2026-11-01T10:00:00Z']))
+      setup(makeProgress({ badges: makeBadges(ten) }))
+      const badges = await screen.findByRole('region', { name: t.badges.title })
+      const earned = within(badges).getByRole('list', { name: t.badges.earnedTitle })
+      const order = [...earned.querySelectorAll<HTMLElement>('.progress-stone-settle')].map((el) => el.style.getPropertyValue('--i'))
+      expect(order).toEqual(['0', '1', '2', '3', '4', '5', '6', '6', '6', '6'])
     })
   })
 

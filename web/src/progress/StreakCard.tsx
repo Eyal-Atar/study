@@ -4,6 +4,7 @@ import { enGarden } from '../i18n/enGarden'
 import { en } from '../i18n/en'
 import { Card } from '../ui/Card'
 import { StreakLeafIcon } from '../ui/icons'
+import { cx } from '../ui/styles'
 import type { Progress } from './types'
 
 const t = en.progress.streak
@@ -32,7 +33,8 @@ export function StreakCard({ progress }: { progress: Progress }) {
           className="inline-flex shrink-0 items-center justify-center rounded-full bg-brand-soft"
           style={{ width: BADGE_SIZE, height: BADGE_SIZE }}
         >
-          <StreakLeafIcon size={LEAF_SIZE} className="text-brand-strong" />
+          {/* A live streak sways once on the way in (progress.css); a streak of 0 is a quiet invitation, not something to wave. */}
+          <StreakLeafIcon size={LEAF_SIZE} className={cx('text-brand-strong', current > 0 && 'progress-streak-sway')} />
         </span>
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-title font-semibold tabular-nums">{t.days(current)}</p>

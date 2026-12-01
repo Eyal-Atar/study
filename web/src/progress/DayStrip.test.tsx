@@ -63,4 +63,56 @@ describe('DayStrip', () => {
     expect(rest?.querySelector('.border-brand')).not.toBeNull()
     expect(rest?.querySelector('svg')?.getAttribute('class') ?? '').toContain('text-ink-muted')
   })
+
+  // S60, Task 3: the leaves of the studied days grow one after the other on the way in, left to right.
+  it('a studied day grows in its turn by its place in the strip; a rest day and an open day do not', () => {
+    const xp: Record<string, number> = { '14': 30, '17': 50, '26': 20 }
+    const days = Array.from({ length: 14 }, (_, i) => {
+      const d = String(13 + i)
+      return { date: `2026-11-${d}`, xp: xp[d] ?? 0 }
+    })
+    // 13 has a block and no XP: open. Every other day without XP is rest.
+    const { container } = render(<DayStrip days={days} planned={new Set(['2026-11-13'])} today="2026-11-26" />)
+    const grow = [...container.querySelectorAll<HTMLElement>('.progress-day-grow')]
+    expect(grow).toHaveLength(3)
+    expect(grow.map((el) => el.style.getPropertyValue('--i'))).toEqual(['1', '4', '13'])
+    expect(grow.every((el) => el.closest('li')?.dataset.day === 'studied')).toBe(true)
+    expect(container.querySelector('[data-day=open] .progress-day-grow')).toBeNull()
+    expect(container.querySelector('[data-day=rest] .progress-day-grow')).toBeNull()
+    expect(container.querySelectorAll('[data-day=open]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-day=rest]')).toHaveLength(10)
+    for (const el of container.querySelectorAll<HTMLElement>('li > span:first-child')) {
+      if (!el.classList.contains('progress-day-grow')) expect(el.style.getPropertyValue('--i')).toBe('')
+    }
+  })
+
+  it('the leaf and the cup are 20px wide', () => {
+    const days = ['22', '23', '24'].map((d) => ({ date: `2026-11-${d}`, xp: d === '23' ? 50 : 0 }))
+    const { container } = render(<DayStrip days={days} planned={new Set(['2026-11-22'])} today="2026-11-24" />)
+    const icons = [...container.querySelectorAll('li svg')]
+    expect(icons).toHaveLength(3)
+    for (const icon of icons) {
+      expect(icon).toHaveAttribute('width', '20')
+      expect(icon).toHaveAttribute('height', '20')
+    }
+  })
+
+  it('today is a soft column with ink for its letter, and still has its line; every day has the same padding', () => {
+    const days = ['22', '23', '24'].map((d) => ({ date: `2026-11-${d}`, xp: d === '23' ? 50 : 0 }))
+    const { container } = render(<DayStrip days={days} planned={null} today="2026-11-24" />)
+    const [first, second, today] = [...container.querySelectorAll('li')]
+    if (first === undefined || second === undefined || today === undefined) throw new Error('three days expected')
+    expect(today).toHaveClass('bg-brand-soft', 'rounded-control', 'py-1')
+    expect(today.querySelector('.border-b-2.border-brand')).not.toBeNull()
+    expect(today.lastElementChild).toHaveClass('text-ink')
+    expect(today.lastElementChild).not.toHaveClass('text-ink-muted')
+    for (const other of [first, second]) {
+      expect(other).toHaveClass('py-1')
+      expect(other).not.toHaveClass('bg-brand-soft')
+      expect(other.querySelector('.border-brand')).toBeNull()
+      expect(other.lastElementChild).toHaveClass('text-ink-muted')
+    }
+    expect(container.querySelector('ol')).toHaveClass('gap-0.5')
+    expect(container.querySelector('ol')).not.toHaveClass('gap-1')
+  })
 })

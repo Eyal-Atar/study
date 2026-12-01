@@ -22,7 +22,7 @@ export function LevelCard({ progress }: { progress: Progress }) {
   const size = atTop ? 0 : Math.max(1, next - start)
   const earned = Math.min(Math.max(0, total - start), size)
   const words = t.barValue(formatNumber(earned), formatNumber(size))
-  const ring = <LevelRing size={RING_SIZE} stroke={RING_STROKE} percent={levelPercent(progress)} level={level} />
+  const ring = <LevelRing size={RING_SIZE} stroke={RING_STROKE} percent={levelPercent(progress)} level={level} entrance />
 
   return (
     <Card role="region" aria-labelledby={titleId} className="flex flex-col gap-3 sm:gap-4">

@@ -12,12 +12,35 @@ import { DayStrip } from './DayStrip'
 import { GardenCard } from './GardenCard'
 import { LevelCard } from './LevelCard'
 import { StreakCard } from './StreakCard'
+import type { Progress } from './types'
+import { useEntrance } from './useEntrance'
+import './progress.css'
 
 // The progress board (S19): level, XP, streak and badges, in a quiet tone (spec 7.9): no confetti,
 // no red. The garden leads (S33): it adds the exams and their tasks to GET /progress, and its one
 // motion plays once when the screen opens. The rest comes from GET /progress; the board only shows it.
 // The two cards share one row at every width (S58, P1); inside a half-width card the ring or leaf sits above its words on a phone.
 // The eye goes down the page in the order of weight: the garden, the level and the streak, the 14 days, the badges.
+
+// The board itself, once there is data. A component of its own so that the entrance (S60) starts
+// when the data shows, not when the loading screen does: data-entering is on for ENTRANCE_MS from
+// its mount, and progress.css hangs every entrance motion on it.
+function ProgressBoard({ progress, planned, timeZone }: { progress: Progress; planned: ReadonlySet<string> | null; timeZone: string }) {
+  const entering = useEntrance()
+  return (
+    <div className="progress-board space-y-section" {...(entering ? { 'data-entering': '' } : {})}>
+      <GardenCard progress={progress} />
+      <div className="grid grid-cols-2 gap-3">
+        <LevelCard progress={progress} />
+        <StreakCard progress={progress} />
+      </div>
+      <DayStrip days={progress.days} planned={planned} today={progress.streak.today} />
+      <BadgeGrid progress={progress} />
+      <ArchiveList archive={progress.archive} timeZone={timeZone} />
+    </div>
+  )
+}
+
 export function ProgressPage() {
   const progress = useProgress()
   const timeZone = useProfileTimezone()
@@ -57,16 +80,7 @@ export function ProgressPage() {
           }}
         />
       ) : (
-        <>
-          <GardenCard progress={progress.data} />
-          <div className="grid grid-cols-2 gap-3">
-            <LevelCard progress={progress.data} />
-            <StreakCard progress={progress.data} />
-          </div>
-          <DayStrip days={progress.data.days} planned={planned} today={progress.data.streak.today} />
-          <BadgeGrid progress={progress.data} />
-          <ArchiveList archive={progress.data.archive} timeZone={timeZone} />
-        </>
+        <ProgressBoard progress={progress.data} planned={planned} timeZone={timeZone} />
       )}
     </div>
   )

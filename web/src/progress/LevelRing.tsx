@@ -1,8 +1,31 @@
+import { cx } from '../ui/styles'
+
 // The ring of the level, drawn as the one in the header chip (ProgressChip): a surface centre, a
 // gold-track band and a gold arc whose length is the percentage (pathLength 100), turned a quarter
 // back so it starts at the top, with the level in the middle. No link, and decoration only: the
 // card around it says the same in words.
-export function LevelRing({ size, stroke, percent, level }: { size: number; stroke: number; percent: number; level: number }) {
+//
+// `entrance` (S60, the progress board only): the arc fills from nothing when it first shows. It is a
+// transition from @starting-style, not keyframes (those may touch opacity and transform only), so
+// the dash stays an attribute: an inline style would win over @starting-style and cancel it. A
+// browser without @starting-style shows the ring full at once, and a refresh that changes the
+// percentage moves the arc from the old value to the new one, not from zero.
+const FILL =
+  'motion-safe:transition-[stroke-dasharray] motion-safe:duration-(--duration-celebrate) motion-safe:starting:[stroke-dasharray:0_100]'
+
+export function LevelRing({
+  size,
+  stroke,
+  percent,
+  level,
+  entrance = false,
+}: {
+  size: number
+  stroke: number
+  percent: number
+  level: number
+  entrance?: boolean
+}) {
   const centre = size / 2
   const radius = (size - stroke) / 2
   return (
@@ -21,7 +44,7 @@ export function LevelRing({ size, stroke, percent, level }: { size: number; stro
             strokeWidth={stroke}
             pathLength={100}
             strokeDasharray={`${percent.toFixed(1)} 100`}
-            className="stroke-gold"
+            className={cx('stroke-gold', entrance && FILL)}
           />
         ) : null}
       </svg>

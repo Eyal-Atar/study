@@ -250,8 +250,9 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(rawDeclarations(inside('animation: archie-hop 400ms var(--ease-standard) 1'), pinned)).toHaveLength(1)
     expect(rawDeclarations(inside('animation: archie-breathe 7s ease-in-out infinite'), pinned)).toHaveLength(1)
 
-    const files = CSS.filter((file) => ['archie/archie.css', 'ui/motion.css'].includes(file.name))
+    const files = CSS.filter((file) => ['archie/archie.css', 'ui/motion.css', 'progress/progress.css'].includes(file.name))
     expect(files.map((file) => file.name)).toContain('archie/archie.css')
+    expect(files.map((file) => file.name)).toContain('progress/progress.css')
     for (const file of files) expect(rawDeclarations(file.css, pinned)).toEqual([])
   })
 

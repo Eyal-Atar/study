@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type CSSProperties } from 'react'
 import { en } from '../i18n/en'
 import { enGarden } from '../i18n/enGarden'
 import { StreakLeafIcon, TeaCupIcon } from '../ui/icons'
@@ -9,11 +9,16 @@ import type { Progress } from './types'
 
 const t = en.progress.days
 
-const LEAF_SIZE = 18
+const LEAF_SIZE = 20
 
 // The last 14 study days as a row of leaves (plan decision 18): a day with XP is a filled leaf in
 // green ("done"), a day without is the outline of a leaf in muted ink (never red, spec 7.9), and
 // today has a line under it. Filled, outlined and underlined differ in shape, not only in colour.
+// Today is also a soft column (S60): the line carries the meaning and the background only helps the
+// eye find it; every other day has the same padding, so the row does not jump.
+//
+// On the way into the board the leaf of each studied day grows in its turn, left to right (S60):
+// `--i` is the place of the day in the strip, and progress.css turns it into a delay.
 //
 // A day with no XP and no block at all in the plan (a rest day, a Saturday, the day before an exam)
 // is a tea cup, not an empty leaf: it was not a day she skipped (S56). While the plan is unknown
@@ -47,8 +52,8 @@ export function DayStrip({
         <SectionHeading id={titleId}>{enGarden.days.title}</SectionHeading>
         <p className="text-small text-ink-muted">{t.summary(studied, days.length)}</p>
       </div>
-      <ol aria-hidden="true" className="grid grid-cols-14 gap-1">
-        {days.map((day) => {
+      <ol aria-hidden="true" className="grid grid-cols-14 gap-0.5">
+        {days.map((day, index) => {
           const mark = dayMark(day, planned)
           const isToday = day.date === today
           return (
@@ -56,10 +61,13 @@ export function DayStrip({
               key={day.date}
               data-day={mark}
               {...(isToday ? { 'data-today': '' } : {})}
-              className="flex flex-col items-center gap-1"
+              className={cx('flex flex-col items-center gap-1 py-1', isToday && 'rounded-control bg-brand-soft')}
             >
               {/* The paper layer of the icon is the first path; "studied" fills it solid. */}
-              <span className={cx('flex flex-col items-center pb-0.5', isToday && 'border-b-2 border-brand')}>
+              <span
+                className={cx('flex flex-col items-center pb-0.5', isToday && 'border-b-2 border-brand', mark === 'studied' && 'progress-day-grow')}
+                {...(mark === 'studied' ? { style: { '--i': index } as CSSProperties } : {})}
+              >
                 {mark === 'rest' ? (
                   <TeaCupIcon size={LEAF_SIZE} className="text-ink-muted" />
                 ) : (
@@ -73,7 +81,7 @@ export function DayStrip({
                   />
                 )}
               </span>
-              <span className="text-small text-ink-muted">{t.weekdayLetters[weekdayOf(day.date)]}</span>
+              <span className={cx('text-small', isToday ? 'text-ink' : 'text-ink-muted')}>{t.weekdayLetters[weekdayOf(day.date)]}</span>
             </li>
           )
         })}

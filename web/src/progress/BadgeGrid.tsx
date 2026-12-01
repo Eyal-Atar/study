@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type CSSProperties } from 'react'
 import { useProfileTimezone } from '../board/time'
 import { BadgeStone } from '../garden/BadgeStone'
 import { badgeTier } from '../garden/model'
@@ -15,12 +15,28 @@ import { currentFor, GROUPS, nextBadges } from './nextBadges'
 const t = en.progress.badges
 
 const STONE_SIZE = 44
+// From the eighth earned stone on, the turn stays the seventh, so the last one ends within ENTRANCE_MS.
+const LAST_SETTLE_TURN = 6
 
 // One badge as a tile: its stone, its name and one line under it. Earned: the stone in gold and
 // "earned on" with the day. Not earned: a dashed border, an open stone, how far along it is, and
 // the words for a screen reader. The two differ in shape and in words, so colour carries nothing
 // alone. The description is not shown: the name already says it.
-function BadgeTile({ badge, current, timeZone, progress }: { badge: Badge; current: number; timeZone: string; progress: Progress }) {
+// `settle` (the Earned list only, S60): the turn of the stone in the entrance of the board; the
+// stone is wrapped so that it settles into place then (progress.css). The full grid passes none.
+function BadgeTile({
+  badge,
+  current,
+  timeZone,
+  progress,
+  settle,
+}: {
+  badge: Badge
+  current: number
+  timeZone: string
+  progress: Progress
+  settle?: number
+}) {
   // The badge comes from progress.badges, so badgeTier always finds it, a newer server's key too.
   const { tier, tiers } = badgeTier(progress.badges, badge.key)
   const line = badge.earned
@@ -28,6 +44,7 @@ function BadgeTile({ badge, current, timeZone, progress }: { badge: Badge; curre
       ? t.earned
       : t.earnedOn(formatEarnedShort(badge.earned_at, timeZone))
     : t.towards(formatNumber(Math.min(current, badge.threshold)), formatNumber(badge.threshold))
+  const stone = <BadgeStone group={badge.group} tier={tier} tiers={tiers} earned={badge.earned} size={STONE_SIZE} />
   return (
     <li
       className={cx(
@@ -35,7 +52,13 @@ function BadgeTile({ badge, current, timeZone, progress }: { badge: Badge; curre
         badge.earned ? 'border-line' : 'border-dashed border-line',
       )}
     >
-      <BadgeStone group={badge.group} tier={tier} tiers={tiers} earned={badge.earned} size={STONE_SIZE} />
+      {settle === undefined ? (
+        stone
+      ) : (
+        <span className="progress-stone-settle flex" style={{ '--i': settle } as CSSProperties}>
+          {stone}
+        </span>
+      )}
       <span className="text-center text-small font-medium">{badgeName(badge.key)}</span>
       {badge.earned ? null : <span className="sr-only">{t.notEarned}</span>}
       <span className="text-center text-caption text-ink-muted tabular-nums">{line}</span>
@@ -64,8 +87,15 @@ export function BadgeGrid({ progress }: { progress: Progress }) {
         <div className="flex flex-col gap-2">
           <SectionHeading level={3}>{t.earnedTitle}</SectionHeading>
           <ul aria-label={t.earnedTitle} className="grid grid-cols-3 gap-2 min-[360px]:grid-cols-4">
-            {earnedBadges.map((badge) => (
-              <BadgeTile key={badge.key} badge={badge} current={currentFor(badge.group, progress)} timeZone={timeZone} progress={progress} />
+            {earnedBadges.map((badge, index) => (
+              <BadgeTile
+                key={badge.key}
+                badge={badge}
+                current={currentFor(badge.group, progress)}
+                timeZone={timeZone}
+                progress={progress}
+                settle={Math.min(index, LAST_SETTLE_TURN)}
+              />
             ))}
           </ul>
         </div>
