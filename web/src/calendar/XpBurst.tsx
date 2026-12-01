@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { en } from '../i18n/en'
 import { XpSparkIcon } from '../ui/icons'
 import { prefersReducedMotion } from '../ui/reducedMotion'
-import { onCompleted, type CompletedEvent } from '../board/xpEvents'
+import { onCompleted, takeXpOrigin, type CompletedEvent } from '../board/xpEvents'
 
 const FLY_MS = 600
 const GLOW_MS = 400
@@ -25,6 +25,11 @@ function firstShown(selector: string): HTMLElement | null {
   return null
 }
 
+// Shown: in the document and laid out (a hidden one has no offsetParent).
+function shown(el: Element | null): el is HTMLElement {
+  return el instanceof HTMLElement && el.isConnected && el.offsetParent !== null
+}
+
 function centre(el: Element): { x: number; y: number } {
   const rect = el.getBoundingClientRect()
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
@@ -33,7 +38,7 @@ function centre(el: Element): { x: number; y: number } {
 let nextId = 0
 
 // The moment a block is marked done (S32 decision 12): a gold chip of the XP rises from the block's
-// box to the ring of the level, which glows once as it lands. It is for the eye only (aria-hidden):
+// box (the one that was pressed, S29 Task 12) to the ring of the level, which glows once as it lands. It is for the eye only (aria-hidden):
 // the toast already says the XP in words. With reduced motion, without Element.animate, or when the
 // box or the ring is not on screen, nothing flies at all.
 export function XpBurst() {
@@ -41,10 +46,13 @@ export function XpBurst() {
 
   useEffect(() => {
     return onCompleted((event: CompletedEvent) => {
+      // The box that was pressed, taken even when nothing flies, so it never outlives its Done.
+      const pressed = takeXpOrigin(event.blockId)
       // A level or a badge with no XP has no chip to fly (S33 decision 2).
       if (event.xp <= 0) return
       if (prefersReducedMotion() || typeof Element.prototype.animate !== 'function') return
-      const box = firstShown(`[data-check="${CSS.escape(event.blockId)}"]`)
+      // From the box under the finger; without one (a sheet, the keyboard), the first box shown.
+      const box = shown(pressed) ? pressed : firstShown(`[data-check="${CSS.escape(event.blockId)}"]`)
       const ring = firstShown('[data-part="level"]')
       if (box === null || ring === null) return
       const from = centre(box)

@@ -45,3 +45,20 @@ export function onCompleted(listener: Listener): () => void {
     listeners.delete(entry)
   }
 }
+
+// The box a Done was pressed on (S29 Task 12): the same block can have two on screen (the grid and
+// another view of it), and the chip must rise from the one under the finger. The press notes it, and the
+// burst takes it when the event comes back from the server. A Done with no box (a sheet, the keyboard)
+// notes nothing, and the burst falls back to the first box shown.
+const origins = new Map<string, Element>()
+
+export function noteXpOrigin(blockId: string, box: Element): void {
+  origins.set(blockId, box)
+}
+
+// Taken once: a later Done of the same block from a sheet does not fly from an old press.
+export function takeXpOrigin(blockId: string): Element | null {
+  const box = origins.get(blockId) ?? null
+  origins.delete(blockId)
+  return box
+}

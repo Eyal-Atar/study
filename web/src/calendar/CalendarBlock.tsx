@@ -1,8 +1,9 @@
-import type { CSSProperties, DOMAttributes, KeyboardEvent } from 'react'
+import { useRef, type CSSProperties, type DOMAttributes, type KeyboardEvent } from 'react'
 import { useBlockActions } from '../board/actions'
 import { blockName } from '../board/blockName'
 import { formatRange } from '../board/time'
 import type { Block } from '../board/types'
+import { noteXpOrigin } from '../board/xpEvents'
 import { en } from '../i18n/en'
 import { BlockCheck } from '../ui/BlockCheck'
 import { examColor } from '../ui/examColor'
@@ -116,6 +117,7 @@ export interface CalendarBlockProps {
 // the check sit in a layer with the box's borders, so they are placed in its padding box as before.
 export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = false, leaving = false, style, gestures, readOnly = false, reach = UNBOUNDED }: CalendarBlockProps) {
   const actions = useBlockActions()
+  const frameRef = useRef<HTMLDivElement>(null)
   const color = examColor(block.exam_color_index)
   const look = LOOK[view]
   const name = blockName(block)
@@ -172,6 +174,7 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
 
   return (
     <div
+      ref={frameRef}
       data-block-frame=""
       style={{ top, height, ...checkVars, ...style }}
       className={cx(
@@ -234,8 +237,12 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
         <BlockCheck
           isDone={done}
           onChange={(next) => {
-            if (next) actions.complete(block)
-            else actions.uncomplete(block)
+            if (next) {
+              // The XP chip rises from this box, not from another of the same block (S29 Task 12).
+              const box = frameRef.current?.querySelector('[data-check]') ?? null
+              if (box !== null) noteXpOrigin(block.id, box)
+              actions.complete(block)
+            } else actions.uncomplete(block)
           }}
           aria-label={done ? en.board.uncompleteLabel(name) : en.board.completeLabel(name)}
           isDisabled={readOnly || actions.pending(block.id)}
