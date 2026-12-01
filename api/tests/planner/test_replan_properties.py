@@ -735,6 +735,80 @@ def test_a_replan_right_after_a_replan_changes_nothing(scenario: ReplanScenario)
     _settles(scenario, replan(*scenario), "replanned")
 
 
+def _optional_simulation_before_final_review() -> ReplanScenario:
+    """S47 Task 8 closing (Hypothesis, seed 401, shrunk; defect (c)): one exam on 2.11,
+    one evening window, a budget of 210. plan() puts the optional simulation T4 (30) on
+    31.10 in its optional stage while the core final review T6 (30) is reported; a
+    replan right after it releases T4 and places T6 there, so the board moves."""
+    exam = Exam(id=_id(1), exam_date=dt.date(2026, 11, 2), difficulty=1)
+
+    def task(number: int, kind: TaskKind, minutes: int, *, optional: bool = False) -> Task:
+        return Task(
+            id=_id(number),
+            exam_id=exam.id,
+            kind=kind,
+            estimated_minutes=minutes,
+            focus=1,
+            optional=optional,
+        )
+
+    return ReplanScenario(
+        profile=Profile(
+            timezone=ZoneInfo("UTC"),
+            wake_time=dt.time(14, 45),
+            sleep_time=dt.time(7, 45),
+            daily_study_minutes=210,
+            study_windows=frozenset({StudyWindow.EVENING}),
+            rest_days_before_exam=0,
+            study_start_delay=dt.timedelta(minutes=90),
+        ),
+        exams=(exam,),
+        tasks=(
+            task(10, TaskKind.LEARN, 30),
+            task(11, TaskKind.CUSTOM, 30),
+            task(12, TaskKind.LEARN, 30),
+            task(13, TaskKind.SIMULATION_REVIEW, 45),
+            task(14, TaskKind.SIMULATION, 30, optional=True),
+            task(15, TaskKind.LEARN, 60),
+            task(16, TaskKind.FINAL_REVIEW, 30),
+            task(17, TaskKind.SIMULATION, 120),
+        ),
+        existing_blocks=(
+            ExistingBlock(
+                id=_id(100),
+                task_id=_id(10),
+                interval=Interval(
+                    dt.datetime(2026, 10, 31, 18, 35, tzinfo=dt.UTC),
+                    dt.datetime(2026, 10, 31, 19, 5, tzinfo=dt.UTC),
+                ),
+                status=BlockStatus.DONE,
+                pinned=False,
+            ),
+        ),
+        now=dt.datetime(2026, 10, 31, 13, 16, tzinfo=dt.UTC),
+    )
+
+
+OPTIONAL_SIMULATION_BEFORE_FINAL_REVIEW = _optional_simulation_before_final_review()
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Known defect (c) of S47 Task 8, scheduled for the final fix wave: plan() places an"
+        " optional simulation in its optional stage on a day where its core stage left a"
+        " final review reported, and a replan right after it releases the simulation and"
+        " places the final review (N4 plan -> replan); no split task involved"
+    ),
+)
+def test_known_defect_c_an_optional_simulation_takes_a_final_reviews_day() -> None:
+    _settles(
+        OPTIONAL_SIMULATION_BEFORE_FINAL_REVIEW,
+        plan(*OPTIONAL_SIMULATION_BEFORE_FINAL_REVIEW),
+        "planned",
+    )
+
+
 @PROPERTY_SETTINGS
 @given(replan_scenarios())
 def test_valid_blocks_are_candidates(scenario: ReplanScenario) -> None:

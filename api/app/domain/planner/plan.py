@@ -17,7 +17,6 @@ from uuid import UUID, uuid5
 
 from app.domain.planner.assign import assign_days
 from app.domain.planner.availability import start_minute, study_date
-from app.domain.planner.capacity import MIN_PART_MINUTES
 from app.domain.planner.dependencies import optional_layer, resolve_dependencies
 from app.domain.planner.fixed import BlockRole, FixedState, block_role, check_blocks, fixed_state
 from app.domain.planner.intervals import Interval
@@ -392,21 +391,11 @@ def _release_optional(
     without keep_optional, and the result is told in terms of existing_blocks: the
     removed blocks add up, and a block that is not in existing_blocks is new. Core
     minutes go down in every round, so this ends.
-
-    The board leaves out chosen's new blocks of a split task on a day where they hold
-    more than one bite (`_over_bite`): they were placed around the optional blocks, on
-    what was then the task's last usable day, and the release may free a later one.
-    Planned again, the task follows its bites on the released board (S47 Task 8 review).
     """
     original = {block.id for block in existing_blocks}
     start = start_minute(now)
     while (core := _core_minutes(chosen, layer)) > 0:
-        over = _over_bite(profile, tasks, chosen)
-        board = [
-            block
-            for block in _board_with(existing_blocks, chosen)
-            if block.id in original or (block.task_id, block.interval) not in over
-        ]
+        board = _board_with(existing_blocks, chosen)
         if not any(
             block.task_id in layer and block_role(block, start) is BlockRole.CANDIDATE
             for block in board
@@ -427,29 +416,6 @@ def _release_optional(
             removed=tuple(block.id for block in existing_blocks if block.id in removed),
         )
     return chosen
-
-
-def _over_bite(
-    profile: Profile, tasks: Sequence[Task], result: PlanResult
-) -> frozenset[tuple[UUID, Interval]]:
-    """The new blocks of the result, as (task, interval), of a split task on a study day
-    where they hold more than one bite: more than bite + MIN_PART_MINUTES - 1 minutes,
-    which only the task's last usable day takes (see `assign_days`)."""
-    bites = {
-        task.id: task.bite_minutes
-        for task in tasks
-        if task.bite_minutes is not None and task.kind is not TaskKind.SIMULATION
-    }
-    days: dict[tuple[UUID, dt.date], list[PlannedBlock]] = defaultdict(list)
-    for block in result.blocks:
-        if block.block_id is None and block.task_id in bites:
-            days[block.task_id, study_date(profile, block.interval.start)].append(block)
-    return frozenset(
-        (block.task_id, block.interval)
-        for (task_id, _), own in days.items()
-        if sum(block.interval.minutes for block in own) > bites[task_id] + MIN_PART_MINUTES - 1
-        for block in own
-    )
 
 
 def _board_with(
