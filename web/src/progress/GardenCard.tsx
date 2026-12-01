@@ -87,6 +87,7 @@ export function GardenCard({ progress }: { progress: Progress }) {
           selected={selected}
           onSelect={onSelect}
           play={opening ? 'open' : null}
+          backdrop
         />
       </div>
       <p role="status" className={selected === null ? 'text-small text-ink-muted' : 'text-body'}>

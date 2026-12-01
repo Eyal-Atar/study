@@ -12,6 +12,10 @@
    less motion nothing here moves: the scene is drawn in its final state, and the falling leaf,
    which is extra to the leaves of the model, is not shown at all.
 
+   With the backdrop (S60, the progress screen only) the sun comes up 8px and the three clouds drift
+   8px to their places, once, with the sway and for as long: twice --duration-celebrate is its
+   1,200ms. With less motion they are simply in place.
+
    The celebration sheet (S33, Task 9, celebrate/CelebrationSheet.tsx) adds two entrances, once each:
    the garden "after" a new stage fades and grows in beside "before" (--duration-celebrate), and a
    new badge's stone comes down 8px to its place (400ms). With less motion both are simply there. */
@@ -65,6 +69,34 @@
 
   .garden-settle {
     animation: garden-settle 400ms var(--ease-standard) 1 both;
+  }
+
+  .garden-sun-rise {
+    animation: garden-sun-rise calc(var(--duration-celebrate) * 2) var(--ease-standard) 1 both;
+  }
+
+  .garden-cloud-drift {
+    animation: garden-cloud-drift calc(var(--duration-celebrate) * 2) var(--ease-standard) 1 both;
+  }
+
+  @keyframes garden-sun-rise {
+    from {
+      opacity: 0.4;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes garden-cloud-drift {
+    from {
+      transform: translateX(-8px);
+    }
+    to {
+      transform: translateX(0);
+    }
   }
 
   @keyframes garden-enter {

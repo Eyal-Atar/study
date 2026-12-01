@@ -162,6 +162,26 @@ export const STAGE_ART: Record<Stage, StageArt> = {
  *  tops of the back row of stones so they do not hide it (from the base of the centre). */
 export const POND = { cx: -62, cy: -3.25, rx: 18, ry: 2.75 } as const
 
+/** The far layer behind the sand (S60): a sun, three clouds and a row of hills that ends on the line
+ *  of the ground (y=112). The hills run from x=-200 to x=560, like the sand, since the SVG does not clip. */
+export const BACKDROP = {
+  sun: { cx: 300, cy: 38, r: 13, halo: 21 },
+  // Each cloud: its place and scale; the shape is CLOUD.
+  clouds: [
+    { x: 58, y: 36, scale: 1 },
+    { x: 150, y: 20, scale: 0.8 },
+    { x: 236, y: 44, scale: 0.65 },
+  ],
+  hills:
+    'M-200 112V103C-150 95-95 95-40 102C0 107 40 98 95 97C150 96 190 106 245 104C295 102 335 93 400 97C460 101 510 104 560 101V112Z',
+} as const
+/** A cloud: three ellipses [cx, cy, rx, ry] around its own origin. */
+export const CLOUD = [
+  [0, 0, 16, 6],
+  [-7, -5, 8, 6],
+  [6, -6, 10, 7],
+] as const
+
 /** A raked line across the whole ground, from x=-200 to x=560: gentle waves of 40 units. */
 export function rakeLine(y: number): string {
   let d = `M-200 ${String(y)}q10 -1.5 20 0`

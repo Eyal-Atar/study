@@ -184,6 +184,22 @@ describe('the garden card', () => {
     expect(container.querySelector('.garden-sway')).toBeNull()
   })
 
+  // S60, Task 2: the progress screen asks for the far layer, and its drift ends with the sway.
+  it('the scene has the backdrop, and its sun and clouds stop moving with the sway', () => {
+    vi.useFakeTimers()
+    const { container } = setup()
+    expect(container.querySelector('svg')?.firstElementChild).toHaveAttribute('data-part', 'backdrop')
+    expect(container.querySelector('.garden-sun-rise')).not.toBeNull()
+    expect(container.querySelectorAll('.garden-cloud-drift')).toHaveLength(3)
+
+    act(() => {
+      vi.advanceTimersByTime(SWAY_MS)
+    })
+    expect(container.querySelector('[data-part="backdrop"]')).not.toBeNull()
+    expect(container.querySelector('.garden-sun-rise')).toBeNull()
+    expect(container.querySelector('.garden-cloud-drift')).toBeNull()
+  })
+
   // Decision 9: with nothing selected the caption is the garden's summary, then the hint.
   it('with nothing selected, the caption is the summary and then the hint', async () => {
     setup()

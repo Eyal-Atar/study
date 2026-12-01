@@ -5,7 +5,7 @@ import { cx } from '../ui/styles'
 import { StoneShape } from './BadgeStone'
 import './garden.css'
 import type { GardenItem, GardenModel } from './model'
-import { HIT, LEAF, POND, rakeLine, STAGE_ART } from './gardenShapes'
+import { BACKDROP, CLOUD, HIT, LEAF, POND, rakeLine, STAGE_ART } from './gardenShapes'
 import { Leaf, PlantShape, StagePlant, StreakBranch, StreakBud, StreakFlower } from './parts'
 import { badgeName } from '../progress/badgeNames'
 
@@ -20,6 +20,9 @@ export { PlantShape } from './parts'
   raked rings around its base; the exam plants in eight fixed places on both sides of it; the
   stones in a row in front; the streak flowers or buds in the front right corner.
 
+  With backdrop a far layer is drawn first, behind the sand: a sun, three clouds and a row of hills
+  (S60). Only the progress screen asks for it; the small scenes of the celebration sheet stay plain.
+
   With onSelect every item is a button of at least 44px on a 360px phone (HIT) with its short name; without it the
   scene is a picture only (the before and after of the celebration sheet).
 */
@@ -31,6 +34,8 @@ export interface GardenSceneProps {
   onSelect?: (item: GardenItem) => void
   /** The opening motion of the progress screen. */
   play?: 'open' | null
+  /** The far layer behind the sand: a sun, three clouds and a row of hills. The progress screen asks for it. */
+  backdrop?: boolean
   /** The accessible name of the group (summaryOf). */
   label: string
   className?: string
@@ -217,7 +222,33 @@ function flowersArea(model: GardenModel): Area {
   return { kind: 'rect', x: CORNER_RIGHT + 6 - width, y: 116, width, height: HIT }
 }
 
-export function GardenScene({ model, selected, onSelect, play, label, className }: GardenSceneProps): JSX.Element {
+// The far layer: a picture only, and no target of a pointer. Its colours have a Dusk value of their
+// own, so the disc reads as a sun by day and a moon at dusk with no branch here. With moving it
+// arrives once (garden.css); a cloud drifts on its inner group, since a CSS transform would replace
+// the transform attribute that holds its place.
+function Backdrop({ moving }: { moving: boolean }) {
+  const { sun, clouds, hills } = BACKDROP
+  return (
+    <g aria-hidden="true" data-part="backdrop" pointerEvents="none">
+      <g data-part="sun" className={moving ? 'garden-sun-rise' : undefined}>
+        <circle cx={sun.cx} cy={sun.cy} r={sun.halo} className="fill-pebble" opacity={0.35} />
+        <circle cx={sun.cx} cy={sun.cy} r={sun.r} className="fill-pebble" />
+      </g>
+      {clouds.map(({ x, y, scale }) => (
+        <g key={`${String(x)},${String(y)}`} data-part="cloud" transform={`translate(${String(x)} ${String(y)}) scale(${String(scale)})`}>
+          <g className={moving ? 'garden-cloud-drift' : undefined}>
+            {CLOUD.map(([cx, cy, rx, ry]) => (
+              <ellipse key={`${String(cx)},${String(cy)}`} cx={cx} cy={cy} rx={rx} ry={ry} className="fill-sky-to" opacity={0.9} />
+            ))}
+          </g>
+        </g>
+      ))}
+      <path data-part="hills" d={hills} className="fill-sprout" opacity={0.45} />
+    </g>
+  )
+}
+
+export function GardenScene({ model, selected, onSelect, play, backdrop, label, className }: GardenSceneProps): JSX.Element {
   const stageArt = STAGE_ART[model.stage]
   const treeHeight = Math.max(HIT, stageArt.height + 8)
   const treeWidth = Math.max(HIT, stageArt.width)
@@ -298,6 +329,8 @@ export function GardenScene({ model, selected, onSelect, play, label, className 
         role="group"
         aria-label={label}
       >
+        {backdrop && <Backdrop moving={play === 'open'} />}
+
         {/* The sand, wider than the grid, and three raked lines across it. */}
         <g aria-hidden="true">
           <rect x={-200} y={GROUND_Y} width={760} height={160 - GROUND_Y} className="fill-sand" />

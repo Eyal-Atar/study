@@ -377,6 +377,77 @@ describe('GardenScene', () => {
   })
 })
 
+// S60, Task 2: the far layer behind the sand, asked only by the progress screen.
+describe('GardenScene: the backdrop', () => {
+  it('is not drawn unless asked for', () => {
+    expect(scene().svg.querySelector('[data-part="backdrop"]')).toBeNull()
+    expect(scene({ model: FULL, onSelect: vi.fn() }).svg.querySelector('[data-part="backdrop"]')).toBeNull()
+  })
+
+  it('is the first child of the scene, behind the sand: a sun, three clouds and the hills', () => {
+    const { svg } = scene({ model: FULL, backdrop: true, onSelect: vi.fn() })
+
+    const backdrop = svg.firstElementChild
+    expect(backdrop).toHaveAttribute('data-part', 'backdrop')
+    expect(backdrop).toHaveAttribute('aria-hidden', 'true')
+    expect(backdrop).toHaveAttribute('pointer-events', 'none')
+    expect(backdrop?.querySelectorAll('[data-part="sun"]')).toHaveLength(1)
+    expect(backdrop?.querySelectorAll('[data-part="cloud"]')).toHaveLength(3)
+    expect(backdrop?.querySelectorAll('[data-part="hills"]')).toHaveLength(1)
+    expect(svg.querySelectorAll('[data-part="backdrop"]')).toHaveLength(1)
+  })
+
+  it('is a picture only: nothing in it has a role or takes the focus', () => {
+    const { svg } = scene({ backdrop: true, onSelect: vi.fn() })
+
+    expect(svg.querySelector('[data-part="backdrop"] [role]')).toBeNull()
+    expect(svg.querySelector('[data-part="backdrop"] [tabindex]')).toBeNull()
+  })
+
+  it('every cloud keeps its place on its outer group', () => {
+    const { svg } = scene({ backdrop: true })
+
+    for (const cloud of svg.querySelectorAll('[data-part="cloud"]')) {
+      expect(cloud.getAttribute('transform')).toMatch(/^translate\(\S+ \S+\) scale\(\S+\)$/)
+      expect(cloud.querySelectorAll('ellipse')).toHaveLength(3)
+    }
+  })
+
+  it('the hills run past both edges of the grid, like the sand', () => {
+    const d = scene({ backdrop: true }).svg.querySelector('[data-part="hills"]')?.getAttribute('d') ?? ''
+
+    expect(d).toMatch(/^M-200 112V/)
+    expect(d).toMatch(/560 \S+V112Z$/)
+  })
+
+  it('does not move without play', () => {
+    const { svg } = scene({ backdrop: true })
+
+    expect(svg.querySelector('.garden-sun-rise')).toBeNull()
+    expect(svg.querySelector('.garden-cloud-drift')).toBeNull()
+  })
+
+  it('play "open" lifts the sun once and drifts each cloud on its inner group', () => {
+    const { svg } = scene({ backdrop: true, play: 'open' })
+
+    expect(svg.querySelectorAll('.garden-sun-rise')).toHaveLength(1)
+    expect(svg.querySelector('[data-part="sun"]')).toHaveClass('garden-sun-rise')
+    const drifting = [...svg.querySelectorAll('.garden-cloud-drift')]
+    expect(drifting).toHaveLength(3)
+    for (const inner of drifting) {
+      expect(inner).not.toHaveAttribute('transform')
+      expect(inner.parentElement).toHaveAttribute('data-part', 'cloud')
+    }
+  })
+
+  it('play "open" without the backdrop has neither motion', () => {
+    const { svg } = scene({ play: 'open' })
+
+    expect(svg.querySelector('.garden-sun-rise')).toBeNull()
+    expect(svg.querySelector('.garden-cloud-drift')).toBeNull()
+  })
+})
+
 describe('PlantShape', () => {
   function shape(props: Parameters<typeof PlantShape>[0]) {
     const { container } = render(
