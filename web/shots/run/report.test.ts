@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exitCode, formatReport, type ShotRow } from './report.ts'
+import { exitCode, formatKeysReport, formatReport, formatZoomReport, keysExitCode, zoomExitCode, type KeysRow, type ShotRow, type ZoomRow } from './report.ts'
 
 const row = (over: Partial<ShotRow> = {}): ShotRow => ({
   scene: 'exams-data',
@@ -138,5 +138,132 @@ describe('formatReport, axe (S29)', () => {
   it('stays quiet only when axe and axeAllowed are empty', () => {
     expect(formatReport([row()], meta)).not.toContain('## ')
     expect(formatReport([row({ axeAllowed: [finding] })], meta)).toContain('## day/exams-data-390')
+  })
+})
+
+describe('formatKeysReport and keysExitCode (S29 Task 5)', () => {
+  const meta = { date: 'd', commit: 'c', theme: 'day', viewport: 'both', filter: '' }
+  const keysRow = (over: Partial<KeysRow> = {}): KeysRow => ({
+    scene: 'settings-data',
+    viewport: 'phone',
+    width: 390,
+    file: 'keys/settings-data-390.png',
+    error: null,
+    consoleErrors: [],
+    stops: [{ desc: 'a.link "Calendar"' }, { desc: 'button "Save"' }, { desc: 'body' }],
+    closed: true,
+    failing: [],
+    unreached: [],
+    allowed: [],
+    ringUnknown: 0,
+    ...over,
+  })
+
+  it('has summary lines at the top, the numbered stops of each walk and its findings below them', () => {
+    const report = formatKeysReport(
+      [
+        keysRow({
+          failing: [{ kind: 'noRing', stop: 2, desc: 'button "Save"' }],
+          unreached: [{ kind: 'unreached', stop: null, desc: 'button "Delete"' }],
+          allowed: [{ kind: 'hidden', stop: 1, desc: 'a.link "Calendar"', why: 'S29 Task 7' }],
+        }),
+      ],
+      meta,
+    )
+    const lines = report.split('\n')
+    expect(lines[0]).toBe('# Keys report')
+    expect(report).toContain('Walks: 1')
+    expect(report).toContain('Focus lost: 0')
+    expect(report).toContain('Hidden stops: 0')
+    expect(report).toContain('Stops without a ring: 1')
+    expect(report).toContain('Stops outside an open dialog: 0')
+    expect(report).toContain('Unreached (reported only): 1')
+    expect(report).toContain('Allowed: 1')
+    expect(report).toContain('## settings-data-390')
+    expect(report).toContain('Screenshot: keys/settings-data-390.png')
+    expect(report).toContain('1. a.link "Calendar"\n2. button "Save"\n3. body\n')
+    expect(report).toContain('- no ring: stop 2, button "Save"')
+    expect(report).toContain('- unreached: button "Delete"')
+    expect(report).toContain('- allowed (S29 Task 7): hidden, stop 1, a.link "Calendar"')
+    expect(report.indexOf('3. body')).toBeLessThan(report.indexOf('- no ring'))
+  })
+
+  it('says when a walk did not come back to its first stop, and when a walk failed', () => {
+    expect(formatKeysReport([keysRow({ closed: false })], meta)).toContain('did not come back to the first stop')
+    expect(formatKeysReport([keysRow({ error: 'READY MISSING: x', stops: [] })], meta)).toContain('Failed: READY MISSING: x')
+  })
+
+  it('fails a strict run on lost, hidden, no ring and escaped, never on unreached', () => {
+    for (const kind of ['lost', 'hidden', 'noRing', 'escaped'] as const) {
+      const bad = keysRow({ failing: [{ kind, stop: 1, desc: 'x' }] })
+      expect(keysExitCode([bad], { strict: true })).toBe(1)
+      expect(keysExitCode([bad], { strict: false })).toBe(0)
+    }
+    expect(keysExitCode([keysRow({ unreached: [{ kind: 'unreached', stop: null, desc: 'x' }] })], { strict: true })).toBe(0)
+    expect(keysExitCode([keysRow({ allowed: [{ kind: 'noRing', stop: 1, desc: 'x', why: 'y' }] })], { strict: true })).toBe(0)
+  })
+
+  it('fails any run on a failed walk or a console error', () => {
+    expect(keysExitCode([keysRow({ error: 'boom' })], { strict: false })).toBe(1)
+    expect(keysExitCode([keysRow({ consoleErrors: ['boom'] })], { strict: false })).toBe(1)
+  })
+})
+
+describe('formatZoomReport and zoomExitCode (S29 Task 5)', () => {
+  const meta = { date: 'd', commit: 'c', theme: 'day', viewport: 'both', filter: '' }
+  const zoomRow = (over: Partial<ZoomRow> = {}): ZoomRow => ({
+    scene: 'exams-data',
+    theme: 'day',
+    mode: 'phone-200',
+    file: 'zoom/exams-data-phone-200.png',
+    error: null,
+    consoleErrors: [],
+    overflowPx: 0,
+    sheetOutsidePx: 0,
+    offscreen: [],
+    sheetsOutside: [],
+    actError: null,
+    allowed: null,
+    failing: false,
+    ...over,
+  })
+
+  it('has summary lines and a table of scene, mode, overflow and sheet outside', () => {
+    const report = formatZoomReport(
+      [zoomRow(), zoomRow({ mode: 'desktop-200', overflowPx: 12, offscreen: ['div.row left 0 right 652'], failing: true }), zoomRow({ scene: 'calendar-data', sheetOutsidePx: 40, allowed: 'S29 Task 7' })],
+      meta,
+    )
+    expect(report.split('\n')[0]).toBe('# Zoom report')
+    expect(report).toContain('Shots: 3')
+    expect(report).toContain('Shots with horizontal scroll: 1')
+    expect(report).toContain('Shots with a sheet outside the window: 1')
+    expect(report).toContain('Allowed: 1')
+    expect(report).toContain('| scene | mode | overflow px | sheet outside px | verdict |')
+    expect(report).toContain('| exams-data | phone-200 | 0 | 0 | ok |')
+    expect(report).toContain('| exams-data | desktop-200 | 12 | 0 | fail |')
+    expect(report).toContain('| calendar-data | phone-200 | 0 | 40 | allowed |')
+    expect(report).toContain('- horizontal scroll 12px: div.row left 0 right 652')
+    expect(report).toContain('- allowed: S29 Task 7')
+  })
+
+  it('shows an act that could not run at 200% in the table, the summary and the details', () => {
+    const report = formatZoomReport([zoomRow({ actError: 'no "Defer" in [role=dialog] button', failing: true })], meta)
+    expect(report).toContain('Acts that could not run: 1')
+    expect(report).toContain('| exams-data | phone-200 | 0 | 0 | act failed |')
+    expect(report).toContain('- act could not run: no "Defer" in [role=dialog] button')
+    expect(zoomExitCode([zoomRow({ actError: 'x', failing: true })], { strict: false })).toBe(0)
+    expect(zoomExitCode([zoomRow({ actError: 'x', failing: true })], { strict: true })).toBe(1)
+  })
+
+  it('names the theme in the table when it is not day only', () => {
+    expect(formatZoomReport([zoomRow({ theme: 'dusk' })], { ...meta, theme: 'dusk' })).toContain('| dusk/exams-data | phone-200 |')
+  })
+
+  it('fails a strict run on overflow or a sheet outside without allowZoom', () => {
+    expect(zoomExitCode([zoomRow({ overflowPx: 3, failing: true })], { strict: true })).toBe(1)
+    expect(zoomExitCode([zoomRow({ overflowPx: 3, failing: true })], { strict: false })).toBe(0)
+    expect(zoomExitCode([zoomRow({ sheetOutsidePx: 40, allowed: 'x' })], { strict: true })).toBe(0)
+    expect(zoomExitCode([zoomRow({ error: 'boom' })], { strict: false })).toBe(1)
+    expect(zoomExitCode([zoomRow({ consoleErrors: ['boom'] })], { strict: false })).toBe(1)
   })
 })

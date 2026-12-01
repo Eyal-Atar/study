@@ -1,6 +1,8 @@
 // `npm run shots`: builds the screenshot harness (shots/vite.config.ts), serves it on 127.0.0.1:4258 and
 // shoots every scene of shots/scenes.ts in each theme and viewport with the Google Chrome in /Applications,
 // into <OUT_DIR>/app/<theme>/<scene>-<width>.png (and <scene>-full-<width>.png for a full scene that scrolls).
+// With --keys it walks each scene with Tab instead (keys.ts, keys.md), and with --zoom it shoots each scene with its
+// text at 200% (zoom.ts, report-zoom.md): two runs of their own, since they change the page (focus, size).
 // Node runs this file as TypeScript itself (type stripping): imports end in .ts and use no enum or namespace.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -18,8 +20,21 @@ import { ACTS, parseAct } from './acts.ts'
 import { animationsDone, fail, launchChrome, sleep } from './browser.ts'
 import { axeVerdict, consoleVerdict, documentedExceptions, offScaleText, overflowOf, smallTargets } from './checks.ts'
 import { runAxe } from './axe.ts'
-import { collectPageFacts } from './inPage.ts'
-import { exitCode, formatReport, type ShotRow } from './report.ts'
+import { collectPageFacts, runInPage } from './inPage.ts'
+import { keysVerdict, walkKeys } from './keys.ts'
+import { BIG_TEXT_CSS, ZOOM_MODES, actProblem, collectSheets, zoomVerdict, type ZoomMode } from './zoom.ts'
+import {
+  exitCode,
+  formatKeysReport,
+  formatReport,
+  formatZoomReport,
+  keysExitCode,
+  zoomExitCode,
+  type KeysRow,
+  type ReportMeta,
+  type ShotRow,
+  type ZoomRow,
+} from './report.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const CONFIG = path.join(here, '../vite.config.ts')
@@ -82,15 +97,17 @@ interface ContextOptions {
   theme: Theme
   // The device snapshot to start from, with navigator.onLine false (a scene with prepare: 'snapshot').
   snapshot?: string
+  // Another window than the viewport's (--zoom's desktop-200: 640x400 at device scale 2).
+  window?: { width: number; height: number; scale: number; mobile: boolean }
 }
 
 // A browser context of one scene: the viewport, the frozen clock and zone, the theme and the scene's storage, all
 // set before any script of the page runs.
-async function newShotContext(browser: Browser, { scene, viewport, theme, snapshot }: ContextOptions): Promise<BrowserContext> {
-  const size = VIEWPORTS[viewport]
+async function newShotContext(browser: Browser, { scene, viewport, theme, snapshot, window: own }: ContextOptions): Promise<BrowserContext> {
+  const size = own ?? { ...VIEWPORTS[viewport], scale: 1 }
   const context = await browser.newContext({
     viewport: { width: size.width, height: size.height },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: size.scale,
     isMobile: size.mobile,
     hasTouch: size.mobile,
     timezoneId: ZONE,
@@ -173,53 +190,81 @@ const blankRow = (job: Job, files: string[]): ShotRow => ({
   contrast: { checked: 0, ok: 0, fail: [], ariaHidden: 0, ariaHiddenLow: [], disabled: 0, disabledLow: [], min: 0 },
 })
 
+// Console errors and warnings of a page, and failed requests of ours, as they come.
+function listen(page: Page): { errors: string[]; warnings: string[] } {
+  const errors: string[] = []
+  const warnings: string[] = []
+  const ours = (url: string) => new URL(url).origin === BASE
+  page.on('console', (message) => {
+    // A failed request of ours is recorded by the response and requestfailed handlers below; the browser's own line
+    // about it would count the same failure twice.
+    if (message.type() === 'error' && /^Failed to load resource/.test(message.text()) && ours(message.location().url)) return
+    if (message.type() === 'error') errors.push(message.text())
+    else if (message.type() === 'warning') warnings.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`))
+  page.on('requestfailed', (request) => {
+    if (ours(request.url())) errors.push(`request failed: ${request.url()}`)
+  })
+  page.on('response', (response) => {
+    if (response.status() >= 400 && ours(response.url())) errors.push(`${String(response.status())} ${response.url()}`)
+  })
+  return { errors, warnings }
+}
+
+// The scene as its shot shows it: loaded, ready, its act done, offline if it says so, and its animations over. Throws
+// THEME MISMATCH and STYLES MISSING. `beforeSettle` runs after the load and before the page is waited for (--zoom's
+// bigger text). With `onActError` an act that throws is handed to it and the scene goes on as the act left it (--zoom:
+// a button that the bigger text covers is a finding, not a failed shot).
+async function openScene(
+  page: Page,
+  context: BrowserContext,
+  { scene, viewport, theme }: Job,
+  { beforeSettle, onActError }: { beforeSettle?: (page: Page) => Promise<void>; onActError?: (error: unknown) => void } = {},
+): Promise<{ scrollHeight: number; clientHeight: number }> {
+  await page.goto(BASE + shotUrl(scene), { waitUntil: 'load' })
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  await beforeSettle?.(page)
+  await settle(page, scene)
+  if (scene.act !== undefined) {
+    const { name, arg } = parseAct(scene.act)
+    const act = ACTS[name]
+    if (act === undefined) throw new Error(`scene ${scene.id}: no act "${name}" in shots/run/acts.ts`)
+    try {
+      await act(page, viewport, arg)
+    } catch (error) {
+      if (onActError === undefined) throw error
+      onActError(error)
+    }
+    await sleep(300)
+  }
+  if (scene.state === 'offline') await goOffline(page, context, scene)
+  await animationsDone(page)
+  const facts = await page.evaluate(() => ({
+    theme: document.documentElement.dataset.theme ?? '',
+    background: getComputedStyle(document.body).backgroundColor,
+    scrollHeight: document.documentElement.scrollHeight,
+    clientHeight: document.documentElement.clientHeight,
+  }))
+  if (facts.theme !== theme) throw new Error(`THEME MISMATCH: <html data-theme> is "${facts.theme}", expected ${theme}`)
+  if (facts.background === 'rgba(0, 0, 0, 0)') throw new Error('STYLES MISSING: <body> has no background')
+  return facts
+}
+
 async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow> {
   const { theme, scene, viewport } = job
   const size = VIEWPORTS[viewport]
   const files: string[] = []
-  const errors: string[] = []
-  const warnings: string[] = []
+  let errors: string[] = []
+  let warnings: string[] = []
   let context: BrowserContext | null = null
   try {
     const snapshot = scene.prepare === 'snapshot' ? await snapshotOf(browser, scene, viewport, theme) : undefined
     context = await newShotContext(browser, { scene, viewport, theme, snapshot })
     const page = await context.newPage()
-    const ours = (url: string) => new URL(url).origin === BASE
-    page.on('console', (message) => {
-      // A failed request of ours is recorded by the response and requestfailed handlers below; the browser's own line
-      // about it would count the same failure twice.
-      if (message.type() === 'error' && /^Failed to load resource/.test(message.text()) && ours(message.location().url)) return
-      if (message.type() === 'error') errors.push(message.text())
-      else if (message.type() === 'warning') warnings.push(message.text())
-    })
-    page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`))
-    page.on('requestfailed', (request) => {
-      if (ours(request.url())) errors.push(`request failed: ${request.url()}`)
-    })
-    page.on('response', (response) => {
-      if (response.status() >= 400 && ours(response.url())) errors.push(`${String(response.status())} ${response.url()}`)
-    })
-    await page.goto(BASE + shotUrl(scene), { waitUntil: 'load' })
-    await page.evaluate(() => document.fonts.ready.then(() => undefined))
-    await settle(page, scene)
-    if (scene.act !== undefined) {
-      const { name, arg } = parseAct(scene.act)
-      const act = ACTS[name]
-      if (act === undefined) throw new Error(`scene ${scene.id}: no act "${name}" in shots/run/acts.ts`)
-      await act(page, viewport, arg)
-      await sleep(300)
-    }
-    if (scene.state === 'offline') await goOffline(page, context, scene)
-    await animationsDone(page)
-    const facts = await page.evaluate(() => ({
-      theme: document.documentElement.dataset.theme ?? '',
-      background: getComputedStyle(document.body).backgroundColor,
-      scrollHeight: document.documentElement.scrollHeight,
-      clientHeight: document.documentElement.clientHeight,
-    }))
-    if (facts.theme !== theme) throw new Error(`THEME MISMATCH: <html data-theme> is "${facts.theme}", expected ${theme}`)
-    if (facts.background === 'rgba(0, 0, 0, 0)') throw new Error('STYLES MISSING: <body> has no background')
-    const pageFacts = await page.evaluate(collectPageFacts)
+    ;({ errors, warnings } = listen(page))
+    const facts = await openScene(page, context, job)
+    const pageFacts = await runInPage(page, collectPageFacts, undefined)
     const dir = path.join(APP_DIR, theme)
     fs.mkdirSync(dir, { recursive: true })
     const file = path.join(dir, `${scene.id}-${String(size.width)}.png`)
@@ -268,8 +313,88 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
   }
 }
 
-async function pool(jobs: Job[], workers: number, run: (job: Job) => Promise<ShotRow>): Promise<ShotRow[]> {
-  const results: ShotRow[] = []
+// ---- --zoom: each scene at 200% (zoom.ts), into <OUT_DIR>/app/zoom/<scene>-<mode>.png (zoom/<theme>/ for dusk).
+
+interface ZoomJob extends Job {
+  mode: ZoomMode
+}
+
+function zoomJobsOf(args: ShotArgs): ZoomJob[] {
+  const modes = Object.keys(ZOOM_MODES) as ZoomMode[]
+  return jobsOf(args).flatMap((job) => modes.filter((mode) => ZOOM_MODES[mode].viewport === job.viewport).map((mode) => ({ ...job, mode })))
+}
+
+async function shootZoom(browser: Browser, job: ZoomJob): Promise<ZoomRow> {
+  const { theme, scene, viewport, mode } = job
+  const spec = ZOOM_MODES[mode]
+  const dir = path.join(APP_DIR, 'zoom', theme === 'day' ? '' : theme)
+  const file = path.join(dir, `${scene.id}-${mode}.png`)
+  const row: ZoomRow = { scene: scene.id, theme, mode, file: '', error: null, consoleErrors: [], overflowPx: 0, sheetOutsidePx: 0, offscreen: [], sheetsOutside: [], actError: null, allowed: null, failing: false }
+  let actError: string | null = null
+  let errors: string[] = []
+  let context: BrowserContext | null = null
+  try {
+    const snapshot = scene.prepare === 'snapshot' ? await snapshotOf(browser, scene, viewport, theme) : undefined
+    context = await newShotContext(browser, { scene, viewport, theme, snapshot, window: spec })
+    const page = await context.newPage()
+    ;({ errors } = listen(page))
+    await openScene(page, context, { ...job, viewport: spec.layout }, {
+      beforeSettle: async (p) => {
+        if (spec.bigText) await p.addStyleTag({ content: BIG_TEXT_CSS })
+      },
+      onActError: (error) => {
+        actError = actProblem(error instanceof Error ? error.message : String(error))
+      },
+    })
+    const facts = await runInPage(page, collectPageFacts, undefined)
+    const sheets = await runInPage(page, collectSheets, undefined)
+    fs.mkdirSync(dir, { recursive: true })
+    await page.screenshot({ path: file })
+    const verdict = zoomVerdict({ scrollWidth: facts.scrollWidth, clientWidth: facts.clientWidth, offscreen: facts.offscreen, ...sheets }, scene.allowZoom, actError)
+    return { ...row, ...verdict, file: path.relative(APP_DIR, file), consoleErrors: consoleVerdict(errors, scene.allowConsole).failing }
+  } catch (error) {
+    return { ...row, error: error instanceof Error ? error.message : String(error), consoleErrors: consoleVerdict(errors, scene.allowConsole).failing }
+  } finally {
+    await context?.close().catch(() => undefined)
+  }
+}
+
+// ---- --keys: each scene walked with Tab (keys.ts); the page at the end of the walk into <OUT_DIR>/app/keys/<scene>-<width>.png.
+
+async function walkScene(browser: Browser, job: Job): Promise<KeysRow> {
+  const { theme, scene, viewport } = job
+  const width = VIEWPORTS[viewport].width
+  const row: KeysRow = { scene: scene.id, viewport, width, file: '', error: null, consoleErrors: [], stops: [], closed: false, failing: [], unreached: [], allowed: [], ringUnknown: 0 }
+  let errors: string[] = []
+  let context: BrowserContext | null = null
+  try {
+    const snapshot = scene.prepare === 'snapshot' ? await snapshotOf(browser, scene, viewport, theme) : undefined
+    context = await newShotContext(browser, { scene, viewport, theme, snapshot })
+    const page = await context.newPage()
+    ;({ errors } = listen(page))
+    await openScene(page, context, job)
+    const walk = await walkKeys(page)
+    const dir = path.join(APP_DIR, 'keys')
+    fs.mkdirSync(dir, { recursive: true })
+    const file = path.join(dir, `${scene.id}-${String(width)}.png`)
+    await page.screenshot({ path: file })
+    return {
+      ...row,
+      ...keysVerdict(walk, scene.allowKeys),
+      file: path.relative(APP_DIR, file),
+      stops: walk.stops,
+      closed: walk.closed,
+      consoleErrors: consoleVerdict(errors, scene.allowConsole).failing,
+    }
+  } catch (error) {
+    return { ...row, error: error instanceof Error ? error.message : String(error), consoleErrors: consoleVerdict(errors, scene.allowConsole).failing }
+  } finally {
+    await context?.close().catch(() => undefined)
+  }
+}
+
+async function pool<J, R>(jobs: J[], workers: number, run: (job: J) => Promise<R>): Promise<R[]> {
+  const results: R[] = []
   let next = 0
   async function worker() {
     while (next < jobs.length) {
@@ -301,6 +426,51 @@ function summary(rows: readonly ShotRow[]): string {
     `contrast fails ${String(count((r) => r.contrast.fail.length))}`,
     `axe violations ${String(count((r) => r.axe.reduce((n, f) => n + f.count, 0)))}`,
   ].join(', ')
+}
+
+// The report of each run, by its name: report, keys or report-zoom, with -filtered after it for a run with --filter.
+function write(name: string, filter: string, markdown: string, rows: unknown): string {
+  const base = filter === '' ? name : `${name}-filtered`
+  fs.mkdirSync(APP_DIR, { recursive: true })
+  fs.writeFileSync(path.join(APP_DIR, `${base}.md`), markdown)
+  fs.writeFileSync(path.join(APP_DIR, `${base}.json`), JSON.stringify(rows, null, 2) + '\n')
+  return path.join(APP_DIR, `${base}.md`)
+}
+
+async function runShots(chrome: Browser, args: ShotArgs, jobs: Job[], meta: ReportMeta, strict: boolean): Promise<number> {
+  const rows = await pool(jobs, args.workers, (job) => shoot(chrome, job, args.grey))
+  const failed = rows.filter((r) => r.error !== null)
+  for (const r of failed) console.error(`FAILED ${r.theme}/${r.scene}-${String(r.width)}: ${r.error ?? ''}`)
+  for (const r of rows) for (const m of r.consoleErrors) console.error(`CONSOLE ${r.theme}/${r.scene}-${String(r.width)}: ${m}`)
+  const written = rows.reduce((n, r) => n + r.files.length, 0)
+  console.log(`${String(written)} files written for ${String(rows.length - failed.length)} of ${String(rows.length)} shots to ${APP_DIR}`)
+  const report = write('report', args.match, formatReport(rows, meta), rows)
+  console.log(`${summary(rows)}\nreport: ${report}`)
+  return exitCode(rows, { strict })
+}
+
+async function runZoom(chrome: Browser, args: ShotArgs, meta: ReportMeta, strict: boolean): Promise<number> {
+  const rows = await pool(zoomJobsOf(args), args.workers, (job) => shootZoom(chrome, job))
+  for (const r of rows) if (r.error !== null) console.error(`FAILED zoom ${r.theme}/${r.scene}-${r.mode}: ${r.error}`)
+  for (const r of rows) for (const m of r.consoleErrors) console.error(`CONSOLE zoom ${r.theme}/${r.scene}-${r.mode}: ${m}`)
+  const report = write('report-zoom', args.match, formatZoomReport(rows, meta), rows)
+  const over = (pick: (r: ZoomRow) => boolean) => String(rows.filter(pick).length)
+  console.log(
+    `${String(rows.length)} zoomed shots: horizontal scroll ${over((r) => r.overflowPx > 0)}, sheet outside ${over((r) => r.sheetOutsidePx > 0)}, allowed ${over((r) => r.allowed !== null)}\nreport: ${report}`,
+  )
+  return zoomExitCode(rows, { strict })
+}
+
+async function runKeys(chrome: Browser, args: ShotArgs, jobs: Job[], meta: ReportMeta, strict: boolean): Promise<number> {
+  const rows = await pool(jobs, args.workers, (job) => walkScene(chrome, job))
+  for (const r of rows) if (r.error !== null) console.error(`FAILED keys ${r.scene}-${String(r.width)}: ${r.error}`)
+  for (const r of rows) for (const m of r.consoleErrors) console.error(`CONSOLE keys ${r.scene}-${String(r.width)}: ${m}`)
+  const report = write('keys', args.match, formatKeysReport(rows, meta), rows)
+  const count = (kind: string) => String(rows.reduce((n, r) => n + r.failing.filter((f) => f.kind === kind).length, 0))
+  console.log(
+    `${String(rows.length)} walks: lost ${count('lost')}, hidden ${count('hidden')}, no ring ${count('noRing')}, escaped ${count('escaped')}, unreached ${String(rows.reduce((n, r) => n + r.unreached.length, 0))}\nreport: ${report}`,
+  )
+  return keysExitCode(rows, { strict })
 }
 
 async function main(): Promise<number> {
@@ -337,20 +507,11 @@ async function main(): Promise<number> {
       throw error
     }
     browser = await launchChrome(stop)
-    const chrome = browser
-    const rows = await pool(jobs, args.workers, (job) => shoot(chrome, job, args.grey))
-    const failed = rows.filter((r) => r.error !== null)
-    for (const r of failed) console.error(`FAILED ${r.theme}/${r.scene}-${String(r.width)}: ${r.error ?? ''}`)
-    for (const r of rows) for (const m of r.consoleErrors) console.error(`CONSOLE ${r.theme}/${r.scene}-${String(r.width)}: ${m}`)
-    const written = rows.reduce((n, r) => n + r.files.length, 0)
-    console.log(`${String(written)} files written for ${String(rows.length - failed.length)} of ${String(rows.length)} shots to ${APP_DIR}`)
-    const name = args.match === '' ? 'report' : 'report-filtered'
     const meta = { date: new Date().toISOString(), commit: commitOf(), theme: args.theme, viewport: args.viewport, filter: args.match }
-    fs.mkdirSync(APP_DIR, { recursive: true })
-    fs.writeFileSync(path.join(APP_DIR, `${name}.md`), formatReport(rows, meta))
-    fs.writeFileSync(path.join(APP_DIR, `${name}.json`), JSON.stringify(rows, null, 2) + '\n')
-    console.log(`${summary(rows)}\nreport: ${path.join(APP_DIR, `${name}.md`)}`)
-    return exitCode(rows, { strict: process.env.SHOTS_STRICT === '1' })
+    const strict = process.env.SHOTS_STRICT === '1'
+    if (args.zoom) return await runZoom(browser, args, meta, strict)
+    if (args.keys) return await runKeys(browser, args, jobs, meta, strict)
+    return await runShots(browser, args, jobs, meta, strict)
   } finally {
     await stop()
   }

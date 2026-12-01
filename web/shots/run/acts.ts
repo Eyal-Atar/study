@@ -110,6 +110,13 @@ export const ACTS: Record<string, Act> = {
     })
     await sleep(400)
   },
+  // The exam screen: the actions menu of the first task (TaskRow's IconButton, named "Actions: <title>").
+  openTaskMenu: async (page) => {
+    const box = await boxOf(page, 'main button[aria-label^="Actions: "]')
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForSelector('[role=menu]', { timeout: 5000 })
+    await sleep(600)
+  },
   // The settings' busy times: "Add" opens the dialog.
   addCommitment: async (page) => {
     await clickText(page, 'main button', 'Add')

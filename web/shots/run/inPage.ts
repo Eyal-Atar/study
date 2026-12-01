@@ -1,5 +1,29 @@
-// What the runner asks the page, in one call: page.evaluate(collectPageFacts). It runs inside the browser, so it is
+// What the runner asks the page, in one call: runInPage(page, collectPageFacts). It runs inside the browser, so it is
 // a single self-contained function (no closure, no import of values) that returns plain data; the judging is in checks.ts.
+import type { Page } from 'playwright-core'
+
+export type Describe = (el: Element) => string
+
+// The name of an element in every report of the runner: 'tag.class1.class2 [aria-label="..."]' (up to four classes,
+// 30 characters of the label). One function for shoot.ts and keys.ts, so a stop of the Tab walk and a small target
+// are the same words. It runs in the page, so it is self-contained, and runInPage hands it over as source.
+export function describeElement(el: Element): string {
+  const tag = el.tagName.toLowerCase()
+  const label = el.getAttribute('aria-label')
+  const cls = (el.getAttribute('class') ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 4)
+    .join('.')
+  return `${tag}${cls === '' ? '' : '.' + cls}${label === null ? '' : ` [aria-label="${label.slice(0, 30)}"]`}`
+}
+
+// Calls `fn` in the page with describeElement and `arg`. page.evaluate sends a function as its source, without what
+// it closes over, so describeElement goes along as source too, as the first argument.
+export async function runInPage<A, R>(page: Page, fn: (describe: Describe, arg: A) => R, arg: A): Promise<Awaited<R>> {
+  const call = `(${fn.toString()})(${describeElement.toString()}, ${arg === undefined ? 'undefined' : JSON.stringify(arg)})`
+  return await page.evaluate<Awaited<R>>(call)
+}
 
 export interface Size {
   w: number
@@ -61,21 +85,11 @@ export interface PageFacts {
   contrast: ContrastScan
 }
 
-export function collectPageFacts(): PageFacts {
+export function collectPageFacts(describe: Describe): PageFacts {
   const root = document.documentElement
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TITLE', 'HEAD', 'META', 'LINK'])
   const round1 = (n: number) => Math.round(n * 10) / 10
 
-  const describe = (el: Element): string => {
-    const tag = el.tagName.toLowerCase()
-    const label = el.getAttribute('aria-label')
-    const cls = (el.getAttribute('class') ?? '')
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 4)
-      .join('.')
-    return `${tag}${cls === '' ? '' : '.' + cls}${label === null ? '' : ` [aria-label="${label.slice(0, 30)}"]`}`
-  }
   const ownText = (el: Element): string =>
     [...el.childNodes]
       .filter((n) => n.nodeType === 3)

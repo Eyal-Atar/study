@@ -2,6 +2,8 @@
 import type { AxeFinding } from './axe.ts'
 import type { ContrastScan } from './inPage.ts'
 import type { DocumentedTarget, OffScaleSize, Overflow, SmallTarget } from './checks.ts'
+import type { KeysFinding, KeysKind } from './keys.ts'
+import type { ZoomMode } from './zoom.ts'
 
 export interface ShotRow {
   scene: string
@@ -111,6 +113,137 @@ export function formatReport(rows: readonly ShotRow[], meta: ReportMeta): string
     for (const c of r.contrast.fail) lines.push(`- contrast ${c.ratio.toFixed(2)} < ${String(c.need)}: "${c.text}" ${c.el} ${c.fg} on ${c.bg} ${c.size} ${c.note}`.trimEnd())
     for (const f of r.axe) lines.push(`- axe ${f.rule} (${f.impact}), ${String(f.count)} nodes: ${f.help}; ${f.targets.slice(0, 5).join('; ')}`)
     for (const f of r.axeAllowed) lines.push(`- axe (allowed) ${f.rule}: ${f.why ?? ''}`)
+  }
+  return lines.join('\n') + '\n'
+}
+
+// ---- `--keys` (keys.ts): keys.md, one section per scene and width with its numbered stops and its findings.
+
+export interface KeysRow {
+  scene: string
+  viewport: string
+  width: number
+  // The screenshot at the end of the walk, relative to <OUT_DIR>/app ('' when the walk failed before it).
+  file: string
+  error: string | null
+  consoleErrors: string[]
+  stops: { desc: string }[]
+  closed: boolean
+  failing: KeysFinding[]
+  unreached: KeysFinding[]
+  allowed: KeysFinding[]
+  ringUnknown: number
+}
+
+export function keysExitCode(rows: readonly KeysRow[], options: { strict: boolean } = { strict: false }): 0 | 1 {
+  for (const row of rows) {
+    if (row.error !== null || row.consoleErrors.length > 0) return 1
+    if (options.strict && row.failing.length > 0) return 1
+  }
+  return 0
+}
+
+const KIND_NAME: Record<KeysKind, string> = { lost: 'focus lost', hidden: 'hidden', noRing: 'no ring', escaped: 'outside the dialog', unreached: 'unreached' }
+const findingLine = (f: KeysFinding) => `${f.stop === null ? '' : `stop ${String(f.stop)}, `}${f.desc}`
+
+export function formatKeysReport(rows: readonly KeysRow[], meta: ReportMeta): string {
+  const count = (kind: KeysKind) => rows.reduce((n, r) => n + r.failing.filter((f) => f.kind === kind).length, 0)
+  const lines: string[] = [
+    '# Keys report',
+    '',
+    `Run: ${meta.date}, commit ${meta.commit}, theme ${meta.theme}, viewport ${meta.viewport}, filter ${meta.filter === '' ? '(none)' : meta.filter}`,
+    '',
+    `Walks: ${String(rows.length)}`,
+    `Failed: ${String(rows.filter((r) => r.error !== null).length)}`,
+    `Console errors: ${String(rows.reduce((n, r) => n + r.consoleErrors.length, 0))}`,
+    `Walks that did not come back to the first stop: ${String(rows.filter((r) => r.error === null && !r.closed).length)}`,
+    `Focus lost: ${String(count('lost'))}`,
+    `Hidden stops: ${String(count('hidden'))}`,
+    `Stops without a ring: ${String(count('noRing'))}`,
+    `Stops outside an open dialog: ${String(count('escaped'))}`,
+    `Unreached (reported only): ${String(rows.reduce((n, r) => n + r.unreached.length, 0))}`,
+    `Allowed: ${String(rows.reduce((n, r) => n + r.allowed.length, 0))}`,
+    `Stops never seen at rest (ring not judged): ${String(rows.reduce((n, r) => n + r.ringUnknown, 0))}`,
+  ]
+  for (const r of rows) {
+    lines.push('', `## ${r.scene}-${String(r.width)}`, '')
+    if (r.error !== null) lines.push(`Failed: ${r.error}`, '')
+    for (const m of r.consoleErrors) lines.push(`- console error: ${m}`)
+    if (r.file !== '') lines.push(`Screenshot: ${r.file}`, '')
+    if (r.error === null) {
+      lines.push(`Stops: ${String(r.stops.length)}${r.closed ? '' : ' (the walk did not come back to the first stop)'}`, '')
+      r.stops.forEach((s, i) => lines.push(`${String(i + 1)}. ${s.desc}`))
+    }
+    const notes = [
+      ...r.failing.map((f) => `- ${KIND_NAME[f.kind]}: ${findingLine(f)}`),
+      ...r.unreached.map((f) => `- unreached: ${findingLine(f)}`),
+      ...r.allowed.map((f) => `- allowed (${f.why ?? ''}): ${KIND_NAME[f.kind]}, ${findingLine(f)}`),
+      ...(r.ringUnknown > 0 ? [`- ring not judged on ${String(r.ringUnknown)} stops (never seen at rest)`] : []),
+    ]
+    if (notes.length > 0) lines.push('', ...notes)
+  }
+  return lines.join('\n') + '\n'
+}
+
+// ---- `--zoom` (zoom.ts): report-zoom.md, one row per scene and mode.
+
+export interface ZoomRow {
+  scene: string
+  theme: string
+  mode: ZoomMode
+  // Relative to <OUT_DIR>/app.
+  file: string
+  error: string | null
+  consoleErrors: string[]
+  overflowPx: number
+  sheetOutsidePx: number
+  offscreen: string[]
+  sheetsOutside: string[]
+  actError: string | null
+  allowed: string | null
+  failing: boolean
+}
+
+export function zoomExitCode(rows: readonly ZoomRow[], options: { strict: boolean } = { strict: false }): 0 | 1 {
+  for (const row of rows) {
+    if (row.error !== null || row.consoleErrors.length > 0) return 1
+    if (options.strict && row.failing) return 1
+  }
+  return 0
+}
+
+export function formatZoomReport(rows: readonly ZoomRow[], meta: ReportMeta): string {
+  const name = (r: ZoomRow) => (meta.theme === 'day' ? r.scene : `${r.theme}/${r.scene}`)
+  const verdict = (r: ZoomRow) => (r.error !== null ? 'failed' : r.allowed !== null ? 'allowed' : r.actError !== null ? 'act failed' : r.failing ? 'fail' : 'ok')
+  const lines: string[] = [
+    '# Zoom report',
+    '',
+    `Run: ${meta.date}, commit ${meta.commit}, theme ${meta.theme}, viewport ${meta.viewport}, filter ${meta.filter === '' ? '(none)' : meta.filter}`,
+    '',
+    'phone-200: 390x844 with html { font-size: 200% }. desktop-200: 640x400 at device scale 2 (1280x800 zoomed to 200%).',
+    '',
+    `Shots: ${String(rows.length)}`,
+    `Failed: ${String(rows.filter((r) => r.error !== null).length)}`,
+    `Console errors: ${String(rows.reduce((n, r) => n + r.consoleErrors.length, 0))}`,
+    `Shots with horizontal scroll: ${String(rows.filter((r) => r.overflowPx > 0).length)}`,
+    `Shots with a sheet outside the window: ${String(rows.filter((r) => r.sheetOutsidePx > 0).length)}`,
+    `Acts that could not run: ${String(rows.filter((r) => r.actError !== null).length)}`,
+    `Allowed: ${String(rows.filter((r) => r.allowed !== null).length)}`,
+    '',
+    '| scene | mode | overflow px | sheet outside px | verdict |',
+    '| --- | --- | --- | --- | --- |',
+  ]
+  for (const r of rows) lines.push(`| ${cell(name(r))} | ${r.mode} | ${String(r.overflowPx)} | ${String(r.sheetOutsidePx)} | ${verdict(r)} |`)
+  for (const r of rows) {
+    if (r.error === null && r.consoleErrors.length === 0 && r.overflowPx === 0 && r.sheetOutsidePx === 0 && r.actError === null) continue
+    lines.push('', `## ${name(r)}-${r.mode}`, '')
+    if (r.error !== null) lines.push(`Failed: ${r.error}`, '')
+    if (r.file !== '') lines.push(`Screenshot: ${r.file}`, '')
+    for (const m of r.consoleErrors) lines.push(`- console error: ${m}`)
+    if (r.actError !== null) lines.push(`- act could not run: ${r.actError}`)
+    if (r.overflowPx > 0) lines.push(`- horizontal scroll ${String(r.overflowPx)}px: ${r.offscreen.join('; ')}`)
+    for (const s of r.sheetsOutside) lines.push(`- sheet outside the window: ${s}`)
+    if (r.allowed !== null) lines.push(`- allowed: ${r.allowed}`)
   }
   return lines.join('\n') + '\n'
 }

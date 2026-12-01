@@ -42,6 +42,12 @@ export interface Scene {
   // An axe rule that is expected on this scene, with the reason. With a target, only for elements whose selector holds
   // it as a whole token (checks.ts selectorHolds); with exact too, only for a selector that is the target itself.
   allowAxe?: { rule: string; why: string; target?: string; exact?: boolean }[]
+  // --zoom (run/zoom.ts): a scene that cannot keep its overflow and its sheets inside the window at 200%, with the
+  // reason. With a target, only when every element past the window holds it as a whole token (checks.ts selectorHolds).
+  allowZoom?: { why: string; target?: string }
+  // --keys (run/keys.ts): findings of the Tab walk that are expected, with the reason. Without a target the whole scene;
+  // with one, only the stops (and unreached elements) whose description holds it as a whole token.
+  allowKeys?: { why: string; target?: string }[]
   // One line: what this shot shows.
   note: string
 }
@@ -212,6 +218,12 @@ export const SCENES: readonly Scene[] = [
   scene('exams-offline', '/exams', 'offline', 'onboarded', 'The exams list after the browser went offline.'),
   scene('exam-active', '/exams/:examId', 'data', 'onboarded', 'One exam that is still ahead: timeline, topics, tasks and the folded sections.', { path: '/exams/e4' }),
   scene('exam-materials-open', '/exams/:examId', 'data', 'onboarded', 'One exam with its files section open.', { path: '/exams/e4', act: 'openMaterials' }),
+  // S29 Task 5: a React Aria menu open, for the Tab walk (it closes when the focus leaves it).
+  scene('exam-task-menu', '/exams/:examId', 'data', 'onboarded', 'One exam with the actions menu of its first task open.', {
+    path: '/exams/e4',
+    act: 'openTaskMenu',
+    full: false,
+  }),
   scene('exam-pending', '/exams/:examId', 'data', 'onboarded', 'An exam that was sat today, waiting for the student to say how it went.', {
     path: '/exams/e1',
     clock: EVENING,

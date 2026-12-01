@@ -3,7 +3,7 @@ import { parseArgs } from './args.ts'
 
 describe('parseArgs', () => {
   it('shoots every theme and viewport with four workers by default', () => {
-    expect(parseArgs([])).toEqual({ match: '', theme: 'both', viewport: 'both', build: true, workers: 4, grey: false })
+    expect(parseArgs([])).toEqual({ match: '', theme: 'both', viewport: 'both', build: true, workers: 4, grey: false, keys: false, zoom: false })
   })
 
   it('reads a theme and a part of a scene id', () => {
@@ -26,5 +26,25 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['--colour'])).toThrow(/--colour/)
     expect(() => parseArgs(['--filter'])).toThrow(/--filter/)
     expect(() => parseArgs(['--workers', '0'])).toThrow(/--workers/)
+  })
+
+  it('reads --zoom, which shoots the day theme unless a theme is given', () => {
+    expect(parseArgs(['--zoom'])).toMatchObject({ zoom: true, keys: false, theme: 'day' })
+    expect(parseArgs(['--zoom', '--theme', 'dusk'])).toMatchObject({ zoom: true, theme: 'dusk' })
+    expect(parseArgs(['--theme', 'both', '--zoom'])).toMatchObject({ zoom: true, theme: 'both' })
+  })
+
+  it('reads --keys, which walks the day theme in both viewports', () => {
+    expect(parseArgs(['--keys'])).toMatchObject({ keys: true, zoom: false, theme: 'day', viewport: 'both' })
+    expect(parseArgs(['--keys', '--filter', 'exam'])).toMatchObject({ keys: true, match: 'exam' })
+  })
+
+  it('refuses another theme with --keys', () => {
+    expect(() => parseArgs(['--keys', '--theme', 'dusk'])).toThrow(/--keys/)
+  })
+
+  it('refuses --keys and --zoom together', () => {
+    expect(() => parseArgs(['--keys', '--zoom'])).toThrow(/--keys.*--zoom|--zoom.*--keys/)
+    expect(() => parseArgs(['--zoom', '--keys'])).toThrow(/--keys.*--zoom|--zoom.*--keys/)
   })
 })
