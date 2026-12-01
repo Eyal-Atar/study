@@ -10,6 +10,7 @@ import type { Progress } from './types'
 const t = en.progress.days
 
 const LEAF_SIZE = 20
+const LEAF_FIT = 'size-4.5 min-[360px]:size-5'
 
 // The last 14 study days as a row of leaves (plan decision 18): a day with XP is a filled leaf in
 // green ("done"), a day without is the outline of a leaf in muted ink (never red, spec 7.9), and
@@ -18,7 +19,11 @@ const LEAF_SIZE = 20
 // eye find it; every other day has the same padding, so the row does not jump.
 //
 // On the way into the board the leaf of each studied day grows in its turn, left to right (S60):
-// `--i` is the place of the day in the strip, and progress.css turns it into a delay.
+// `--i` is the place of the day in the strip, and progress.css turns it into a delay. The grow is on
+// a wrapper of the icon alone, so today's line under it stays still.
+//
+// The icon is 20px, and 18px below 360px: at 320px a column is about 18.7px wide, and a 20px leaf
+// would run over its neighbours. The class sets the size; LEAF_SIZE is what the svg asks for without it.
 //
 // A day with no XP and no block at all in the plan (a rest day, a Saturday, the day before an exam)
 // is a tea cup, not an empty leaf: it was not a day she skipped (S56). While the plan is unknown
@@ -64,21 +69,18 @@ export function DayStrip({
               className={cx('flex flex-col items-center gap-1 py-1', isToday && 'rounded-control bg-brand-soft')}
             >
               {/* The paper layer of the icon is the first path; "studied" fills it solid. */}
-              <span
-                className={cx('flex flex-col items-center pb-0.5', isToday && 'border-b-2 border-brand', mark === 'studied' && 'progress-day-grow')}
-                {...(mark === 'studied' ? { style: { '--i': index } as CSSProperties } : {})}
-              >
+              <span className={cx('flex flex-col items-center pb-0.5', isToday && 'border-b-2 border-brand')}>
                 {mark === 'rest' ? (
-                  <TeaCupIcon size={LEAF_SIZE} className="text-ink-muted" />
+                  <TeaCupIcon size={LEAF_SIZE} className={cx(LEAF_FIT, 'text-ink-muted')} />
+                ) : mark === 'studied' ? (
+                  <span className="progress-day-grow flex" style={{ '--i': index } as CSSProperties}>
+                    <StreakLeafIcon
+                      size={LEAF_SIZE}
+                      className={cx(LEAF_FIT, 'text-success [&_path:first-child]:fill-current [&_path:first-child]:[fill-opacity:1]')}
+                    />
+                  </span>
                 ) : (
-                  <StreakLeafIcon
-                    size={LEAF_SIZE}
-                    className={cx(
-                      mark === 'studied'
-                        ? 'text-success [&_path:first-child]:fill-current [&_path:first-child]:[fill-opacity:1]'
-                        : 'text-ink-muted',
-                    )}
-                  />
+                  <StreakLeafIcon size={LEAF_SIZE} className={cx(LEAF_FIT, 'text-ink-muted')} />
                 )}
               </span>
               <span className={cx('text-small', isToday ? 'text-ink' : 'text-ink-muted')}>{t.weekdayLetters[weekdayOf(day.date)]}</span>

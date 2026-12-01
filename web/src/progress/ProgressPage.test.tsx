@@ -536,6 +536,31 @@ describe('the progress board', () => {
       expect(arc?.getAttribute('style') ?? '').not.toContain('dasharray')
     })
 
+    // Fix round 1: the fill belongs to the entrance alone. Once it is over the arc carries no
+    // transition, so a refresh or a level-up (95% to 2%) never sweeps the arc across the ring.
+    it('after the entrance the arc has no starting style and no transition, and a refresh does not bring them back', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      vi.setSystemTime(new Date('2026-11-16T10:00:00Z'))
+      const { fake, queryClient } = setup(makeProgress())
+      const level = await screen.findByRole('region', { name: t.level.title })
+      expect(level.querySelector('[data-part="arc"]')).toHaveClass('motion-safe:starting:[stroke-dasharray:0_100]')
+      act(() => {
+        vi.advanceTimersByTime(ENTRANCE_MS)
+      })
+      const still = (arc: Element | null) => {
+        expect(arc).not.toBeNull()
+        expect(arc).toHaveClass('stroke-gold')
+        expect(arc?.getAttribute('class') ?? '').not.toMatch(/starting|transition|duration/)
+      }
+      still(level.querySelector('[data-part="arc"]'))
+      fake.on('GET /progress', makeProgress({ total_xp: 2020, level: 3, level_start_xp: 2000, next_level_xp: 3000 }))
+      await queryClient.invalidateQueries({ queryKey: ['board', USER_ID] })
+      expect(await screen.findByText(t.level.level(3))).toBeInTheDocument()
+      const after = screen.getByRole('region', { name: t.level.title }).querySelector('[data-part="arc"]')
+      still(after)
+      expect(after).toHaveAttribute('stroke-dasharray', '2.0 100')
+    })
+
     it('the leaf of the streak sways for a live streak only', async () => {
       const { unmount } = setup(makeProgress())
       const streak = await screen.findByRole('region', { name: t.streak.title })

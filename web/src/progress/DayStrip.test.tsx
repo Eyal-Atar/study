@@ -81,8 +81,32 @@ describe('DayStrip', () => {
     expect(container.querySelector('[data-day=rest] .progress-day-grow')).toBeNull()
     expect(container.querySelectorAll('[data-day=open]')).toHaveLength(1)
     expect(container.querySelectorAll('[data-day=rest]')).toHaveLength(10)
+    // Fix round 1: the grow is on a wrapper of the icon alone. The span that carries today's line
+    // stays still, so the line does not grow with the leaf.
     for (const el of container.querySelectorAll<HTMLElement>('li > span:first-child')) {
-      if (!el.classList.contains('progress-day-grow')) expect(el.style.getPropertyValue('--i')).toBe('')
+      expect(el).not.toHaveClass('progress-day-grow')
+      expect(el.style.getPropertyValue('--i')).toBe('')
+    }
+    for (const el of grow) {
+      expect(el.parentElement?.parentElement?.tagName).toBe('LI')
+      expect(el.children).toHaveLength(1)
+      expect(el.firstElementChild?.tagName.toLowerCase()).toBe('svg')
+      expect(el).not.toHaveClass('border-brand')
+    }
+    const today = container.querySelector<HTMLElement>('[data-today]')
+    expect(today?.dataset.day).toBe('studied')
+    const line = today?.querySelector('.border-b-2.border-brand')
+    expect(line).not.toBeNull()
+    expect(line).not.toHaveClass('progress-day-grow')
+    expect(line?.querySelector('.progress-day-grow')).not.toBeNull()
+  })
+
+  // Fix round 1: at 320px a column is about 18.7px, so the icon is 18px there and 20px from 360px up.
+  it('the leaf and the cup are 18px below 360px and 20px from there up', () => {
+    const days = ['22', '23', '24'].map((d) => ({ date: `2026-11-${d}`, xp: d === '23' ? 50 : 0 }))
+    const { container } = render(<DayStrip days={days} planned={new Set(['2026-11-22'])} today="2026-11-24" />)
+    for (const icon of container.querySelectorAll('li svg')) {
+      expect(icon).toHaveClass('size-4.5', 'min-[360px]:size-5')
     }
   })
 

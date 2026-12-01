@@ -31,7 +31,7 @@ function ProgressBoard({ progress, planned, timeZone }: { progress: Progress; pl
     <div className="progress-board space-y-section" {...(entering ? { 'data-entering': '' } : {})}>
       <GardenCard progress={progress} />
       <div className="grid grid-cols-2 gap-3">
-        <LevelCard progress={progress} />
+        <LevelCard progress={progress} entering={entering} />
         <StreakCard progress={progress} />
       </div>
       <DayStrip days={progress.days} planned={planned} today={progress.streak.today} />

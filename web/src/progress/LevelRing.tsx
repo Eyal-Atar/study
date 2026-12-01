@@ -8,8 +8,9 @@ import { cx } from '../ui/styles'
 // `entrance` (S60, the progress board only): the arc fills from nothing when it first shows. It is a
 // transition from @starting-style, not keyframes (those may touch opacity and transform only), so
 // the dash stays an attribute: an inline style would win over @starting-style and cancel it. A
-// browser without @starting-style shows the ring full at once, and a refresh that changes the
-// percentage moves the arc from the old value to the new one, not from zero.
+// browser without @starting-style shows the ring full at once. The caller passes it only while the
+// board is entering: after that the arc has no transition, so a change of the percentage (a
+// refresh, a level-up from 95% to 2%) is shown at once and never sweeps across the ring.
 const FILL =
   'motion-safe:transition-[stroke-dasharray] motion-safe:duration-(--duration-celebrate) motion-safe:starting:[stroke-dasharray:0_100]'
 

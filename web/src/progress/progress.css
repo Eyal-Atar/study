@@ -10,7 +10,7 @@
   ends at 1120ms; the sway takes 600ms. All of it is over before the 1200ms of ENTRANCE_MS.
 */
 
-/* A leaf grows and sways from its foot. */
+/* A leaf grows and sways from its foot. The grow is on a wrapper of the icon alone. */
 .progress-day-grow,
 .progress-streak-sway {
   transform-origin: 50% 100%;
