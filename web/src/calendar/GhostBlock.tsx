@@ -37,7 +37,7 @@ export function GhostBlock({ ghost, top, height }: GhostBlockProps) {
       className={cx(
         // The padding makes up for the thicker border, so the text sits where a block's text does.
         '@container pointer-events-none absolute inset-x-[3px] overflow-hidden rounded-[10px] border-2 border-dashed bg-surface ps-[9px] pe-[6px] text-ink',
-        'text-caption leading-[15px] group-data-[view=day]/cal:text-small group-data-[view=day]/cal:leading-[18px]',
+        'text-caption leading-[0.9375rem] group-data-[view=day]/cal:text-small group-data-[view=day]/cal:leading-[1.125rem]',
         // A front ghost has the z-index of a leaving block (z-30, CalendarBlock) and, being drawn after the
         // blocks in TimeGrid, lands above it; it ties with the sticky header as that block does, and stays
         // under the phone's tasks bar (z-[31], TasksSheet).

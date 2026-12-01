@@ -30,6 +30,8 @@ export function BusyBlock({ item, tz, top, height, onOpen }: BusyBlockProps) {
       type="button"
       aria-label={item.title === null ? en.calendar.grid.busyLabelUntitled(range) : en.calendar.grid.busyLabel(item.title, range)}
       data-busy-id={item.id}
+      // A size container: calendar.css hides the range line when bigger text leaves it no room (S29 Task 12).
+      data-busy-body=""
       onClick={() => {
         onOpen(item)
       }}
@@ -38,7 +40,7 @@ export function BusyBlock({ item, tz, top, height, onOpen }: BusyBlockProps) {
         // A button centres what it holds: the column puts the title back at the top.
         'absolute inset-x-[3px] z-0 flex cursor-pointer flex-col items-stretch overflow-hidden rounded-[10px] border border-s-4 border-busy-line border-s-busy ps-[7px] pe-[6px] text-start',
         'bg-[repeating-linear-gradient(135deg,var(--color-busy-soft)_0_7px,var(--color-surface-muted)_7px_14px)]',
-        'text-caption leading-[15px] group-data-[view=day]/cal:text-small group-data-[view=day]/cal:leading-[18px]',
+        'text-caption leading-[0.9375rem] group-data-[view=day]/cal:text-small group-data-[view=day]/cal:leading-[1.125rem]',
         compact ? 'justify-center py-0' : 'justify-start py-1',
         FOCUS_RING_NATIVE,
       )}
@@ -56,7 +58,7 @@ export function BusyBlock({ item, tz, top, height, onOpen }: BusyBlockProps) {
       {/* A space between the lines, so the text reads "Work 09:00–11:00" (S29 Task 3). */}
       {height >= 38 ? ' ' : null}
       {height >= 38 ? (
-        <span className="mt-0.5 block truncate ps-[19px] text-caption leading-[15px] text-ink-muted tabular-nums">
+        <span data-block-meta="" className="mt-0.5 block truncate ps-[19px] text-caption leading-[0.9375rem] text-ink-muted tabular-nums">
           {range}
         </span>
       ) : null}

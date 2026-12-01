@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -218,6 +220,26 @@ describe('CalendarBlock', () => {
     const { el } = setup(makeBlock(), { view: 'day', height: 45 })
     expect(titleOf(el)).toHaveClass('user-text-truncate')
     expect(within(frameOf(el)).getByText(en.calendar.grid.meta(en.board.kinds.learn, '14:00–15:00'))).toBeInTheDocument()
+  })
+
+  // S29 Task 12, WCAG 1.4.4: at 200% text the lines of a block grow with the text and never overlap. The
+  // line heights are in rem (the same 15px and 18px at 100%), and the meta line is hidden by a container
+  // query when the body has no room for it (calendar.css), where at 100% it would show anyway.
+  it('the line heights follow the text size, and the meta line can be hidden when it has no room', () => {
+    for (const view of ['week', 'day'] as const) {
+      cleanup()
+      const { el } = setup(makeBlock(), { view, height: 69 })
+      const frame = frameOf(el)
+      expect(frame.outerHTML).not.toMatch(/leading-\[\d+px\]/)
+      const body = frame.querySelector('[data-block-body]')
+      const meta = frame.querySelector('[data-block-meta]')
+      expect(body).not.toBeNull()
+      expect(meta).not.toBeNull()
+      expect(meta?.textContent).toContain('14:00–15:00')
+    }
+    const css = readFileSync(join(process.cwd(), 'src', 'calendar', 'calendar.css'), 'utf8')
+    expect(css).toMatch(/\[data-block-body\][^{]*\{[^}]*container-type:\s*size/)
+    expect(css).toMatch(/@container \(height < calc\(1\.9375rem - 3px\)\)\s*\{[^}]*\[data-block-meta\][^{]*\{[^}]*display:\s*none/)
   })
 
   it('week, 45px: a block in progress says Now in place of the hours', () => {

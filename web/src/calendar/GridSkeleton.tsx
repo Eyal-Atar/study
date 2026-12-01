@@ -1,7 +1,7 @@
 import { en } from '../i18n/en'
 import { cx } from '../ui/styles'
 import { Skeleton } from '../ui/states'
-import { HOURS_PX } from './TimeGrid'
+import { HOURS_WIDTH } from './TimeGrid'
 
 // The calendar while it loads (S58, C1): the grid it will be, not a card. The hours' column with a
 // short bar in place of each hour, six hour lines, and three blocks of an hour at fixed places, so
@@ -28,7 +28,7 @@ export function GridSkeleton({ hourPx, days }: { hourPx: number; days: number })
       <div
         aria-hidden="true"
         className="grid pt-2"
-        style={{ gridTemplateColumns: `${String(HOURS_PX)}px repeat(${String(columns)}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `${HOURS_WIDTH} repeat(${String(columns)}, minmax(0, 1fr))` }}
       >
         <div className="relative" style={{ height }}>
           {Array.from({ length: HOURS }, (_, hour) => (

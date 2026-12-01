@@ -11,3 +11,20 @@
 .calendar-block[data-lifted] {
   outline: 2px solid currentColor;
 }
+
+/* S29 Task 12, WCAG 1.4.4: with bigger text (200%) the lines of a block or of busy time grow (their line
+   heights are in rem), and where the body has no room for the second line it is hidden instead of drawn
+   over the title. The room it needs is the title (1.125rem), the gap (0.125rem) and its own line
+   (0.9375rem), less the 0.25rem padding below that it may run into: 1.9375rem. Less 3px, which a day
+   block of 38px, the lowest that has the line, already loses at 100%: so at 100% the rule never hides
+   what TimeGrid shows, and at 200% the line loses no more than those 3px. */
+[data-block-body],
+[data-busy-body] {
+  container-type: size;
+}
+
+@container (height < calc(1.9375rem - 3px)) {
+  [data-block-meta] {
+    display: none;
+  }
+}

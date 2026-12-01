@@ -13,7 +13,7 @@ import { weekDays } from './days'
 import { toPx, type GridSpan } from './geometry'
 import type { Ghost } from './ghost'
 import { makeBusy } from './testFixtures'
-import { TimeGrid } from './TimeGrid'
+import { HOURS_WIDTH, TimeGrid } from './TimeGrid'
 
 const TZ = 'Asia/Jerusalem'
 const WEEK = weekDays('2026-11-24')
@@ -314,6 +314,20 @@ describe('TimeGrid', () => {
     expect(piece.style.top).toBe(`${String(toPx(1320, SPAN, HOUR) + 1)}px`)
     expect(piece.style.height).toBe(`${String(toPx(1560, SPAN, HOUR) - toPx(1320, SPAN, HOUR) - 3)}px`)
     expect(within(column('2026-11-25')).queryByRole('button', { name })).not.toBeInTheDocument()
+  })
+
+  // S29 Task 12, WCAG 1.4.4: the hours keep their 52px at 100% and grow with 200% text ("08:00", not ":00").
+  it('the hours column is 52px or 3.25rem, whichever is wider', () => {
+    expect(HOURS_WIDTH).toBe('max(52px, 3.25rem)')
+  })
+
+  it('busy time has rem line heights, and its range line can be hidden when it has no room', () => {
+    const item = makeBusy({ starts_at: '2026-11-24T12:00:00Z', ends_at: '2026-11-24T14:00:00Z' })
+    setup({ busy: [item] })
+    const button = document.querySelector<HTMLElement>('[data-busy-id]')
+    expect(button?.outerHTML).not.toMatch(/leading-\[\d+px\]/)
+    expect(button).toHaveAttribute('data-busy-body')
+    expect(button?.querySelector('[data-block-meta]')?.textContent).toBe(formatRange(item, TZ))
   })
 
   it('busy time without a title is called Busy, and opens', async () => {

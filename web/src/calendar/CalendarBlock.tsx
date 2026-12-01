@@ -19,13 +19,14 @@ export const GRID_INSTRUCTIONS_ID = 'calendar-grid-instructions'
 // The week is narrow and dense, the day is wide: the sizes of the prototype's .blk and .ph .blk.
 // `title` keeps the name clear of the check's square. In the week it keeps only the square clear,
 // since a column is about 130px wide; in the day it keeps the whole 44px of the check clear.
-// Sizes are the text scale; the line heights are fixed to the 48/64px hour grid, and `metaLine` is
+// Sizes are the text scale; the line heights are fixed to the 48/64px hour grid, in rem so that they grow
+// with bigger text and the lines never overlap (S29 Task 12: 15px and 18px at 16px), and `metaLine` is
 // the meta's line height in numbers, for placing the check's square. `squareTop` is where the square
 // sits under the top of a block that has its padding: on the title's line.
 const LOOK = {
   week: {
-    text: 'text-caption leading-[15px]',
-    meta: 'text-caption leading-[15px]',
+    text: 'text-caption leading-[0.9375rem]',
+    meta: 'text-caption leading-[0.9375rem]',
     metaLine: 15,
     icon: 14,
     indent: 'ps-[19px]',
@@ -38,8 +39,8 @@ const LOOK = {
     compact: 42,
   },
   day: {
-    text: 'text-small leading-[18px]',
-    meta: 'text-caption leading-[15px]',
+    text: 'text-small leading-[1.125rem]',
+    meta: 'text-caption leading-[0.9375rem]',
     metaLine: 15,
     icon: 16,
     indent: 'ps-[21px]',
@@ -221,7 +222,7 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
             </UserText>
           </div>
           {showMeta ? (
-            <div className={cx('flex items-center gap-[5px]', !compact && 'mt-0.5', look.meta, done ? 'text-ink-muted' : 'text-ink', MetaIcon === null && look.indent)}>
+            <div data-block-meta="" className={cx('flex items-center gap-[5px]', !compact && 'mt-0.5', look.meta, done ? 'text-ink-muted' : 'text-ink', MetaIcon === null && look.indent)}>
               {MetaIcon === null ? null : (
                 <span className={cx('flex shrink-0 justify-center', look.gutter)}>
                   <MetaIcon size={14} aria-hidden />

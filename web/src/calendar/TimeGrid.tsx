@@ -19,8 +19,9 @@ import { useBlockDrag } from './useBlockDrag'
 import { useEmptyPress, type BusyRange } from './useEmptyPress'
 import { SWIPE_WIDTH_PX, useSwipe, type SwipeAction } from './useSwipe'
 
-// The width of the hours' column, as in the prototype.
-export const HOURS_PX = 52
+// The width of the hours' column: 52px as in the prototype, and wider with bigger text (S29 Task 12, WCAG
+// 1.4.4: at 200% "08:00" no longer fits in 52px). 3.25rem is 52px at the default 16px.
+export const HOURS_WIDTH = 'max(52px, 3.25rem)'
 // No block is lower than a line of its title: on the night the clocks go back, a block across the
 // repeated hour starts and ends at the same wall clock time.
 const MIN_BLOCK_PX = 18
@@ -136,7 +137,7 @@ export function TimeGrid({
     }
   }
 
-  const columns = { gridTemplateColumns: `${String(HOURS_PX)}px repeat(${String(days.length)}, minmax(0, 1fr))` }
+  const columns = { gridTemplateColumns: `${HOURS_WIDTH} repeat(${String(days.length)}, minmax(0, 1fr))` }
 
   // A place on the grid: 1px under the hour's line and 2px short of the next, as in the prototype.
   function slot(startMin: number, endMin: number): { top: number; height: number } {
