@@ -224,6 +224,28 @@ describe('TimeGrid', () => {
     expect(reachOf('lone')).toEqual({ up: 11.5, down: 11.5, height: 44 })
   })
 
+  // S29 Task 12: busy time is a neighbour like a block, whether it follows the block or lies under it.
+  it('a 30-minute block with busy time right under it: the check reaches half the gap down, as with a block', () => {
+    const block = makeBlock({ id: 'blk', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:30:00Z', study_date: '2026-11-24' })
+    const after = makeBusy({ id: 'after', starts_at: '2026-11-24T10:30:00Z', ends_at: '2026-11-24T11:30:00Z' })
+    setup({ blocks: [block], busy: [after] })
+    expect(reachOf('blk')).toEqual({ up: 21.5, down: 1.5, height: 44 })
+  })
+
+  it('a 30-minute block over busy time that starts before it and runs past it: the check stays inside the block', () => {
+    const block = makeBlock({ id: 'blk', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:30:00Z', study_date: '2026-11-24' })
+    const under = makeBusy({ id: 'under', starts_at: '2026-11-24T09:00:00Z', ends_at: '2026-11-24T12:00:00Z' })
+    setup({ blocks: [block], busy: [under] })
+    expect(reachOf('blk')).toEqual({ up: 0, down: 0, height: 21 })
+  })
+
+  it('a 30-minute block over busy time that starts with it and runs on: the check reaches only up', () => {
+    const block = makeBlock({ id: 'blk', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:30:00Z', study_date: '2026-11-24' })
+    const under = makeBusy({ id: 'under', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T11:00:00Z' })
+    setup({ blocks: [block], busy: [under] })
+    expect(reachOf('blk')).toEqual({ up: 23, down: 0, height: 44 })
+  })
+
   it('opens a block', async () => {
     const user = userEvent.setup()
     const block = makeBlock({ starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T11:30:00Z', study_date: '2026-11-24' })

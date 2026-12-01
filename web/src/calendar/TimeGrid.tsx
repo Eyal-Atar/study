@@ -266,7 +266,8 @@ export function TimeGrid({
   // The free space above and below a block, for its check (S58, C8): half the gap to the item before
   // and to the item after, since a block there may reach into the gap too; to the edge of the grid
   // where there is none. The check never lies over another item, so pressing a block's square never
-  // marks its neighbour.
+  // marks its neighbour. An item the block lies over (busy time under it, S29 Task 12) leaves no room on
+  // the side where it runs past the block.
   function reach(date: string, at: { top: number; height: number }): CheckReach {
     const bottom = at.top + at.height
     let above: number | null = null
@@ -275,6 +276,9 @@ export function TimeGrid({
       if (other.top === at.top && other.bottom === bottom) continue
       if (other.bottom <= at.top && (above === null || other.bottom > above)) above = other.bottom
       if (other.top >= bottom && (below === null || other.top < below)) below = other.top
+      const overlaps = other.top < bottom && other.bottom > at.top
+      if (overlaps && other.top < at.top) above = at.top
+      if (overlaps && other.bottom > bottom) below = bottom
     }
     return {
       up: Math.max(0, above === null ? at.top : (at.top - above) / 2),
