@@ -89,14 +89,12 @@ describe('toPx and titleLines', () => {
     expect(HOUR_PX).toEqual({ desktop: 48, phone: 60 })
   })
   it('fits the title to the height (decision 5)', () => {
-    expect(titleLines(45, 'week')).toEqual({ lines: 2, meta: false })
-    expect(titleLines(69, 'week')).toEqual({ lines: 2, meta: true })
-    expect(titleLines(30, 'week')).toEqual({ lines: 1, meta: false })
-    expect(titleLines(38, 'week')).toEqual({ lines: 2, meta: false })
-    expect(titleLines(58, 'week')).toEqual({ lines: 2, meta: true })
-    // 75 minutes at 48px an hour, less the 3px between blocks: the meta line starts here.
-    expect(titleLines(57, 'week')).toEqual({ lines: 2, meta: true })
-    expect(titleLines(56, 'week')).toEqual({ lines: 2, meta: false })
+    // The week has one title line (S58): the time from 32px, so a block of 45 minutes (33px) has it.
+    expect(titleLines(31, 'week')).toEqual({ lines: 1, meta: false })
+    expect(titleLines(32, 'week')).toEqual({ lines: 1, meta: true })
+    expect(titleLines(33, 'week')).toEqual({ lines: 1, meta: true })
+    expect(titleLines(45, 'week')).toEqual({ lines: 1, meta: true })
+    expect(titleLines(80, 'week')).toEqual({ lines: 1, meta: true })
     expect(titleLines(45, 'day')).toEqual({ lines: 1, meta: true })
     expect(titleLines(30, 'day')).toEqual({ lines: 1, meta: false })
   })

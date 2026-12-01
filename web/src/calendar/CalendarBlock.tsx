@@ -18,32 +18,55 @@ export const GRID_INSTRUCTIONS_ID = 'calendar-grid-instructions'
 // The week is narrow and dense, the day is wide: the sizes of the prototype's .blk and .ph .blk.
 // `title` keeps the name clear of the check's square. In the week it keeps only the square clear,
 // since a column is about 130px wide; in the day it keeps the whole 44px of the check clear.
-// Sizes are the text scale; the line heights are fixed to the 48/64px hour grid.
+// Sizes are the text scale; the line heights are fixed to the 48/64px hour grid, and `metaLine` is
+// the meta's line height in numbers, for placing the check's square. `squareTop` is where the square
+// sits under the top of a block that has its padding: on the title's line.
 const LOOK = {
   week: {
     text: 'text-caption leading-[15px]',
     meta: 'text-caption leading-[15px]',
+    metaLine: 15,
     icon: 14,
     indent: 'ps-[19px]',
     gutter: 'w-[14px]',
     title: 'pe-[27px]',
     square: '[&>span]:me-[6px]',
-    squareTop: '[&>span]:mt-[3px]',
-    // Under this height a line of text and the padding do not fit: the line is centred instead.
-    compact: 25,
+    squareTop: 3,
+    // Under this height the title, the time and the padding do not fit (2 + 4 + 15 + 2 + 15 + 4): the
+    // lines are stacked without padding and centred, and one line alone is centred too (S58).
+    compact: 42,
   },
   day: {
     text: 'text-small leading-[18px]',
     meta: 'text-caption leading-[15px]',
+    metaLine: 15,
     icon: 16,
     indent: 'ps-[21px]',
     gutter: 'w-[16px]',
     title: 'pe-[44px]',
     square: '[&>span]:me-[8px]',
-    squareTop: '[&>span]:mt-[4px]',
+    squareTop: 4,
+    // Under this height a line of text and the padding do not fit: the line is centred instead.
     compact: 27,
   },
 } as const
+
+// The block's 1px border, top and bottom: what is placed inside it is placed in the height less these.
+const BORDERS = 2
+// The check is 44px high (design language 5.8). A block lower than that, with its borders, cannot hold
+// it: the check is then centred on the block and reaches past its edges (S58, C8).
+const CHECK_FITS = 44 + BORDERS
+
+// Where the check's square goes, from the top of the check: on the title's line. The check starts at
+// the top of the block's padding box, or, on a block shorter than the check, 22px above its middle.
+// A number and not a class, because the middle moves with every height.
+function squareTop(height: number, look: (typeof LOOK)[CalendarView], compact: boolean, meta: boolean): number {
+  const inner = height - BORDERS
+  const checkTop = height < CHECK_FITS ? inner / 2 - 22 : 0
+  // A centred block centres its lines: the title is half a meta line above the middle.
+  const square = compact ? inner / 2 - (meta ? look.metaLine / 2 : 0) - 8 : look.squareTop
+  return square - checkTop
+}
 
 const STATE_TEXT = {
   in_progress: en.board.states.in_progress,
@@ -99,11 +122,10 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
   const state = stateOf(block)
   const KindIcon = KIND_ICON[block.task_kind]
 
-  const fit = titleLines(height, view)
-  // "Will move" must be seen: in a block with room for two lines it takes the second.
-  const showMeta = fit.meta || (leaving && height >= 38)
-  const twoLines = fit.lines === 2 && !(leaving && !fit.meta)
+  // "Will move" takes the meta line, which every block of 38px and more has.
+  const showMeta = titleLines(height, view).meta
   const compact = height < look.compact
+  const checkFits = height >= CHECK_FITS
 
   // The day has room for the kind, the hours, the state and the lock in words. A week's column
   // does not: there the state takes the place of the hours, which the block's position already
@@ -146,65 +168,64 @@ export function CalendarBlock({ block, tz, view, top, height, onOpen, lifted = f
       {...gestures}
       onClick={open}
       onKeyDown={onKeyDown}
-      style={{ top, height, ...style }}
+      style={{ top, height, '--check-square': `${String(squareTop(height, look, compact, showMeta))}px`, ...style } as CSSProperties}
       className={cx(
         // pan-y: a finger scrolls the day over a block, and a sideways one is the block's (Task 8).
-        'calendar-block absolute inset-x-[3px] cursor-pointer touch-pan-y select-none overflow-hidden rounded-[10px] border border-s-4 border-s-current ps-[7px] pe-0',
+        // The block does not clip: a short block's check reaches past it. Its body clips the text.
+        'calendar-block absolute inset-x-[3px] cursor-pointer touch-pan-y select-none rounded-[10px] border border-s-4 border-s-current ps-[7px] pe-0',
         'transition-[color,background-color,border-color,box-shadow] duration-(--duration-base) motion-reduce:transition-none',
         look.text,
         // The colour of the exam is the block's currentColor: the stripe, the icon and the check's square.
         color.text,
-        compact ? 'flex flex-col justify-center py-0' : 'py-1',
         done ? 'bg-surface-muted' : overdue ? 'bg-surface' : color.soft,
         leaving ? color.borderStrong : done ? 'border-line' : color.line,
         (leaving || overdue) && 'border-dashed',
         // A leaving block lies under the ghost of what pushes it out, so it is raised above the ghosts.
-        lifted ? 'z-10 shadow-lift' : leaving ? 'z-30' : 'z-[1]',
+        // A short block is raised above the blocks next to it, so that its check, which reaches past
+        // its edges, takes the press there (S58: a missed Done costs more than a missed open).
+        lifted ? 'z-10 shadow-lift' : leaving ? 'z-30' : checkFits ? 'z-[1]' : 'z-[2]',
         FOCUS_RING_NATIVE,
       )}
     >
-      <div className={cx('flex items-start gap-[5px]', look.title)}>
-        <KindIcon size={look.icon} aria-hidden className="shrink-0" />
-        {twoLines ? (
-          <UserText as="span" className={cx('calendar-title-2', titleLook)}>
-            {block.task_title}
-          </UserText>
-        ) : (
+      {/* Not positioned: the check's place is the block, so the body clips the text and not the check. */}
+      <div data-block-body="" className={cx('h-full overflow-hidden', compact ? 'flex flex-col justify-center py-0' : 'py-1')}>
+        <div className={cx('flex items-start gap-[5px]', look.title)}>
+          <KindIcon size={look.icon} aria-hidden className="shrink-0" />
+          {/* One line in the day and in the week, cut at its end (S58: two lines broke words). */}
           <UserText truncate className={titleLook}>
             {block.task_title}
           </UserText>
-        )}
-        {/* Last in the row, and laid over the end of the block for its whole height: 44px wide, and
-            44px high wherever the block is. The square stays on the title's line, by the edge. */}
-        <BlockCheck
-          isDone={done}
-          onChange={(next) => {
-            if (next) actions.complete(block)
-            else actions.uncomplete(block)
-          }}
-          aria-label={done ? en.board.uncompleteLabel(name) : en.board.completeLabel(name)}
-          isDisabled={readOnly || actions.pending(block.id)}
-          dataId={block.id}
-          className={cx(
-            'absolute inset-y-0 end-0 [&>span]:ms-auto',
-            // The block clips what is drawn outside the check, so its focus ring is drawn inside it.
-            'data-[focus-visible]:ring-inset data-[focus-visible]:ring-offset-0',
-            look.square,
-            !compact && '[&>span]:self-start',
-            !compact && look.squareTop,
-          )}
-        />
-      </div>
-      {showMeta ? (
-        <div className={cx('mt-0.5 flex items-center gap-[5px]', look.meta, done ? 'text-ink-muted' : 'text-ink', MetaIcon === null && look.indent)}>
-          {MetaIcon === null ? null : (
-            <span className={cx('flex shrink-0 justify-center', look.gutter)}>
-              <MetaIcon size={14} aria-hidden />
-            </span>
-          )}
-          <span className="min-w-0 flex-1 truncate tabular-nums">{metaText}</span>
+          {/* Last in the row, and laid over the end of the block: 44px wide, as high as the block, and
+              at least 44px high, centred on a shorter block. The square stays on the title's line. */}
+          <BlockCheck
+            isDone={done}
+            onChange={(next) => {
+              if (next) actions.complete(block)
+              else actions.uncomplete(block)
+            }}
+            aria-label={done ? en.board.uncompleteLabel(name) : en.board.completeLabel(name)}
+            isDisabled={readOnly || actions.pending(block.id)}
+            dataId={block.id}
+            className={cx(
+              'absolute end-0 z-[2] [&>span]:ms-auto [&>span]:mt-(--check-square) [&>span]:self-start',
+              checkFits ? 'inset-y-0' : 'top-1/2 min-h-touch -translate-y-1/2',
+              // Drawn inside the check, which lies over the block's border and over its neighbours.
+              'data-[focus-visible]:ring-inset data-[focus-visible]:ring-offset-0',
+              look.square,
+            )}
+          />
         </div>
-      ) : null}
+        {showMeta ? (
+          <div className={cx('flex items-center gap-[5px]', !compact && 'mt-0.5', look.meta, done ? 'text-ink-muted' : 'text-ink', MetaIcon === null && look.indent)}>
+            {MetaIcon === null ? null : (
+              <span className={cx('flex shrink-0 justify-center', look.gutter)}>
+                <MetaIcon size={14} aria-hidden />
+              </span>
+            )}
+            <span className="min-w-0 flex-1 truncate tabular-nums">{metaText}</span>
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

@@ -154,23 +154,31 @@ describe('CalendarBlock', () => {
     expect(within(day.el).getByText(`${en.calendar.grid.meta(en.board.kinds.learn, '14:00–15:00')}${en.calendar.grid.metaState('Overdue')}`)).toBeInTheDocument()
   })
 
-  it('week, 45px: two title lines and no meta line', () => {
-    const { el } = setup(makeBlock(), { height: 45 })
-    expect(titleOf(el)).toHaveClass('calendar-title-2')
-    expect(titleOf(el)).not.toHaveClass('user-text-truncate')
-    expect(within(el).queryByText(/14:00/)).not.toBeInTheDocument()
+  it('week: one title line that truncates, never two lines broken inside a word (S58)', () => {
+    const { el } = setup(makeBlock({ task_title: 'Introduction to probability: conditional expectation and variance' }), { height: 69 })
+    expect(titleOf(el)).toHaveClass('user-text-truncate')
+    expect(titleOf(el)).not.toHaveClass('calendar-title-2')
+    expect(el.querySelector('.calendar-title-2')).toBeNull()
   })
 
-  it('week, 69px: two title lines and the hours alone', () => {
+  it('week, 69px: one title line and the hours', () => {
     const { el } = setup(makeBlock(), { height: 69 })
-    expect(titleOf(el)).toHaveClass('calendar-title-2')
+    expect(titleOf(el)).toHaveClass('user-text-truncate')
     expect(within(el).getByText('14:00–15:00')).toBeInTheDocument()
   })
 
-  it('week, 30px: one title line', () => {
-    const { el } = setup(makeBlock(), { height: 30 })
+  it('week, 33px (45 minutes): the hours show', () => {
+    const { el } = setup(makeBlock(), { height: 33 })
+    expect(titleOf(el)).toHaveClass('user-text-truncate')
+    expect(within(el).getByText('14:00–15:00')).toBeInTheDocument()
+  })
+
+  it('week, 31px: one title line, centred, and the hours only in the name', () => {
+    const block = makeBlock()
+    const { el } = setup(block, { height: 31 })
     expect(titleOf(el)).toHaveClass('user-text-truncate')
     expect(within(el).queryByText(/14:00/)).not.toBeInTheDocument()
+    expect(el.getAttribute('aria-label')).toContain('14:00–15:00')
   })
 
   it('day, 45px: one title line, and the kind with the hours', () => {
@@ -179,20 +187,30 @@ describe('CalendarBlock', () => {
     expect(within(el).getByText(en.calendar.grid.meta(en.board.kinds.learn, '14:00–15:00'))).toBeInTheDocument()
   })
 
-  it('week, 57px (75 minutes): a block in progress says Now', () => {
-    const { el } = setup(makeBlock({ state: 'in_progress' }), { height: 57 })
-    expect(titleOf(el)).toHaveClass('calendar-title-2')
+  it('week, 45px: a block in progress says Now in place of the hours', () => {
+    const { el } = setup(makeBlock({ state: 'in_progress' }), { height: 45 })
     expect(within(el).getByText('Now')).toBeInTheDocument()
   })
 
-  it('week, 56px: no meta line yet', () => {
-    const { el } = setup(makeBlock({ state: 'in_progress' }), { height: 56 })
-    expect(within(el).queryByText('Now')).not.toBeInTheDocument()
+  it('a short block: the check is at least 44px high, centred on the block and above its neighbours (S58)', () => {
+    const { el } = setup(makeBlock(), { height: 31 })
+    // The block no longer clips, so the check can reach past its edges; an inner box clips the text.
+    expect(el).not.toHaveClass('overflow-hidden')
+    expect(el.querySelector('[data-block-body]')).toHaveClass('overflow-hidden')
+    const check = el.querySelector('[data-check]')
+    expect(check).toHaveClass('min-h-touch', 'top-1/2', '-translate-y-1/2', 'z-[2]', 'end-0')
+    expect(check).not.toHaveClass('inset-y-0')
   })
 
-  it('the focus ring of the check is drawn inside it, where the block does not clip it', () => {
+  it('a block of 44px and more: the check fills its height', () => {
+    const { el } = setup(makeBlock(), { height: 69 })
+    const check = el.querySelector('[data-check]')
+    expect(check).toHaveClass('inset-y-0', 'end-0')
+    expect(check).not.toHaveClass('-translate-y-1/2')
+  })
+
+  it('the focus ring of the check is drawn inside it', () => {
     const { el } = setup(makeBlock())
-    expect(el).toHaveClass('overflow-hidden')
     expect(el.querySelector('[data-check]')).toHaveClass('data-[focus-visible]:ring-inset', 'data-[focus-visible]:ring-offset-0')
   })
 
@@ -239,7 +257,7 @@ describe('CalendarBlock', () => {
     expect(within(el).getByText('Will move')).toBeInTheDocument()
   })
 
-  it('leaving in a block with room for two lines only: the words take the second line', () => {
+  it('leaving in a short week block: the words take the second line', () => {
     const { el } = setup(makeBlock(), { leaving: true, height: 45 })
     expect(within(el).getByText('Will move')).toBeInTheDocument()
     expect(titleOf(el)).toHaveClass('user-text-truncate')

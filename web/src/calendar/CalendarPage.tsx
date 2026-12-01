@@ -591,6 +591,7 @@ export function CalendarPage() {
                   exams={data.exams.data ?? []}
                   tz={tz}
                   moment={moment}
+                  now={now}
                   onFreeTime={freeTime}
                   onMarkBusy={markBusy}
                   onDefer={deferBlock}

@@ -21,6 +21,8 @@ export interface SidebarProps {
   exams: SidebarExam[]
   tz: string
   moment: ArchiMoment
+  // The clock of the calendar (useNow): "Later today" holds only the blocks that start after it.
+  now: number
   onFreeTime: () => void
   onMarkBusy: () => void
   onDefer: (block: Block) => void
@@ -34,13 +36,14 @@ const counts = (block: Block) => block.state !== 'missed' && block.state !== 'sk
 
 // The side panel of the calendar on a computer (the .side of the prototype): Archi opens the day
 // in his own words, standing on the card of the next block; under them the minutes of today, the
-// two ways to change the day, the rest of today's blocks, and the coming exams.
+// two ways to change the day, the blocks of today still to come, and the coming exams.
 export function Sidebar({
   todayData,
   ahead,
   exams,
   tz,
   moment,
+  now,
   onFreeTime,
   onMarkBusy,
   onDefer,
@@ -62,6 +65,11 @@ export function Sidebar({
   // rest day and on an open day Archi's own line already says it, so it is not said twice.
   const noBlocksLine =
     later !== undefined && todayData.blocks.length === 0 && moment !== 'restDay' && moment !== 'openDay'
+  // S58, C5: what is still to come, not the rest of the day. A block that started, done or not, is
+  // behind the student; the card already holds the next one.
+  const laterToday = todayData.blocks.filter(
+    (block) => block.status === 'planned' && Date.parse(block.starts_at) > now && block.id !== next?.id,
+  )
   const done = todayData.done_minutes
   // planned_minutes is what is left (plan_views.py sums the planned blocks only), so the day is both.
   const total = todayData.planned_minutes + todayData.done_minutes
@@ -119,7 +127,7 @@ export function Sidebar({
         </Button>
       </div>
       <TodayTasks
-        blocks={counted.filter((block) => block.id !== next?.id)}
+        blocks={laterToday}
         tz={tz}
         heading={en.today.moreBlocks}
         onOpenBlock={onOpenBlock}

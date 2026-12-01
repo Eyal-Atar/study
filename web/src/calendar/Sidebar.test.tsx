@@ -11,6 +11,7 @@ import { archiLine, type ArchiMoment } from './archi'
 import { ArchiSays } from './ArchiSays'
 import type { SidebarExam } from './ExamsList'
 import { Sidebar } from './Sidebar'
+import { TodayTasks } from './TodayTasks'
 
 const TZ = 'Asia/Jerusalem'
 const TODAY = '2026-11-16'
@@ -55,6 +56,9 @@ const TOMORROW = makeBlock({
   study_date: '2026-11-17',
 })
 
+// 11:25 in Jerusalem, the clock of the calendar's shots.
+const AT_1125 = Date.parse('2026-11-16T09:25:00Z')
+
 const EXAMS = [
   { id: 'exam-1', name: EXAM_NAME, exam_date: '2026-12-08', color_index: 1 },
   { id: 'exam-old', name: 'Linear algebra', exam_date: '2026-11-10', color_index: 3 },
@@ -70,7 +74,8 @@ function setup({
   plan = makePlan([DONE, NEXT, LATER, SKIPPED, TOMORROW]),
   moment = 'morning',
   exams = EXAMS,
-}: { today?: Today; plan?: Plan; moment?: ArchiMoment; exams?: SidebarExam[] } = {}) {
+  now = AT_1125,
+}: { today?: Today; plan?: Plan; moment?: ArchiMoment; exams?: SidebarExam[]; now?: number } = {}) {
   const fake = createFakeApi()
     .on('GET /me', makeMe())
     .on('GET /today', today)
@@ -86,7 +91,7 @@ function setup({
     ])
     .on('GET /exams/exam-old/tasks', [])
   const handlers = { onFreeTime: vi.fn(), onMarkBusy: vi.fn(), onDefer: vi.fn(), onOpenBlock: vi.fn() }
-  const view = renderBoard(<Sidebar todayData={today} ahead={plan} exams={exams} tz={TZ} moment={moment} {...handlers} />, { api: fake.api })
+  const view = renderBoard(<Sidebar todayData={today} ahead={plan} exams={exams} tz={TZ} moment={moment} now={now} {...handlers} />, { api: fake.api })
   return { fake, ...handlers, ...view }
 }
 
@@ -186,7 +191,8 @@ describe('Sidebar: Archi and the card he stands on', () => {
     const card = screen.getByRole('region', { name: en.today.next })
     expect(within(card).getByText('Tomorrow, 09:00')).toBeInTheDocument()
     expect(screen.queryByText(en.today.noBlocksToday)).not.toBeInTheDocument()
-    expect(within(screen.getByRole('list', { name: en.today.moreBlocks })).getAllByRole('listitem')).toHaveLength(2)
+    // Both blocks of the day are done: nothing is still to come, so there is no "Later today".
+    expect(screen.queryByRole('list', { name: en.today.moreBlocks })).not.toBeInTheDocument()
   })
 
   it('when what is left of today was missed, does not say the day had no blocks', () => {
@@ -239,15 +245,40 @@ describe('Sidebar: the day', () => {
     expect(onMarkBusy).toHaveBeenCalledTimes(1)
   })
 
-  it('lists the rest of today: not the block of the card, and not a skipped one', () => {
+  it('lists what is still to come today: not the block of the card, not a done one, not a skipped one', () => {
     setup()
     const list = screen.getByRole('list', { name: en.today.moreBlocks })
     const rows = within(list).getAllByRole('listitem')
-    expect(rows.map((row) => within(row).getByText(/^\d\d:\d\d$/).textContent)).toEqual(['08:00', '16:00'])
+    expect(rows.map((row) => within(row).getByText(/^\d\d:\d\d$/).textContent)).toEqual(['16:00'])
     expect(within(list).queryByText(NEXT.task_title)).not.toBeInTheDocument()
+    expect(within(list).queryByText(DONE.task_title)).not.toBeInTheDocument()
     expect(within(list).queryByText(SKIPPED.task_title)).not.toBeInTheDocument()
-    expect(within(list).getByText(DONE.task_title)).toHaveClass('line-through')
     expect(within(list).getByText(LATER.task_title)).toHaveAttribute('data-user-text')
+  })
+
+  // S58, C5 (Eyal chose a): "Later today" holds only what has not started.
+  describe('Later today', () => {
+    const at = (hhmm: string) => `2026-11-16T${hhmm}:00Z`
+    // Jerusalem is UTC+2: 10:00 done, 12:00 the card's, 15:00 still to come.
+    const tenDone = makeBlock({ id: 'b-10', task_title: 'Ten', starts_at: at('08:00'), ends_at: at('09:00'), status: 'done', state: 'done' })
+    const noon = makeBlock({ id: 'b-12', task_title: 'Noon', starts_at: at('10:00'), ends_at: at('11:00') })
+    const three = makeBlock({ id: 'b-15', task_title: 'Three', starts_at: at('13:00'), ends_at: at('14:00') })
+    const day = () => makeToday([tenDone, noon, three], { planned_minutes: 120, done_minutes: 60 })
+
+    it('at 11:25 lists 15:00 alone', () => {
+      setup({ today: day(), plan: makePlan([tenDone, noon, three]), now: Date.parse('2026-11-16T09:25:00Z') })
+      const rows = within(screen.getByRole('list', { name: en.today.moreBlocks })).getAllByRole('listitem')
+      expect(rows.map((row) => within(row).getByText(/^\d\d:\d\d$/).textContent)).toEqual(['15:00'])
+      expect(screen.queryByText('Ten')).not.toBeInTheDocument()
+    })
+
+    it('at 16:00, with nothing left to start, has no heading', () => {
+      const past = (block: Block) => ({ ...block, state: 'overdue' }) as Block
+      const today = makeToday([tenDone, past(noon), past(three)], { planned_minutes: 120, done_minutes: 60 })
+      setup({ today, plan: makePlan(today.blocks), now: Date.parse('2026-11-16T14:00:00Z') })
+      expect(screen.queryByText(en.today.moreBlocks)).not.toBeInTheDocument()
+      expect(screen.queryByRole('list', { name: en.today.moreBlocks })).not.toBeInTheDocument()
+    })
   })
 
   it('has no list and no heading when the card holds the only block', () => {
@@ -268,8 +299,11 @@ describe('Sidebar: the day', () => {
     expect(onOpenBlock).toHaveBeenCalledWith(LATER)
   })
 
-  it('the check of a done block offers to unmark it', () => {
-    setup()
+  // The sidebar no longer lists a done block (S58), but the phone's list of the whole day does.
+  it('TodayTasks: a done row is struck through, and its check offers to unmark it', () => {
+    const fake = createFakeApi().on('GET /me', makeMe())
+    renderBoard(<TodayTasks blocks={[DONE]} tz={TZ} onOpenBlock={vi.fn()} />, { api: fake.api })
+    expect(screen.getByText(DONE.task_title)).toHaveClass('line-through')
     expect(screen.getByRole('button', { name: en.board.uncompleteLabel(blockName(DONE)) })).toHaveAttribute('aria-pressed', 'true')
   })
 })

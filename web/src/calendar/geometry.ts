@@ -141,12 +141,10 @@ export function toPx(min: number, span: GridSpan, hourPx: number): number {
   return ((min - span.startMin) / 60) * hourPx
 }
 
-// How a title fits its block (decision 5): the day has one line and the week two, and the meta line
-// (time, kind) only when there is room.
-export function titleLines(heightPx: number, view: CalendarView): { lines: 1 | 2; meta: boolean } {
+// How a title fits its block (decision 5): one line, cut at its end, in the day and in the week
+// (S58: two lines in the week broke words in the middle), and the meta line (time, kind, state) only
+// when there is room. In the week that is from 32px, so a block of 45 minutes (33px) has its time.
+export function titleLines(heightPx: number, view: CalendarView): { lines: 1; meta: boolean } {
   if (view === 'day') return { lines: 1, meta: heightPx >= 38 }
-  if (heightPx < 38) return { lines: 1, meta: false }
-  // 57 and not 58: a block of 75 minutes at 48px an hour is 60px less the 3px between blocks.
-  if (heightPx < 57) return { lines: 2, meta: false }
-  return { lines: 2, meta: true }
+  return { lines: 1, meta: heightPx >= 32 }
 }
