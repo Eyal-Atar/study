@@ -143,6 +143,18 @@ describe('the scene manifest', () => {
     for (const s of SCENES.filter((x) => x.user === 'signed-out')) expect(outside.has(s.route), s.id).toBe(true)
   })
 
+  // S29 Task 3: an axe finding waits only for S29 Task 16 (the progress parts), on its element; the progress board
+  // alone, which is all Task 16's, may wait without a target.
+  it('lets an axe finding wait only for S29 Task 16, and without a target only on the progress board', () => {
+    for (const scene of SCENES) {
+      for (const allow of scene.allowAxe ?? []) {
+        expect(allow.why, scene.id).toBe('S29 Task 16')
+        if (allow.target === undefined) expect(scene.route, scene.id).toBe('/progress')
+      }
+    }
+    expect(findScene('calendar-data')?.allowAxe?.map((a) => a.target)).toContain('[aria-label="4-day streak, level 2"]')
+  })
+
   it('writes every note as a sentence', () => {
     for (const s of SCENES) expect(s.note, s.id).toMatch(/\S.*\.$/)
   })

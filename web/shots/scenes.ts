@@ -93,10 +93,26 @@ const CALM = { ...CELEBRATED, ...CLOSURE_SEEN }
 // The morning review was opened today already (S56 opens it by itself on the first visit of the day).
 const REVIEW_OPENED = { ...CALM, 'archi.reviewOpened.user-a': TODAY }
 
+// S29 Task 3: the progress chip in the header of a signed-in screen (app/ProgressChip.tsx) is named "4-day streak,
+// level 2" and shows "4" and "2": its visible text is not one piece of its name (axe label-content-name-mismatch).
+// The chip belongs to S29 Task 16, which another session works on, so the finding waits there
+// (.superpowers/s29/progress-deferred.md). axe names the chip by whichever selector is unique on the page, and
+// the chip has no stable mark of its own, so each selector the report showed is a target.
+const WHY_PROGRESS = 'S29 Task 16'
+const CHIP_TARGETS = ['[aria-label="4-day streak, level 2"]', '.px-1', '.hover\\:bg-surface-muted'] as const
+const CHIP_DEFERRED: NonNullable<Scene['allowAxe']> = CHIP_TARGETS.map((target) => ({
+  rule: 'label-content-name-mismatch',
+  why: WHY_PROGRESS,
+  target,
+}))
+// The progress board is all S29 Task 16's: a finding there waits whatever its element.
+const PROGRESS_DEFERRED: NonNullable<Scene['allowAxe']> = [{ rule: 'label-content-name-mismatch', why: WHY_PROGRESS }]
+
 // A scene with the defaults of this task: the path is the route, and a screen that can scroll also gets a shot of
-// its whole height.
+// its whole height. A signed-in screen has the progress chip in its header, so it carries the chip's deferred finding.
 function scene(id: string, route: string, state: StateKind, user: User, note: string, extra: Partial<Scene> = {}): Scene {
-  return { id, route, path: route, state, user, full: true, note, ...extra }
+  const allowAxe = [...(user === 'onboarded' ? CHIP_DEFERRED : []), ...(extra.allowAxe ?? [])]
+  return { id, route, path: route, state, user, full: true, note, ...extra, ...(allowAxe.length > 0 ? { allowAxe } : {}) }
 }
 
 const EVENING = EVENING_ISO
@@ -211,14 +227,17 @@ export const SCENES: readonly Scene[] = [
   scene('exam-offline', '/exams/:examId', 'offline', 'onboarded', 'One exam after the browser went offline.', { path: '/exams/e4' }),
 
   // ---- Progress ----
-  scene('progress-data', '/progress', 'data', 'onboarded', 'The progress board of a student on level 2 with some badges.', { storage: CELEBRATED }),
-  scene('progress-empty', '/progress', 'empty', 'onboarded', 'The progress board of a student who has not studied yet.', { storage: CELEBRATED }),
-  scene('progress-badges-open', '/progress', 'data', 'onboarded', 'The progress board with "See all badges" opened: every badge by group.', { storage: CELEBRATED, act: 'openBadges' }),
-  scene('progress-reduced-motion', '/progress', 'data', 'onboarded', 'The progress board with reduced motion: the end state at once.', { storage: CELEBRATED, reduced: true, viewports: ['phone'] }),
-  scene('progress-tall-garden', '/progress', 'data', 'onboarded', 'The progress board of a student on level 22 (the bonsai stage): the clouds beside a tall canopy.', { storage: TALL_CELEBRATED, data: ['tall'] }),
+  scene('progress-data', '/progress', 'data', 'onboarded', 'The progress board of a student on level 2 with some badges.', { storage: CELEBRATED, allowAxe: PROGRESS_DEFERRED }),
+  scene('progress-empty', '/progress', 'empty', 'onboarded', 'The progress board of a student who has not studied yet.', { storage: CELEBRATED, allowAxe: PROGRESS_DEFERRED }),
+  scene('progress-badges-open', '/progress', 'data', 'onboarded', 'The progress board with "See all badges" opened: every badge by group.', { storage: CELEBRATED, act: 'openBadges', allowAxe: PROGRESS_DEFERRED }),
+  scene('progress-reduced-motion', '/progress', 'data', 'onboarded', 'The progress board with reduced motion: the end state at once.', { storage: CELEBRATED, reduced: true, viewports: ['phone'], allowAxe: PROGRESS_DEFERRED }),
+  scene('progress-tall-garden', '/progress', 'data', 'onboarded', 'The progress board of a student on level 22 (the bonsai stage): the clouds beside a tall canopy.', { storage: TALL_CELEBRATED, data: ['tall'], allowAxe: PROGRESS_DEFERRED }),
   scene('progress-loading', '/progress', 'loading', 'onboarded', 'The progress board while it loads.', { full: false }),
   scene('progress-error', '/progress', 'error', 'onboarded', 'The progress board when it could not load.', { full: false }),
-  scene('progress-offline', '/progress', 'offline', 'onboarded', 'The progress board after the browser went offline.', { storage: CELEBRATED }),
+  scene('progress-offline', '/progress', 'offline', 'onboarded', 'The progress board after the browser went offline.', {
+    storage: CELEBRATED,
+    allowAxe: PROGRESS_DEFERRED,
+  }),
 
   // ---- Settings ----
   // S58: Study preferences is a card; Busy time, Reminders and Appearance fold (Busy time open at
