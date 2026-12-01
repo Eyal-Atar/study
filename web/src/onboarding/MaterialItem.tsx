@@ -1,7 +1,7 @@
 import { Check, CircleAlert, FileText } from '../ui/icons'
 import type { ReactNode } from 'react'
 import { en } from '../i18n/en'
-import { ListRow } from '../ui/List'
+import { ListRow, ROW_TILE } from '../ui/List'
 import { Note } from '../ui/Note'
 import { cx, ICON_STROKE } from '../ui/styles'
 import { UserText } from '../ui/UserText'
@@ -25,8 +25,9 @@ export interface MaterialItemProps {
   // The ways out of a failed upload ("Try again", "Remove"). They sit under the error and not at the
   // end of the row: two text buttons there would leave a phone no room for the name.
   recovery?: ReactNode
-  // Replaces the kind's text with a control that changes it (the exam screen, S15). It sits at
-  // the end of the row, before `actions`, and the subtitle then starts at the type of the file.
+  // Replaces the kind's text with a control that changes it (the exam screen, S15). The row is then
+  // two lines (S58): the name with `actions`, then the status with the control; the subtitle starts
+  // at the type of the file.
   kindControl?: ReactNode
 }
 
@@ -40,47 +41,69 @@ export function MaterialItem({ filename, kind, status, tone, warnings = [], acti
   // The state is never colour alone: a failure has an icon and its reason in words, and "ready"
   // says so; its check only helps the eye run down a long list.
   const StatusIcon = tone === 'danger' ? CircleAlert : tone === 'success' ? Check : null
+  const statusLine = (
+    <p className="tabular-nums">
+      {lead === '' ? null : <span>{lead} </span>}
+      <span className={cx(tone === 'danger' && 'text-danger')}>
+        {StatusIcon === null ? null : (
+          <StatusIcon
+            aria-hidden="true"
+            size={14}
+            strokeWidth={ICON_STROKE}
+            className={cx('me-1 inline-block align-[-0.125em]', tone === 'success' && 'text-success')}
+          />
+        )}
+        {status}
+      </span>
+    </p>
+  )
+  const notes = warnings.map((warning) => (
+    <div key={warning} className="mt-2">
+      <Note tone="warning">{warning}</Note>
+    </div>
+  ))
+  const icon = <FileText aria-hidden="true" size={20} strokeWidth={ICON_STROKE} className="text-ink-muted" />
+
+  if (kindControl !== undefined) {
+    // The exam screen (S58, X2): a select and a delete button beside the name left it a few letters
+    // on a phone. The name gets the first line with only the delete button; the status and the
+    // select are the second line, under the name (ps-8: the 20px icon and the gap of 12px); a note
+    // is under both, as wide as the row.
+    return (
+      <li className={cx(ROW_TILE, 'flex flex-col gap-1')}>
+        <div data-part="name-row" className="flex min-h-touch items-center gap-3">
+          <span className="shrink-0">{icon}</span>
+          <div className="min-w-0 flex-1 text-body font-semibold text-ink">
+            <UserText truncate>{name}</UserText>
+          </div>
+          {actions === undefined ? null : <div className="flex shrink-0 items-center">{actions}</div>}
+        </div>
+        <div data-part="meta-row" className="flex items-center gap-2 ps-8">
+          <div className="min-w-0 flex-1 text-small break-words text-ink-muted">{statusLine}</div>
+          <div className="min-w-0 shrink-0">{kindControl}</div>
+        </div>
+        {notes}
+      </li>
+    )
+  }
+
   return (
     <ListRow
       // A file name can be in any language: <UserText> isolates its direction, while the line itself stays
       // aligned with the rest of the (LTR) row. A long name without spaces breaks (the row's title).
       // The name is cut with an ellipsis at its end (the prototype's file row), so a long one never
       // pushes the delete button away. The icon marks the row as a file.
-      leading={<FileText aria-hidden="true" size={20} strokeWidth={ICON_STROKE} className="text-ink-muted" />}
+      leading={icon}
       title={<UserText truncate>{name}</UserText>}
       subtitle={
         <>
-          <p className="tabular-nums">
-            {lead === '' ? null : <span>{lead} </span>}
-            <span className={cx(tone === 'danger' && 'text-danger')}>
-              {StatusIcon === null ? null : (
-                <StatusIcon
-                  aria-hidden="true"
-                  size={14}
-                  strokeWidth={ICON_STROKE}
-                  className={cx('me-1 inline-block align-[-0.125em]', tone === 'success' && 'text-success')}
-                />
-              )}
-              {status}
-            </span>
-          </p>
-          {warnings.map((warning) => (
-            <div key={warning} className="mt-2">
-              <Note tone="warning">{warning}</Note>
-            </div>
-          ))}
+          {statusLine}
+          {notes}
           {/* -ms-4: a quiet button has no border, so its text lines up with the text above it. */}
           {recovery === undefined ? null : <div className="-ms-4 mt-1 flex flex-wrap gap-1">{recovery}</div>}
         </>
       }
-      trailing={
-        kindControl === undefined && actions === undefined ? undefined : (
-          <>
-            {kindControl}
-            {actions}
-          </>
-        )
-      }
+      trailing={actions}
     />
   )
 }

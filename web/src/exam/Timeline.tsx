@@ -1,5 +1,5 @@
 import { Flag, TeaCupIcon } from '../ui/icons'
-import { useId } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { errorMessage, type ApiError } from '../api/client'
 import { en } from '../i18n/en'
 import type { Block } from '../onboarding/types'
@@ -106,6 +106,8 @@ function Legend({ colour }: { colour: ReturnType<typeof examColor> }) {
 // The days from today to the exam (plan decision 13): this exam's planned and done minutes per day,
 // the rest days, the exam day and today. Scrolls sideways inside its own box, never the page. The
 // days are in date order in the DOM, so in LTR today is at the left, where the scroll starts.
+// The end edge also fades out while more days are past it (S58, X4: the soft edge alone read as a
+// thin line): data-more-after and the mask in index.css.
 // Soft edges that show only on the side that has more days (the "local" background scrolls with the
 // content and covers the shade, the "scroll" one stays on the box edge): the cue that the row scrolls.
 const SCROLL_CUE = {
@@ -116,6 +118,35 @@ const SCROLL_CUE = {
   backgroundSize: '24px 100%, 24px 100%, 12px 100%, 12px 100%',
   backgroundAttachment: 'local, local, scroll, scroll',
 } as const
+
+// Whether the row has days past the end edge of the box (S58, X4). scrollLeft counts from the start
+// edge; in RTL it is 0 or negative, so its size is what has been scrolled. A pixel of slack for the
+// fractional widths of a zoomed page.
+function hasMoreAfter(box: HTMLElement): boolean {
+  return Math.abs(box.scrollLeft) + box.clientWidth < box.scrollWidth - 1
+}
+
+// Tracks hasMoreAfter for the scrolling box: on the first paint, on every scroll and when the box
+// changes size. No animation: the fade is there or not (index.css, [data-more-after]).
+function useMoreAfter(hasDays: boolean) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [moreAfter, setMoreAfter] = useState(false)
+  const update = useCallback(() => {
+    if (ref.current !== null) setMoreAfter(hasMoreAfter(ref.current))
+  }, [])
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!hasDays || box === null) return
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(box)
+    return () => {
+      observer.disconnect()
+    }
+  }, [hasDays, update])
+  return { ref, moreAfter, onScroll: update }
+}
 
 export function Timeline({
   examId,
@@ -157,6 +188,7 @@ export function Timeline({
     }
   })
   const max = Math.max(1, ...days.map((d) => d.planned))
+  const { ref: scrollRef, moreAfter, onScroll } = useMoreAfter(days.length > 0)
 
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3 rounded-card border border-line bg-surface p-card">
@@ -172,19 +204,26 @@ export function Timeline({
       {days.length === 0 ? (
         <p className="text-body text-ink-muted">{t.noDays}</p>
       ) : (
-        <div
-          data-scroll-cue=""
-          role="region"
-          aria-labelledby={titleId}
-          tabIndex={0}
-          className="snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-control outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-          style={SCROLL_CUE}
-        >
-          <ol aria-label={t.listLabel} className="flex">
-            {days.map((info) => (
-              <Day key={info.day} info={info} max={max} colour={colour} />
-            ))}
-          </ol>
+        // The focus ring is on this frame and not on the box: the fade at the end masks the box,
+        // and a mask would cut a ring drawn outside it.
+        <div className="rounded-control has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand has-[:focus-visible]:ring-offset-2">
+          <div
+            ref={scrollRef}
+            data-scroll-cue=""
+            data-more-after={moreAfter ? '' : undefined}
+            role="region"
+            aria-labelledby={titleId}
+            tabIndex={0}
+            onScroll={onScroll}
+            className="snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-control outline-none"
+            style={SCROLL_CUE}
+          >
+            <ol aria-label={t.listLabel} className="flex">
+              {days.map((info) => (
+                <Day key={info.day} info={info} max={max} colour={colour} />
+              ))}
+            </ol>
+          </div>
         </div>
       )}
       {days.length === 0 ? null : <Legend colour={colour} />}

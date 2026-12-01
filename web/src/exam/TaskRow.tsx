@@ -4,7 +4,6 @@ import { errorMessage } from '../api/client'
 import { en } from '../i18n/en'
 import type { Block } from '../onboarding/types'
 import { examColor } from '../ui/examColor'
-import { Badge } from '../ui/Badge'
 import { CheckButton } from '../ui/CheckButton'
 import { IconButton } from '../ui/IconButton'
 import { ListRow } from '../ui/List'
@@ -120,11 +119,16 @@ export function TaskRow({
   return (
     <ListRow
       leading={<KindIcon kind={task.kind} colorIndex={colorIndex} />}
-      title={<UserText>{task.title}</UserText>}
+      // Two lines at most and one line of details (S58): a long name is cut at its end instead of
+      // making the row four lines tall, and the next block, last on the line, is the first to go.
+      title={<UserText clamp>{task.title}</UserText>}
       done={finished}
       subtitle={
         <>
-          <p className="tabular-nums">
+          <p className="truncate tabular-nums">
+            {/* A skipped task says so first, in words, where a badge at the end would take the
+                width of the name. */}
+            {task.status === 'skipped' ? <span className="font-semibold text-ink">{t.skipped}. </span> : null}
             {t.details(kindLabel(task.kind), t.minutes(task.estimated_minutes), t.focus(task.focus))}
             {finished ? null : (
               <>
@@ -147,9 +151,7 @@ export function TaskRow({
       }
       trailing={
         <>
-          {task.status === 'skipped' ? (
-            <Badge tone="neutral">{t.skipped}</Badge>
-          ) : (
+          {task.status === 'skipped' ? null : (
             <CheckButton
               isDone={task.status === 'done'}
               aria-label={t.markDoneNamed(task.title)}

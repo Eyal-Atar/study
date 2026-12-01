@@ -49,7 +49,9 @@ const STRETCHED = 'outline-none after:absolute after:inset-0 after:rounded-[12px
 // one, and no line between them. The radius is the prototype's own, between a control (10px) and a
 // card (16px), so it is written here as it is. It reads as a tile on a white surface (a card, a
 // panel); on the canvas of the page it is the spacing that separates the rows.
-const ROW = 'flex min-h-16 items-center gap-3 rounded-[12px] bg-canvas px-2.5 py-2 mt-1.5 first:mt-0'
+// ROW_TILE is the tile alone, for a row that lays out its own lines (a file on the exam screen, S58).
+export const ROW_TILE = 'rounded-[12px] bg-canvas px-2.5 py-2 mt-1.5 first:mt-0'
+const ROW = cx('flex min-h-16 items-center gap-3', ROW_TILE)
 
 // A row of at least 64px. With `to` (a link) or `onPress` (a button), the title is that link or
 // button, stretched over the whole row, so the row has one control with a short name instead of

@@ -137,7 +137,7 @@ describe('TaskList', () => {
     expect(screen.queryByRole('menuitem', { name: t.skip })).not.toBeInTheDocument()
   })
 
-  it('a skipped task shows the badge instead of the check, and goes back to todo from the menu', async () => {
+  it('a skipped task says so first in its details line, with no badge at the end, and goes back to todo from the menu', async () => {
     const user = userEvent.setup()
     const fake = examServer({ tasks: [taskFixture({ id: 't9', title: 'חזרה כללית', status: 'skipped' })], topics: TOPICS }).on(
       'PATCH /tasks/t9',
@@ -148,6 +148,12 @@ describe('TaskList', () => {
     await screen.findByText('חזרה כללית')
     const item = row('חזרה כללית')
     expect(item).toHaveTextContent(t.skipped)
+    // S58 X1: "Skipped" is the first word of the one details line, not a badge beside the menu, so
+    // the end of the row is only the menu and the name keeps the width.
+    const details = within(item).getByText((_, el) => el?.tagName === 'P' && el.textContent.startsWith(`${t.skipped}. `))
+    expect(details).toHaveClass('truncate')
+    const menu = within(item).getByRole('button', { name: t.actionsNamed('חזרה כללית') })
+    expect(menu.closest('.z-10')).not.toHaveTextContent(t.skipped)
     expect(within(item).getByText('חזרה כללית').parentElement).toHaveClass('line-through')
     expect(within(item).queryByRole('button', { name: t.markDoneNamed('חזרה כללית') })).not.toBeInTheDocument()
     await choose(user, 'חזרה כללית', t.backToTodo)
@@ -304,6 +310,20 @@ describe('TaskList', () => {
     for (let el: HTMLElement | null = title; el !== null && el !== item; el = el.parentElement) {
       expect(el.className).not.toMatch(/whitespace-nowrap|truncate|overflow-x/)
     }
+  })
+
+  // S58 X1: a name is two lines at most, cut at its own end (a Hebrew name too), and the details
+  // are one line that is cut rather than wrapped.
+  it('a task name is two lines at most, and its details are one line', async () => {
+    openRoute(examServer({ tasks: [taskFixture({ id: 't8', title: LONG_TITLE })], topics: TOPICS, blocks: [blockFixture({ task_id: 't8' })] }), '/exams/e1')
+    await unfold()
+    const title = await screen.findByText(LONG_TITLE)
+    expect(title).toHaveAttribute('dir', 'auto')
+    expect(title).toHaveClass('line-clamp-2', 'user-text-clamp')
+    const details = within(row(LONG_TITLE)).getByText((_, el) => el?.tagName === 'P' && el.textContent.startsWith(t.kinds.learn))
+    expect(details).toHaveClass('truncate')
+    // The next block is the last part of the line, so it is the first to be cut.
+    expect(details.textContent.endsWith(t.next(momentIn(blockFixture().starts_at, BROWSER_ZONE)))).toBe(true)
   })
 
   it('a long topic name without spaces wraps beside its edit button', async () => {

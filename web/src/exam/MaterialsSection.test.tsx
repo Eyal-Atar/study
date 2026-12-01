@@ -96,6 +96,29 @@ describe('MaterialsSection', () => {
     expect(screen.getAllByRole('heading')).toHaveLength(1)
   })
 
+  // S58 X2: the name has the whole width of the row; the status and the kind are a second line, and
+  // a note (a warning) is under both, as wide as the row.
+  it('a file row is two lines: the name with the delete button, then the status with the kind, and its note under both', async () => {
+    setup(server({ aiTasks: false, materials: () => [material({ warnings: ['pages_truncated'] })] }))
+    const name = await screen.findByText('מבחן 2024')
+    const row = name.closest('li')
+    if (row === null) throw new Error('no row')
+    const kind = await within(row).findByRole('button', { name: new RegExp(t.kindLabel('מבחן 2024.pdf')) })
+    const nameRow = row.querySelector('[data-part="name-row"]')
+    const metaRow = row.querySelector('[data-part="meta-row"]')
+    expect(nameRow).toContainElement(name)
+    expect(nameRow).toContainElement(within(row).getByRole('button', { name: en.onboardingMaterials.deleteNamed('מבחן 2024.pdf') }))
+    expect(nameRow).not.toContainElement(kind)
+    expect(metaRow).toContainElement(kind)
+    expect(metaRow).toHaveTextContent('PDF.')
+    expect(name).toHaveClass('user-text-truncate')
+    const note = within(row).getByText(en.codes.pages_truncated)
+    expect(nameRow).not.toContainElement(note)
+    expect(metaRow).not.toContainElement(note)
+    // After both rows in the order of the page, and not inside either.
+    expect(metaRow?.compareDocumentPosition(note) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
   it('is open for every exam, analyzed or not, with the files and their number in view', async () => {
     const first = setup(server({ aiTasks: false }))
     expect(await sectionButton()).toHaveAttribute('aria-expanded', 'true')

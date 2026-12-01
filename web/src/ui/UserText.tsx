@@ -10,6 +10,8 @@ import { cx } from './styles'
 //   English around it. It stays on the line's start edge, like the rest of the interface.
 // - truncate: a block that cuts a long title with an ellipsis at the END of the text (in an LTR
 //   block a cut Hebrew title would lose its beginning). Still on the interface's edge.
+// - clamp: the same, over two lines at most (a task's name in its row, S58): the ellipsis is at the
+//   end of the text on the second line, a Hebrew name included.
 // - prose: a paragraph of the user's content (a task's reason, a topic's evidence). A paragraph
 //   reads from its own side, so it is aligned by its own direction.
 // In a plain string (an aria-label, a toast) use isolate() from i18n/bidi.ts.
@@ -17,6 +19,7 @@ export function UserText({
   children,
   as,
   truncate = false,
+  clamp = false,
   prose = false,
   className,
   id,
@@ -24,17 +27,18 @@ export function UserText({
   children: ReactNode
   as?: ElementType
   truncate?: boolean
+  clamp?: boolean
   prose?: boolean
   className?: string
   id?: string
 }) {
-  const Tag: ElementType = as ?? (truncate || prose ? 'span' : 'bdi')
+  const Tag: ElementType = as ?? (truncate || clamp || prose ? 'span' : 'bdi')
   return (
     <Tag
       id={id}
       dir="auto"
       data-user-text=""
-      className={cx(truncate && 'user-text-truncate', prose && 'block text-start', className)}
+      className={cx(truncate && 'user-text-truncate', clamp && 'line-clamp-2 user-text-clamp', prose && 'block text-start', className)}
     >
       {children}
     </Tag>

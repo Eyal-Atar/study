@@ -498,6 +498,27 @@ body {
   text-align: left;
 }
 
+/* The two-line form of the same (UserText clamp, S58): line-clamp-2 cuts the second line with an
+   ellipsis at the end of the text, in the text's own direction; this keeps the block on the
+   interface's left edge, physical for the same reason as above. */
+.user-text-clamp {
+  min-width: 0;
+  text-align: left;
+}
+
+/* The timeline of an exam fades out at its end edge while there are more days past it (S58, X4;
+   exam/Timeline.tsx sets data-more-after on scroll and drops it at the end of the row). The days
+   in the last 2rem go to transparent, so a cut day reads as "more this way". Logical by the
+   direction of the box, with no transition: it is there or not. */
+[data-scroll-cue][data-more-after] {
+  mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+}
+/* An ancestor's dir and not :dir(rtl): the build lowers :dir() to a list of :lang(), which follows
+   the language and not the direction. */
+[dir='rtl'] [data-scroll-cue][data-more-after] {
+  mask-image: linear-gradient(to left, black calc(100% - 2rem), transparent);
+}
+
 /* The targets of a focus that code moves (the h1 of a screen after a navigation, <main> after
    "Skip to content"): they are not controls and Tab cannot reach them, so they show no ring. */
 main[tabindex='-1']:focus,

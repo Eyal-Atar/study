@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { en } from '../i18n/en'
 import { examColor } from '../ui/examColor'
@@ -134,8 +134,9 @@ describe('Timeline', () => {
     const regions = screen.getAllByRole('region', { name: t.title })
     expect(regions).toContain(box)
     expect(box).toHaveAttribute('tabindex', '0')
-    expect(box?.className).toContain('focus-visible:ring-2')
-    expect(box?.className).toContain('focus-visible:ring-brand')
+    // The ring is drawn by the frame around the box (the fade masks the box itself, S58).
+    expect(box?.parentElement?.className).toContain('has-[:focus-visible]:ring-2')
+    expect(box?.parentElement?.className).toContain('has-[:focus-visible]:ring-brand')
   })
 
   it('today is the first day in DOM order', () => {
@@ -178,5 +179,55 @@ describe('Timeline', () => {
     expect(screen.getByText(t.noDays)).toBeInTheDocument()
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
     expect(container.querySelector('[data-legend]')).toBeNull()
+  })
+
+  // S58 X4: jsdom has no layout, so the widths of the scrolling box are given here: 300px seen of a
+  // row of `scrollWidth`.
+  describe('the fade at the end of the row', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    function measure(scrollWidth: number) {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth)
+    }
+
+    function box() {
+      const el = screen.getByRole('list', { name: t.listLabel }).parentElement
+      if (el === null) throw new Error('no box')
+      return el
+    }
+
+    it('a far exam fades the end while there are more days, and stops at the end of the row', () => {
+      measure(900)
+      const far = addDays(TODAY, 40)
+      show({ examDate: far, range: timelineRange(TODAY, far) })
+      expect(box()).toHaveAttribute('data-more-after', '')
+      box().scrollLeft = 300
+      fireEvent.scroll(box())
+      expect(box()).toHaveAttribute('data-more-after', '')
+      box().scrollLeft = 600
+      fireEvent.scroll(box())
+      expect(box()).not.toHaveAttribute('data-more-after')
+      box().scrollLeft = 200
+      fireEvent.scroll(box())
+      expect(box()).toHaveAttribute('data-more-after', '')
+    })
+
+    it('a near exam that fits the box never fades', () => {
+      measure(300)
+      show()
+      expect(box()).not.toHaveAttribute('data-more-after')
+      fireEvent.scroll(box())
+      expect(box()).not.toHaveAttribute('data-more-after')
+    })
+
+    it('the focus ring is on the frame around the box, so the fade never hides it', () => {
+      measure(900)
+      show()
+      expect(box().className).not.toContain('focus-visible:ring')
+      expect(box().parentElement?.className).toContain('has-[:focus-visible]:ring-2')
+    })
   })
 })
