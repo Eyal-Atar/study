@@ -1,5 +1,5 @@
 import { parseDate } from '@internationalized/date'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { useBlockActions, type DeferOptions } from '../board/actions'
 import { useDeferSlots } from '../availability/api'
@@ -71,6 +71,7 @@ function DeferBody({
   const [picking, setPicking] = useState(false)
   const [running, setRunning] = useState<Running>(null)
   const [error, setError] = useState<string | null>(null)
+  const skipHintId = useId()
 
   const previewRef = useRef(onPreview)
   useEffect(() => {
@@ -180,20 +181,26 @@ function DeferBody({
           {error}
         </Note>
       )}
-      <div className="flex flex-col gap-2">
-        <Button
-          variant="danger"
-          className="w-full"
-          isDisabled={running !== null}
-          onPress={() => {
-            actions.skip(block)
-            onClose()
-          }}
-        >
-          {d.skip}
-        </Button>
-        <p className="text-small text-ink-muted">{en.calendar.sheets.actions.skipHint}</p>
-      </div>
+      {/* What Skip does sits inside the button, as in the prototype (S58): the aria-label keeps the
+          name to "Skip", and the line is its description. */}
+      <Button
+        variant="danger"
+        className="h-auto w-full flex-col py-2"
+        aria-label={d.skip}
+        aria-describedby={skipHintId}
+        isDisabled={running !== null}
+        onPress={() => {
+          actions.skip(block)
+          onClose()
+        }}
+      >
+        <span className="flex flex-col">
+          <span>{d.skip}</span>
+          <span id={skipHintId} className="text-small font-normal text-ink-muted">
+            {en.calendar.sheets.actions.skipHint}
+          </span>
+        </span>
+      </Button>
     </>
   )
 }

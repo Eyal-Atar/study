@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from 'react-aria-components'
 import { useNavigate } from 'react-router'
 import { useBlockActions } from '../board/actions'
@@ -40,7 +40,8 @@ export interface BlockActionsSheetProps {
 //   what happened with it: Done (when the first group is focus), Undo done, Defer, as secondary
 //        buttons, two side by side.
 //   changes: Move, Lock or Unlock, and Skip, as quiet rows with an icon; Skip says what it does
-//        inside its own row, so the sentence is part of its name.
+//        inside its own row, and the sentence is the row's accessible description (aria-describedby;
+//        the aria-label stays the name).
 // A group with nothing in it is not drawn.
 // Each action closes the sheet; Move closes it only after the move dialog is closed, so the sheet
 // steps aside (it is not open under the dialog) while the times are chosen.
@@ -306,9 +307,13 @@ interface ActionRowProps extends Omit<AriaButtonProps, 'children' | 'className'>
 // A change to the block as a quiet row (C3, S58): the full 44px, an icon and a body-size label, no
 // border; the soft fill only under the pointer. Disabled, the row is muted like a disabled button.
 function ActionRow({ icon: Icon, children, hint, danger = false, ...props }: ActionRowProps) {
+  // The row's aria-label is its name, and a button's content is presentational, so the hint is
+  // only heard as the description it points to.
+  const hintId = useId()
   return (
     <AriaButton
       {...props}
+      aria-describedby={hint === undefined ? undefined : hintId}
       className={cx(
         'flex min-h-touch w-full cursor-pointer items-center gap-3 rounded-button px-3 py-2 text-start text-body transition-colors duration-(--duration-fast)',
         FOCUS_RING,
@@ -322,10 +327,9 @@ function ActionRow({ icon: Icon, children, hint, danger = false, ...props }: Act
       <span className="flex min-w-0 flex-col">
         <span>{children}</span>
         {hint === undefined ? null : (
-          <>
-            {' '}
-            <span className="text-small text-ink-muted">{hint}</span>
-          </>
+          <span id={hintId} className="text-small text-ink-muted">
+            {hint}
+          </span>
         )}
       </span>
     </AriaButton>

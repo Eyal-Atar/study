@@ -268,8 +268,11 @@ describe('DeferSheet', () => {
       f.on(`POST /blocks/${block.id}/skip`, { task_status: 'skipped', version_id: null })
     })
     const user = userEvent.setup()
-    expect(await screen.findByText(en.calendar.sheets.actions.skipHint)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: en.calendar.sheets.defer.skip }))
+    const skip = await screen.findByRole('button', { name: en.calendar.sheets.defer.skip })
+    // Inside the button, as in the prototype (s3-02), and its description.
+    expect(within(skip).getByText(en.calendar.sheets.actions.skipHint)).toBeInTheDocument()
+    expect(skip).toHaveAccessibleDescription(en.calendar.sheets.actions.skipHint)
+    await user.click(skip)
     await waitFor(() => {
       expect(fake.calls('POST', `/blocks/${block.id}/skip`)).toHaveLength(1)
     })
@@ -557,6 +560,8 @@ describe('BlockActionsSheet, focus', () => {
       await screen.findByRole('dialog')
       const skip = screen.getByRole('button', { name: en.review.skipLabel(blockName(block)) })
       expect(within(skip).getByText(en.calendar.sheets.actions.skipHint)).toBeInTheDocument()
+      // The aria-label is the name, so the hint reaches a screen reader as the description.
+      expect(skip).toHaveAccessibleDescription(en.calendar.sheets.actions.skipHint)
       expect(skip).toHaveClass('text-danger')
     })
 
