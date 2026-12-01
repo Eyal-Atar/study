@@ -33,9 +33,9 @@ export const DOCUMENTED_TARGETS: Record<string, { w?: number; h?: number }> = {
   // commitments/WeekPainter.tsx: a cell on a phone narrower than 390
   'week-painter-cell': { h: 44, w: 32 },
   // calendar/CalendarBlock.tsx: the Done of a short block between two neighbours
-  'block-check-reach': { h: 24 },
-  // calendar/CalendarBlock.tsx: the body of a block shorter than 44px (a 30 minute block in the week is 21px)
-  'short-block': { h: 20 },
+  'block-check-reach': { h: 18 },
+  // calendar/CalendarBlock.tsx: the body of a block shorter than 44px (a back-to-back 20 minute block on a phone is 17px; TimeGrid MIN_BLOCK_PX is 18)
+  'short-block': { h: 17 },
   // ui/DatePicker.tsx, ui/TimeField.tsx: a date or time segment; the field is 44px
   'date-segment': { h: 24 },
   // React Aria: the hidden 1x1 Dismiss button of a dialog
