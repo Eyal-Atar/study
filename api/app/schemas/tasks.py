@@ -12,8 +12,8 @@ TaskTitle = Annotated[
 ]
 Minutes = Annotated[int, Field(ge=5, le=600)]
 Focus = Annotated[int, Field(ge=1, le=10)]
-# The kinds a user may set. The planner's own kinds (recall, final_review) are not here
-# until the database allows them (S47).
+# The kinds a user may set. The database also allows recall and final_review, but the user never
+# sends them: only the service creates them (source='plan').
 UserTaskKind = Literal["learn", "practice", "review", "simulation", "simulation_review", "custom"]
 TaskStatusName = Literal["todo", "done", "skipped"]
 _NULLABLE = frozenset({"depends_on_task_id", "topic_id"})

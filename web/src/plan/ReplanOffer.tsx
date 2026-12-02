@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { errorMessage } from '../api/client'
 import { useMe } from '../api/me'
+import { splitUnscheduled } from './splitUnscheduled'
 import { codeText, shortfallText, unscheduledText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { useExams, useReplanApply, useReplanPreview } from '../onboarding/api'
@@ -154,7 +155,7 @@ function ReplanSession({
 }
 
 function isEmpty(preview: ReplanPreview): boolean {
-  return !preview.changed && preview.added.length === 0 && preview.removed.length === 0 && preview.unscheduled.length === 0
+  return !preview.changed && preview.added.length === 0 && preview.removed.length === 0 && splitUnscheduled(preview.unscheduled).core.length === 0
 }
 
 // An empty preview during the onboarding means there are no tasks on the board yet (the API needs one
@@ -169,12 +170,13 @@ function PreviewSummary({ preview }: { preview: ReplanPreview }) {
   const names = useMemo(() => new Map((exams.data ?? []).map((exam) => [exam.id, exam.name])), [exams.data])
   const examName = (id: string) => names.get(id) ?? en.building.unknownExam
 
-  // The unscheduled tasks have no titles here, so they are counted by reason.
+  // The unscheduled tasks have no titles here, so they are counted by reason (the core ones; the extras only get a count).
+  const { core, extraLeft } = splitUnscheduled(preview.unscheduled)
   const byReason = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const task of preview.unscheduled) counts.set(task.reason, (counts.get(task.reason) ?? 0) + 1)
+    for (const task of core) counts.set(task.reason, (counts.get(task.reason) ?? 0) + 1)
     return [...counts.entries()]
-  }, [preview.unscheduled])
+  }, [core])
 
   const nothing = preview.added.length === 0 && preview.removed.length === 0
   return (
@@ -200,6 +202,7 @@ function PreviewSummary({ preview }: { preview: ReplanPreview }) {
           </ul>
         </Note>
       ) : null}
+      {extraLeft > 0 ? <p className="text-small text-ink-muted">{en.board.report.extraLeft(extraLeft)}</p> : null}
       {preview.warnings.length > 0 ? (
         <ul className="flex flex-col gap-1 text-small text-ink-muted">
           {preview.warnings.map((code) => (

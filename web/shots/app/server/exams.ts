@@ -111,7 +111,7 @@ const E4_TASKS: ExamTask[] = [
   task('e4', 8, 'Go over the project with Yael', 45, 'todo', { kind: 'custom', source: 'user', position: null }),
   // S47: the plan's own rounds (source 'plan'): a final review, and an extra recall.
   task('e4', 9, 'Final review: the whole course', 60, 'todo', { kind: 'final_review', source: 'plan', position: null }),
-  task('e4', 10, 'Recall: collisions and triggers', 20, 'todo', { kind: 'recall', source: 'plan', optional: true, gap_days: 5, position: null }),
+  task('e4', 10, 'Collisions and triggers', 20, 'todo', { kind: 'recall', source: 'plan', optional: true, gap_days: 5, position: null }),
 ]
 
 // Each exam's tasks: their done minutes give the progress bar on the list.

@@ -201,7 +201,7 @@ export const SCENES: readonly Scene[] = [
   scene('exams-offline', '/exams', 'offline', 'onboarded', 'The exams list after the browser went offline.'),
   scene('exam-edit-recall', '/exams/:examId', 'data', 'onboarded', 'The edit form of a recall: its kind is shown as text, not chosen.', {
     path: '/exams/e4',
-    act: 'editTask:Recall: collisions',
+    act: 'editTask:Collisions and triggers',
   }),
   scene('exam-active', '/exams/:examId', 'data', 'onboarded', 'One exam that is still ahead: timeline, topics, tasks and the folded sections.', { path: '/exams/e4' }),
   scene('exam-materials-open', '/exams/:examId', 'data', 'onboarded', 'One exam with its files section open.', { path: '/exams/e4', act: 'openMaterials' }),

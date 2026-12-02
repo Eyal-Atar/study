@@ -131,6 +131,34 @@ describe('ReplanOffer', () => {
     expect(await screen.findByRole('button', { name: en.replan.confirm })).toBeEnabled()
   })
 
+  it('only extra tasks that did not fit: no warning, and a board with nothing else to change is empty', async () => {
+    const fake = server([
+      previewFixture({ changed: false, unscheduled: [{ task_id: 't7', minutes: 20, reason: 'optional_no_time', blocked_by: null }] }),
+    ])
+    wrap(fake, <ReplanOffer isOpen onClose={vi.fn()} />)
+    expect(await screen.findByText(en.replan.noChange)).toBeInTheDocument()
+    expect(screen.queryByText(en.replan.unscheduledTitle)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: en.replan.confirm })).not.toBeInTheDocument()
+  })
+
+  it('core and extra tasks that did not fit: the warning has the core only, and a quiet line counts the extras', async () => {
+    const fake = server([
+      previewFixture({
+        added: added(1),
+        unscheduled: [
+          { task_id: 't7', minutes: 60, reason: 'not_enough_time', blocked_by: null },
+          { task_id: 't8', minutes: 20, reason: 'optional_no_time', blocked_by: null },
+          { task_id: 't9', minutes: 20, reason: 'optional_no_time', blocked_by: null },
+        ],
+      }),
+    ])
+    wrap(fake, <ReplanOffer isOpen onClose={vi.fn()} />)
+    expect(await screen.findByText(en.replan.unscheduledTitle)).toBeInTheDocument()
+    expect(screen.getByText(en.replan.unscheduledGroup(1, unscheduledText('not_enough_time')))).toBeInTheDocument()
+    expect(screen.queryByText(en.replan.unscheduledGroup(2, unscheduledText('optional_no_time')))).not.toBeInTheDocument()
+    expect(screen.getByText(en.board.report.extraLeft(2))).toBeInTheDocument()
+  })
+
   it('"Confirm" applies with the basis of the preview, then closes', async () => {
     const user = userEvent.setup()
     const fake = server()

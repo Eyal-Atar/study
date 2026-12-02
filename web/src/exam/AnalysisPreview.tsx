@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { errorMessage } from '../api/client'
+import { splitUnscheduled } from '../plan/splitUnscheduled'
 import { codeText, shortfallText, unscheduledText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { useExams } from '../onboarding/api'
@@ -174,12 +175,13 @@ function Summary({ preview }: { preview: AnalysisApply }) {
   const exams = useExams()
   const examName = (id: string) => exams.data?.find((exam) => exam.id === id)?.name ?? en.building.unknownExam
 
-  // Like ReplanOffer: the tasks that do not fit are counted by reason.
+  // Like ReplanOffer: the core tasks that do not fit are counted by reason, the extras only counted.
+  const { core, extraLeft } = splitUnscheduled(preview.unscheduled)
   const byReason = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const task of preview.unscheduled) counts.set(task.reason, (counts.get(task.reason) ?? 0) + 1)
+    for (const task of core) counts.set(task.reason, (counts.get(task.reason) ?? 0) + 1)
     return [...counts.entries()]
-  }, [preview.unscheduled])
+  }, [core])
 
   const blocksChange = preview.added_blocks.length > 0 || preview.removed_blocks.length > 0
   return (
@@ -248,6 +250,7 @@ function Summary({ preview }: { preview: AnalysisApply }) {
           </ul>
         </Note>
       ) : null}
+      {extraLeft > 0 ? <p className="text-small text-ink-muted">{en.board.report.extraLeft(extraLeft)}</p> : null}
     </div>
   )
 }

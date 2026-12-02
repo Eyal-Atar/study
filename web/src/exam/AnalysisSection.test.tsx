@@ -230,7 +230,7 @@ describe('AnalysisSection with AI tasks', () => {
     expect(await screen.findByText(t.undone)).toBeInTheDocument()
   })
 
-  it('previews a recall that the plan adds, and groups an extra task that did not fit with its own sentence (S47)', async () => {
+  it('previews a recall that the plan adds, and counts the extras that did not fit in a quiet line, with no warning (S47)', async () => {
     const roundsPreview = applyFixture({
       added: [{ task_id: 'n5', title: 'שליפה 1', kind: 'recall', minutes: 20, reason: null }],
       unscheduled: [
@@ -245,8 +245,8 @@ describe('AnalysisSection with AI tasks', () => {
     const dialog = await screen.findByRole('dialog', { name: t.previewTitle })
     const added = await within(dialog).findByRole('list', { name: t.addedListLabel })
     expect(within(added).getByText(t.taskMeta(en.exam.tasks.kinds.recall, en.exam.tasks.minutes(20)))).toBeInTheDocument()
-    expect(within(dialog).getByText(en.replan.unscheduledGroup(2, unscheduledText('optional_no_time')))).toBeInTheDocument()
-    expect(unscheduledText('optional_no_time')).toBe(en.codes.optional_no_time)
+    expect(within(dialog).queryByText(en.replan.unscheduledTitle)).not.toBeInTheDocument()
+    expect(within(dialog).getByText(en.board.report.extraLeft(2))).toBeInTheDocument()
   })
 
   it('a board that changed before the apply gets a fresh preview, which is shown', async () => {
