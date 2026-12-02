@@ -18,9 +18,12 @@ from psycopg.rows import DictRow, dict_row
 
 from app.auth import CurrentUser
 from app.db.session import user_transaction
-from app.domain.planner import TaskKind, exam_budgets, exam_study_dates
+from app.domain.planner import Task, TaskKind, exam_budgets, exam_study_dates
 from app.services.board import load_board
 from app.services.rounds import AddedRound, insert_rounds
+from eval.bank.boards import _rounds as _bank_rounds
+from eval.bank.clock import stable_id
+from eval.bank.tasklists import ListTask, ListTopic, TaskList
 from tests.api.factories import NOW, TEST_PROFILE, insert_exam, set_profile
 
 type Conn = psycopg.Connection[DictRow]
@@ -355,3 +358,135 @@ def test_a_moed_b_sitting_gets_no_rounds(
 
     assert _insert(transaction, user, analysis) == ()
     assert _plan_rows(db, exam) == []
+
+
+def test_the_service_makes_the_rounds_the_bank_measured(
+    db: psycopg.Connection,
+    user: CurrentUser,
+    transaction: Callable[[], AbstractContextManager[Conn]],
+) -> None:
+    """The same board through eval/bank/boards.py::_rounds and through insert_rounds gives
+    the same round tasks: kind, topic, minutes, gap, optional, prerequisite and order."""
+    exam_id = insert_exam(db, user.id, exam_date=LONG_EXAM)
+    weights = {"A": 5, "B": 3, "C": 1, "D": 2}
+    # (kind, topic, minutes) in list order; D has no task.
+    listed = [
+        ("review", None, 30),
+        ("learn", "A", 60),
+        ("learn", "A", 60),
+        ("practice", "A", 45),
+        ("learn", "B", 60),
+        ("practice", "C", 45),
+    ]
+    analysis = Analysis(db, user, exam_id)
+    for name, weight in weights.items():
+        analysis.topic(name, weight)
+    for kind, topic, minutes in listed:
+        analysis.task(kind, topic, minutes)
+    with transaction() as conn:
+        board = load_board(conn, user.id, NOW)
+    [exam] = [e for e in board.exams if e.id == exam_id]
+    budget = exam_budgets(board.profile, board.exams, NOW)[exam_id]
+    window = exam_study_dates(board.profile, board.exams, NOW)[exam_id]
+
+    # The bank's side: the same list, with the bank's ids.
+    board_id, index = "parity", 0
+    topic_ids = {key: stable_id(board_id, index, "topic", key) for key in weights}
+    exam_list = TaskList(
+        id="parity",
+        source="saved",
+        course_type="parity",
+        topics=tuple(ListTopic(key=key, weight=weight) for key, weight in weights.items()),
+        tasks=tuple(
+            ListTask(
+                key=f"K{i}",
+                kind=TaskKind(kind),
+                minutes=minutes,
+                focus=5,
+                depends_on=None,
+                topic=topic,
+            )
+            for i, (kind, topic, minutes) in enumerate(listed, start=1)
+        ),
+        exam_minutes=None,
+        budget=budget,
+    )
+    own = [
+        Task(
+            id=stable_id(board_id, index, "task", i),
+            exam_id=exam_id,
+            kind=TaskKind(kind),
+            estimated_minutes=minutes,
+            focus=5,
+            topic_id=None if topic is None else topic_ids[topic],
+            topic_weight=None if topic is None else weights[topic],
+        )
+        for i, (kind, topic, minutes) in enumerate(listed)
+    ]
+    bank = _bank_rounds(board_id, index, exam, exam_list, own, budget, window)
+    assert bank  # a board with rounds to compare
+
+    def bank_shape(task: Task) -> tuple[Any, ...]:
+        own_index = {t.id: f"task {i}" for i, t in enumerate(own)}
+        round_index = {t.id: f"round {i}" for i, t in enumerate(bank)}
+        assert task.topic_id is not None  # every round has its topic
+        topic = {value: key for key, value in topic_ids.items()}[task.topic_id]
+        prerequisite = (
+            None
+            if task.depends_on is None
+            else own_index.get(task.depends_on) or round_index[task.depends_on]
+        )
+        return (
+            task.kind.value,
+            topic,
+            task.estimated_minutes,
+            task.gap_days,
+            task.optional,
+            prerequisite,
+        )
+
+    _insert(transaction, user, analysis)
+    rows = _plan_rows(db, exam_id)
+
+    def service_shape(row: dict[str, Any]) -> tuple[Any, ...]:
+        own_index = {task_id: f"task {i}" for i, task_id in enumerate(analysis.tasks)}
+        round_index = {r["id"]: f"round {i}" for i, r in enumerate(rows)}
+        topic = {value: key for key, value in analysis.topics.items()}[row["topic_id"]]
+        depends_on = row["depends_on_task_id"]
+        prerequisite = (
+            None if depends_on is None else own_index.get(depends_on) or round_index[depends_on]
+        )
+        return (
+            row["kind"],
+            topic,
+            row["estimated_minutes"],
+            row["gap_days"],
+            row["optional"],
+            prerequisite,
+        )
+
+    assert [service_shape(row) for row in rows] == [bank_shape(task) for task in bank]
+
+
+def test_a_light_topic_gets_a_first_recall_and_no_second(
+    db: psycopg.Connection,
+    user: CurrentUser,
+    transaction: Callable[[], AbstractContextManager[Conn]],
+) -> None:
+    exam = insert_exam(db, user.id, exam_date=LONG_EXAM)
+    analysis = Analysis(db, user, exam)
+    analysis.topic("Light", 2)
+    analysis.topic("Heavy", 3)
+    analysis.task("learn", "Light")
+    analysis.task("learn", "Heavy")
+    window, _ = _window_and_budget(transaction, user, exam)
+    assert len(window) == 14
+
+    _insert(transaction, user, analysis)
+
+    recalls = [
+        (r["title"], r["gap_days"], r["optional"])
+        for r in _plan_rows(db, exam)
+        if r["kind"] == "recall"
+    ]
+    assert recalls == [("Heavy", 2, False), ("Light", 2, False), ("Heavy", 5, True)]
