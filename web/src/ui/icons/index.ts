@@ -12,8 +12,10 @@ import { BlossomIcon, SproutIcon, StoneIcon, StreakLeafIcon, TeaCupIcon, XpSpark
 import { EveningIcon, MorningIcon, NightIcon, NoonIcon } from './dayparts'
 import type { IconComponent } from './Icon'
 import {
+  FinalReviewIcon,
   LearningIcon,
   PracticeIcon,
+  RecallIcon,
   ReviewIcon,
   SimulationIcon,
   SimulationReviewIcon,
@@ -47,6 +49,8 @@ export const ARCHI_ICONS: Record<string, IconComponent> = {
   SimulationIcon,
   SimulationReviewIcon,
   TaskIcon,
+  RecallIcon,
+  FinalReviewIcon,
   FreeTimeIcon,
   NextSlotIcon,
   PickTimeIcon,

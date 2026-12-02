@@ -471,6 +471,7 @@ const c = examColor(block.exam_color_index)
 | `SproutIcon`, ‏`StoneIcon`, ‏`BlossomIcon` | התחלה, אבן דרך, הישג |
 | `MorningIcon`, ‏`NoonIcon`, ‏`EveningIcon`, ‏`NightIcon` | זמני הלימוד; `DAYPART_ICON[window]` |
 | `LearningIcon`, ‏`PracticeIcon`, ‏`ReviewIcon`, ‏`SimulationIcon`, ‏`SimulationReviewIcon`, ‏`TaskIcon` | סוג המשימה; `KIND_ICON[kind]`. ביומן (S32) האייקון הוא מה שמבדיל בין סוגי הבלוקים במבט אחד |
+| `RecallIcon`, ‏`FinalReviewIcon` | שני הסוגים שהתוכנית יוצרת (S47), גם הם ב-`KIND_ICON`: נורה לסבב שליפה (מה שנלמד נדלק שוב), ופסגה עם דגל לחזרה המסכמת (העלייה האחרונה לפני המבחן). צללית של אגס ושל משולש, כדי שלא יתבלבלו ב-16px עם החץ העגול של `ReviewIcon` ועם הספר של `LearningIcon` |
 | `FreeTimeIcon`, ‏`NextSlotIcon`, ‏`PickTimeIcon`, ‏`PracticeExamIcon` | "יש לי זמן עכשיו", המקום הפנוי הבא, בחירת שעה, מבחן תרגול |
 | `OfflineIcon`, ‏`WorkIcon`, ‏`ClassIcon` | לא מקוון; זמן תפוס של עבודה ושל שיעור |
 | `CheckMarkIcon` | סימון, במקום התו `✓` |

@@ -1,8 +1,10 @@
 import { EveningIcon, MorningIcon, NightIcon, NoonIcon } from './dayparts'
 import type { IconComponent } from './Icon'
 import {
+  FinalReviewIcon,
   LearningIcon,
   PracticeIcon,
+  RecallIcon,
   ReviewIcon,
   SimulationIcon,
   SimulationReviewIcon,
@@ -24,7 +26,7 @@ export const DAYPART_ICON: Record<'morning' | 'afternoon' | 'evening' | 'night',
 
 /** The icon of each kind of task. */
 export const KIND_ICON: Record<
-  'learn' | 'practice' | 'review' | 'simulation' | 'simulation_review' | 'custom',
+  'learn' | 'practice' | 'review' | 'simulation' | 'simulation_review' | 'custom' | 'recall' | 'final_review',
   IconComponent
 > = {
   learn: LearningIcon,
@@ -33,4 +35,6 @@ export const KIND_ICON: Record<
   simulation: SimulationIcon,
   simulation_review: SimulationReviewIcon,
   custom: TaskIcon,
+  recall: RecallIcon,
+  final_review: FinalReviewIcon,
 }

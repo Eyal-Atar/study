@@ -3,10 +3,21 @@
 
 import type { Block } from '../onboarding/types'
 
-export type TaskKind = 'learn' | 'practice' | 'review' | 'simulation' | 'simulation_review' | 'custom'
+// recall and final_review are the plan's own rounds (S47): the API returns them, and never takes them from the user.
+export type TaskKind =
+  | 'learn'
+  | 'practice'
+  | 'review'
+  | 'simulation'
+  | 'simulation_review'
+  | 'custom'
+  | 'recall'
+  | 'final_review'
 export type TaskStatus = 'todo' | 'done' | 'skipped'
 
-export const TASK_KINDS: readonly TaskKind[] = ['learn', 'practice', 'review', 'simulation', 'simulation_review', 'custom']
+// The kinds a user can give a task of their own: the API takes only these six (POST and PATCH), so the
+// form offers only them. A recall and a final review come from the plan alone.
+export const USER_TASK_KINDS: readonly TaskKind[] = ['learn', 'practice', 'review', 'simulation', 'simulation_review', 'custom']
 
 export interface Task {
   id: string

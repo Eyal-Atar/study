@@ -2,7 +2,16 @@
 // instants (ISO strings); `study_date` is the day in the profile's timezone, decided by the server.
 import type { BusyItem } from '../availability/types'
 
-export type TaskKind = 'learn' | 'practice' | 'review' | 'simulation' | 'simulation_review' | 'custom'
+// recall and final_review are the plan's own rounds (S47): the API returns them, and never takes them from the user.
+export type TaskKind =
+  | 'learn'
+  | 'practice'
+  | 'review'
+  | 'simulation'
+  | 'simulation_review'
+  | 'custom'
+  | 'recall'
+  | 'final_review'
 
 export type BlockStatus = 'planned' | 'done' | 'missed' | 'skipped'
 

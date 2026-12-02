@@ -20,7 +20,16 @@ import {
 // The analysis and materials sections of the exam screen (S15 Task 7): the reads they need, the
 // reanalysis and the apply of its draft, and the job remembered across a reload.
 
-export type TaskKind = 'learn' | 'practice' | 'review' | 'simulation' | 'simulation_review' | 'custom'
+// recall and final_review are the plan's own rounds (S47): the API returns them, and never takes them from the user.
+export type TaskKind =
+  | 'learn'
+  | 'practice'
+  | 'review'
+  | 'simulation'
+  | 'simulation_review'
+  | 'custom'
+  | 'recall'
+  | 'final_review'
 
 // GET /exams/{id}/tasks (TaskListItem). The exam screen's task list (Task 6) reads the same query.
 export interface ExamTaskItem {

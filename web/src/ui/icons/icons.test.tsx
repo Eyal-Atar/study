@@ -12,7 +12,7 @@ function svgOf(container: HTMLElement): SVGSVGElement {
 
 describe('the Archi icon set', () => {
   it('lists every custom icon under its own name', () => {
-    expect(ICONS.length).toBeGreaterThanOrEqual(24)
+    expect(ICONS.length).toBeGreaterThanOrEqual(26)
     for (const [name] of ICONS) expect(name).toMatch(/^[A-Z][A-Za-z]+Icon$/)
   })
 
@@ -75,9 +75,9 @@ describe('the Archi icon set', () => {
     })
   })
 
-  it('has an icon for each of the six task kinds', () => {
+  it('has an icon for each of the eight task kinds', () => {
     expect(Object.keys(KIND_ICON).sort()).toEqual(
-      ['custom', 'learn', 'practice', 'review', 'simulation', 'simulation_review'],
+      ['custom', 'final_review', 'learn', 'practice', 'recall', 'review', 'simulation', 'simulation_review'],
     )
     for (const Icon of Object.values(KIND_ICON)) expect(Object.values(ARCHI_ICONS)).toContain(Icon)
   })
@@ -85,6 +85,16 @@ describe('the Archi icon set', () => {
   it('tells learning, practice, review and a simulation apart', () => {
     const four = [KIND_ICON.learn, KIND_ICON.practice, KIND_ICON.review, KIND_ICON.simulation]
     expect(new Set(four).size).toBe(4)
+  })
+
+  // S47: a recall and a final review are not a review, and each kind has a drawing of its own.
+  it('gives a recall and a final review their own icons, and no two kinds share one', () => {
+    expect(KIND_ICON.recall).toBe(ARCHI_ICONS.RecallIcon)
+    expect(KIND_ICON.final_review).toBe(ARCHI_ICONS.FinalReviewIcon)
+    expect(new Set(Object.values(KIND_ICON)).size).toBe(8)
+    const markup = (Icon: (typeof KIND_ICON)['learn']) => render(<Icon />).container.innerHTML
+    const drawings = Object.values(KIND_ICON).map(markup)
+    expect(new Set(drawings).size).toBe(8)
   })
 
   it('has an icon for each of the four parts of the day', () => {

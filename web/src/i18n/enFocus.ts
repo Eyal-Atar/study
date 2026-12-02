@@ -40,6 +40,9 @@ export const enFocus = {
     simulation: 'Just open the exam and read the first question with me.',
     simulation_review: 'Just open your answers and look at the first one with me.',
     custom: 'Just take the first small step with me.',
+    // S47. A recall is from memory, so nothing is opened.
+    recall: 'Just write down one thing you remember with me.',
+    final_review: 'Just open your notes and read the first page with me.',
   } satisfies Record<TaskKind, string>,
   // Not a question, and nothing that asks for an answer: the flow goes on.
   fiveDone: (until: string) => `That’s five minutes. I’ll keep going with you until ${until}.`,

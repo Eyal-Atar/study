@@ -29,6 +29,9 @@ import { inSentence } from './locale'
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${String(n)} ${many}`)
 
+// The rounds of a recall (en.board.why.recall_round): the planner has four.
+const RECALL_ORDINALS: readonly string[] = ['first', 'second', 'third', 'fourth']
+
 // A count of days: "1 day", "5 days". Shared by the progress board and the progress chip.
 const dayCount = (n: number) => plural(n, 'day', 'days')
 
@@ -174,6 +177,8 @@ export const en = {
     dependency_too_late: 'The task it depends on ends too late.',
     longer_than_daily_minutes: 'It’s longer than your daily study time.',
     dependent_too_early: 'A task that depends on it is already scheduled earlier.',
+    // S47: an extra task that did not fit. Not a shortage, and the sentence says so.
+    optional_no_time: 'I didn’t find room for it, and that’s fine, because it’s extra.',
     // S18: the morning review and moving a block within its day
     no_time_today: 'There’s no free spot today that fits the whole task.',
     slot_taken: 'Another block already has that time.',
@@ -351,6 +356,40 @@ export const en = {
       simulation: 'Simulation',
       simulation_review: 'Simulation review',
       custom: 'Task',
+      // S47: the plan's own rounds.
+      recall: 'Recall',
+      final_review: 'Final review',
+    },
+    // S47: a task that adds to the plan and is the first to go when time is short. Text after the kind in
+    // the details line ("Algorithms, Recall, Extra"), never a Badge: it is not a state (design language 5.5).
+    extra: 'Extra',
+    withExtra: (kind: string) => `${kind}, Extra`,
+    // Under the block's card in its sheet, when the task is extra.
+    extraHint: 'Extra tasks add to your plan, and I let them go first when time gets short.',
+    // S47: why the block is on its day, in its sheet: a small heading and one sentence, by the code of
+    // the planner (WhyCode). No sentence names the task or its topic: the title is right above it.
+    why: {
+      title: 'Why this day',
+      phase_learn: 'I put the material itself early, so there’s time to practise it before the exam.',
+      phase_practice: 'I put practice after the learning, while there’s still time to work on what it turns up.',
+      phase_final: 'I keep final reviews close to the exam, so the material is fresh when you sit it.',
+      // days: since the round before it (since the learning, for the first), or null when that is not known.
+      recall_round: (round: number, days: number | null) => {
+        const ordinal = RECALL_ORDINALS[round - 1]
+        if (ordinal === undefined) return 'This is a recall of something you’ve already learned.'
+        const before = round === 1 ? 'the learning' : `the ${RECALL_ORDINALS[round - 2] ?? 'last'}`
+        if (days === null) return `This is your ${ordinal} recall.`
+        if (days <= 0) return `This is your ${ordinal} recall, on the same day as ${before}.`
+        return `This is your ${ordinal} recall, ${plural(days, 'day', 'days')} after ${before}.`
+      },
+      simulation_spread: 'I give each simulation a day of its own, with time after it to go over the result.',
+      after_simulation: 'I put this soon after its simulation, while your answers are still fresh.',
+      catch_up: 'A block for this went by, so I found it a new spot.',
+      // layer: 3 is an extra recall; 2 (and 4, kept for a later scope) is any other extra task.
+      optional_layer: (layer: number) =>
+        layer === 3
+          ? 'This recall is extra, and I had room for it here.'
+          : 'This task is extra, and I had room for it here.',
     },
     states: {
       in_progress: 'Now',
@@ -409,6 +448,8 @@ export const en = {
       reason: (reason: string) => `: ${reason}`,
       raise: (duration: string) => `Raise to ${duration} a day`,
       raised: (duration: string) => `Your daily study time is now ${duration}. You can ask me to replan your calendar.`,
+      // S47: a quiet line under the list, for the extra tasks that did not fit either (they are not in the list).
+      extraLeft: (count: number) => `${plural(count, 'extra task', 'extra tasks')} didn’t fit either, and that’s fine.`,
     },
   },
   // S14
@@ -556,6 +597,9 @@ export const en = {
         simulation: 'Simulation',
         simulation_review: 'Simulation review',
         custom: 'Task',
+        // S47: the plan's own rounds. Not in the form: the API takes only the six kinds above from the user.
+        recall: 'Recall',
+        final_review: 'Final review',
       },
       // The badge of a skipped task. A done task is the filled check and the struck-through title.
       skipped: 'Skipped',

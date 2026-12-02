@@ -13,7 +13,9 @@ const PDI = String.fromCodePoint(0x2069)
 const TITLE = 'פרק 3: גרפים'
 const EXAM = 'אלגוריתמים'
 
-const KINDS: TaskKind[] = ['learn', 'practice', 'review', 'simulation', 'simulation_review', 'custom']
+const KINDS: TaskKind[] = [
+  'learn', 'practice', 'review', 'simulation', 'simulation_review', 'custom', 'recall', 'final_review',
+]
 
 // Everything Archi says on the screen: a sentence, so it ends with a full stop.
 const SENTENCES: [string, string][] = [
@@ -88,10 +90,14 @@ describe('enFocus: user content', () => {
 })
 
 describe('enFocus: Archi’s voice', () => {
-  it('has a tiny first step for each of the six kinds of task', () => {
+  it('has a tiny first step for each of the eight kinds of task', () => {
     expect(Object.keys(enFocus.fiveTask).sort()).toEqual([...KINDS].sort())
     expect(enFocus.fiveTask.learn).toBe('Just open the file and read page 1 with me.')
     expect(enFocus.fiveTask.review).toBe(enFocus.fiveTask.learn)
+    // S47: a recall is from memory, so its first step opens nothing.
+    expect(enFocus.fiveTask.recall).not.toMatch(/open/)
+    expect(enFocus.fiveTask.recall).toMatch(/^Just .* with me\.$/)
+    expect(enFocus.fiveTask.final_review).toMatch(/^Just .* with me\.$/)
   })
 
   it('has three quiet sentences while the timer runs', () => {

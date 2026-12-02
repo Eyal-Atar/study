@@ -3,7 +3,7 @@ import { createIcon, PAPER, PAPER_ONLY, SOLID } from './Icon'
 /*
   The kinds of a task. Each has its own silhouette, so a day's load reads at a glance: a wide open
   book (learning), a slanted pencil (practice), a round returning arrow (review), a tall sheet with
-  a clock (a simulation).
+  a clock (a simulation), a light bulb (a recall) and a peak with a flag (a final review).
 */
 
 /** Learning: an open book. */
@@ -70,5 +70,29 @@ export const TaskIcon = createIcon(
     <rect x="3.5" y="3.5" width="17" height="17" rx="4.5" {...PAPER} />
     <circle cx="8.5" cy="12" r="0.9" {...SOLID} />
     <path d="M12 12h4" />
+  </>,
+)
+
+/** A recall: what was learned lights up again, a bulb. Pear-shaped, so it is no round arrow at 16px. */
+export const RecallIcon = createIcon(
+  'RecallIcon',
+  <>
+    <path
+      d="M9 17.5v-.75c0-1.1-.6-2-1.6-2.9a6.5 6.5 0 1 1 9.2 0c-1 .9-1.6 1.8-1.6 2.9v.75Z"
+      {...PAPER}
+    />
+    <path d="M12 17.5V13" />
+    <path d="M10 20.75h4" />
+  </>,
+)
+
+/** A final review: the last climb before the exam, a peak with a flag on it. */
+export const FinalReviewIcon = createIcon(
+  'FinalReviewIcon',
+  <>
+    <path d="M12 8.5 2.75 20.5h18.5Z" {...PAPER} />
+    <path d="M12 8.5V2.75" />
+    <path d="M12 3 16.25 4.6 12 6.2" />
+    <path d="m8.9 12.5 1.6 1.25L12 12.5l1.5 1.25 1.6-1.25" />
   </>,
 )

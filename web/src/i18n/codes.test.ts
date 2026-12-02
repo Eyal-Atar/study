@@ -18,6 +18,8 @@ const CODES = [
   'no_free_time', 'too_many_commitments', 'too_short', 'range_too_long', 'already_applied', 'job_not_ready',
   'timetable_unreadable', 'timetable_invalid', 'too_many_pages',
   'no_split_offer', 'rate_limited',
+  // S47: an extra task that did not fit.
+  'optional_no_time',
 ]
 
 describe('codeText', () => {

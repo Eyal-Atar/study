@@ -5,11 +5,11 @@ import { Button } from '../ui/Button'
 import { Select } from '../ui/Select'
 import { TextField } from '../ui/TextField'
 import { emptyErrors, validateTask, type TaskDraft, type TaskDraftErrors, type TaskValues } from './taskDraft'
-import { TASK_KINDS, type Topic } from './types'
+import { USER_TASK_KINDS, type Topic } from './types'
 
 const t = en.exam.tasks
 
-const KIND_OPTIONS = TASK_KINDS.map((kind) => ({ value: kind, label: t.kinds[kind] }))
+const KIND_OPTIONS = USER_TASK_KINDS.map((kind) => ({ value: kind, label: t.kinds[kind] }))
 
 // The fields of a task, for the in-place edit (with focus) and for "add task" (without).
 // Nothing is sent until "Save" or Enter; the caller decides what to send. The form always opens

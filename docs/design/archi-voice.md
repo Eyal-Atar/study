@@ -72,6 +72,9 @@ Archi הוא מלווה לימודים רגוע: דמות אחת, שמדברת �
 | Review | סוג משימה: חזרה | Revision, Repeat |
 | Simulation | סוג משימה: סימולציה של מבחן מלא | Mock exam, Test |
 | Simulation review | בדיקה של סימולציה | |
+| Recall | סוג משימה: סבב שליפה קצר מהזיכרון, במרווחים שגדלים (S47). רק התוכנית יוצרת אותו | Quiz, Flashcards, Retrieval |
+| Final review | סוג משימה: חזרה מסכמת על נושא, קרוב למבחן (S47). רק התוכנית יוצרת אותה | Revision, Summary, Last review |
+| Extra | משימת רשות: מוסיפה לתוכנית, ויורדת ראשונה כשהזמן קצר (S47). טקסט בשורת המשנה אחרי הסוג ("Recall, Extra"), לא תג. בתוך משפט: "it’s extra" | Optional, Bonus |
 | Streak | רצף ימי לימוד | Chain, Run |
 | XP | נקודות | Points, Score |
 | Level | רמה | Rank, Stage |
