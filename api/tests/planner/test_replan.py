@@ -510,3 +510,58 @@ def test_the_board_with_a_result_never_reuses_an_id() -> None:
     assert len({block.id for block in board}) == 2
     assert board[0] == skipped
     assert board == plan_module._board_with([skipped], result)
+
+
+# S47 Task 20: replan works out the shortfalls once, for the result it returns. They are
+# those of the plan() that gave that result, on the same input, in each of its three ways.
+
+
+def test_the_stable_result_has_the_shortfalls_of_its_plan() -> None:
+    board = MissedBoard(150, 30)
+    result = board.replan()
+    stable = board.plan(keep_valid=True)
+    assert result.blocks == stable.blocks
+    assert result.shortfalls == stable.shortfalls
+    assert result.shortfalls != ()
+
+
+def test_a_released_result_has_the_shortfalls_of_its_plan() -> None:
+    board = MissedBoard(90, 120)
+    long = make_task(board.exam, 200, TaskKind.CUSTOM)  # never fits next to a's day
+    tasks = [*board.tasks, long]
+    exams = [board.exam]
+    stable = plan(board.profile, exams, tasks, board.blocks, board.now, keep_valid=True)
+    assert core_minutes(stable, tasks) == 290
+    result = replan(board.profile, exams, tasks, board.blocks, board.now)
+    assert result.removed == (board.extra_block.id,)
+    assert core_minutes(result, tasks) == 200
+    released = plan(
+        board.profile,
+        exams,
+        tasks,
+        plan_module._board_with(board.blocks, stable),
+        board.now,
+        keep_valid=True,
+        keep_optional=False,
+    )
+    assert result.unscheduled == released.unscheduled
+    assert result.shortfalls == released.shortfalls
+    assert result.shortfalls != ()
+
+
+def test_a_fresh_result_has_the_shortfalls_of_its_plan() -> None:
+    profile = make_profile()
+    e1 = make_exam(nov(5))
+    a = make_task(e1, 240)
+    existing = board(profile, [e1], [a])
+    assert [block.interval for block in existing] == [span(7, 11, 1)]
+    e2 = make_exam(nov(3))  # one study day, November 1
+    b1 = make_task(e2, 240)
+    b2 = make_task(e2, 200, TaskKind.CUSTOM)  # never fits next to b1
+    exams, tasks = [e1, e2], [a, b1, b2]
+    stable = plan(profile, exams, tasks, existing, NOW, keep_valid=True)
+    fresh = plan(profile, exams, tasks, existing, NOW)
+    assert (core_minutes(stable, tasks), core_minutes(fresh, tasks)) == (440, 200)
+    result = replan(profile, exams, tasks, existing, NOW)
+    assert result == fresh
+    assert result.shortfalls != ()
