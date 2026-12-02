@@ -40,6 +40,7 @@ from app.domain.materials import (  # noqa: E402
     image_as_pages,
     sniff_mime,
 )
+from app.domain.rounds import analysis_budget  # noqa: E402
 from app.jobs.pdf_text import extract_pdf  # noqa: E402
 from app.services.analysis import (  # noqa: E402
     KIND_ORDER,
@@ -212,8 +213,8 @@ def prepare(case: dict[str, Any], settings: Settings) -> Prepared:
     scans, scan_warnings = load_scans(materials, lambda m: files[m.key], settings)
     limited, text_warnings = limit_text(materials, settings.max_analysis_text_chars)
     exam = case["exam"]
-    # The same cap and floor as analyze_exam.
-    budget = min(int(case["budget_minutes"]), settings.max_analysis_minutes)
+    # The same share, cap and floor as analyze_exam: the analysis gets 80% of the budget.
+    budget = min(analysis_budget(int(case["budget_minutes"])), settings.max_analysis_minutes)
     budget = max(budget, minimum_budget({m.key: m.kind for m in materials}))
     request = build_request(
         ExamInfo(

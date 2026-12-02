@@ -3,6 +3,9 @@
 One transaction under the user lock: a `moed_b_opened` version (the board before, and the
 exam's fields before in exam_before, so undo brings both back), the exam moved to sitting 2
 with the new date, the new tasks, and a replan of the whole board into the same version.
+
+The general review tasks are final reviews (MOED_B_GENERAL_KIND, decision 3 of S47; the
+case bank uses the same value). Moed B gets no study rounds (services/rounds.py).
 """
 
 import datetime as dt
@@ -39,6 +42,10 @@ from app.services.profiles import Conn
 from app.services.topics import current_topic_rows
 
 type Row = Mapping[str, Any]
+
+# The kind of Moed B's general review tasks (S47 decision 3): the switch, shared in value
+# with the case bank (eval/bank/tasklists.py).
+MOED_B_GENERAL_KIND: Final = TaskKind.FINAL_REVIEW
 
 _EXAM_COLUMNS: Final = (
     "id, name, exam_date, difficulty, color_index, sitting, closure, closed_at, "
@@ -177,6 +184,7 @@ def open_moed_b(
         notes,
         budget,
         max_simulation_minutes=board.profile.daily_study_minutes,
+        general_kind=MOED_B_GENERAL_KIND,
     )
 
     version_id = create_version(

@@ -181,8 +181,9 @@ def test_opening_moed_b_builds_the_focused_plan_and_schedules_it(
         ("Mock review", "simulation_review", 45, 8),
         ("Trees", "review", 45, 8),
         ("Trees", "practice", 60, 8),
-        ("Graphs", "review", 75, 5),
-        ("Heaps", "review", 90, 5),
+        # The general review is a final review (S47 decision 3); the weak topic's stays.
+        ("Graphs", "final_review", 75, 5),
+        ("Heaps", "final_review", 90, 5),
     ]
     assert [t["position"] for t in new] == [1, 2, 3, 4, 5, 6]
     assert {(t["source"], t["status"]) for t in new} == {("ai", "todo")}
@@ -495,7 +496,8 @@ def test_moed_b_uses_only_the_current_topic_generation(
     assert status == 200, body
     titles = rows(
         db,
-        "SELECT title FROM app.tasks WHERE exam_id = %s AND sitting = 2 AND kind = 'review' "
+        "SELECT title FROM app.tasks WHERE exam_id = %s AND sitting = 2 "
+        "AND kind = 'final_review' "
         "AND source = 'ai' AND deleted_at IS NULL ORDER BY position",
         exam,
     )
@@ -519,3 +521,29 @@ def test_weak_topics_are_capped_at_50_selected_first_then_notes(
     assert status == 200, body
     assert len(body["weak_topics"]) == 50
     assert str(ids[50]) not in [t["id"] for t in body["weak_topics"]]
+
+
+def test_moed_b_has_final_reviews_and_no_study_rounds(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    """S47 Task 13: the general review is a final review (decision 3); the weak topic's
+    review stays a review, and the code adds no study rounds to a Moed B sitting."""
+    exam = waiting_exam(db, user.id)
+    graphs = insert_topic(db, user.id, exam, "Graphs", 1, weight=5)
+    trees = insert_topic(db, user.id, exam, "Trees", 2)
+    learn = insert_task(db, user.id, exam, title="Learn graphs", minutes=90, status="done")
+    place(db, learn, position=1, topic=graphs)
+
+    status, body = open_moed_b(api, user, exam, hard_topic_ids=[str(trees)])
+
+    assert status == 200, body
+    new = rows(
+        db,
+        "SELECT title, kind, source FROM app.tasks WHERE exam_id = %s AND sitting = 2 "
+        "ORDER BY position",
+        exam,
+    )
+    reviews = [(t["title"], t["kind"]) for t in new if t["title"] in ("Graphs", "Trees")]
+    assert ("Trees", "review") in reviews
+    assert ("Graphs", "final_review") in reviews
+    assert {t["source"] for t in new} == {"ai"}
