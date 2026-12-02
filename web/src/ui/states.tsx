@@ -75,10 +75,10 @@ export function LoadingState({ shape = 'list', rows = 3, label = en.common.loadi
   )
 }
 
-// The same tile as a ListRow: 64px, canvas, 12px corners, 6px apart.
+// The same row as a ListRow: 52px, a line between rows.
 function SkeletonRow() {
   return (
-    <div data-skeleton-row="" className="mt-1.5 flex min-h-16 items-center gap-3 rounded-[12px] bg-canvas px-2.5 py-2 first:mt-0">
+    <div data-skeleton-row="" className="flex min-h-13 items-center gap-3 py-[11px] border-t border-line first:border-t-0">
       <Skeleton className="h-4 w-10 shrink-0" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <Skeleton className="h-4 w-1/2" />

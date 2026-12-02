@@ -38,7 +38,7 @@ function Group({
   const list =
     tasks.length === 0 ? null : (
       // The line above the first row closes the head of the tile, like the line under each row.
-      <List aria-label={topic === null ? tp.noTopic : topic.name} className="border-t border-line pt-2">
+      <List aria-label={topic === null ? tp.noTopic : topic.name} className="border-t border-line">
         {tasks.map(render)}
       </List>
     )

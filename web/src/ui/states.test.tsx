@@ -31,9 +31,9 @@ describe('LoadingState', () => {
     const rows = skeletonRows(status)
     expect(rows).toHaveLength(3)
     for (const row of rows) {
-      // The same tile as a ListRow.
-      expect(row).toHaveClass('min-h-16', 'rounded-[12px]', 'bg-canvas', 'mt-1.5', 'first:mt-0')
-      expect(row).not.toHaveClass('border-b')
+      // The same row as a ListRow.
+      expect(row).toHaveClass('min-h-13', 'py-[11px]', 'border-t', 'border-line', 'first:border-t-0')
+      expect(row).not.toHaveClass('bg-canvas')
     }
     // Everything drawn is hidden from screen readers; only the label is read.
     const blocks = status.querySelectorAll('.animate-pulse')

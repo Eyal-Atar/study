@@ -168,7 +168,7 @@ describe('List', () => {
     expect(end).not.toHaveClass('-my-2.5')
   })
 
-  it('is a named list of rows with a title and a subtitle, each a soft canvas tile like the task of the prototype', () => {
+  it('is a named list of rows with a title and a subtitle, each a flat row with a line between rows', () => {
     render(
       <List aria-label="Later today">
         <ListRow leading="10:00" title="Practice תוחלת" subtitle="Probability, practice. 1 h" />
@@ -184,9 +184,9 @@ describe('List', () => {
     expect(within(first).getByText('Probability, practice. 1 h')).toHaveClass('text-small', 'text-ink-muted')
     expect(within(first).getByText('10:00')).toHaveClass('tabular-nums', 'shrink-0')
     for (const row of rows) {
-      // 6px apart (the first has no margin), no line between them, no card and no shadow.
-      expect(row).toHaveClass('min-h-16', 'rounded-[12px]', 'bg-canvas', 'mt-1.5', 'first:mt-0')
-      expect(row.className).not.toMatch(/border-b|rounded-card|bg-surface(\s|$)|shadow/)
+      // A line between rows, no tile.
+      expect(row).toHaveClass('min-h-13', 'py-[11px]', 'border-t', 'border-line', 'first:border-t-0')
+      expect(row.className).not.toMatch(/bg-canvas|rounded-\[12px\]|mt-1\.5/)
     }
     // No link without `to`.
     expect(screen.queryByRole('link')).not.toBeInTheDocument()

@@ -1,7 +1,7 @@
 import { Check, CircleAlert, FileText } from '../ui/icons'
 import type { ReactNode } from 'react'
 import { en } from '../i18n/en'
-import { ListRow, ROW_TILE } from '../ui/List'
+import { ListRow, ROW_FLAT } from '../ui/List'
 import { Note } from '../ui/Note'
 import { cx, ICON_STROKE } from '../ui/styles'
 import { UserText } from '../ui/UserText'
@@ -73,7 +73,7 @@ export function MaterialItem({ filename, kind, status, tone, warnings = [], acti
     // has a fixed 7rem and the select 11rem (the select stretches to it), so the columns line up
     // from row to row instead of following the width of each value. A note is under the row, as wide as it.
     return (
-      <li className={cx(ROW_TILE, 'flex flex-col gap-1')}>
+      <li className={cx(ROW_FLAT, 'flex flex-col gap-1')}>
         <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-3">
           <div data-part="name-row" className="flex min-h-touch items-center gap-3 md:contents">
             <span className="shrink-0">{icon}</span>

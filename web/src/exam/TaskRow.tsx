@@ -96,7 +96,7 @@ export function TaskRow({
   if (editing) {
     return (
       // The same line under it as a row, so the list keeps its rhythm while one row is a form.
-      <li className="border-b border-line py-2">
+      <li className="border-t border-line py-2 first:border-t-0">
         <div className="rounded-control bg-surface-muted p-card">
           <TaskForm
             label={t.formLabel(task.title)}

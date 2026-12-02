@@ -49,22 +49,22 @@ export interface ListRowProps {
 // covers the <li>, and the focus ring is drawn on it, so it goes around the row and not the words.
 const STRETCHED = 'outline-none after:absolute after:inset-0 after:rounded-[12px] focus-visible:after:ring-2 focus-visible:after:ring-brand'
 
-// The .task of the prototype: a soft tile in the canvas colour with 12px corners, 6px from the next
-// one, and no line between them. The radius is the prototype's own, between a control (10px) and a
-// card (16px), so it is written here as it is. It reads as a tile on a white surface (a card, a
-// panel); on the canvas of the page it is the spacing that separates the rows.
-// ROW_TILE is the tile alone, for a row that lays out its own lines (a file on the exam screen, S58).
-export const ROW_TILE = 'rounded-[12px] bg-canvas px-2.5 py-2 mt-1.5 first:mt-0'
-const ROW = cx('flex min-h-16 items-center gap-3', ROW_TILE)
+// The .r of the prototype inside its .rows: a flat row on the surface it stands on, 52px at least,
+// with a hairline between one row and the next (none above the first). The tile (.task) is the
+// side bar's alone (calendar/TodayTasks.tsx).
+// ROW_FLAT is the padding and the line alone, for a row that lays out its own lines (a file on the
+// exam screen, S58).
+export const ROW_FLAT = 'py-[11px] border-t border-line first:border-t-0'
+const ROW = cx('flex min-h-13 items-center gap-3', ROW_FLAT)
 
-// A row of at least 64px. With `to` (a link) or `onPress` (a button), the title is that link or
+// A row of at least 52px. With `to` (a link) or `onPress` (a button), the title is that link or
 // button, stretched over the whole row, so the row has one control with a short name instead of
 // one that wraps everything, and a control in `trailing` sits above it and is pressed separately.
 export function ListRow({ leading, title, subtitle, trailing, badge, to, onPress, done = false, detailsWide = false }: ListRowProps) {
   const titleClass = cx('text-body break-words', done ? 'font-normal text-ink-muted line-through' : 'font-semibold text-ink')
   const isPressable = to !== undefined || onPress !== undefined
   // max-w-[50%] with min-w-0: a long badge is cut here instead of squeezing the title out.
-  // On the title's line (detailsWide) -my-2.5 lets the 44px targets reach 10px into the row's own space
+  // On the title's line (detailsWide) -my-2.5 lets the 44px targets reach 10px into the row's 11px of padding
   // above and below, so a one-line title (24px) is not made as tall as they are and the row keeps its height.
   // There the limit is the line itself (max-w-full) and the controls may wrap: with large text on a phone
   // the title's line wraps, the controls drop under the title at the end side, and where even
