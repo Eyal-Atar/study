@@ -1,3 +1,5 @@
+import re
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -45,6 +47,63 @@ class FakeAnalysisClient:
         if keepalive is not None:
             keepalive()
         item = self._replies[len(self.calls) - 1]
+        if isinstance(item, AiError):
+            raise item
+        return item
+
+
+_EXAM_NAME = re.compile(r"^name: (.*)$", re.MULTILINE)
+
+
+class KeyedFakeClient:
+    """A fake client for exams analyzed side by side: the replies are kept per exam.
+
+    The exam is found by the line `name: <exam name>` that build_request writes in the
+    first text block (through _attr, so tests use plain ASCII names). Thread-safe. With a
+    barrier, every call waits on it before answering, which proves the calls ran together.
+    """
+
+    def __init__(
+        self,
+        replies_by_exam: Mapping[str, Sequence[AnalysisReply | AiError]],
+        *,
+        barrier: threading.Barrier | None = None,
+    ) -> None:
+        self._replies = {name: list(replies) for name, replies in replies_by_exam.items()}
+        self._used = dict.fromkeys(self._replies, 0)
+        self._barrier = barrier
+        self._lock = threading.Lock()
+        self.calls: list[dict[str, Any]] = []
+
+    def complete(
+        self,
+        *,
+        system: str,
+        messages: Sequence[Mapping[str, Any]],
+        schema: Mapping[str, Any],
+        keepalive: Callable[[], None] | None = None,
+    ) -> AnalysisReply:
+        found = _EXAM_NAME.search(messages[0]["content"][0]["text"])
+        if found is None:
+            raise AssertionError("KeyedFakeClient found no 'name:' line in the request")
+        exam = found.group(1)
+        with self._lock:
+            self.calls.append(
+                {"exam": exam, "system": system, "messages": list(messages), "schema": schema}
+            )
+            if exam not in self._replies:
+                raise AssertionError(f"KeyedFakeClient has no replies for exam {exam!r}")
+            used = self._used[exam]
+            if used >= len(self._replies[exam]):
+                raise AssertionError(
+                    f"KeyedFakeClient was called more often than it has replies for {exam!r}"
+                )
+            self._used[exam] = used + 1
+            item = self._replies[exam][used]
+        if self._barrier is not None:
+            self._barrier.wait()
+        if keepalive is not None:
+            keepalive()
         if isinstance(item, AiError):
             raise item
         return item
