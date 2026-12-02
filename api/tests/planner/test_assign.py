@@ -611,22 +611,39 @@ def _days_of(result: DayAssignment, task: Task) -> list[date]:
 
 
 def test_a_dependent_waits_for_the_latest_part_of_its_prerequisite() -> None:
-    """A multi-day task that its after day holds back, and that the first pass leaves
-    unfinished. The optional pass meets the earlier days again: the dependent may not
-    go before the latest day that holds a part of the task."""
-    exam = make_exam(nov(6))  # study days November 1-4
-    long = make_task(exam, 150, TaskKind.CUSTOM)  # 60 a day on November 3-4 leaves 30
-    extra = make_task(exam, 30, depends_on=long.id, optional=True)
+    """A multi-day task that the first pass leaves unfinished, and that a later pass
+    finishes on an earlier day: the dependent may not go before the latest day that
+    holds a part of the task.
+
+    Study days November 1-5, 120 a day, and November 5 keeps 20 (100 are taken). The
+    paced pass places learn on November 1, and long (practice, after learn, so from
+    November 2) in bites of 60 on November 2-4; November 5 takes no part of the 60 left.
+    The rescue pass meets November 1 again and places the last 60 there. extra waits a
+    day after long: on November 5, not on November 2, where the day of long's last part
+    (November 1) would put it."""
+    exam = make_exam(nov(7))  # study days November 1-5
+    learn = make_task(exam, 60)
+    long = make_task(exam, 240, TaskKind.PRACTICE, depends_on=learn.id, bite_minutes=60)
+    extra = make_task(exam, 15, depends_on=long.id, optional=True, gap_days=1)
     result = assign_days(
-        make_profile(daily_study_minutes=60), [exam], [long, extra], NOW, after={long.id: nov(2)}
+        make_profile(daily_study_minutes=120),
+        [exam],
+        [learn, long, extra],
+        NOW,
+        used={nov(5): 100},
+        spread=True,
     )
     long_days, extra_days = _days_of(result, long), _days_of(result, extra)
-    assert not extra_days or not long_days or max(long_days) < min(extra_days)
-    assert by_day(result) == {}
-    assert result.unscheduled == (
-        unscheduled(long, UnscheduledReason.NOT_ENOUGH_TIME),
-        unscheduled(extra, UnscheduledReason.DEPENDENCY_NOT_SCHEDULED, blocked_by=long),
-    )
+    assert long_days and extra_days
+    assert max(long_days) < min(extra_days)
+    assert by_day(result) == {
+        nov(1): [(learn.id, 60), (long.id, 60)],
+        nov(2): [(long.id, 60)],
+        nov(3): [(long.id, 60)],
+        nov(4): [(long.id, 60)],
+        nov(5): [(extra.id, 15)],
+    }
+    assert result.unscheduled == ()
 
 
 def test_a_part_on_an_earlier_day_does_not_move_the_finished_day_back() -> None:
