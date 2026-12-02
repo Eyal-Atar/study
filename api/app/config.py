@@ -101,6 +101,10 @@ class Settings(BaseSettings):
     push_timeout_seconds: float = Field(default=10.0, gt=0)
     # How late a reminder may still go out, after the worker was down.
     push_grace_minutes: int = Field(default=10, gt=0)
+    # The uptime check's heartbeat URL. The URL is itself the secret: whoever holds it can
+    # pretend the worker is alive.
+    worker_heartbeat_url: SecretStr | None = None
+    worker_heartbeat_seconds: float = Field(default=60, gt=0)
 
     @field_validator(
         "database_url",
@@ -116,6 +120,7 @@ class Settings(BaseSettings):
         "vapid_private_key",
         "vapid_public_key",
         "vapid_subject",
+        "worker_heartbeat_url",
         mode="before",
     )
     @classmethod

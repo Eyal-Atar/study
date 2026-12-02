@@ -13,9 +13,12 @@ import signal
 import threading
 from types import FrameType
 
+import httpx2
+
 from app.config import Settings
 from app.jobs.ingest import HANDLERS, ON_CRASHED
 from app.jobs.notifications import NotificationTicker
+from app.jobs.ops import start_heartbeat
 from app.jobs.storage import SupabaseStorage
 from app.jobs.webpush import WebPushSender
 from app.jobs.worker import Worker
@@ -73,11 +76,16 @@ def main() -> None:
         ticker_thread.start()
     else:
         logger.warning("push not configured; reminders are off")
+    heartbeat_client = httpx2.Client()
+    heartbeat_thread = start_heartbeat(settings, worker, ticker_thread, stop, heartbeat_client)
     try:
         worker.run_forever(stop=stop)
     finally:
-        # run_forever may also end by an exception; the ticker must stop either way.
+        # run_forever may also end by an exception; the threads must stop either way.
         stop.set()
+        if heartbeat_thread is not None:
+            heartbeat_thread.join()
+        heartbeat_client.close()
         if ticker_thread is not None:
             ticker_thread.join()
         if sender is not None:

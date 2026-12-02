@@ -33,6 +33,7 @@ not set it), and its final failure is logged at ERROR ("delete_account failed fo
 import logging
 import re
 import threading
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
@@ -365,6 +366,8 @@ class Worker:
             else SupabaseAuthAdmin.from_settings
         )
         self._conn: psycopg.Connection[DictRow] | None = None
+        # time.monotonic() at the start of the last run_forever round; the heartbeat reads it.
+        self.last_loop_at: float = time.monotonic()
 
     def connect(self) -> None:
         self.close()
@@ -503,6 +506,7 @@ class Worker:
         stop = stop if stop is not None else threading.Event()
         poll = self._settings.worker_poll_seconds
         while not stop.is_set():
+            self.last_loop_at = time.monotonic()
             try:
                 if self._conn is None:
                     self.connect()
