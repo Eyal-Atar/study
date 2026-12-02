@@ -1603,7 +1603,11 @@ def _first_fitting(
 ) -> tuple[Task, int] | None:
     """The first of these tasks that is ready and goes in today, with its minutes
     (strict: see _is_ready)."""
+    placed = progress.placed
     for task in tasks:
+        # A placed task is never a candidate: skipped here without the call (S47 Task 20).
+        if task.id in placed:
+            continue
         if _is_candidate(context, progress, day, task, strict=strict):
             minutes = _fitting_minutes(context, day, task)
             if minutes:
