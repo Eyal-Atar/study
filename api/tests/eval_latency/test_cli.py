@@ -379,3 +379,108 @@ def test_sequential_run_skips_a_case_over_the_ceiling(
     out = capsys.readouterr().out
     assert code == 0
     assert "skipped" in out
+
+
+# --- review fixes: failed calls in the table, partial writes, duplicate efforts -----------
+
+
+def _row(**over: Any) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "ok": True,
+        "case": "c",
+        "t_first_event": 2.0,
+        "t_text_start": 3.0,
+        "t_first_task": 5.0,
+        "t_first_days": 9.0,
+        "seconds": 100.0,
+        "topics": [1],
+        "tasks": [1, 2],
+        "minutes": 50,
+        "budget": 100,
+        "retried": False,
+        "stability": {"kept": 1, "compared": 1},
+        "shares": {"reason": 0.5, "evidence": 0.25, "gaps": 0.25, "other": 0.0},
+        "cost_usd": 0.5,
+    }
+    return row | over
+
+
+def _render(rows: list[dict[str, Any]]) -> tuple[list[str], str]:
+    text = latency_eval.render_markdown("s", ["claude-sonnet-5-5"], ["medium"], False, rows, [])
+    table = [x for x in text.splitlines() if x.startswith("|")]
+    return [c.strip() for c in table[-1].strip("|").split("|")], table[0]
+
+
+def test_failed_calls_stay_out_of_the_timing_medians() -> None:
+    failed = _row(ok=False, seconds=1.0, t_first_event=0.5, t_first_task=None, t_first_days=None)
+    cells, header = _render([_row(), failed])
+    cols = [c.strip() for c in header.strip("|").split("|")]
+    assert "failed" in cols
+    assert cells[cols.index("failed")] == "1"
+    assert cells[cols.index("total")] == "100.0 (100.0-100.0)"
+    assert cells[cols.index("first event")] == "2.0 (2.0-2.0)"
+
+
+def test_a_group_with_no_success_shows_dashes() -> None:
+    failed = _row(ok=False, seconds=1.0, t_first_event=0.5)
+    cells, header = _render([failed])
+    cols = [c.strip() for c in header.strip("|").split("|")]
+    for name in (
+        "first event",
+        "total",
+        "topics",
+        "tasks",
+        "minutes/budget",
+        "reason",
+        "evidence",
+        "gaps",
+    ):
+        assert cells[cols.index(name)] == "-", name
+    assert cells[cols.index("failed")] == "1"
+
+
+def test_json_is_written_after_each_effort_and_survives_an_interrupt(tmp_path: Path) -> None:
+    good = factory_for(lambda request: _ok(good_doc()))
+
+    def factory(model: str, effort: str, observer: Any, on_response: Any) -> Any:
+        if effort == "high":
+            raise KeyboardInterrupt
+        return good(model, effort, observer, on_response)
+
+    with pytest.raises(KeyboardInterrupt):
+        latency_eval.run_all(
+            _args(tmp_path),
+            [prepared()],
+            ["claude-sonnet-5-5"],
+            ["medium", "high"],
+            {"claude-sonnet-5-5": PRICE},
+            factory,
+        )
+    [json_file] = tmp_path.glob("*-latency.json")
+    [md_file] = tmp_path.glob("*-latency.md")
+    data = json.loads(json_file.read_text(encoding="utf-8"))
+    assert [r["effort"] for r in data["results"]] == ["medium"]
+    assert "Analysis latency" in md_file.read_text(encoding="utf-8")
+
+
+def test_one_file_pair_is_updated_across_efforts(tmp_path: Path) -> None:
+    code = latency_eval.run_all(
+        _args(tmp_path),
+        [prepared()],
+        ["claude-sonnet-5-5"],
+        ["medium", "low"],
+        {"claude-sonnet-5-5": PRICE},
+        factory_for(lambda request: _ok(good_doc())),
+    )
+    assert code == 0
+    [json_file] = tmp_path.glob("*-latency.json")
+    assert len(json.loads(json_file.read_text(encoding="utf-8"))["results"]) == 2
+
+
+def test_duplicate_efforts_count_once(capsys: pytest.CaptureFixture[str]) -> None:
+    code = latency_eval.main(["--cases", "no_materials", "--efforts", "medium,low,medium"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "efforts=2 calls=2" in out

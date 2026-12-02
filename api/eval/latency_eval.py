@@ -36,7 +36,6 @@ from eval.analysis_eval import (  # noqa: E402
     RESULTS_DIR,
     SAFETY,
     Prepared,
-    cost_usd,  # noqa: F401  (part of the module's documented surface)
     load_settings,
     prepare,
     usage_usd,
@@ -269,13 +268,14 @@ def render_markdown(
         f"- efforts: {', '.join(efforts)}",
         f"- parallel: {'yes' if parallel else 'no'}",
         "",
-        "Times are seconds from the start of the call; cells are median (min-max).",
+        "Times are seconds from the start of the call; cells are median (min-max) over the "
+        "successful calls only; `-` means no successful call.",
         "",
-        "| model | effort | cases | first event | text start | first task | first days | total "
-        "| topics | tasks | minutes/budget | second attempt | stable | reason | evidence "
+        "| model | effort | cases | failed | first event | text start | first task | first days "
+        "| total | topics | tasks | minutes/budget | second attempt | stable | reason | evidence "
         "| gaps | cost |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- "
-        "| --- | --- | --- |",
+        "| --- | --- | --- | --- |",
     ]
     for model in models:
         for effort in efforts:
@@ -284,8 +284,14 @@ def render_markdown(
                 continue
             ok = [r for r in rows if r.get("ok")]
 
-            def vals(key: str, source: list[dict[str, Any]] = rows) -> list[float]:
+            def vals(key: str, source: list[dict[str, Any]] = ok) -> list[float]:
                 return [r[key] for r in source if r.get(key) is not None]
+
+            def avg(values: list[float], fmt: str = "{:.1f}") -> str:
+                return fmt.format(_mean(values)) if values else "-"
+
+            def pct(values: list[float]) -> str:
+                return _pct(_mean(values)) if values else "-"
 
             kept = sum(r["stability"]["kept"] for r in ok if r.get("stability"))
             compared = sum(r["stability"]["compared"] for r in ok if r.get("stability"))
@@ -293,17 +299,18 @@ def render_markdown(
             ratio = [r["minutes"] / r["budget"] for r in ok if r["budget"]]
             lines.append(
                 f"| {short_model(model)} | {effort} | {len(ok)}/{len(rows)} "
+                f"| {len(rows) - len(ok)} "
                 f"| {_range(vals('t_first_event'))} | {_range(vals('t_text_start'))} "
                 f"| {_range(vals('t_first_task'))} | {_range(vals('t_first_days'))} "
                 f"| {_range(vals('seconds'))} "
-                f"| {_mean([len(r['topics']) for r in ok]):.1f} "
-                f"| {_mean([len(r['tasks']) for r in ok]):.1f} "
-                f"| {_mean(ratio):.2f} "
+                f"| {avg([len(r['topics']) for r in ok])} "
+                f"| {avg([len(r['tasks']) for r in ok])} "
+                f"| {avg(ratio, '{:.2f}')} "
                 f"| {_pct(_mean([1.0 if r['retried'] else 0.0 for r in rows]))} "
                 f"| {kept}/{compared} "
-                f"| {_pct(_mean([s['reason'] for s in share]))} "
-                f"| {_pct(_mean([s['evidence'] for s in share]))} "
-                f"| {_pct(_mean([s['gaps'] for s in share]))} "
+                f"| {pct([s['reason'] for s in share])} "
+                f"| {pct([s['evidence'] for s in share])} "
+                f"| {pct([s['gaps'] for s in share])} "
                 f"| {sum(r['cost_usd'] for r in rows):.2f} |"
             )
     if parallel:
@@ -327,9 +334,11 @@ def write_reports(
     parallel: bool,
     results: list[dict[str, Any]],
     timings: list[dict[str, Any]],
+    stamp: str | None = None,
 ) -> Path:
+    """Write (or overwrite, when the same stamp is passed again) the JSON and markdown pair."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    stamp = stamp or dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
     path = out_dir / f"{stamp}-latency.json"
     # `model` and `results` keep the shape that `analyze` reads.
     payload = {
@@ -391,7 +400,7 @@ def main(argv: list[str] | None = None) -> int:
     if unknown or not models:
         print(f"unknown model(s) {','.join(unknown)}: add a price to eval/models.json")
         return 2
-    efforts = _csv(args.efforts)
+    efforts = list(dict.fromkeys(_csv(args.efforts)))
     if not efforts or any(e not in EFFORTS for e in efforts):
         print(f"efforts must come from {','.join(EFFORTS)}")
         return 2
@@ -440,57 +449,68 @@ def run_all(
     results: list[dict[str, Any]] = []
     timings: list[dict[str, Any]] = []
     spent = 0.0
-    for model in models:
-        for effort in efforts:
-            if not args.parallel:
-                # Sequential: stop before a case that could pass the ceiling.
-                group: list[dict[str, Any]] = []
-                for item in prepared:
-                    estimate = item.estimate_usd(prices[model])
-                    if spent + estimate * SAFETY > args.max_usd:
-                        print(
-                            f"{short_model(model)} {effort} {item.case_id}: skipped, "
-                            f"spent={spent:.3f} estimate={estimate:.3f} "
-                            f"max_usd={args.max_usd:.2f}"
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    out_dir = Path(args.out_dir)
+
+    def save() -> Path:
+        return write_reports(out_dir, models, efforts, args.parallel, results, timings, stamp)
+
+    try:
+        for model in models:
+            for effort in efforts:
+                if not args.parallel:
+                    # Sequential: stop before a case that could pass the ceiling.
+                    group: list[dict[str, Any]] = []
+                    for item in prepared:
+                        estimate = item.estimate_usd(prices[model])
+                        if spent + estimate * SAFETY > args.max_usd:
+                            print(
+                                f"{short_model(model)} {effort} {item.case_id}: skipped, "
+                                f"spent={spent:.3f} estimate={estimate:.3f} "
+                                f"max_usd={args.max_usd:.2f}"
+                            )
+                            continue
+                        records, timing = run_group(
+                            [item],
+                            model,
+                            effort,
+                            prices[model],
+                            client_factory,
+                            parallel=False,
+                            stable_n=args.stable_n,
+                            first_days_minutes=args.first_days_minutes,
                         )
-                        continue
+                        spent += records[0]["cost_usd"]
+                        results.extend(records)
+                        group.append(timing)
+                        print(case_line(records[0]))
+                    merged = _merge(model, effort, group)
+                    timings.append(merged)
+                    print(timing_line(merged))
+                else:
                     records, timing = run_group(
-                        [item],
+                        prepared,
                         model,
                         effort,
                         prices[model],
                         client_factory,
-                        parallel=False,
+                        parallel=True,
                         stable_n=args.stable_n,
                         first_days_minutes=args.first_days_minutes,
                     )
-                    spent += records[0]["cost_usd"]
+                    spent += sum(r["cost_usd"] for r in records)
                     results.extend(records)
-                    group.append(timing)
-                    print(case_line(records[0]))
-                merged = _merge(model, effort, group)
-                timings.append(merged)
-                print(timing_line(merged))
-                continue
-            records, timing = run_group(
-                prepared,
-                model,
-                effort,
-                prices[model],
-                client_factory,
-                parallel=True,
-                stable_n=args.stable_n,
-                first_days_minutes=args.first_days_minutes,
-            )
-            spent += sum(r["cost_usd"] for r in records)
-            results.extend(records)
-            timings.append(timing)
-            for record in records:
-                print(case_line(record))
-            print(timing_line(timing))
-    path = write_reports(Path(args.out_dir), models, efforts, args.parallel, results, timings)
+                    timings.append(timing)
+                    for record in records:
+                        print(case_line(record))
+                    print(timing_line(timing))
+                save()  # paid results reach the disk after every effort group
+    finally:
+        # An interrupt or an unexpected error still writes what was collected.
+        path = save() if results else None
     print(f"summary: spent_usd={spent:.3f} max_usd={args.max_usd:.2f}")
-    print(f"results written to {path.name} and {path.with_suffix('.md').name}")
+    if path:
+        print(f"results written to {path.name} and {path.with_suffix('.md').name}")
     return 0
 
 
