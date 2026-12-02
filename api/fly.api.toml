@@ -1,0 +1,28 @@
+# The app name comes from `fly deploy --app <name>` (the FLY_APP_API variable); no secrets in this file.
+# lhr: the production Supabase project is in eu-west-1 (Ireland).
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  CLIENT_IP_HEADER = "Fly-Client-IP"
+  SENTRY_ENVIRONMENT = "production"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

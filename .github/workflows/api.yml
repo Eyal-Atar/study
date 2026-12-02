@@ -49,3 +49,44 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build -t studyflow-api api
+      - name: The image holds no eval, tests or .env
+        run: |
+          contents="$(docker run --rm studyflow-api ls -A /app)"
+          echo "$contents"
+          for forbidden in eval tests .env; do
+            if echo "$contents" | grep -qx "$forbidden"; then
+              echo "::error::/app contains $forbidden"
+              exit 1
+            fi
+          done
+      - name: The worker entrypoint imports
+        run: docker run --rm studyflow-api python -c "import app.jobs.__main__"
+      - name: The API starts, answers /health, hides /docs and runs as uid 10001
+        run: |
+          docker run -d --name api -p 8000:8000 -e SUPABASE_URL=https://example.supabase.co studyflow-api
+          for _ in $(seq 1 30); do
+            if curl -fsS localhost:8000/health; then ok=1; break; fi
+            sleep 1
+          done
+          if [ -z "${ok:-}" ]; then
+            docker logs api
+            echo "::error::/health did not answer within 30 seconds"
+            exit 1
+          fi
+          code="$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/docs)"
+          test "$code" = "404" || { echo "::error::/docs returned $code"; exit 1; }
+          uid="$(docker exec api id -u)"
+          test "$uid" = "10001" || { echo "::error::runs as uid $uid"; exit 1; }
+      - name: API logs on failure
+        if: failure()
+        run: docker logs api || true

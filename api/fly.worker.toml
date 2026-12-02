@@ -1,0 +1,20 @@
+# The app name comes from `fly deploy --app <name>` (the FLY_APP_WORKER variable); no secrets in this file.
+# lhr: the production Supabase project is in eu-west-1 (Ireland).
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  SENTRY_ENVIRONMENT = "production"
+
+# No http_service: the worker serves no traffic.
+[processes]
+  worker = "python -m app.jobs"
+
+# 1GB because of reading scanned PDFs. After a week of Fly metrics, try 512MB.
+[[vm]]
+  processes = ["worker"]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1
