@@ -19,6 +19,7 @@ not required of a block that is already there.
 """
 
 import datetime as dt
+from bisect import bisect_left
 from collections.abc import Callable, Mapping, Sequence
 from uuid import UUID
 
@@ -100,8 +101,24 @@ def valid_blocks(
     )
 
 
-def _overlaps(a: Interval, b: Interval) -> bool:
-    return a.start < b.end and b.start < a.end
+def _overlap_test(intervals: Sequence[Interval]) -> Callable[[Interval], bool]:
+    """Whether an interval overlaps any of these (a.start < b.end and b.start < a.end),
+    by bisection (S47 Task 20).
+
+    By start, with the latest end so far: the intervals that start before one ends are
+    a prefix, and one of them overlaps it exactly when the latest end of that prefix is
+    after its start."""
+    ordered = sorted(intervals, key=lambda interval: interval.start)
+    starts = [interval.start for interval in ordered]
+    latest: list[dt.datetime] = []
+    for interval in ordered:
+        latest.append(interval.end if not latest else max(latest[-1], interval.end))
+
+    def overlaps(interval: Interval) -> bool:
+        count = bisect_left(starts, interval.end)
+        return count > 0 and latest[count - 1] > interval.start
+
+    return overlaps
 
 
 def _valid_alone(
@@ -119,6 +136,7 @@ def _valid_alone(
     tasks_by_id = {task.id: task for task in tasks}
     exams_by_id = {exam.id: exam for exam in exams}
     with_fixed = {block.task_id for block in fixed}
+    overlaps_fixed = _overlap_test([block.interval for block in fixed])
     kept: list[ExistingBlock] = []
     for block in candidates:
         task = tasks_by_id.get(block.task_id)
@@ -138,7 +156,7 @@ def _valid_alone(
             for window in windows.get(day, ())
         ):
             continue
-        if any(_overlaps(interval, other.interval) for other in fixed):
+        if overlaps_fixed(interval):
             continue
         if task.kind is TaskKind.SIMULATION and (
             task.id in with_fixed or interval.minutes != task.estimated_minutes
@@ -166,6 +184,11 @@ def _valid_in_time(
     day_minutes = dict(state.used)
     simulation_days = set(state.simulation_days)  # only tested for membership
     kept: list[ExistingBlock] = []
+    # The latest end of the kept candidates. They come in start order, so each one kept
+    # starts at or before this candidate, and it overlaps one of them exactly when it
+    # starts before one ends: before the latest end (S47 Task 20: the same test as
+    # overlapping any kept block, without the scan).
+    kept_end: dt.datetime | None = None
     for block in candidates:
         task = tasks_by_id[block.task_id]
         interval = block.interval
@@ -173,13 +196,14 @@ def _valid_in_time(
         minutes = interval.minutes
         simulation = task.kind is TaskKind.SIMULATION
         if (
-            any(_overlaps(interval, other.interval) for other in kept)
+            (kept_end is not None and interval.start < kept_end)
             or task_minutes.get(task.id, 0) + minutes > caps[task.id]
             or day_minutes.get(day, 0) + minutes > profile.daily_study_minutes
             or (simulation and day in simulation_days)
         ):
             continue
         kept.append(block)
+        kept_end = interval.end if kept_end is None else max(kept_end, interval.end)
         task_minutes[task.id] = task_minutes.get(task.id, 0) + minutes
         day_minutes[day] = day_minutes.get(day, 0) + minutes
         if simulation:
