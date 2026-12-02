@@ -36,3 +36,7 @@ e5f9ad8a390e208a980d72ef923de861117cabe0:api/tests/test_config.py:generic-api-ke
 # A made-up VAPID public key for the screenshot machine (S58, web/shots/app/main.tsx).
 # Public by design and fake: nothing is ever subscribed with it. Checked in S21 on 2026-12-02.
 0ad7a5e55d011af487f3601835f9d402f1ff51ed:web/shots/app/main.tsx:generic-api-key:19
+
+# A made-up Supabase publishable key in the web Sentry tests (S21 Task 9). Fake, and a publishable
+# key is public by design. Checked in S21 on 2026-12-02.
+09f0eaebe1c69bcc9438a3d85566cfd90a38df63:web/src/observability/sentry.test.ts:generic-api-key:18
