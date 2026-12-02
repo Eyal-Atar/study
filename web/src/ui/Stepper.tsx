@@ -61,7 +61,10 @@ function StepButton({
 
 // A number from a short list, one step at a time (the hours a day of the onboarding): "Less" and
 // "More" around the value in large type. The product is left to right, so Less is on the left, the
-// value in the middle and More on the right, as in the mockup. The up and down arrows on the group
+// value in the middle and More on the right, as in the mockup. When that row does not fit (the text at
+// 200%: the value doubles, the buttons do not) the value takes its own line above the two buttons;
+// the switch is a container query in rem, so it follows the text size and not the viewport (S62).
+// The order in the DOM, and so for Tab and the screen reader, stays Less, value, More. The up and down arrows on the group
 // step too. The value is an <output> that is announced politely after each step.
 export function Stepper({ label, labelHidden = false, value, options, onChange, description, caption, moreLabel, lessLabel }: StepperProps) {
   const labelId = useId()
@@ -114,8 +117,9 @@ export function Stepper({ label, labelHidden = false, value, options, onChange, 
         aria-labelledby={labelId}
         aria-describedby={description === undefined ? undefined : descriptionId}
         onKeyDown={onKeyDown}
-        className="flex items-center justify-center gap-[22px] py-2"
+        className="@container py-2"
       >
+        <div className="grid grid-cols-[auto_auto_auto] items-center justify-center gap-x-[22px] gap-y-3 @max-[17rem]:grid-cols-[auto_auto] @max-[17rem]:[&>button:first-child]:justify-self-end @max-[17rem]:[&>button:last-child]:justify-self-start">
         <StepButton
           icon={Minus}
           name={lessLabel ?? en.controls.stepper.less}
@@ -123,9 +127,9 @@ export function Stepper({ label, labelHidden = false, value, options, onChange, 
           onPress={less}
           buttonRef={lessRef}
         />
-        <div className="flex min-w-0 flex-col items-center text-center">
+        <div className="flex min-w-0 flex-col items-center text-center @max-[17rem]:order-first @max-[17rem]:col-span-2">
           <output aria-live="polite" className="block">
-            <span data-scale-exception="stepper" className="block min-w-32 text-center text-stepper font-bold text-ink tabular-nums">{current?.label ?? String(value)}</span>
+            <span data-scale-exception="stepper" className="block min-w-32 text-center @max-[17rem]:min-w-0 text-stepper font-bold text-ink tabular-nums">{current?.label ?? String(value)}</span>
           </output>
           {caption === undefined ? null : <span className="text-caption text-ink-muted">{caption}</span>}
         </div>
@@ -136,6 +140,7 @@ export function Stepper({ label, labelHidden = false, value, options, onChange, 
           onPress={more}
           buttonRef={moreRef}
         />
+        </div>
       </div>
     </div>
   )

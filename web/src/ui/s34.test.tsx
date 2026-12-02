@@ -113,6 +113,21 @@ describe('Stepper', () => {
     expect(screen.getByText('Hours')).toHaveClass('sr-only')
   })
 
+  // S62 F1: at large text the row does not fit, so the number takes its own line. The switch is a
+  // container query in rem; jsdom cannot lay it out, so this checks the classes it keys on.
+  it('the group is a container and stacks the value above the two buttons when the row does not fit', () => {
+    render(<Demo initial={120} />)
+    const group = screen.getByRole('group', { name: 'How many hours a day can you study?' })
+    expect(group).toHaveClass('@container')
+    const grid = group.firstElementChild as HTMLElement
+    expect(grid).toHaveClass('grid', '@max-[17rem]:grid-cols-[auto_auto]')
+    // The pair sits together under the value, 22px apart: Less hugs the middle from the left, More from the right.
+    expect(grid).toHaveClass('@max-[17rem]:[&>button:first-child]:justify-self-end', '@max-[17rem]:[&>button:last-child]:justify-self-start')
+    expect(grid.children[1]).toHaveClass('@max-[17rem]:order-first', '@max-[17rem]:col-span-2')
+    // The DOM order stays Less, value, More.
+    expect(within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Less', 'More'])
+  })
+
   it('is a group named by its label, with the value announced and the caption under it', () => {
     render(<Demo initial={120} />)
     const group = screen.getByRole('group', { name: 'How many hours a day can you study?' })
@@ -139,7 +154,7 @@ describe('Stepper', () => {
   it('has outlined 46px round buttons, muted when off, and a 36px number marked as the stepper exception', () => {
     render(<Demo initial={60} />)
     const group = screen.getByRole('group', { name: 'How many hours a day can you study?' })
-    expect(group).toHaveClass('gap-[22px]')
+    expect(group.firstElementChild).toHaveClass('gap-x-[22px]')
     for (const name of [en.controls.stepper.less, en.controls.stepper.more]) {
       expect(screen.getByRole('button', { name })).toHaveClass(
         'size-[46px]',
