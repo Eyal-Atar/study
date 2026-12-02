@@ -9,6 +9,13 @@ export interface WebEnv {
   // The VAPID public key the browser subscribes with (pushManager.subscribe). Optional: without it the
   // app runs, and the reminder settings say reminders are not set up.
   vapidPublicKey: string | null
+  // Optional too: errors go to Sentry only when the DSN is set (observability/sentry.ts). The DSN is
+  // public by design, like the publishable key.
+  sentryDsn: string | null
+  // VITE_SENTRY_ENVIRONMENT, 'development' when unset.
+  sentryEnvironment: string
+  // VITE_RELEASE: the commit the build was made from, so Sentry groups errors by release.
+  release: string | null
 }
 
 export class EnvError extends Error {
@@ -25,6 +32,10 @@ const SUPABASE_URL = 'VITE_SUPABASE_URL'
 const PUBLISHABLE_KEY = 'VITE_SUPABASE_PUBLISHABLE_KEY'
 const API_URL = 'VITE_API_URL'
 const VAPID_PUBLIC_KEY = 'VITE_VAPID_PUBLIC_KEY'
+const SENTRY_DSN = 'VITE_SENTRY_DSN'
+const SENTRY_ENVIRONMENT = 'VITE_SENTRY_ENVIRONMENT'
+const RELEASE = 'VITE_RELEASE'
+const DEFAULT_SENTRY_ENVIRONMENT = 'development'
 
 const SECRET_PREFIX = 'sb_secret_'
 const PUBLISHABLE_PREFIX = 'sb_publishable_'
@@ -104,6 +115,19 @@ export function readEnv(source: Readonly<Record<string, unknown>>): WebEnv {
       showValue: true,
     }),
     vapidPublicKey: null,
+    sentryDsn: null,
+    sentryEnvironment: optional(source[SENTRY_ENVIRONMENT]) ?? DEFAULT_SENTRY_ENVIRONMENT,
+    release: optional(source[RELEASE]),
+  }
+  const dsn = optional(source[SENTRY_DSN])
+  if (dsn !== null) {
+    if (isSentryDsn(dsn)) {
+      env.sentryDsn = dsn
+    } else {
+      problems.push(
+        `${SENTRY_DSN} must be the project's DSN from Sentry (Project Settings → Client Keys), like https://<key>@<host>/<project-id>, got ${JSON.stringify(dsn)}`,
+      )
+    }
   }
   const vapid = source[VAPID_PUBLIC_KEY]
   if (typeof vapid === 'string' && vapid.trim() !== '') {
@@ -130,6 +154,23 @@ function isVapidPublicKey(value: string): boolean {
   } catch {
     return false
   }
+}
+
+// A trimmed value, or null when the variable is unset or blank.
+function optional(raw: unknown): string | null {
+  return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null
+}
+
+// https://<public key>@<host>/<project id>. Only https: the SDK would send the events in clear
+// otherwise. The DSN is public, so the value may be shown in the problem.
+function isSentryDsn(value: string): boolean {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+  return url.protocol === 'https:' && url.username !== '' && url.hostname !== ''
 }
 
 function parseHttpUrl(value: string): URL | null {

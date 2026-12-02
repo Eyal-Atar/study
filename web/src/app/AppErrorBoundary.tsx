@@ -1,3 +1,4 @@
+import { captureException } from '@sentry/react'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useRouteError } from 'react-router'
 import { en } from '../i18n/en'
@@ -45,7 +46,9 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { error
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
-    // The console is the only log the web has until monitoring arrives (S21).
+    // Sentry gets the error when it was started (observability/sentry.ts); without a DSN this does
+    // nothing. The console keeps it for whoever has the developer tools open.
+    captureException(error)
     console.error('app crashed', error, info.componentStack)
   }
 

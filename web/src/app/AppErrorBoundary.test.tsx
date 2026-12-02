@@ -1,10 +1,14 @@
 import { render, screen } from '@testing-library/react'
+import * as Sentry from '@sentry/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AppErrorBoundary, RouteCrash } from './AppErrorBoundary'
+
+// No network: only captureException is used here, and it is a mock.
+vi.mock('@sentry/react', () => ({ captureException: vi.fn() }))
 
 function Boom(): never {
   throw new Error('provider exploded')
@@ -30,6 +34,20 @@ describe('AppErrorBoundary', () => {
     expect(screen.getByText('Error: provider exploded')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: en.crash.reload }))
     expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('sends the error to Sentry and still logs it to the console', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    render(
+      <AppErrorBoundary>
+        <Boom />
+      </AppErrorBoundary>,
+    )
+    expect(Sentry.captureException).toHaveBeenCalledOnce()
+    const captured = vi.mocked(Sentry.captureException).mock.calls[0]?.[0]
+    expect(captured).toBeInstanceOf(Error)
+    expect((captured as Error).message).toBe('provider exploded')
+    expect(consoleError).toHaveBeenCalledWith('app crashed', captured, expect.any(String))
   })
 
   it('renders its children when nothing throws', () => {

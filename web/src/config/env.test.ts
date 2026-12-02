@@ -38,6 +38,9 @@ describe('readEnv', () => {
       supabasePublishableKey: 'sb_publishable_abc123',
       apiUrl: 'http://localhost:8000',
       vapidPublicKey: null,
+      sentryDsn: null,
+      sentryEnvironment: 'development',
+      release: null,
     })
   })
 
@@ -156,5 +159,36 @@ describe('readEnv', () => {
     const problems = problemsOf({ ...valid, VITE_VAPID_PUBLIC_KEY: key })
     expect(problems).toHaveLength(1)
     expect(problems[0]).toContain('VITE_VAPID_PUBLIC_KEY')
+  })
+
+  // The Sentry variables are optional: without a DSN nothing is sent anywhere.
+  it('without Sentry variables, sends nowhere and calls the environment development', () => {
+    const env = readEnv({ ...valid, VITE_SENTRY_DSN: ' ', VITE_SENTRY_ENVIRONMENT: '', VITE_RELEASE: '' })
+    expect(env.sentryDsn).toBeNull()
+    expect(env.sentryEnvironment).toBe('development')
+    expect(env.release).toBeNull()
+  })
+
+  it('reads the Sentry DSN, environment and release', () => {
+    const env = readEnv({
+      ...valid,
+      VITE_SENTRY_DSN: ' https://publickey@o0.ingest.sentry.io/0 ',
+      VITE_SENTRY_ENVIRONMENT: ' production ',
+      VITE_RELEASE: ' abc1234 ',
+    })
+    expect(env.sentryDsn).toBe('https://publickey@o0.ingest.sentry.io/0')
+    expect(env.sentryEnvironment).toBe('production')
+    expect(env.release).toBe('abc1234')
+  })
+
+  it.each([
+    ['no key', 'https://o0.ingest.sentry.io/0'],
+    ['http', 'http://publickey@o0.ingest.sentry.io/0'],
+    ['not a URL', 'publickey'],
+  ])('refuses a Sentry DSN with %s', (_name, dsn) => {
+    const problems = problemsOf({ ...valid, VITE_SENTRY_DSN: dsn })
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toContain('VITE_SENTRY_DSN')
+    expect(problems[0]).toContain('https://<key>@<host>/<project-id>')
   })
 })

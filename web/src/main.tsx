@@ -12,22 +12,39 @@ import { createStorage } from './auth/storage'
 import { createSupabase } from './auth/supabase'
 import { EnvError, readEnv, type WebEnv } from './config/env'
 import { ConfigErrorScreen } from './pages/ConfigErrorScreen'
+import { initSentry, trackSentryUser } from './observability/sentry'
 import { initOnline } from './offline/online'
 import { restoreSnapshot } from './offline/snapshot'
 import { registerServiceWorker } from './pwa/register'
 import './index.css'
 
-// Reads the environment, creates each service once, and wires them into the providers and the router.
-function createApp(): ReactNode {
+// The environment is read once, before the first render, so Sentry is started (when its DSN is set)
+// before React can fail. A broken environment starts nothing: createApp shows ConfigErrorScreen, and
+// any other error is thrown inside createApp, where AppErrorBoundary catches it.
+type LoadedEnv = { env: WebEnv; sentry: boolean } | { error: unknown }
+
+function loadEnv(): LoadedEnv {
   let env: WebEnv
   try {
     env = readEnv(import.meta.env)
   } catch (error) {
-    if (error instanceof EnvError) return <ConfigErrorScreen problems={error.problems} />
-    throw error
+    return { error }
   }
+  return { env, sentry: initSentry(env) }
+}
+
+const loaded = loadEnv()
+
+// Creates each service once, and wires them into the providers and the router.
+function createApp(): ReactNode {
+  if ('error' in loaded) {
+    if (loaded.error instanceof EnvError) return <ConfigErrorScreen problems={loaded.error.problems} />
+    throw loaded.error
+  }
+  const { env } = loaded
   initOnline()
   const supabase = createSupabase(env)
+  if (loaded.sentry) trackSentryUser(supabase.auth)
   const api = createAppApi(env.apiUrl, supabase.auth)
   const storage = createStorage(supabase)
   const queryClient = createQueryClient()

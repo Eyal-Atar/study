@@ -84,13 +84,15 @@ const LOOP = /\binfinite\b/
 const linesWith = (text: string, pattern: RegExp) => text.split('\n').filter((line) => pattern.test(line))
 
 describe('S41 guards: no new dependency and no new picture', () => {
-  it('the dependencies of the web app are exactly the nine it had, and none is a motion library', () => {
+  // S21 added @sentry/react (error reports), the one dependency since S41.
+  it('the dependencies of the web app are exactly the ten it has, and none is a motion library', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
       dependencies: Record<string, string>
       devDependencies: Record<string, string>
     }
     expect(Object.keys(pkg.dependencies).sort()).toEqual([
       '@internationalized/date',
+      '@sentry/react',
       '@supabase/auth-js',
       '@supabase/storage-js',
       '@tanstack/react-query',

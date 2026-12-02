@@ -75,6 +75,7 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             groups: [
               { name: 'supabase', test: /[\\/]node_modules[\\/]@supabase[\\/]/ },
+              { name: 'sentry', test: /[\\/]node_modules[\\/]@sentry[\\/]/ },
               { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/ },
               {
                 name: 'react-aria',
