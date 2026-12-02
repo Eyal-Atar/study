@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
+import { sentryVitePlugin } from '@sentry/vite-plugin'
 import react from '@vitejs/plugin-react'
 import { loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -64,6 +65,10 @@ export default defineConfig(({ mode }) => {
     )
   }
 
+  // Source maps go to Sentry only in the deploy workflow, which is the one place SENTRY_AUTH_TOKEN exists.
+  // A local build and the regular CI have no token: no maps are written and nothing is uploaded.
+  const uploadSourceMaps = Boolean(process.env.SENTRY_AUTH_TOKEN)
+
   return {
     plugins: [
       react(),
@@ -93,10 +98,25 @@ export default defineConfig(({ mode }) => {
         devOptions: { enabled: false },
       }),
       securityHeaders(env),
+      // Last, so the maps are complete. The plugin deletes them after the upload (dist/ is public).
+      ...(uploadSourceMaps
+        ? [
+            sentryVitePlugin({
+              authToken: process.env.SENTRY_AUTH_TOKEN,
+              org: process.env.SENTRY_ORG,
+              project: process.env.SENTRY_PROJECT,
+              release: { name: env.VITE_RELEASE },
+              sourcemaps: { filesToDeleteAfterUpload: ['dist/**/*.map'] },
+              telemetry: false,
+            }),
+          ]
+        : []),
     ],
     // Google, Supabase and CORS_ORIGINS allow exactly http://localhost:5173: fail rather than move to another port.
     server: { port: 5173, strictPort: true },
     build: {
+      // 'hidden': maps are written without a sourceMappingURL comment, for the upload only.
+      sourcemap: uploadSourceMaps ? 'hidden' : false,
       rolldownOptions: {
         output: {
           // Vendor code in chunks of its own, so no chunk passes Vite's 500 kB warning, and browsers keep

@@ -1,0 +1,144 @@
+name: deploy
+
+# Manual only, from main: migrations, then the API and the worker on Fly, then the web on Cloudflare Pages.
+# The repository is private without GitHub environments, so this uses repository secrets and variables.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "What to deploy"
+        type: choice
+        options:
+          - all
+          - migrate-only
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version-file: api/pyproject.toml
+          enable-cache: true
+          cache-dependency-glob: api/uv.lock
+      - run: uv sync --locked
+      - name: Upgrade the production database
+        run: uv run alembic upgrade head
+        env:
+          # The session pooler (IPv4, port 5432): GitHub runners have no IPv6.
+          MIGRATION_DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+          # Migrations refuse to downgrade in production.
+          STUDYFLOW_ENV: production
+
+  api:
+    if: github.ref == 'refs/heads/main' && inputs.target == 'all'
+    needs: migrate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        # fly.*.toml says dockerfile = "Dockerfile": flyctl resolves it relative to the toml, and the
+        # build context is the directory given to deploy. Both are api/ when run from here.
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+        with:
+          version: 0.5.16
+      - name: Deploy the API
+        run: flyctl deploy . --config fly.api.toml --app "$FLY_APP" --remote-only --build-arg "SENTRY_RELEASE=$GITHUB_SHA"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+          FLY_APP: ${{ vars.FLY_APP_API }}
+      - name: Deploy the worker
+        run: flyctl deploy . --config fly.worker.toml --app "$FLY_APP" --remote-only --build-arg "SENTRY_RELEASE=$GITHUB_SHA"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_WORKER }}
+          FLY_APP: ${{ vars.FLY_APP_WORKER }}
+
+  web:
+    if: github.ref == 'refs/heads/main' && inputs.target == 'all'
+    needs: api
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/package.json
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Build
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: production
+          VITE_RELEASE: ${{ github.sha }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT_WEB }}
+      - name: The CSP hashes match the built index.html
+        run: npx vitest run src/pwa/headersDist.test.ts
+      - name: The CSP allows the API and Supabase origins
+        # A missing variable only warns at build time; here it fails the job.
+        run: |
+          for name in VITE_API_URL VITE_SUPABASE_URL; do
+            value="${!name}"
+            origin="$(node -e 'console.log(new URL(process.argv[1]).origin)' "$value")" || origin=""
+            if [ -z "$origin" ] || ! grep -qF "$origin" dist/_headers; then
+              echo "::error::dist/_headers does not contain the origin of $name"
+              exit 1
+            fi
+          done
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      - name: No source maps are published
+        run: |
+          if find dist -name '*.map' | grep -q .; then
+            echo "::error::dist contains source maps"
+            exit 1
+          fi
+      - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy web/dist --project-name=${{ vars.CF_PAGES_PROJECT }} --branch=main
+      - name: The API is ready
+        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$API_URL/health/ready"
+        env:
+          API_URL: ${{ vars.VITE_API_URL }}
+      - name: The site sends a Content-Security-Policy
+        run: |
+          curl -fsSI --retry 5 --retry-delay 5 --retry-all-errors "$WEB_URL" | tee headers.txt
+          grep -qi '^content-security-policy:' headers.txt || { echo "::error::no content-security-policy header"; exit 1; }
+        env:
+          WEB_URL: ${{ vars.WEB_URL }}
