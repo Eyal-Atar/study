@@ -559,7 +559,9 @@ def replan(
         calendar,
     )
     chosen_core = _core_minutes(chosen, layer)
-    if chosen_core:
+    # When not even a fresh plan that reports nothing would win, it is not made (it costs
+    # a settled plan and its release, and could not change the result).
+    if chosen_core and _fresh_wins(chosen_core, 0):
         fresh = _fresh(*args, layer, calendar)
         if _fresh_wins(chosen_core, _core_minutes(fresh[0], layer)):
             chosen, shortfalls = fresh
