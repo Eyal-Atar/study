@@ -1,0 +1,89 @@
+name: backup
+
+# Daily encrypted logical backup of the production database (S21, decision 4a).
+# 01:30 UTC = 03:30 or 04:30 in Israel. Only the encrypted file leaves the job.
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  # The same pinned image as api.yml, so pg_dump 17 matches the Supabase server (Postgres 17).
+  PG_IMAGE: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Install age
+        run: sudo apt-get install -y age
+
+      # The connection string holds the password. It reaches the container through its
+      # environment only, never through the command line, and nothing here echoes it.
+      - name: Dump the app schema
+        env:
+          PGURL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          docker run --rm -e PGURL "$PG_IMAGE" \
+            sh -c 'pg_dump "$PGURL" --format=custom --no-owner --no-privileges --schema=app' > app.dump
+
+      - name: Dump auth.users and auth.identities
+        env:
+          PGURL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          docker run --rm -e PGURL "$PG_IMAGE" \
+            sh -c 'pg_dump "$PGURL" --format=custom --no-owner --no-privileges --table=auth.users --table=auth.identities' > auth.dump
+
+      - name: Count the rows of every table
+        env:
+          PGURL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          query="SELECT format('%I.%I', schemaname, tablename),
+                   (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', schemaname, tablename), false, true, '')))[1]::text
+                 FROM pg_tables
+                 WHERE schemaname = 'app' OR (schemaname = 'auth' AND tablename IN ('users', 'identities'))
+                 ORDER BY 1"
+          docker run --rm -e PGURL -e QUERY="$query" "$PG_IMAGE" \
+            sh -c 'psql "$PGURL" --no-psqlrc --quiet --tuples-only --no-align --field-separator "$(printf "\t")" --command "$QUERY"' > counts.tsv
+          test -s counts.tsv
+
+      - name: Pack and encrypt
+        env:
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          test -n "$AGE_RECIPIENT"
+          name="backup-$(date -u +%F)"
+          tar -cf "$name.tar" app.dump auth.dump counts.tsv
+          age -r "$AGE_RECIPIENT" -o "$name.tar.age" "$name.tar"
+          echo "BACKUP_FILE=$name.tar.age" >> "$GITHUB_ENV"
+
+      - name: Delete the unencrypted files
+        if: always()
+        run: rm -f app.dump auth.dump counts.tsv backup-*.tar
+
+      - name: Upload the encrypted backup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backup
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 14
+          if-no-files-found: error
+
+      # Better Stack heartbeat: its absence is the alert.
+      - name: Heartbeat
+        env:
+          HEARTBEAT_URL: ${{ secrets.BACKUP_HEARTBEAT_URL }}
+        run: curl -fsS --retry 3 --max-time 20 -o /dev/null "$HEARTBEAT_URL"
