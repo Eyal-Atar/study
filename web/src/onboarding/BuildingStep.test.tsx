@@ -306,6 +306,10 @@ describe('BuildingStep', () => {
     expect(screen.getByText(en.building.unscheduled(3))).toBeInTheDocument()
     expect(screen.getByText(shortfallText('חדו"א', 240, 300))).toBeInTheDocument()
 
+    // The primary button is in the bar that is pinned to the bottom, as on every step.
+    const bar = screen.getByRole('button', { name: en.building.toToday }).parentElement?.parentElement
+    expect(bar).toHaveClass('fixed', 'bottom-0', 'md:sticky')
+
     const meReads = fake.calls('GET', '/me').length
     await user.click(screen.getByRole('button', { name: en.building.toToday }))
     await waitFor(() => {

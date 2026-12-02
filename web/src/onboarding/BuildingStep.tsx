@@ -28,6 +28,7 @@ import { forgetJob, rememberJob } from './activeJob'
 import { byExamDate, materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from './api'
 import { buildMinutes } from './buildTime'
 import { clearMarkedCells } from './markedHours'
+import { ACTION_BAR } from './OnboardingLayout'
 import { STEP_PATHS } from './steps'
 import type { Exam, GenerateResult, Job, Material } from './types'
 
@@ -351,9 +352,13 @@ function Ready({
           {en.onboardingFlow.ready.seedChip}
         </Chip>
       </div>
-      <Button className="w-full md:w-auto md:self-start" onPress={onContinue}>
-        {en.building.toToday}
-      </Button>
+      <div className={ACTION_BAR}>
+        <div className="flex items-center gap-2">
+          <Button className="flex-1 md:flex-none" onPress={onContinue}>
+            {en.building.toToday}
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }

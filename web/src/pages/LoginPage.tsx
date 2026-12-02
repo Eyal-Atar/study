@@ -20,18 +20,18 @@ export function LoginPage() {
   if (auth.status === 'signed_in') return <Navigate to="/" replace />
 
   return (
-    <main className="mx-auto grid min-h-dvh w-full max-w-5xl content-center gap-8 px-page py-10 lg:grid-cols-2 lg:items-center lg:gap-16">
+    <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-8 px-page pt-[calc(1.875rem+env(safe-area-inset-top))] pb-[calc(1.625rem+env(safe-area-inset-bottom))] lg:grid lg:grid-cols-2 lg:content-center lg:items-center lg:gap-16 lg:py-10">
       <div className="border-b border-line pb-6 lg:border-b-0 lg:pb-0">
         <div className="mx-auto w-full max-w-xs overflow-x-clip lg:max-w-md">
           <Archie mood="joy" size="scene" eager entrance="wave" />
         </div>
       </div>
-      <div className="flex flex-col gap-6 text-center lg:text-start">
+      <div className="flex flex-1 flex-col gap-6 lg:flex-none">
         <div>
           <h1 className="font-display text-[3.5rem] leading-none font-bold tracking-[0.01em] break-words text-ink">{en.appName}</h1>
-          <p className="mx-auto mt-3 max-w-prose text-body text-ink-muted lg:mx-0">{en.tagline}</p>
+          <p className="mt-2.5 max-w-prose text-title font-medium text-ink">{en.tagline}</p>
         </div>
-        <div className="flex flex-col gap-3">
+        <div className="mt-auto flex flex-col gap-3 lg:mt-0">
           <InkButton
             isPending={isPending}
             className="w-full lg:w-auto lg:self-start"
@@ -64,7 +64,7 @@ export function LoginPage() {
               {en.login.failed}
             </p>
           )}
-          <p className="text-small text-ink-muted">
+          <p className="text-center text-small text-ink-muted lg:text-start">
             {t.agreeBefore}
             <TextLink to="/terms">{t.terms}</TextLink>
             {t.agreeAnd}

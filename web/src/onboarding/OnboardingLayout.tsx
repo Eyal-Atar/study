@@ -47,6 +47,11 @@ const PREVIOUS = {
   4: STEP_PATHS.schedule,
 } as const
 
+// The bar of the actions, pinned to the bottom of the screen (and sticky from md). The shell's
+// <main> keeps room under the content for this bar and for the home indicator.
+export const ACTION_BAR =
+  'fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-page pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:sticky md:bottom-0 md:z-10 md:mt-3 md:bg-canvas md:px-0 md:pt-3 md:pb-4'
+
 // A new step comes in (S34 decision 23): the answers fade in over 180ms while rising 8px, from
 // the first frame they are on the page (starting:). A browser without @starting-style shows
 // them at once, which is the calm fallback.
@@ -131,8 +136,7 @@ export function OnboardingLayout({
       </div>
 
       {hasActions ? (
-        // The shell's <main> keeps room under the content for this bar and for the home indicator.
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface px-page pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:sticky md:bottom-0 md:z-10 md:mt-3 md:bg-canvas md:px-0 md:pt-3 md:pb-4">
+        <div className={ACTION_BAR}>
           <div className="flex items-center gap-2">
             {primary}
             {secondary}

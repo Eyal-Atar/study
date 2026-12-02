@@ -76,6 +76,22 @@ describe('LoginPage', () => {
     expect(line).toHaveTextContent(`${en.entry.login.agreeBefore}${en.entry.login.terms}${en.entry.login.agreeAnd}${en.entry.login.privacy}${en.entry.login.agreeAfter}`)
   })
 
+  // Prototype s1: on a phone the text is start-aligned, the button sits at the bottom, in reach of the thumb.
+  it('is start-aligned, with the tagline in ink, the button group at the bottom on a phone and the terms centred', async () => {
+    renderRoute('/login', { auth: createFakeAuth(null) })
+
+    const heading = await screen.findByRole('heading', { level: 1, name: en.appName })
+    const column = heading.parentElement?.parentElement
+    expect(column).not.toHaveClass('text-center')
+    expect(column).toHaveClass('flex-1')
+    expect(screen.getByText(en.tagline)).toHaveClass('text-title', 'font-medium', 'text-ink')
+    expect(screen.getByText(en.tagline)).not.toHaveClass('text-ink-muted')
+    const group = screen.getByRole('button', { name: en.login.google }).parentElement
+    expect(group).toHaveClass('mt-auto', 'lg:mt-0')
+    const terms = screen.getByRole('link', { name: en.entry.login.terms }).parentElement
+    expect(terms).toHaveClass('text-center', 'lg:text-start')
+  })
+
   it('keeps the glow of Archi inside the screen width (S58 L1): the container clips the x axis', async () => {
     renderRoute('/login', { auth: createFakeAuth(null) })
 

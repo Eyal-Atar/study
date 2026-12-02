@@ -6,7 +6,7 @@ import { RouterProvider } from 'react-router/dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { Button } from '../ui/Button'
-import { OnboardingLayout } from './OnboardingLayout'
+import { ACTION_BAR, OnboardingLayout } from './OnboardingLayout'
 import { STEP_PATHS } from './steps'
 
 const QUESTION = 'What exams are we preparing for?'
@@ -308,6 +308,7 @@ describe('OnboardingLayout', () => {
     )
     const bar = screen.getByRole('button', { name: 'Next' }).parentElement?.parentElement
     if (!(bar instanceof HTMLElement)) throw new Error('no actions bar')
+    expect(bar).toHaveClass(...ACTION_BAR.split(' '))
     expect(bar).toHaveClass('md:sticky', 'md:bottom-0')
     expect(bar).not.toHaveClass('md:static')
   })
