@@ -70,15 +70,15 @@ def _one_round(inputs: PlanInputs) -> PlanResult:
     """One round of plan(): one assignment of what the fixed blocks leave, packed, before
     the plan settles, with no guard and no shortfalls (`_round` of the plan module, as a
     fresh plan's first round calls it, with the optional layer offered)."""
-    tasks = inputs.tasks
-    return _PLAN_MODULE._round(
+    result: PlanResult = _PLAN_MODULE._round(
         *inputs,
         keep_valid=False,
         keep_optional=True,
-        layer=optional_layer(tasks),
+        layer=optional_layer(inputs.tasks),
         with_optional=True,
         spread=True,
     )[0]
+    return result
 
 
 def _assign(inputs: PlanInputs, state: FixedState, profile: Profile) -> DayAssignment:
