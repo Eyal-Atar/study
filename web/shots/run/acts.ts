@@ -130,6 +130,18 @@ export const ACTS: Record<string, Act> = {
     await page.waitForSelector('[role=menu]', { timeout: 5000 })
     await sleep(600)
   },
+  // The exam screen: the edit form of the task whose "Actions: <title>" button starts with the argument (S47: a recall,
+  // whose kind is shown as text and not chosen). The menu is opened and "Edit" pressed, as a user does.
+  editTask: async (page, _viewport, arg) => {
+    const selector = `main button[aria-label^="Actions: "][aria-label*="${needArg('editTask', arg)}"]`
+    await boxOf(page, selector)
+    await page.click(selector)
+    await page.waitForSelector('[role=menu]', { timeout: 5000 })
+    await sleep(400)
+    await clickText(page, '[role=menuitem]', 'Edit')
+    await page.waitForSelector('main form', { timeout: 5000 })
+    await sleep(600)
+  },
   // The settings' busy times: "Add" opens the dialog.
   addCommitment: async (page) => {
     await clickText(page, 'main button', 'Add')

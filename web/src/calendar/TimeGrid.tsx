@@ -22,9 +22,10 @@ import { SWIPE_WIDTH_PX, useSwipe, type SwipeAction } from './useSwipe'
 // The width of the hours' column: 52px as in the prototype, and wider with bigger text (S29 Task 12, WCAG
 // 1.4.4: at 200% "08:00" no longer fits in 52px). 3.25rem is 52px at the default 16px.
 export const HOURS_WIDTH = 'max(52px, 3.25rem)'
-// No block is lower than a line of its title: on the night the clocks go back, a block across the
-// repeated hour starts and ends at the same wall clock time.
-const MIN_BLOCK_PX = 18
+// No block is lower than 24px (S47 Task 15b): a recall is 20 minutes, 16px on a computer, and axe's
+// target-size wants 24px of a target on its own. Also a line of its title: on the night the clocks go back,
+// a block across the repeated hour starts and ends at the same wall clock time.
+const MIN_BLOCK_PX = 24
 // An hour's label this close to "now" gives way to the label of now.
 const NOW_CLEARANCE_MIN = 28
 // Where "Free day" sits, in hours from the top of the grid (12:30 of the prototype's 08:00 day).

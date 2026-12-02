@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { unscheduledText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { examColor } from '../ui/examColor'
+import { KIND_ICON } from '../ui/icons'
 import { problem, type ApiCall } from '../test/fakeApi'
 import { momentIn } from './dates'
 import { BROWSER_ZONE } from '../test/onboardingFixtures'
@@ -651,7 +652,8 @@ describe('TaskList rounds and Extra (S47)', () => {
     expect(row('חזרה מסכמת')).toHaveTextContent(`${t.kinds.final_review}, ${t.minutes(45)}`)
     expect(row('חזרה מסכמת')).not.toHaveTextContent(en.board.extra)
     expect(row('שליפה 2')).toHaveTextContent(`${en.board.withExtra(t.kinds.recall)}, ${t.minutes(60)}`)
-    expect(row('חזרה מסכמת').querySelector('svg.text-ink-muted, svg')).not.toBeNull()
+    const { container } = render(<KIND_ICON.final_review />)
+    expect(row('חזרה מסכמת').querySelector('svg')?.innerHTML).toBe(container.querySelector('svg')?.innerHTML)
   })
 
   it('edits a recall as text and sends no kind', async () => {

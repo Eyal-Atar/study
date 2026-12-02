@@ -99,10 +99,10 @@ export function TaskForm({
         />
       ) : (
         // A recall or a final review comes from the plan: its kind is shown, not chosen.
-        <div className="flex flex-col gap-1">
-          <span className="text-small font-semibold">{t.kind}</span>
-          <span>{t.kinds[initial.kind]}</span>
-        </div>
+        <dl className="flex flex-col gap-1">
+          <dt className="text-small font-semibold">{t.kind}</dt>
+          <dd>{t.kinds[initial.kind]}</dd>
+        </dl>
       )}
       <Select
         label={t.topic}
@@ -112,7 +112,7 @@ export function TaskForm({
           set('topicId', value)
         }}
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" isPending={isPending} className="flex-1 sm:flex-none">
           {submitLabel}
         </Button>

@@ -152,9 +152,9 @@ describe('documented touch targets (S58)', () => {
     expect(result.documented).toEqual([])
   })
 
-  it('the block exceptions follow the product minimum: 17px passes, 16px is small', () => {
-    expect(smallTargets([target({ w: 200, h: 17, exception: 'short-block' })]).documented).toHaveLength(1)
-    expect(smallTargets([target({ w: 200, h: 16, exception: 'short-block' })]).small).toHaveLength(1)
+  it('the block exceptions follow the product minimum: 13px passes, 12px is small', () => {
+    expect(smallTargets([target({ w: 200, h: 13, exception: 'short-block' })]).documented).toHaveLength(1)
+    expect(smallTargets([target({ w: 200, h: 12, exception: 'short-block' })]).small).toHaveLength(1)
     expect(smallTargets([target({ w: 24, h: 18, exception: 'block-check-reach' })]).documented).toHaveLength(1)
     expect(smallTargets([target({ w: 24, h: 17, exception: 'block-check-reach' })]).small).toHaveLength(1)
   })

@@ -35,6 +35,9 @@ const RECALL_ORDINALS: readonly string[] = ['first', 'second', 'third', 'fourth'
 // A count of days: "1 day", "5 days". Shared by the progress board and the progress chip.
 const dayCount = (n: number) => plural(n, 'day', 'days')
 
+// The word that marks an extra task (board.extra), also the end of board.withExtra.
+const EXTRA = 'Extra'
+
 export const en = {
   appName: PRODUCT_NAME,
   tagline: 'Tell me your exams and share your materials. I’ll build your study plan, day by day.',
@@ -362,8 +365,8 @@ export const en = {
     },
     // S47: a task that adds to the plan and is the first to go when time is short. Text after the kind in
     // the details line ("Algorithms, Recall, Extra"), never a Badge: it is not a state (design language 5.5).
-    extra: 'Extra',
-    withExtra: (kind: string) => `${kind}, Extra`,
+    extra: EXTRA,
+    withExtra: (kind: string) => `${kind}, ${EXTRA}`,
     // Under the block's card in its sheet, when the task is extra.
     extraHint: 'Extra tasks add to your plan, and I let them go first when time gets short.',
     // S47: why the block is on its day, in its sheet: a small heading and one sentence, by the code of

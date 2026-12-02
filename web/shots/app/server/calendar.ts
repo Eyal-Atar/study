@@ -69,15 +69,26 @@ const BL: [number, number, number, number, Kind, string, 0 | 1][] = [
   [5, 660, 60, 1, 'review', 'חזרה: הסתברות מותנית', 0],
   [5, 600, 60, 3, 'review', 'חזרה: קבצים', 0],
   [5, 720, 60, 5, 'learn', 'למידה: גבולות ורציפות', 0],
-  // S47: the plan's own rounds, on today. b18 is an extra recall with its reason (Tue 08:30). 40 minutes here, not the real 20: a block of 20 or 30 minutes in the grid fails axe target-size (reported in Task 15), b19 a final review (Tue 21:00).
-  [2, 510, 40, 1, 'recall', 'שליפה: הסתברות מותנית', 0],
+  // S47: the plan's own rounds, to see the short blocks of the grid. b18 is an extra recall with its reason (Tue 08:30, 20
+  // minutes), b19 a final review (Tue 21:00), b20 a block of 30 minutes (Thu 08:30), b21 a recall of 20 minutes that sits
+  // right before the next block (b21 and b22, Fri 14:00, only with the 'adjacent' flag).
+  [2, 510, 20, 1, 'recall', 'שליפה: הסתברות מותנית', 0],
   [2, 1260, 45, 3, 'final_review', 'חזרה מסכמת: שפת C', 0],
+  [4, 510, 30, 2, 'review', 'חזרה: עצי חיפוש', 0],
+]
+
+// The two blocks of the 'adjacent' scene: a recall of 20 minutes that ends where the next block starts (b21, b22).
+// Only there, since the neighbour leaves it less than the 24px that axe asks of a target on its own.
+const ADJACENT: typeof BL = [
+  [5, 840, 20, 2, 'recall', 'שליפה: גרפים', 0],
+  [5, 860, 60, 2, 'practice', 'תרגול: גרפים', 0],
 ]
 
 // What the API adds to a block of the rounds: why it is on its day, and whether its task is extra.
 const ROUND_EXTRAS: Record<number, Pick<Block, 'why' | 'task_optional'>> = {
   18: { why: { code: 'recall_round', round: 2, days: 5 }, task_optional: true },
   19: { why: { code: 'phase_final' }, task_optional: false },
+  21: { why: { code: 'recall_round', round: 1, days: 2 }, task_optional: false },
 }
 
 const REVIEW_INDEX = 4
@@ -94,8 +105,8 @@ function stateAt(b: Block, now: number): Block['state'] {
   return 'upcoming'
 }
 
-function buildBlocks(review: boolean): Block[] {
-  return BL.map(([day, start, length, examNo, kind, title, done], i) => {
+function buildBlocks(review: boolean, adjacent = false): Block[] {
+  return (adjacent ? [...BL, ...ADJACENT] : BL).map(([day, start, length, examNo, kind, title, done], i) => {
     const e = examNo === 5 ? E5 : EXAMS[examNo - 1]
     if (e === undefined) throw new Error(`no exam ${String(examNo)}`)
     // A block of an earlier day that went by without a mark is missed, but the one the morning review asks about.
@@ -155,7 +166,7 @@ export function calendarRoutes(ctx: ShotContext): void {
   const { scene, has, fake } = ctx
   if (scene.route !== '/calendar' && scene.route !== '/focus/:blockId') return
   const empty = has('empty') || scene.state === 'empty'
-  let blocks = empty ? [] : buildBlocks(has('review'))
+  let blocks = empty ? [] : buildBlocks(has('review'), has('adjacent'))
   // An exam that was sat today or waits for its retake has no study blocks after today; e5 is another course in the
   // closure world (server/closure.ts), so its block goes too.
   if (has('closure')) blocks = blocks.filter((b) => !(['e1', 'e3', 'e5'].includes(b.exam_id) && b.study_date > TODAY))

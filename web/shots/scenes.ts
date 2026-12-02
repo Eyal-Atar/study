@@ -199,6 +199,10 @@ export const SCENES: readonly Scene[] = [
   scene('exams-loading', '/exams', 'loading', 'onboarded', 'The exams list while it loads.', { full: false }),
   scene('exams-error', '/exams', 'error', 'onboarded', 'The exams list when it could not load.', { full: false }),
   scene('exams-offline', '/exams', 'offline', 'onboarded', 'The exams list after the browser went offline.'),
+  scene('exam-edit-recall', '/exams/:examId', 'data', 'onboarded', 'The edit form of a recall: its kind is shown as text, not chosen.', {
+    path: '/exams/e4',
+    act: 'editTask:Recall: collisions',
+  }),
   scene('exam-active', '/exams/:examId', 'data', 'onboarded', 'One exam that is still ahead: timeline, topics, tasks and the folded sections.', { path: '/exams/e4' }),
   scene('exam-materials-open', '/exams/:examId', 'data', 'onboarded', 'One exam with its files section open.', { path: '/exams/e4', act: 'openMaterials' }),
   // S29 Task 5: a React Aria menu open, for the Tab walk (it closes when the focus leaves it).
@@ -283,6 +287,17 @@ export const SCENES: readonly Scene[] = [
   cal('calendar-block-actions-recall', 'data', 'The actions sheet of an extra recall (Tue 08:30): the icon, "Extra" and "Why this day".', {
     act: 'pressBlock:b18',
     full: false,
+  }),
+  cal('calendar-adjacent-short-blocks', 'data', 'A recall of 20 minutes that ends where the next block starts, on Friday.', {
+    data: ['adjacent'],
+    allowAxe: [
+      {
+        rule: 'target-size',
+        target: 'div[data-block-id="b21"]',
+        exact: true,
+        why: 'A block of 20 minutes right before the next one cannot be 24px: its height is its time, and the next block starts 3px under it. Its actions are in the sheet and on the keyboard (design language 12, short-block).',
+      },
+    ],
   }),
   cal('calendar-defer-sheet', 'data', 'The defer sheet of the next block (12:00), from Defer in its actions sheet.', {
     act: 'deferBlock:b7',

@@ -132,7 +132,7 @@ describe('TimeGrid', () => {
     const block = makeBlock({ starts_at: '2026-10-24T22:30:00Z', ends_at: '2026-10-24T23:30:00Z', study_date: '2026-10-24' })
     setup({ days, today: '2026-10-20', blocks: [block], now: Date.parse('2026-10-20T09:00:00Z') })
     const el = document.querySelector<HTMLElement>('[data-block-id="block-1"]')
-    expect(parseFloat(el?.parentElement?.style.height ?? '0')).toBeGreaterThanOrEqual(18)
+    expect(parseFloat(el?.parentElement?.style.height ?? '0')).toBeGreaterThanOrEqual(24)
   })
 
   // S32 final review, M12: on that night a block can end before it starts on the wall clock; with
@@ -148,7 +148,7 @@ describe('TimeGrid', () => {
   })
 
   it('a short block raised to the minimum height stops at the next block', () => {
-    // 12:00–12:15 and 12:15–13:15 in Jerusalem: 15 minutes are 9px, under the minimum of 18.
+    // 12:00–12:15 and 12:15–13:15 in Jerusalem: 15 minutes are 9px, under the minimum of 24.
     const short = makeBlock({ id: 'short', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:15:00Z', study_date: '2026-11-24' })
     const next = makeBlock({ id: 'next', starts_at: '2026-11-24T10:15:00Z', ends_at: '2026-11-24T11:15:00Z', study_date: '2026-11-24' })
     setup({ blocks: [next, short] })
@@ -183,7 +183,7 @@ describe('TimeGrid', () => {
   it('a short block with nothing after it has the minimum height', () => {
     const short = makeBlock({ id: 'short', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:15:00Z', study_date: '2026-11-24' })
     setup({ blocks: [short] })
-    expect(document.querySelector<HTMLElement>('[data-block-id="short"]')?.parentElement?.style.height).toBe('18px')
+    expect(document.querySelector<HTMLElement>('[data-block-id="short"]')?.parentElement?.style.height).toBe('24px')
   })
 
   // S58, C8: a short block's check reaches past it only into free space, never over a neighbour.
@@ -206,7 +206,8 @@ describe('TimeGrid', () => {
     expect(reachOf('lower').up).toBe(1.5)
     // Where there is room, the rest of the 44px is taken on the free side.
     expect(reachOf('upper')).toEqual({ up: 21.5, down: 1.5, height: 44 })
-    expect(reachOf('lower')).toEqual({ up: 1.5, down: 21.5, height: 44 })
+    // The lower block is the last of its column, so it is raised from 21px to the 24px minimum (S47 Task 15b): 3px less to reach.
+    expect(reachOf('lower')).toEqual({ up: 1.5, down: 18.5, height: 44 })
   })
 
   it('a block between two neighbours: its check is its own height and the half gaps', () => {
@@ -221,7 +222,8 @@ describe('TimeGrid', () => {
   it('a lone 30-minute block: the check is 44px, centred', () => {
     const lone = makeBlock({ id: 'lone', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:30:00Z', study_date: '2026-11-24' })
     setup({ blocks: [lone] })
-    expect(reachOf('lone')).toEqual({ up: 11.5, down: 11.5, height: 44 })
+    // 24px with the minimum height: 10px up and 10px down.
+    expect(reachOf('lone')).toEqual({ up: 10, down: 10, height: 44 })
   })
 
   // S29 Task 12: busy time is a neighbour like a block, whether it follows the block or lies under it.
@@ -236,14 +238,14 @@ describe('TimeGrid', () => {
     const block = makeBlock({ id: 'blk', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:30:00Z', study_date: '2026-11-24' })
     const under = makeBusy({ id: 'under', starts_at: '2026-11-24T09:00:00Z', ends_at: '2026-11-24T12:00:00Z' })
     setup({ blocks: [block], busy: [under] })
-    expect(reachOf('blk')).toEqual({ up: 0, down: 0, height: 21 })
+    expect(reachOf('blk')).toEqual({ up: 0, down: 0, height: 24 })
   })
 
   it('a 30-minute block over busy time that starts with it and runs on: the check reaches only up', () => {
     const block = makeBlock({ id: 'blk', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T10:30:00Z', study_date: '2026-11-24' })
     const under = makeBusy({ id: 'under', starts_at: '2026-11-24T10:00:00Z', ends_at: '2026-11-24T11:00:00Z' })
     setup({ blocks: [block], busy: [under] })
-    expect(reachOf('blk')).toEqual({ up: 23, down: 0, height: 44 })
+    expect(reachOf('blk')).toEqual({ up: 20, down: 0, height: 44 })
   })
 
   it('opens a block', async () => {

@@ -302,25 +302,22 @@ export function BlockActionsSheet({ block, tz, today, now, onClose, onDefer }: B
   )
 }
 
-// Under the block's card: what Extra means (for an extra task), and why the block is on its day (S47).
-// Each is a small heading and one sentence. No reason, or one this screen does not know, draws no
-// heading: whyText gives null.
+// Under the block's card: what Extra means, as a quiet sentence (for an extra task), and why the block is on
+// its day, with a small heading (S47). No reason, or one this screen does not know, draws no heading:
+// whyText gives null.
 function BlockNotes({ block }: { block: Block }) {
   const why = whyText(block.why)
-  if (block.task_optional !== true && why === null) return null
+  const extra = block.task_optional === true
+  if (!extra && why === null) return null
   return (
     <div className="flex flex-col gap-3 text-small">
-      {block.task_optional === true ? <NoteBlock title={en.board.extra}>{en.board.extraHint}</NoteBlock> : null}
-      {why === null ? null : <NoteBlock title={en.board.why.title}>{why}</NoteBlock>}
-    </div>
-  )
-}
-
-function NoteBlock({ title, children }: { title: string; children: string }) {
-  return (
-    <div className="flex flex-col">
-      <p className="font-semibold">{title}</p>
-      <p className="text-ink-muted">{children}</p>
+      {extra ? <p className="text-ink-muted">{en.board.extraHint}</p> : null}
+      {why === null ? null : (
+        <div className="flex flex-col">
+          <p className="font-semibold">{en.board.why.title}</p>
+          <p className="text-ink-muted">{why}</p>
+        </div>
+      )}
     </div>
   )
 }
