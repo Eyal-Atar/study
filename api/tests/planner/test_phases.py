@@ -1013,12 +1013,26 @@ def test_the_study_dates_are_the_positions_of_a_board_without_blocks(
     inputs: PlannerInputs,
 ) -> None:
     """Test 8: exam_study_dates gives, for each exam, the dates of the study days the
-    planner prepares (_prepare's positions) on the same board without busy time."""
+    planner prepares (_prepare's positions) on the same board without busy time. The
+    positions are caught from _prepare's own call of _study_positions (a spy), so the test
+    compares with what _prepare computed, not with a copy of its code."""
     profile, exams, tasks, now, _ = inputs
-    context = _context(exams, tasks, profile, now)
+    real = assign_module._study_positions
+    caught: list[dict[UUID, tuple[int, ...]]] = []
+
+    def spy(
+        eligible: Mapping[UUID, tuple[int, ...]], capacity: Sequence[int]
+    ) -> dict[UUID, tuple[int, ...]]:
+        positions = real(eligible, capacity)
+        caught.append(positions)
+        return positions
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(assign_module, "_study_positions", spy)
+        context = _context(exams, tasks, profile, now)
+    assert len(caught) == 1
     assert exam_study_dates(profile, exams, now) == {
-        exam_id: tuple(context.dates[index] for index in own)
-        for exam_id, own in context.study.items()
+        exam_id: tuple(context.dates[index] for index in own) for exam_id, own in caught[0].items()
     }
 
 

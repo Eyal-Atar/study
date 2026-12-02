@@ -326,9 +326,6 @@ class _Context:
     # With rounds_yield, the round final reviews with no prerequisite that are not
     # multi-day: the rescue pass does not offer them, the finals-back pass does.
     held_finals: frozenset[UUID]
-    # Exam -> the indices of its study days (_study_positions), in order. Kept only so
-    # a test can check exam_study_dates against it (Task 19, test 8); nothing reads it.
-    study: Mapping[UUID, tuple[int, ...]]
     # (exam, class) -> the minutes of the class due by the end of each day index
     # (_lines); an exam's class with no kept minutes has none.
     lines: Mapping[tuple[UUID, str], tuple[int, ...]]
@@ -766,7 +763,6 @@ def _prepare(
         rounds_yield=rounds_yield,
         round_work=frozenset(round_work),
         held_finals=held_finals,
-        study=MappingProxyType(positions),
         lines=lines,
         final_from=final_from,
         daily=profile.daily_study_minutes,
