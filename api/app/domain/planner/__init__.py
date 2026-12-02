@@ -1,6 +1,6 @@
 """The study planner: pure domain logic, no database access."""
 
-from app.domain.planner.assign import assign_days
+from app.domain.planner.assign import assign_days, exam_study_dates, phase_bounds
 from app.domain.planner.availability import (
     STUDY_WINDOW_HOURS,
     awake_span,
@@ -132,6 +132,7 @@ __all__ = [
     "day_windows",
     "exam_budgets",
     "exam_cutoff",
+    "exam_study_dates",
     "fixed_state",
     "free_time",
     "is_complete",
@@ -140,6 +141,7 @@ __all__ = [
     "open_windows",
     "pack_day",
     "parse_snapshot",
+    "phase_bounds",
     "place_task",
     "plan",
     "planning_capacity",

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
 
-from app.domain.planner import Exam, Profile, Task, exam_budgets, last_study_day, study_days
+from app.domain.planner import Exam, Profile, Task, exam_budgets, exam_study_dates
 from app.domain.rounds import RoundSource, RoundTopic, analysis_budget, round_tasks, study_rounds
 from eval.bank.cases import Case
 from eval.bank.clock import NOW, stable_id
@@ -116,7 +116,7 @@ def build_board(base: Case | TaskList, profile: EvalProfile, *, fill: float | No
         for i, days in enumerate(_exam_days(profile, default_days))
     )
     budgets = exam_budgets(profile.profile, exams, NOW)
-    open_days = [day.date for day in study_days(profile.profile, exams, NOW) if day.windows]
+    study_dates = exam_study_dates(profile.profile, exams, NOW)
     moed_b = profile.timeline.sitting == "moed_b"
 
     tasks: list[Task] = []
@@ -179,7 +179,7 @@ def build_board(base: Case | TaskList, profile: EvalProfile, *, fill: float | No
         tasks.extend(own)
         if not moed_b:
             rounds.extend(
-                _rounds(board_id, index, exam, exam_list, own, budget, open_days, profile)
+                _rounds(board_id, index, exam, exam_list, own, budget, study_dates[exam.id])
             )
     return Board(
         id=board_id,
@@ -209,14 +209,13 @@ def _rounds(
     exam_list: TaskList,
     own: Sequence[Task],
     budget: int,
-    open_days: Sequence[dt.date],
-    profile: EvalProfile,
+    window: Sequence[dt.date],
 ) -> tuple[Task, ...]:
     """The study rounds of one exam, as the analysis service adds them (Task 13 of S47).
 
     The topics are the list's topics with tasks (position: their order in the list); the
-    window is the exam's study days (days with windows, up to its last study day, from
-    now); the minutes are what the list leaves of the budget. Ids:
+    window is the exam's study days as the planner counts them (exam_study_dates, Task 19);
+    the minutes are what the list leaves of the budget. Ids:
     stable_id(board_id, index, "round", key).
     """
     used = {t.topic for t in exam_list.tasks if t.topic is not None}
@@ -229,10 +228,8 @@ def _rounds(
         RoundSource(id=t.id, kind=t.kind, topic_id=t.topic_id, position=i)
         for i, t in enumerate(own)
     ]
-    last = last_study_day(exam, profile.profile)
-    window_days = sum(1 for day in open_days if day <= last)
     minutes = max(0, budget - sum(t.estimated_minutes for t in own))
-    made = study_rounds(topics, sources, window_days, minutes)
+    made = study_rounds(topics, sources, window, minutes)
     return round_tasks(exam, topics, made, lambda key: stable_id(board_id, index, "round", key))
 
 

@@ -22,6 +22,8 @@ from app.domain.planner import (
     Unscheduled,
     UnscheduledReason,
     assign_days,
+    exam_study_dates,
+    phase_bounds,
     plan,
     planning_capacity,
     study_date,
@@ -103,7 +105,7 @@ def _paced(exams: Sequence[Exam], tasks: Sequence[Task], profile: Profile) -> Da
     ],
 )
 def test_phase_bounds(count: int, bounds: tuple[int, int]) -> None:
-    assert assign_module._phase_bounds(count) == bounds
+    assert phase_bounds(count) == bounds
 
 
 # 2. The pace lines of the worked example (chapter 4): ten study days of 180.
@@ -289,7 +291,7 @@ def test_simulations_spread_from_the_second_phase() -> None:
     ]
     profile = make_profile()
     assert len(study_days(profile, [exam], NOW)) == 34
-    assert assign_module._phase_bounds(34)[0] == 17
+    assert phase_bounds(34)[0] == 17
     context = _context([exam], [*simulations, *reviews], profile)
     assert context.simulations == tuple(zip((22, 27, 32), simulations, strict=True))
     # end - (2 * 3 - 1) = 27 >= b1 (fix 7): the start stays b1. Without spread, today's.
@@ -316,6 +318,11 @@ def test_after_the_first_exam_the_second_takes_whole_days() -> None:
 # guard is counted. Each board: one window of 480 a day, now = NOW (November 1), and
 # an exam with d study days on November 1 + d + 1. A chain: each task waits for the one
 # before it.
+
+
+def _window(days: int) -> tuple[date, ...]:
+    """The study days of _exam_in(days) on make_profile(): days in a row from November 1."""
+    return tuple(NOW.date() + timedelta(days=i) for i in range(days))
 
 
 def _exam_in(days: int) -> Exam:
@@ -893,7 +900,9 @@ def test_every_topic_is_met_on_two_study_days(
     days, exam, topics, tasks, minutes, ids = board
     profile = make_profile()
     assert len(study_days(profile, [exam], NOW)) == days
-    rounds = study_rounds(topics, _sources(tasks), days, minutes)
+    window = exam_study_dates(profile, [exam], NOW)[exam.id]
+    assert len(window) == days
+    rounds = study_rounds(topics, _sources(tasks), window, minutes)
     board_tasks = [*tasks, *round_tasks(exam, topics, rounds, lambda _: next(ids))]
     result = plan(profile, [exam], board_tasks, [], NOW)
     dates = _study_dates(profile, result)
@@ -922,7 +931,7 @@ def test_a_recall_whose_gap_does_not_fit_before_the_exam_is_a_shortfall() -> Non
         learns.append(
             make_task(exam, 240, depends_on=depends_on, topic_id=topic.id, topic_weight=1)
         )
-    rounds = study_rounds([topic], _sources(learns), 5, 20)
+    rounds = study_rounds([topic], _sources(learns), _window(5), 20)
     assert [(new.kind, new.round, new.depends_on) for new in rounds] == [
         (TaskKind.RECALL, 1, learns[-1].id)
     ]
@@ -943,13 +952,14 @@ def test_a_recall_whose_gap_does_not_fit_before_the_exam_is_a_shortfall() -> Non
 
 
 def test_the_later_rounds_are_the_optional_layer_and_keep_their_gaps() -> None:
-    """Forty study days: a topic of weight 3 gets its first two recalls and the final
-    review as core, the third recall as the optional layer; plan() places all of them,
-    each recall at least its gap after the round before."""
+    """Forty study days: a topic of weight 3 gets its first recall and the final review
+    as core, the second and third recalls as the optional layer (the second since the
+    manager's ruling of 2.12, Task 19); plan() places all of them, each recall at least
+    its gap after the round before."""
     exam = _exam_in(40)
     topic = RoundTopic(id=uuid4(), weight=3, position=0)
     learn = make_task(exam, 60, topic_id=topic.id, topic_weight=3)
-    rounds = study_rounds([topic], _sources([learn]), 40, 1000)
+    rounds = study_rounds([topic], _sources([learn]), _window(40), 1000)
     assert [(new.kind, new.round) for new in rounds] == [
         (TaskKind.RECALL, 1),
         (TaskKind.FINAL_REVIEW, 0),
@@ -958,10 +968,53 @@ def test_the_later_rounds_are_the_optional_layer_and_keep_their_gaps() -> None:
     ]
     made = round_tasks(exam, [topic], rounds, lambda _: uuid4())
     tasks = [learn, *made]
-    assert optional_layer(tasks) == {made[3].id}
+    assert optional_layer(tasks) == {made[2].id, made[3].id}
     profile = make_profile()
     result = plan(profile, [exam], tasks, [], NOW)
     assert result.unscheduled == ()
     dates = _study_dates(profile, result)
     _assert_gaps(tasks, dates)
     assert {task.id for task in tasks} == set(dates)
+
+
+# Task 19: the study days the rounds' window counts are the planner's.
+
+
+def test_the_study_dates_of_the_worked_example() -> None:
+    """Chapter 4: ten study days of 180, December 6-15."""
+    profile, exam, _, now = _worked_example()
+    assert exam_study_dates(profile, [exam], now) == {
+        exam.id: tuple(date(2026, 12, d) for d in range(6, 16))
+    }
+
+
+def test_a_day_with_less_capacity_than_a_part_is_no_study_date() -> None:
+    """Windows 08:00-12:00 and 17:00-18:00. At 11:00 on November 1 the first day has two
+    windows of 60: its capacity is 120 - 70 - 20 - 10 = 20 < 30, so it is a day with
+    windows and not a study date; the other days hold 120."""
+    profile = make_profile(
+        sleep_time=time(18, 0),
+        study_windows=frozenset({StudyWindow.MORNING, StudyWindow.EVENING}),
+    )
+    exam = _exam_in(5)
+    now = datetime(2026, 11, 1, 11, 0, tzinfo=JLM)
+    days = study_days(profile, [exam], now)
+    capacity = [planning_capacity([w.minutes for w in day.windows], 240) for day in days]
+    assert [day.date for day in days] == [nov(d) for d in range(1, 6)]
+    assert capacity == [20, 120, 120, 120, 120]
+    assert exam_study_dates(profile, [exam], now) == {exam.id: tuple(nov(d) for d in range(2, 6))}
+
+
+@PROPERTY_SETTINGS
+@given(planner_inputs())
+def test_the_study_dates_are_the_positions_of_a_board_without_blocks(
+    inputs: PlannerInputs,
+) -> None:
+    """Test 8: exam_study_dates gives, for each exam, the dates of the study days the
+    planner prepares (_prepare's positions) on the same board without busy time."""
+    profile, exams, tasks, now, _ = inputs
+    context = _context(exams, tasks, profile, now)
+    assert exam_study_dates(profile, exams, now) == {
+        exam_id: tuple(context.dates[index] for index in own)
+        for exam_id, own in context.study.items()
+    }

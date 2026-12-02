@@ -5,7 +5,8 @@ import re
 
 import pytest
 
-from app.domain.planner import TaskKind, exam_budgets, plan, replan
+from app.domain.planner import TaskKind, exam_budgets, exam_study_dates, phase_bounds, plan, replan
+from app.domain.planner.dependencies import recall_rounds
 from app.domain.rounds import RECALL_GAPS, analysis_budget
 from eval import bank_eval
 from eval.bank.boards import FILLS, Board, build_board, build_boards, planner_tasks
@@ -291,7 +292,8 @@ def test_planner_tasks_are_the_list_then_the_rounds() -> None:
                 assert (task.gap_days, task.optional) == (0, False)
             else:
                 assert task.gap_days in RECALL_GAPS
-                assert task.optional == (task.gap_days >= RECALL_GAPS[2])
+                # Rounds 2-4 are optional (round 2 since the ruling of 2.12, Task 19).
+                assert task.optional == (task.gap_days >= RECALL_GAPS[1])
             key = keys.get(task.exam_id, 0)
             keys[task.exam_id] = key + 1
             assert task.id == stable_id(board.id, exam_index[task.exam_id], "round", key)
@@ -304,6 +306,28 @@ def test_planner_tasks_are_the_list_then_the_rounds() -> None:
             if _full(board) and _trimmable(board, exam.id):
                 assert (listed + made) * 10 <= budgets[exam.id] * 11, board.id
     assert rounds_seen > 1000
+
+
+def test_the_rounds_window_is_the_planners_study_dates() -> None:
+    """Task 19: a board's recall round k is made only when the last day of learning of
+    the exam's study dates (exam_study_dates), plus the round's spacing, is at most the
+    last study date. Some reservist boards have holes in their calendar, so the dates let
+    in rounds that a count of the days (2 x spacing <= days) would leave out."""
+    beyond_count = 0
+    for board in _all():
+        if board.sitting == "moed_b":
+            continue
+        dates = exam_study_dates(board.profile, board.exams, board.now)
+        number = recall_rounds(planner_tasks(board))
+        for task in board.rounds:
+            if task.kind is not TaskKind.RECALL:
+                continue
+            window = dates[task.exam_id]
+            spacing = sum(RECALL_GAPS[: number[task.id]])
+            b1, _ = phase_bounds(len(window))
+            assert window[b1 - 1] + dt.timedelta(days=spacing) <= window[-1], board.id
+            beyond_count += 2 * spacing > len(window)
+    assert beyond_count > 0
 
 
 def test_a_recall_round_waits_after_its_topics_learning() -> None:

@@ -11,12 +11,18 @@ does not is skipped and the next is tried. What does not fit is not made.
    RECALL_GAPS[0] calendar days after the topic's last learn (by position).
 2. final_review: for each topic, FINAL_BASE_MINUTES + FINAL_MINUTES_PER_WEIGHT * weight,
    with no dependency (the planner places it at the end of the window).
-3. recall_2: for a topic of weight SECOND_RECALL_MIN_WEIGHT and up that got a first.
+3. recall_2: optional, for a topic of weight SECOND_RECALL_MIN_WEIGHT and up that got a
+   first (optional since the manager's ruling of 2.12, S47 Task 19: most core recalls
+   reported dependency_too_late in the bank were second rounds).
 4. recall_3, recall_4: optional, for each topic with a round before, after its last one.
 
-Recall rounds come only in a window of MIN_RECALL_WINDOW_DAYS study days or more, and
-round k only when 2 * sum(RECALL_GAPS[:k]) <= window_days: its spacing fits in half the
-window, since learning is in the first half (decision 6 of the S47 plan).
+The window is the dates of the exam's study days as the planner counts them
+(`exam_study_dates`). Recall rounds come only in a window of MIN_RECALL_WINDOW_DAYS study
+days or more, and round k only when its spacing fits after the learning phase: the last
+day of learning, window[b1 - 1] with b1 from phase_bounds(len(window)), plus
+sum(RECALL_GAPS[:k]) calendar days is at most the window's last day (decision 6 of the
+S47 plan). On study days in a row this is 2 * sum(RECALL_GAPS[:k]) <= len(window), the
+rule of Task 9; with holes in the calendar, the dates decide (Task 19).
 
 A first recall for every learned topic comes before the final reviews (decision 2), so
 that each topic is met twice even when the minutes are few. ROUND_ORDER is the switch:
@@ -27,12 +33,13 @@ and the interface shows its kind. `round_tasks` turns the rounds into planner ta
 one conversion the case bank and the analysis service share.
 """
 
+import datetime as dt
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
 
-from app.domain.planner import Exam, Task, TaskKind
+from app.domain.planner import Exam, Task, TaskKind, phase_bounds
 
 ROUNDS_SHARE_PERCENT: Final = 20
 ROUND_ORDER: Final = ("recall_1", "final_review", "recall_2", "recall_3", "recall_4")
@@ -47,7 +54,7 @@ FINAL_MINUTES_PER_WEIGHT: Final = 15
 FINAL_FOCUS: Final = 5
 MIN_RECALL_WINDOW_DAYS: Final = 5
 SECOND_RECALL_MIN_WEIGHT: Final = 3
-FIRST_OPTIONAL_ROUND: Final = 3
+FIRST_OPTIONAL_ROUND: Final = 2
 
 # The round number of each step of ROUND_ORDER: 0 is the final review.
 _STEPS: Final = {
@@ -114,20 +121,24 @@ def _last_learns(tasks: Sequence[RoundSource]) -> dict[UUID, UUID]:
     return {topic_id: task.id for topic_id, task in last.items()}
 
 
-def _recall_fits(number: int, window_days: int) -> bool:
-    return window_days >= MIN_RECALL_WINDOW_DAYS and 2 * sum(RECALL_GAPS[:number]) <= window_days
+def _recall_fits(number: int, window: Sequence[dt.date]) -> bool:
+    if len(window) < MIN_RECALL_WINDOW_DAYS:
+        return False
+    b1, _ = phase_bounds(len(window))
+    spacing = dt.timedelta(days=sum(RECALL_GAPS[:number]))
+    return window[b1 - 1] + spacing <= window[-1]
 
 
 def study_rounds(
     topics: Sequence[RoundTopic],
     tasks: Sequence[RoundSource],
-    window_days: int,
+    window: Sequence[dt.date],
     minutes: int,
 ) -> tuple[NewRound, ...]:
     """The rounds of one exam within `minutes` (see the module docstring).
 
     `tasks` are the exam's tasks; a learn of a topic not in `topics` is ignored.
-    `window_days` is the number of study days in the exam's window.
+    `window` is the dates of the exam's study days, in order (`exam_study_dates`).
     """
     if minutes <= 0 or not topics:
         return ()
@@ -181,7 +192,7 @@ def study_rounds(
 
     for step in ROUND_ORDER:
         number = _STEPS[step]
-        if number > 0 and not _recall_fits(number, window_days):
+        if number > 0 and not _recall_fits(number, window):
             continue
         for topic in ranked:
             if number == 1 and topic.id not in last_learn:

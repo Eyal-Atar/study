@@ -44,7 +44,7 @@ room is reported as optional_no_time, not as a shortage.
 
 A whole plan (spread, S47) spreads each exam's work over its study days: those of
 its eligible days with a planning capacity of MIN_PART_MINUTES or more. They are cut
-into three phases (_phase_bounds): learning, then practice and the simulations, then
+into three phases (phase_bounds): learning, then practice and the simulations, then
 the final review. Before the rescue pass, the paced pass goes day by day over the
 kept work, and each class of work goes in only when its pace line reaches it
 (_due); then the final reviews the paced pass left go on the latest day that holds
@@ -297,6 +297,8 @@ class _Context:
     # Tasks in after whose exam has no eligible day after that day.
     no_day_after: frozenset[UUID]
     spread: bool  # a whole plan: the passes are _SPREAD_PASSES
+    # Exam -> the indices of its study days (_study_positions), in order.
+    study: Mapping[UUID, tuple[int, ...]]
     # (exam, class) -> the minutes of the class due by the end of each day index
     # (_lines); an exam's class with no kept minutes has none.
     lines: Mapping[tuple[UUID, str], tuple[int, ...]]
@@ -538,10 +540,7 @@ def _prepare(
     ranked = sorted(exams, key=lambda e: (e.exam_date, -e.difficulty))
     rank = {exam.id: position for position, exam in enumerate(ranked)}
     last_day = {exam.id: last_study_day(exam, profile) for exam in exams}
-    eligible = {
-        exam_id: tuple(day.index for day in days if _is_eligible(day, last))
-        for exam_id, last in last_day.items()
-    }
+    eligible = _eligible_days(days, last_day)
     todo = tuple(task for task in tasks if task.status is TaskStatus.TODO)
     dependencies = resolve_dependencies(tasks)
     optional = find_optional_layer(tasks) if layer is None else frozenset(layer)
@@ -588,11 +587,8 @@ def _prepare(
     )
     simulations = [task for task in todo if task.kind is TaskKind.SIMULATION]
     # An exam's study days, and its phases on them (spread only).
-    positions = {
-        exam.id: tuple(index for index in eligible[exam.id] if capacity[index] >= MIN_PART_MINUTES)
-        for exam in ranked
-    }
-    bounds = {exam_id: _phase_bounds(len(own)) for exam_id, own in positions.items()}
+    positions = _study_positions(eligible, capacity)
+    bounds = {exam_id: phase_bounds(len(own)) for exam_id, own in positions.items()}
     # With spread, an exam's simulations spread from its second phase: from the position
     # among its eligible days of its study day b1.
     first = {
@@ -653,11 +649,51 @@ def _prepare(
             and not any(days[index].date > after[task.id] for index in eligible[task.exam_id])
         ),
         spread=spread,
+        study=MappingProxyType(positions),
         lines=MappingProxyType(lines),
         final_from=MappingProxyType(final_from),
         daily=profile.daily_study_minutes,
         new_cap=tuple(minutes * NEW_MATERIAL_DAY_PERCENT // 100 for minutes in capacity),
     )
+
+
+def _eligible_days(
+    days: Sequence[_Day], last_day: Mapping[UUID, dt.date]
+) -> dict[UUID, tuple[int, ...]]:
+    """Exam -> the indices of the days it may use (_is_eligible), in order."""
+    return {
+        exam_id: tuple(day.index for day in days if _is_eligible(day, last))
+        for exam_id, last in last_day.items()
+    }
+
+
+def _study_positions(
+    eligible: Mapping[UUID, tuple[int, ...]], capacity: Sequence[int]
+) -> dict[UUID, tuple[int, ...]]:
+    """Exam -> the indices of its study days: its eligible days with a planning capacity
+    (by day index) of MIN_PART_MINUTES or more."""
+    return {
+        exam_id: tuple(index for index in own if capacity[index] >= MIN_PART_MINUTES)
+        for exam_id, own in eligible.items()
+    }
+
+
+def exam_study_dates(
+    profile: Profile, exams: Sequence[Exam], now: dt.datetime
+) -> dict[UUID, tuple[dt.date, ...]]:
+    """Exam -> the dates of its study days, as a whole plan counts them on a board with no
+    blocks (S47 Task 19): days with windows up to its last study day whose planning
+    capacity is MIN_PART_MINUTES or more. The same code as the spread's positions, so the
+    window of the study rounds (`study_rounds`) is the window the planner fills."""
+    _check_unique("exam", [exam.id for exam in exams])
+    limits = _Limits(
+        daily=profile.daily_study_minutes, used=MappingProxyType({}), simulation_days=frozenset()
+    )
+    days = _new_days(study_days(profile, exams, now), limits)
+    last_day = {exam.id: last_study_day(exam, profile) for exam in exams}
+    capacity = [planning_capacity(day.windows, day.limit) for day in days]
+    positions = _study_positions(_eligible_days(days, last_day), capacity)
+    return {exam_id: tuple(days[index].date for index in own) for exam_id, own in positions.items()}
 
 
 def _exam_tasks(
@@ -779,7 +815,7 @@ def _demote(
     return tuple(fallen)
 
 
-def _phase_bounds(count: int) -> tuple[int, int]:
+def phase_bounds(count: int) -> tuple[int, int]:
     """(b1, b2) for an exam with count study days: learning is the positions [0, b1),
     practice [b1, b2), the final review [b2, count). From three days on, each phase
     keeps at least one day."""

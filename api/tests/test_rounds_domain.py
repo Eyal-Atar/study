@@ -32,6 +32,17 @@ RECALL = TaskKind.RECALL
 FINAL = TaskKind.FINAL_REVIEW
 
 
+def _window(days: int) -> tuple[dt.date, ...]:
+    """A window of this many study days in a row, from November 1 (Task 19: the rule on
+    consecutive days is the rule of Task 9)."""
+    return tuple(dt.date(2026, 11, 1) + dt.timedelta(days=i) for i in range(days))
+
+
+def _dates(*offsets: int) -> tuple[dt.date, ...]:
+    """Study days at these offsets from November 1."""
+    return tuple(dt.date(2026, 11, 1) + dt.timedelta(days=i) for i in offsets)
+
+
 def _topic(weight: int, position: int) -> RoundTopic:
     return RoundTopic(id=uuid4(), weight=weight, position=position)
 
@@ -74,7 +85,7 @@ def _recall(
         depends_on=depends_on,
         depends_on_key=depends_on_key,
         gap_days=RECALL_GAPS[number - 1],
-        optional=number > 2,
+        optional=number >= 2,
         round=number,
     )
 
@@ -123,7 +134,7 @@ def test_the_rounds_of_the_worked_example() -> None:
     2 x (2 + 5) = 14 > 10."""
     topics, tasks = _worked_example()
     t3, t1, t2 = topics
-    result = study_rounds(topics, tasks, 10, 1050)
+    result = study_rounds(topics, tasks, _window(10), 1050)
     assert result == (
         _recall(0, t1, 1, depends_on=_learn_of(tasks, t1)),
         _recall(1, t2, 1, depends_on=_learn_of(tasks, t2)),
@@ -144,7 +155,7 @@ def test_a_round_that_does_not_fit_is_skipped_and_the_next_goes_in() -> None:
     F2 (75) goes in, and F3 (60) no longer does."""
     topics, tasks = _worked_example()
     t3, t1, t2 = topics
-    assert study_rounds(topics, tasks, 10, 150) == (
+    assert study_rounds(topics, tasks, _window(10), 150) == (
         _recall(0, t1, 1, depends_on=_learn_of(tasks, t1)),
         _recall(1, t2, 1, depends_on=_learn_of(tasks, t2)),
         _recall(2, t3, 1, depends_on=_learn_of(tasks, t3)),
@@ -164,7 +175,7 @@ def test_the_order_of_the_design_document_puts_the_final_reviews_first(
     )
     topics, tasks = _worked_example()
     _, t1, t2 = topics
-    assert study_rounds(topics, tasks, 10, 150) == (
+    assert study_rounds(topics, tasks, _window(10), 150) == (
         _final(0, t1),
         _recall(1, t1, 1, depends_on=_learn_of(tasks, t1)),
         _recall(2, t2, 1, depends_on=_learn_of(tasks, t2)),
@@ -177,25 +188,25 @@ def test_the_order_of_the_design_document_puts_the_final_reviews_first(
 def test_a_window_of_four_days_gets_final_reviews_only() -> None:
     """2 x 2 <= 4, but recalls need a window of 5 study days or more."""
     topics, tasks = _worked_example()
-    result = study_rounds(topics, tasks, 4, 1050)
+    result = study_rounds(topics, tasks, _window(4), 1050)
     assert [r.kind for r in result] == [FINAL] * 3
 
 
 def test_a_window_of_five_days_gets_the_first_recalls() -> None:
     topics, tasks = _worked_example()
-    result = study_rounds(topics, tasks, 5, 1050)
+    result = study_rounds(topics, tasks, _window(5), 1050)
     assert [(r.kind, r.round) for r in result] == [(RECALL, 1)] * 3 + [(FINAL, 0)] * 3
 
 
 def test_a_window_of_fourteen_days_gets_second_rounds_for_weight_three_and_up() -> None:
     topics, tasks = _worked_example()
     _, t1, t2 = topics
-    result = study_rounds(topics, tasks, 14, 1050)
+    result = study_rounds(topics, tasks, _window(14), 1050)
     assert result[6:] == (
         _recall(6, t1, 2, depends_on_key=0),
         _recall(7, t2, 2, depends_on_key=1),
     )
-    assert study_rounds(topics, tasks, 13, 1050) == result[:6]
+    assert study_rounds(topics, tasks, _window(13), 1050) == result[:6]
 
 
 def test_a_window_of_forty_days_gets_optional_third_rounds() -> None:
@@ -203,28 +214,73 @@ def test_a_window_of_forty_days_gets_optional_third_rounds() -> None:
     weight 3 and up, the first for the light topic. The fourth needs 88 days."""
     topics, tasks = _worked_example()
     t3, t1, t2 = topics
-    result = study_rounds(topics, tasks, 40, 1050)
+    result = study_rounds(topics, tasks, _window(40), 1050)
     assert result[8:] == (
         _recall(8, t1, 3, depends_on_key=6),
         _recall(9, t2, 3, depends_on_key=7),
         _recall(10, t3, 3, depends_on_key=2),
     )
     assert all(r.optional and r.gap_days == 12 for r in result[8:])
-    assert not any(r.optional for r in result[:8])
-    assert study_rounds(topics, tasks, 37, 1050) == result[:8]
+    assert all(r.optional for r in result[6:8])
+    assert not any(r.optional for r in result[:6])
+    assert study_rounds(topics, tasks, _window(37), 1050) == result[:8]
 
 
 def test_a_window_of_eighty_eight_days_gets_optional_fourth_rounds() -> None:
     topics, tasks = _worked_example()
     t3, t1, t2 = topics
-    result = study_rounds(topics, tasks, 88, 1050)
+    result = study_rounds(topics, tasks, _window(88), 1050)
     assert result[11:] == (
         _recall(11, t1, 4, depends_on_key=8),
         _recall(12, t2, 4, depends_on_key=9),
         _recall(13, t3, 4, depends_on_key=10),
     )
     assert all(r.optional and r.gap_days == 25 for r in result[11:])
-    assert len(study_rounds(topics, tasks, 87, 1050)) == 11
+    assert len(study_rounds(topics, tasks, _window(87), 1050)) == 11
+
+
+def test_the_second_round_is_optional() -> None:
+    """Manager ruling (2.12): the second recall round is optional like the third and the
+    fourth; the first recall and the final reviews stay core."""
+    topics, tasks = _worked_example()
+    result = study_rounds(topics, tasks, _window(14), 1050)
+    assert [(r.round, r.optional) for r in result] == [(1, False)] * 3 + [(0, False)] * 3 + [
+        (2, True)
+    ] * 2
+
+
+# Task 19: the window is the dates of the planner's study days, and the rule is on dates.
+
+
+def test_a_hole_after_the_anchor_lets_the_second_round_in() -> None:
+    """Ten study days: five in a row, four days missing, five more. b1 = 5, so the anchor
+    is the fifth day (November 5); 5 + 7 = November 12 <= November 14, the last day. Ten
+    days in a row would not take it (2 x 7 > 10)."""
+    topics, tasks = _worked_example()
+    _, t1, t2 = topics
+    window = _dates(0, 1, 2, 3, 4, 9, 10, 11, 12, 13)
+    result = study_rounds(topics, tasks, window, 1050)
+    assert result[6:] == (
+        _recall(6, t1, 2, depends_on_key=0),
+        _recall(7, t2, 2, depends_on_key=1),
+    )
+    assert study_rounds(topics, tasks, _window(10), 1050) == result[:6]
+
+
+def test_a_hole_before_the_anchor_moves_it_and_keeps_the_second_round_out() -> None:
+    """The same ten study days with the hole before b1: the fifth day is November 9, and
+    9 + 7 = November 16 > November 14."""
+    topics, tasks = _worked_example()
+    window = _dates(0, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+    result = study_rounds(topics, tasks, window, 1050)
+    assert [(r.kind, r.round) for r in result] == [(RECALL, 1)] * 3 + [(FINAL, 0)] * 3
+
+
+def test_recalls_need_five_study_days_whatever_their_dates() -> None:
+    """Four study days spread over two weeks: still no recall."""
+    topics, tasks = _worked_example()
+    result = study_rounds(topics, tasks, _dates(0, 4, 8, 13), 1050)
+    assert [r.kind for r in result] == [FINAL] * 3
 
 
 def test_minutes_that_run_out_in_a_round_go_to_the_heavier_topics_first() -> None:
@@ -232,7 +288,9 @@ def test_minutes_that_run_out_in_a_round_go_to_the_heavier_topics_first() -> Non
     20, one second round, the heaviest topic's."""
     topics, tasks = _worked_example()
     t1 = topics[1]
-    assert study_rounds(topics, tasks, 14, 320)[6:] == (_recall(6, t1, 2, depends_on_key=0),)
+    assert study_rounds(topics, tasks, _window(14), 320)[6:] == (
+        _recall(6, t1, 2, depends_on_key=0),
+    )
 
 
 # Test 4: the topic's learning.
@@ -241,7 +299,7 @@ def test_minutes_that_run_out_in_a_round_go_to_the_heavier_topics_first() -> Non
 def test_a_topic_without_learn_gets_a_final_review_and_no_recall() -> None:
     learned, unlearned = _topic(2, 1), _topic(4, 2)
     tasks = [_source(LEARN, learned, 1), _source(PRACTICE, unlearned, 2)]
-    result = study_rounds([learned, unlearned], tasks, 40, 1000)
+    result = study_rounds([learned, unlearned], tasks, _window(40), 1000)
     assert [(r.topic_id, r.kind) for r in result if r.topic_id == unlearned.id] == [
         (unlearned.id, FINAL)
     ]
@@ -253,22 +311,22 @@ def test_the_first_recall_depends_on_the_topics_last_learn_by_position() -> None
     later = _source(LEARN, topic, 7)
     earlier = _source(LEARN, topic, 2)
     other = _source(LEARN, _topic(3, 2), 9)
-    (recall, _) = study_rounds([topic], [later, earlier, other], 10, 1000)
+    (recall, _) = study_rounds([topic], [later, earlier, other], _window(10), 1000)
     assert recall.depends_on == later.id
     assert recall.depends_on_key is None
 
 
 def test_ties_in_weight_follow_the_topic_position() -> None:
     a, b, c = _topic(3, 3), _topic(3, 1), _topic(3, 2)
-    result = study_rounds([a, b, c], [], 4, 1000)
+    result = study_rounds([a, b, c], [], _window(4), 1000)
     assert [r.topic_id for r in result] == [b.id, c.id, a.id]
 
 
 def test_no_minutes_or_no_topics_give_no_rounds() -> None:
     topics, tasks = _worked_example()
-    assert study_rounds(topics, tasks, 10, 0) == ()
-    assert study_rounds(topics, tasks, 10, -5) == ()
-    assert study_rounds([], tasks, 10, 1000) == ()
+    assert study_rounds(topics, tasks, _window(10), 0) == ()
+    assert study_rounds(topics, tasks, _window(10), -5) == ()
+    assert study_rounds([], tasks, _window(10), 1000) == ()
 
 
 def test_the_module_does_not_reach_the_services_or_the_database() -> None:
@@ -318,7 +376,7 @@ def test_the_rounds_keep_to_their_minutes_and_their_keys(
     board: tuple[list[RoundTopic], list[RoundSource]], window_days: int, minutes: int
 ) -> None:
     topics, tasks = board
-    result = study_rounds(topics, tasks, window_days, minutes)
+    result = study_rounds(topics, tasks, _window(window_days), minutes)
     assert sum(r.minutes for r in result) <= max(minutes, 0)
     assert [r.key for r in result] == list(range(len(result)))
     by_key = {r.key: r for r in result}
@@ -333,7 +391,7 @@ def test_the_rounds_keep_to_their_minutes_and_their_keys(
             assert r.topic_id in learned
             assert (r.depends_on is None) != (r.depends_on_key is None)
             assert (r.depends_on is not None) == (r.round == 1)
-            assert r.optional == (r.round > 2)
+            assert r.optional == (r.round >= 2)
             assert 2 * sum(RECALL_GAPS[: r.round]) <= window_days
             assert window_days >= 5
         else:
@@ -350,7 +408,7 @@ def test_every_learned_topic_gets_a_first_recall_when_twenty_minutes_each_fit(
     topics, tasks = board
     learned = _learned(topics, tasks)
     minutes = 20 * len(learned) + extra
-    result = study_rounds(topics, tasks, window_days, minutes)
+    result = study_rounds(topics, tasks, _window(window_days), minutes)
     if topics and minutes > 0:
         assert {r.topic_id for r in result if r.kind is RECALL and r.round == 1} == learned
 
@@ -360,13 +418,13 @@ def test_every_learned_topic_gets_a_first_recall_when_twenty_minutes_each_fit(
 
 
 def test_round_tasks_turn_each_round_into_a_task_with_ids_from_new_id() -> None:
-    """Forty study days, one topic of weight 3 with a learn: the first two recalls, the
-    final review and the optional third recall. Each key gets new_id(key); a later recall
+    """Forty study days, one topic of weight 3 with a learn: the first recall, the final
+    review and the optional second and third recalls. Each key gets new_id(key); a later recall
     depends on its earlier round's task, the first on the learn."""
     exam = Exam(id=uuid4(), exam_date=dt.date(2026, 12, 31), difficulty=3)
     topic = _topic(3, 0)
     learn = _source(LEARN, topic, 0)
-    made = study_rounds([topic], [learn], 40, 1000)
+    made = study_rounds([topic], [learn], _window(40), 1000)
     ids = {key: uuid4() for key in range(len(made))}
     calls: list[int] = []
 
@@ -399,7 +457,7 @@ def test_round_tasks_turn_each_round_into_a_task_with_ids_from_new_id() -> None:
         (RECALL, ids[0]),
         (RECALL, ids[2]),
     ]
-    assert [t.optional for t in tasks] == [False, False, False, True]
+    assert [t.optional for t in tasks] == [False, False, True, True]
     # Deterministic: the same new_id gives the same tasks.
     assert round_tasks(exam, [topic], made, lambda key: ids[key]) == tasks
     assert round_tasks(exam, [topic], (), new_id) == ()
