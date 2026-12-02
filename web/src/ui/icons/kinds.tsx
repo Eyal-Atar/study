@@ -90,9 +90,8 @@ export const RecallIcon = createIcon(
 export const FinalReviewIcon = createIcon(
   'FinalReviewIcon',
   <>
-    <path d="M12 8.5 2.75 20.5h18.5Z" {...PAPER} />
-    <path d="M12 8.5V2.75" />
-    <path d="M12 3 16.25 4.6 12 6.2" />
-    <path d="m8.9 12.5 1.6 1.25L12 12.5l1.5 1.25 1.6-1.25" />
+    <path d="M12 7.5 2.75 20.5h18.5Z" {...PAPER} />
+    <path d="M12 7.5V3" />
+    <path d="M12 3.25 15.75 4.6 12 5.95" />
   </>,
 )

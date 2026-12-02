@@ -88,13 +88,15 @@ describe('en.board.why: why a block is on its day', () => {
     expect(why.recall_round(9, 3)).not.toMatch(/9|undefined/)
   })
 
-  it('an extra task says so, and an extra recall says it is a recall', () => {
-    expect(why.optional_layer(2)).toMatch(/extra/)
-    expect(why.optional_layer(3)).toMatch(/extra/)
-    expect(why.optional_layer(3)).toMatch(/recall/)
-    expect(why.optional_layer(2)).not.toMatch(/recall/)
-    // Layer 4 is kept for a later scope: it reads as an extra task until it has words of its own.
+  // The Extra mark and its hint are right above the sentence, so it does not say "extra" again.
+  it('an extra task says only that there was room for it, the same for every layer', () => {
+    expect(why.optional_layer(2)).toBe('I had room for this one here.')
+    expect(why.optional_layer(3)).toBe(why.optional_layer(2))
     expect(why.optional_layer(4)).toBe(why.optional_layer(2))
+  })
+
+  it('a simulation says one a day, after the material', () => {
+    expect(why.simulation_spread).toBe('I keep simulations to one a day, after you’ve been through the material.')
   })
 })
 
@@ -127,8 +129,7 @@ describe('the extra tasks that did not fit', () => {
 
   it('optional_no_time says the task is extra, and that it is fine', () => {
     expect(codeText('optional_no_time')).toBe(en.codes.optional_no_time)
-    expect(en.codes.optional_no_time).toMatch(/extra/)
-    expect(en.codes.optional_no_time).toMatch(/fine/)
+    expect(en.codes.optional_no_time).toBe('It’s extra, so it’s fine that I didn’t find room for it.')
   })
 })
 

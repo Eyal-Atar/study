@@ -178,7 +178,7 @@ export const en = {
     longer_than_daily_minutes: 'It’s longer than your daily study time.',
     dependent_too_early: 'A task that depends on it is already scheduled earlier.',
     // S47: an extra task that did not fit. Not a shortage, and the sentence says so.
-    optional_no_time: 'I didn’t find room for it, and that’s fine, because it’s extra.',
+    optional_no_time: 'It’s extra, so it’s fine that I didn’t find room for it.',
     // S18: the morning review and moving a block within its day
     no_time_today: 'There’s no free spot today that fits the whole task.',
     slot_taken: 'Another block already has that time.',
@@ -382,14 +382,13 @@ export const en = {
         if (days <= 0) return `This is your ${ordinal} recall, on the same day as ${before}.`
         return `This is your ${ordinal} recall, ${plural(days, 'day', 'days')} after ${before}.`
       },
-      simulation_spread: 'I give each simulation a day of its own, with time after it to go over the result.',
+      simulation_spread: 'I keep simulations to one a day, after you’ve been through the material.',
       after_simulation: 'I put this soon after its simulation, while your answers are still fresh.',
       catch_up: 'A block for this went by, so I found it a new spot.',
-      // layer: 3 is an extra recall; 2 (and 4, kept for a later scope) is any other extra task.
-      optional_layer: (layer: number) =>
-        layer === 3
-          ? 'This recall is extra, and I had room for it here.'
-          : 'This task is extra, and I had room for it here.',
+      // layer: 3 is an extra recall, 2 any other extra task, 4 is kept for a later scope. One sentence for
+      // them all: the Extra mark and its hint are right above it, so it does not say "extra" again.
+      // It still takes the layer, so a screen passes it and a layer can get words of its own here alone.
+      optional_layer: ((): string => 'I had room for this one here.') as (layer: number) => string,
     },
     states: {
       in_progress: 'Now',

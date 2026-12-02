@@ -95,6 +95,7 @@ describe('enFocus: Archi’s voice', () => {
     expect(enFocus.fiveTask.learn).toBe('Just open the file and read page 1 with me.')
     expect(enFocus.fiveTask.review).toBe(enFocus.fiveTask.learn)
     // S47: a recall is from memory, so its first step opens nothing.
+    expect(enFocus.fiveTask.recall).toBe('Just close your notes and write one thing down with me.')
     expect(enFocus.fiveTask.recall).not.toMatch(/open/)
     expect(enFocus.fiveTask.recall).toMatch(/^Just .* with me\.$/)
     expect(enFocus.fiveTask.final_review).toMatch(/^Just .* with me\.$/)
