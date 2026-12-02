@@ -770,10 +770,14 @@ def test_the_rounds_yield_leaves_a_spread_plan_as_it_was(scenario: ReplanScenari
 
 
 def _optional_simulation_before_final_review() -> ReplanScenario:
-    """Defect (c) (Hypothesis, shrunk): one exam on 2.11,
-    one evening window, a budget of 210. plan() puts the optional simulation T14 (30) on
-    31.10 in its optional stage while the core final review T16 (30) is reported; a
-    replan right after it releases T14 and places T16 there, so the board moves."""
+    """Hypothesis, shrunk: one exam on 2.11, one evening window, a budget of 210.
+
+    The core stage leaves 31.10 with free windows of 30 and 65 minutes: with the window
+    reserve, no item of 30 goes in, so the custom T11 and the final review T16 are
+    reported. The optional stage puts the optional simulation T14 (30) in the window of
+    30, which leaves the count of windows with its reserve, and T11 then goes in the
+    other one. Once T11's block stands, the window of 65 is too small to count, and the
+    window of 30 holds T16 when T14 is released: the release a replan makes."""
     exam = Exam(id=_id(1), exam_date=dt.date(2026, 11, 2), difficulty=1)
 
     def task(number: int, kind: TaskKind, minutes: int, *, optional: bool = False) -> Task:
@@ -826,21 +830,17 @@ def _optional_simulation_before_final_review() -> ReplanScenario:
 OPTIONAL_SIMULATION_BEFORE_FINAL_REVIEW = _optional_simulation_before_final_review()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known defect (c) of S47 Task 8, scheduled for the final fix wave: plan() places an"
-        " optional simulation in its optional stage on a day where its core stage left a"
-        " final review reported, and a replan right after it releases the simulation and"
-        " places the final review (N4 plan -> replan); no split task involved"
-    ),
-)
-def test_known_defect_c_an_optional_simulation_takes_a_final_reviews_day() -> None:
-    _settles(
-        OPTIONAL_SIMULATION_BEFORE_FINAL_REVIEW,
-        plan(*OPTIONAL_SIMULATION_BEFORE_FINAL_REVIEW),
-        "planned",
-    )
+def test_a_plan_that_an_optional_simulation_helped_settles() -> None:
+    """N4 when an optional block lets core work in (the capacity rule is not monotonic:
+    the simulation takes the small window, and its reserve goes with it): plan() ends with
+    the release that a replan of its result would make, so that replan changes nothing."""
+    scenario = OPTIONAL_SIMULATION_BEFORE_FINAL_REVIEW
+    planned = plan(*scenario)
+    _settles(scenario, planned, "planned")
+    assert [block.interval.start for block in planned.blocks if block.task_id == _id(16)] == [
+        dt.datetime(2026, 10, 31, 17, 55, tzinfo=dt.UTC)
+    ]
+    assert [item.task_id for item in planned.unscheduled] == [_id(14)]
 
 
 @PROPERTY_SETTINGS

@@ -105,24 +105,67 @@ def plan(
     (S47 Task 19), the settled spread in which the rounds yield (rounds_yield, see
     `assign_days`) is tried, and taken (fallback ROUNDS_YIELD) when it reports no core
     work or the guard would not prefer the plain plan to it either; so N5 still holds.
-    _spread=False plans without spread (for tests and measures).
-    The shortfalls are worked out once, from the settled report.
+    Without keep_valid, the plan ends with the release of step 17.2 (see `_fresh`): its
+    new optional blocks make room for the core work it reports, as a replan would.
+    _spread=False plans without spread and without that release (for tests and
+    measures). The shortfalls are worked out once, from the settled report.
     """
     # The blocks are checked before the calendar is built, so that input that is invalid
     # in two ways reports the blocks first.
     check_blocks(existing_blocks)
-    result, shortfalls = _plan(
+    args = (profile, exams, tasks, existing_blocks, now)
+    calendar = StudyCalendar(profile, exams, now)
+    if not keep_valid and _spread:
+        result, shortfalls = _fresh(*args, optional_layer(tasks), calendar)
+    else:
+        result, shortfalls = _plan(
+            *args,
+            keep_valid=keep_valid,
+            keep_optional=keep_optional,
+            spread=_spread,
+            calendar=calendar,
+        )
+    return replace(result, shortfalls=shortfalls())
+
+
+def _fresh(
+    profile: Profile,
+    exams: Sequence[Exam],
+    tasks: Sequence[Task],
+    existing_blocks: Sequence[ExistingBlock],
+    now: dt.datetime,
+    layer: Collection[UUID],
+    calendar: StudyCalendar,
+) -> tuple[PlanResult, Callable[[], tuple[ExamShortfall, ...]]]:
+    """The fresh plan, without its shortfalls (see `_plan`): every candidate block
+    removed, and then the optional layer's new blocks make room for the core work it
+    reports (`_release_optional`), as a replan of it would.
+
+    The release is part of settling: the capacity rule is not monotonic, so an optional
+    block can let core work in (a simulation that takes a small window takes its window
+    reserve with it), and then itself stand where core work the plan reports would go.
+    Without the release, a replan right after the plan would make it (N4). plan() returns
+    this plan, and replan() compares its own with it (step 17.3)."""
+    return _release_optional(
         profile,
         exams,
         tasks,
         existing_blocks,
         now,
-        keep_valid=keep_valid,
-        keep_optional=keep_optional,
-        spread=_spread,
-        calendar=StudyCalendar(profile, exams, now),
+        _plan(
+            profile,
+            exams,
+            tasks,
+            existing_blocks,
+            now,
+            keep_valid=False,
+            keep_optional=True,
+            spread=True,
+            calendar=calendar,
+        ),
+        layer,
+        calendar,
     )
-    return replace(result, shortfalls=shortfalls())
 
 
 def _plan(
@@ -496,8 +539,9 @@ def replan(
        with keep_valid and without keep_optional is taken when it reports strictly
        fewer core minutes. No threshold: an optional block goes before a core task
        is reported (see `_release_optional`).
-    3. If core work is still in the report, the fresh plan replaces the plan only
-       when it saves enough (see `_fresh_wins`), and then step 2 runs on it.
+    3. If core work is still in the report, the fresh plan (plan() of the input, step
+       2 included, see `_fresh`) replaces the plan only when it saves enough (see
+       `_fresh_wins`).
 
     The release works on the board with the plan so far, so its last check is the
     one a replan of the result makes again; the fresh plan does not depend on the
@@ -516,9 +560,9 @@ def replan(
     )
     chosen_core = _core_minutes(chosen, layer)
     if chosen_core:
-        fresh = _plan(*args, keep_valid=False, keep_optional=True, spread=True, calendar=calendar)
+        fresh = _fresh(*args, layer, calendar)
         if _fresh_wins(chosen_core, _core_minutes(fresh[0], layer)):
-            chosen, shortfalls = _release_optional(*args, fresh, layer, calendar)
+            chosen, shortfalls = fresh
     # Only the plan returned has its shortfalls worked out (S47 Task 20, see _plan).
     return replace(chosen, shortfalls=shortfalls())
 
