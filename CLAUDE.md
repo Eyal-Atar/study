@@ -59,6 +59,7 @@
 | eval זמני הניתוח | `uv run python eval/latency_eval.py [--efforts low,medium] [--cases ...]` (הערכת עלות בלי רשת); `--run --max-usd 1.5 [--parallel]` להרצה אמיתית (בתשלום, רק באישור של אייל) (דורש `ANTHROPIC_API_KEY` ב-`api/.env`); `analyze` מחשב בלי רשת את חלקם של reason, evidence ו-gaps על תוצאות שמורות |
 | eval מחומר ועד לוח | `uv run python eval/generate_eval.py` (הערכת עלות בלי רשת ובלי מסד); `--run --max-usd 1.5 [--reanalyze]` להרצה אמיתית על המסד המקומי `studyflow_eval` (נמחק ונוצר מחדש בכל ריצה; דורש `ANTHROPIC_API_KEY` ב-`api/.env`) |
 | eval מאגר המקרים: מתכנן וסטודנטים וירטואליים | `uv run python eval/bank_eval.py planner` (חינם, בלי רשת, כמה דקות); `--compare eval/baseline-<תאריך>.json` להשוואה מול הבסיס; `--quick` להרצה קצרה |
+| הפלט המלא של המתכנן, להשוואה בין שתי גרסאות קוד | `uv run python eval/placement_dump.py [--bank 120] OUT.pickle` (בלי רשת ובלי מסד; הקובץ מחוץ ל-git), ואחר כך `--compare A.pickle B.pickle` (יוצא ב-1 על ההבדל הראשון); ב-worktree מוסיפים `--results-dir ~/studyflow/api/eval/results` |
 
 `api/eval/materials/` מקומית בלבד ומוגנת ב-`.gitignore` (רק ה-README שלה נכנס ל-git): יש בה קבצים אמיתיים לבדיקות, ולא שמים בה קבצים שצריכים להיכנס ל-git. בדיקת העשן: `uv run python eval/pdf_smoke.py eval/materials`.
 
