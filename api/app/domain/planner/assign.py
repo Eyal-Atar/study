@@ -374,6 +374,10 @@ class _Progress:
     current: _Pass = _Pass.RESCUE  # the pass that runs now (_run_days sets it)
     # (day index, task) of each item a pace line placed (_due), not a pull or a part.
     lined: set[tuple[int, UUID]] = field(default_factory=set)
+    # id of a task list of the context -> (the list, how many of its first tasks are
+    # placed): placing is for good within a run, so _first_fitting starts after them
+    # (S47 Task 20). The list is kept to check that the id is still that list's.
+    skip: dict[int, tuple[Sequence[Task], int]] = field(default_factory=dict)
 
 
 def assign_days(
@@ -1602,16 +1606,34 @@ def _first_fitting(
     strict: bool = False,
 ) -> tuple[Task, int] | None:
     """The first of these tasks that is ready and goes in today, with its minutes
-    (strict: see _is_ready)."""
+    (strict: see _is_ready).
+
+    The same test as _is_candidate on each task, inlined, and from the first task of the
+    list that is not placed (progress.skip): a placed task is never a candidate, and
+    stays placed for the rest of the run (S47 Task 20)."""
     placed = progress.placed
-    for task in tasks:
-        # A placed task is never a candidate: skipped here without the call (S47 Task 20).
-        if task.id in placed:
+    excluded = progress.excluded
+    allowed = context.allowed
+    index = day.index
+    entry = progress.skip.get(id(tasks))
+    first = entry[1] if entry is not None and entry[0] is tasks else 0
+    count = len(tasks)
+    while first < count and tasks[first].id in placed:
+        first += 1
+    progress.skip[id(tasks)] = (tasks, first)
+    for position in range(first, count):
+        task = tasks[position]
+        task_id = task.id
+        if (
+            task_id in placed
+            or (excluded and task_id in excluded)
+            or index not in allowed[task_id]
+            or not _is_ready(context, progress, task, index, strict=strict)
+        ):
             continue
-        if _is_candidate(context, progress, day, task, strict=strict):
-            minutes = _fitting_minutes(context, day, task)
-            if minutes:
-                return task, minutes
+        minutes = _fitting_minutes(context, day, task)
+        if minutes:
+            return task, minutes
     return None
 
 
