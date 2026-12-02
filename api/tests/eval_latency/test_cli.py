@@ -48,7 +48,12 @@ def _task(key: str, title: str, kind: str, minutes: int, **extra: Any) -> dict[s
 
 
 def good_doc() -> dict[str, Any]:
-    tasks = [_task(f"K{i}", t, "learn", 90) for i, t in enumerate(HEBREW_TITLES, start=1)]
+    # no_materials has a 1200-minute exam budget; the analysis gets 80% of it (960 minutes).
+    # 6 * 75 + 5 * 60 + 45 + 120 + 45 sums to exactly that.
+    tasks = [
+        _task(f"K{i}", t, "learn", 75 if i <= 6 else 60)
+        for i, t in enumerate(HEBREW_TITLES, start=1)
+    ]
     tasks.append(_task("K12", TITLES[11], "practice", 45))
     tasks.append(_task("K13", TITLES[12], "simulation", 120, topic_key=None))
     tasks.append(
