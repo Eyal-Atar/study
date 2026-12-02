@@ -46,7 +46,13 @@ class Database:
     def ping(self, timeout: float = 2.0) -> None:
         """Run `SELECT 1` on a pooled connection; raise if none answers within `timeout`."""
         with self._pool.connection(timeout=timeout) as conn:
-            conn.execute("SELECT 1")
+            # statement_timeout is local to this transaction, as in user_transaction.
+            with conn.transaction():
+                conn.execute(
+                    "SELECT set_config('statement_timeout', %s, true)",
+                    (str(int(timeout * 1000)),),
+                )
+                conn.execute("SELECT 1")
 
     @contextmanager
     def transaction(self, user: CurrentUser) -> Iterator[psycopg.Connection[DictRow]]:

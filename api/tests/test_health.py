@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 from psycopg_pool import PoolTimeout
@@ -48,3 +50,20 @@ def test_ready_when_the_database_does_not_answer_is_503(
 
 def test_health_needs_no_database(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_ready_gives_up_on_a_ping_that_hangs(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.routers.health.READY_TIMEOUT_SECONDS", 0.2)
+
+    class Hanging(_FakeDatabase):
+        def ping(self, timeout: float = 2.0) -> None:
+            time.sleep(1.5)
+
+    client = _app_with(Hanging(), settings)
+    started = time.monotonic()
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json()["code"] == "database_unavailable"
+    assert time.monotonic() - started < 1.0
