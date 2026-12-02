@@ -37,6 +37,7 @@ from app.domain.planner import (
     start_minute,
     study_days,
 )
+from app.domain.planner.dependencies import optional_layer
 from tests.planner.strategies import PROPERTY_SETTINGS, PlanInputs, plan_inputs
 from tests.planner.test_plan import rounds_yield_board
 from tests.planner.test_properties import _core_tasks
@@ -63,6 +64,21 @@ def _optional_layer(tasks: Sequence[Task]) -> frozenset[UUID]:
     is core)."""
     core = _core_tasks(tasks)
     return frozenset(task.id for task in tasks if task.optional and task.id not in core)
+
+
+def _one_round(inputs: PlanInputs) -> PlanResult:
+    """One round of plan(): one assignment of what the fixed blocks leave, packed, before
+    the plan settles, with no guard and no shortfalls (`_round` of the plan module, as a
+    fresh plan's first round calls it, with the optional layer offered)."""
+    tasks = inputs.tasks
+    return _PLAN_MODULE._round(
+        *inputs,
+        keep_valid=False,
+        keep_optional=True,
+        layer=optional_layer(tasks),
+        with_optional=True,
+        spread=True,
+    )[0]
 
 
 def _assign(inputs: PlanInputs, state: FixedState, profile: Profile) -> DayAssignment:
@@ -152,14 +168,14 @@ def _with_budget(profile: Profile, minutes: int) -> Profile:
 @PROPERTY_SETTINGS
 @given(plan_inputs())
 def test_a_round_packs_what_its_days_hold(inputs: PlanInputs) -> None:
-    """The contract between assignment and packing, on one round of plan() (_plan_once).
+    """The contract between assignment and packing, on one round of plan() (_one_round).
     Before S47 Task 8 this was test_blocks_pack_what_the_days_hold on plan() itself,
     which was one round; a settled plan also holds the blocks of its later rounds (see
     the test of that name below)."""
     profile, exams, tasks, _, now = inputs
     state = _state(inputs)
     busy = state.busy
-    result = _PLAN_MODULE._plan_once(*inputs)
+    result = _one_round(inputs)
     days = study_days(profile, exams, now, busy)
     assignment = _assign(inputs, state, profile)
     tasks_by_id = {task.id: task for task in tasks}

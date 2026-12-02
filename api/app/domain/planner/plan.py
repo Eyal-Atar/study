@@ -248,35 +248,6 @@ def _plan(
     )
 
 
-def _plan_once(
-    profile: Profile,
-    exams: Sequence[Exam],
-    tasks: Sequence[Task],
-    existing_blocks: Sequence[ExistingBlock],
-    now: dt.datetime,
-    *,
-    keep_valid: bool = False,
-    keep_optional: bool = True,
-    with_optional: bool = True,
-    _spread: bool = True,
-) -> PlanResult:
-    """One assignment of what the blocks that stay leave, packed: plan() before it
-    settled, with no guard and no shortfalls. Without with_optional the optional layer
-    is not offered, and its tasks are not in the report."""
-    return _round(
-        profile,
-        exams,
-        tasks,
-        existing_blocks,
-        now,
-        keep_valid=keep_valid,
-        keep_optional=keep_optional,
-        layer=optional_layer(tasks),
-        with_optional=with_optional,
-        spread=_spread,
-    )[0]
-
-
 def _round(
     profile: Profile,
     exams: Sequence[Exam],
@@ -293,7 +264,9 @@ def _round(
     with_rounds: bool = True,
     calendar: StudyCalendar | None = None,
 ) -> tuple[PlanResult, FixedState, dict[UUID, frozenset[dt.date]]]:
-    """_plan_once with the optional layer given, and with the state and the held days
+    """One assignment of what the blocks that stay leave, packed: a round of plan() before
+    it settles, with no guard and no shortfalls. Without with_optional the optional layer
+    is not offered, and its tasks are not in the report. With the state and the held days
     of the blocks that stay, which the shortfalls are worked out from. rounds_yield goes
     to the assignment (see `assign_days`); without with_rounds the core round work is not
     offered, and its tasks are not in the report (stage 1a of `_settled`). calendar only
