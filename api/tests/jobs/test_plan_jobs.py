@@ -19,7 +19,13 @@ from app.ai.client import AiError, AnalysisReply
 from app.config import Settings
 from app.db.session import user_transaction
 from app.domain.materials import JOB_GENERATE_PLAN, JOB_REANALYZE_EXAM
-from app.domain.planner import Exam, exam_budgets
+from app.domain.planner import (
+    Exam,
+    PlanResult,
+    Unscheduled,
+    UnscheduledReason,
+    exam_budgets,
+)
 from app.jobs.ingest import HANDLERS, ON_CRASHED
 from app.jobs.queue import JobRow
 from app.jobs.worker import JobContext, JobFailed, Worker
@@ -1325,3 +1331,52 @@ def _waiting_on_a_lock(db: psycopg.Connection) -> bool:
         "AND usename = 'studyflow_api' AND wait_event_type = 'Lock'"
     ).fetchone()
     return row is not None and row[0] > 0
+
+
+# --- the study rounds and the optional layer (S47 Task 13) ---------------------------------
+
+
+def test_generate_plans_the_study_rounds(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection
+) -> None:
+    a = new_exam(EXAM_A)
+
+    job = run(FakeAnalysisClient([valid()]), _generate(a))
+
+    assert job.status == "done", job.error
+    whys = {
+        (kind, why["code"])
+        for kind, why in db.execute(
+            "SELECT t.kind, b.why FROM app.blocks b JOIN app.tasks t ON t.id = b.task_id "
+            "WHERE t.exam_id = %s AND t.source = 'plan'",
+            (a,),
+        ).fetchall()
+    }
+    assert ("final_review", "phase_final") in whys
+    assert ("recall", "recall_round") in whys
+
+
+def test_the_plan_result_counts_the_optional_tasks_apart() -> None:
+    core = [
+        Unscheduled(task_id=uuid4(), minutes=60, reason=UnscheduledReason.NOT_ENOUGH_TIME),
+        Unscheduled(task_id=uuid4(), minutes=30, reason=UnscheduledReason.DEPENDENCY_TOO_LATE),
+    ]
+    optional = [
+        Unscheduled(task_id=uuid4(), minutes=20, reason=UnscheduledReason.OPTIONAL_NO_TIME)
+        for _ in range(3)
+    ]
+    result = PlanResult(
+        blocks=(),
+        removed=(),
+        unscheduled=(optional[0], core[0], optional[1], core[1], optional[2]),
+        warnings=(),
+        shortfalls=(),
+    )
+
+    plan = plan_jobs._plan_result(None, result)
+
+    assert plan["unscheduled_count"] == 2
+    assert plan["unscheduled"] == [
+        {"task_id": str(item.task_id), "reason": item.reason.value} for item in core
+    ]
+    assert plan["unscheduled_optional"] == 3

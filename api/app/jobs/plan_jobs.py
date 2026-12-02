@@ -52,7 +52,7 @@ import psycopg
 from app.ai.client import AiError, AnalysisClient, AnalysisReply
 from app.ai.schema import GapOut
 from app.domain.materials import IngestStatus
-from app.domain.planner import PlanResult, exam_budgets, replan
+from app.domain.planner import PlanResult, UnscheduledReason, exam_budgets, replan
 from app.domain.time import local_date
 from app.jobs.worker import KEEPALIVE_SECONDS, JobContext, JobFailed, JobLost
 from app.services.analysis import (
@@ -277,14 +277,18 @@ def fit_result(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def _plan_result(version_id: UUID | None, result: PlanResult) -> dict[str, Any]:
+    # An optional task that did not fit (optional_no_time) is no reason for a warning: the
+    # unscheduled list and count are the core's, and the optional ones are only counted.
+    core = [i for i in result.unscheduled if i.reason is not UnscheduledReason.OPTIONAL_NO_TIME]
     return {
         "version_id": None if version_id is None else str(version_id),
         "blocks": len(result.blocks),
         "unscheduled": [
             {"task_id": str(item.task_id), "reason": item.reason.value}
-            for item in result.unscheduled[:MAX_UNSCHEDULED]
+            for item in core[:MAX_UNSCHEDULED]
         ],
-        "unscheduled_count": len(result.unscheduled),
+        "unscheduled_count": len(core),
+        "unscheduled_optional": len(result.unscheduled) - len(core),
         "shortfalls": [
             {"exam_id": str(s.exam_id), "minutes": s.minutes, "daily_minutes": s.daily_minutes}
             for s in result.shortfalls
@@ -314,6 +318,7 @@ def _analyze_one(
             exam_id=exam_id,
             budget_minutes=budget,
             today=today,
+            now=ctx.now,
             progress=progress,
             keepalive=ctx.keepalive,
             job_id=ctx.job.id,
