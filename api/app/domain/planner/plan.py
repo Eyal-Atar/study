@@ -12,6 +12,7 @@ import datetime as dt
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from typing import Final
 from uuid import UUID, uuid5
 
@@ -107,14 +108,45 @@ def plan(
     _spread=False plans without spread (for tests and measures).
     The shortfalls are worked out once, from the settled report.
     """
+    result, shortfalls = _plan(
+        profile,
+        exams,
+        tasks,
+        existing_blocks,
+        now,
+        keep_valid=keep_valid,
+        keep_optional=keep_optional,
+        spread=_spread,
+    )
+    return replace(result, shortfalls=shortfalls())
+
+
+def _plan(
+    profile: Profile,
+    exams: Sequence[Exam],
+    tasks: Sequence[Task],
+    existing_blocks: Sequence[ExistingBlock],
+    now: dt.datetime,
+    *,
+    keep_valid: bool,
+    keep_optional: bool,
+    spread: bool,
+) -> tuple[PlanResult, Callable[[], tuple[ExamShortfall, ...]]]:
+    """plan() without its shortfalls, and what works them out (S47 Task 20).
+
+    The shortfalls are the costly part of a plan (a sweep of up to 31 assignments), and
+    replan() compares several plans but returns one: it works out the shortfalls only of
+    the plan it returns, from the same input that plan was made with, so they are those
+    plan() would give. The result's shortfalls field is empty.
+    """
     check_blocks(existing_blocks)
     # The layer of the input tasks, once for every assignment: what the fixed blocks
     # leave of the tasks could make an optional prerequisite of a covered task look
     # optional.
     layer = optional_layer(tasks)
     args = (profile, exams, tasks, existing_blocks, now)
-    result, state, held = _settled(*args, keep_valid, keep_optional, layer, spread=_spread)
-    if _spread:
+    result, state, held = _settled(*args, keep_valid, keep_optional, layer, spread=spread)
+    if spread:
         kinds = {task.id: task.kind for task in tasks}
         spread_core, spread_fixed = _reported(result, layer, kinds)
         if spread_core:
@@ -141,10 +173,9 @@ def plan(
                         yielded_core, yielded_fixed, base_core, base_fixed
                     ):
                         result = replace(yielded, fallback=FillFallback.ROUNDS_YIELD)
-    shortfalls = _shortfalls(
-        profile, exams, state, now, result.unscheduled, held, layer, spread=_spread
+    return result, partial(
+        _shortfalls, profile, exams, state, now, result.unscheduled, held, layer, spread=spread
     )
-    return replace(result, shortfalls=shortfalls)
 
 
 def _plan_once(
@@ -418,21 +449,17 @@ def replan(
     candidate blocks, so it is the same in that replan too.
     """
     layer = optional_layer(tasks)
-    chosen = _release_optional(
-        profile,
-        exams,
-        tasks,
-        existing_blocks,
-        now,
-        plan(profile, exams, tasks, existing_blocks, now, keep_valid=True),
-        layer,
+    args = (profile, exams, tasks, existing_blocks, now)
+    chosen, shortfalls = _release_optional(
+        *args, _plan(*args, keep_valid=True, keep_optional=True, spread=True), layer
     )
     chosen_core = _core_minutes(chosen, layer)
     if chosen_core:
-        fresh = plan(profile, exams, tasks, existing_blocks, now)
-        if _fresh_wins(chosen_core, _core_minutes(fresh, layer)):
-            chosen = _release_optional(profile, exams, tasks, existing_blocks, now, fresh, layer)
-    return chosen
+        fresh = _plan(*args, keep_valid=False, keep_optional=True, spread=True)
+        if _fresh_wins(chosen_core, _core_minutes(fresh[0], layer)):
+            chosen, shortfalls = _release_optional(*args, fresh, layer)
+    # Only the plan returned has its shortfalls worked out (S47 Task 20, see _plan).
+    return replace(chosen, shortfalls=shortfalls())
 
 
 def _release_optional(
@@ -441,9 +468,9 @@ def _release_optional(
     tasks: Sequence[Task],
     existing_blocks: Sequence[ExistingBlock],
     now: dt.datetime,
-    chosen: PlanResult,
+    planned: tuple[PlanResult, Callable[[], tuple[ExamShortfall, ...]]],
     layer: Collection[UUID],
-) -> PlanResult:
+) -> tuple[PlanResult, Callable[[], tuple[ExamShortfall, ...]]]:
     """Step 17.2: the optional layer's candidate blocks make room for the core work
     that chosen reports, as long as that reports strictly fewer core minutes.
 
@@ -451,7 +478,11 @@ def _release_optional(
     without keep_optional, and the result is told in terms of existing_blocks: the
     removed blocks add up, and a block that is not in existing_blocks is new, with the
     why it had in chosen. Core minutes go down in every round, so this ends.
+
+    planned and the return are a plan without its shortfalls and what works them out
+    (`_plan`): the shortfalls of the round taken last.
     """
+    chosen, shortfalls = planned
     original = {block.id for block in existing_blocks}
     start = start_minute(now)
     while (core := _core_minutes(chosen, layer)) > 0:
@@ -461,9 +492,12 @@ def _release_optional(
             for block in board
         ):
             break
-        again = plan(profile, exams, tasks, board, now, keep_valid=True, keep_optional=False)
+        again, again_shortfalls = _plan(
+            profile, exams, tasks, board, now, keep_valid=True, keep_optional=False, spread=True
+        )
         if _core_minutes(again, layer) >= core:
             break
+        shortfalls = again_shortfalls
         removed = {*chosen.removed, *again.removed}
         whys = _new_whys(chosen)
         chosen = replace(
@@ -476,7 +510,7 @@ def _release_optional(
             ),
             removed=tuple(block.id for block in existing_blocks if block.id in removed),
         )
-    return chosen
+    return chosen, shortfalls
 
 
 def _new_whys(result: PlanResult) -> dict[tuple[UUID, Interval], BlockWhy | None]:

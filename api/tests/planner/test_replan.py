@@ -404,16 +404,17 @@ class MissedBoard:
 
 
 def count_releases(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """Counts the calls of plan() with keep_optional=False, one entry each."""
-    real: Callable[..., PlanResult] = plan_module.plan
+    """Counts the plans with keep_optional=False, one entry each. replan() plans through
+    _plan (plan() without its shortfalls, S47 Task 20), so that is what is counted."""
+    real: Callable[..., Any] = plan_module._plan
     calls: list[int] = []
 
-    def counting(*args: Any, **keywords: Any) -> PlanResult:
+    def counting(*args: Any, **keywords: Any) -> Any:
         if keywords.get("keep_optional") is False:
             calls.append(1)
         return real(*args, **keywords)
 
-    monkeypatch.setattr(plan_module, "plan", counting)
+    monkeypatch.setattr(plan_module, "_plan", counting)
     return calls
 
 
