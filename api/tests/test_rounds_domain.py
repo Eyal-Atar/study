@@ -461,3 +461,20 @@ def test_round_tasks_turn_each_round_into_a_task_with_ids_from_new_id() -> None:
     # Deterministic: the same new_id gives the same tasks.
     assert round_tasks(exam, [topic], made, lambda key: ids[key]) == tasks
     assert round_tasks(exam, [topic], (), new_id) == ()
+
+
+@pytest.mark.parametrize("weight", [0, 6, True, 2.0])
+def test_a_round_topic_refuses_a_weight_outside_1_to_5(weight: object) -> None:
+    with pytest.raises(ValueError, match="weight"):
+        RoundTopic(id=uuid4(), weight=weight, position=0)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("position", [True, 1.0, "0"])
+def test_a_round_topic_refuses_a_position_that_is_not_an_int(position: object) -> None:
+    with pytest.raises(ValueError, match="position"):
+        RoundTopic(id=uuid4(), weight=3, position=position)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("weight", [1, 5])
+def test_a_round_topic_takes_a_weight_of_1_to_5(weight: int) -> None:
+    assert RoundTopic(id=uuid4(), weight=weight, position=0).weight == weight

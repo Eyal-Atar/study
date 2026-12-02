@@ -79,6 +79,13 @@ class RoundTopic:
     weight: int
     position: int
 
+    def __post_init__(self) -> None:
+        # bool is an int in Python, but True is not a weight or a position.
+        if type(self.weight) is not int or not 1 <= self.weight <= 5:
+            raise ValueError(f"weight must be an int 1-5, not {self.weight!r}")
+        if type(self.position) is not int:
+            raise ValueError(f"position must be an int, not {self.position!r}")
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RoundSource:
