@@ -74,16 +74,16 @@ export interface ExamChipProps {
   children: ReactNode
 }
 
-// The chip of the days left ("22 days"): a pill in the soft colour of the exam with its line. The
-// text is ink, the readable pair on the soft fill; the strong colour is not text at this size.
+// The chip of the days left ("22 days"): a pill in the soft colour of the exam, no line (the
+// prototype's .chip: 3px 9px, 500). The text is ink, the readable pair on the soft fill; the strong
+// colour is not text at this size.
 export function ExamChip({ colorIndex, children }: ExamChipProps) {
   const colour = examColor(colorIndex)
   return (
     <span
       className={cx(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-small font-semibold whitespace-nowrap text-ink tabular-nums',
+        'inline-flex items-center rounded-full px-[9px] py-0.5 text-small font-medium whitespace-nowrap text-ink tabular-nums',
         colour.soft,
-        colour.line,
       )}
     >
       {children}

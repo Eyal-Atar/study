@@ -480,10 +480,14 @@ function Summary({ result, exams }: { result: GenerateResult; exams: Exam[] }) {
             <ListRow
               key={exam.exam_id}
               leading={<span aria-hidden="true" className={cx('block size-2.5 rounded-[3px]', examColor(byId.get(exam.exam_id)?.color_index).solid)} />}
-              title={<UserText>{examName(exam.exam_id)}</UserText>}
+              title={<UserText truncate>{examName(exam.exam_id)}</UserText>}
+              trailing={
+                exam.status === 'analyzed' ? (
+                  <span className="text-small text-ink-muted tabular-nums">{en.building.examTasks(exam.tasks)}</span>
+                ) : undefined
+              }
               subtitle={
                 <>
-                  {exam.status === 'analyzed' ? <p className="tabular-nums">{en.building.examTasks(exam.tasks)}</p> : null}
                   {exam.status === 'skipped' ? <p>{en.building.examSkipped}</p> : null}
                   {exam.status === 'failed' ? (
                     // The icon and the words "Not analysed" carry the state; the colour only repeats it.

@@ -298,9 +298,11 @@ describe('ExamMark', () => {
     expect(container.querySelector('[data-fill]')).toHaveStyle({ width: '0%' })
   })
 
-  it('ExamChip is a pill in the soft colour of the exam with its line, and ink text', () => {
+  it('ExamChip is a pill in the soft colour of the exam, with no line, and ink text', () => {
     render(<ExamChip colorIndex={1}>22 days</ExamChip>)
-    expect(screen.getByText('22 days')).toHaveClass(examColor(1).soft, examColor(1).line, 'text-ink', 'rounded-full', 'tabular-nums')
+    const chip = screen.getByText('22 days')
+    expect(chip).toHaveClass(examColor(1).soft, 'text-ink', 'rounded-full', 'tabular-nums', 'text-small', 'font-medium', 'px-[9px]', 'py-0.5')
+    expect(chip).not.toHaveClass('border', examColor(1).line)
   })
 })
 

@@ -35,6 +35,17 @@ describe('ExamsPage', () => {
     expect(titleLine).toContainElement(chip)
   })
 
+  // S62 Task 2: the name and the date line are each one line, cut with an ellipsis.
+  it('the name of an exam is one cut line, and so is the line of the date and the progress', async () => {
+    const fake = examServer({ exams: [examFixture({ id: 'e1', name: 'Calculus', exam_date: addDays(TODAY, 7) })] })
+    openRoute(fake, '/exams')
+    const list = await screen.findByRole('list', { name: t.list.listTitle })
+    const row = within(list).getAllByRole('listitem')[0] as HTMLElement
+    expect(within(row).getByText('Calculus')).toHaveClass('user-text-truncate')
+    await within(row).findByRole('meter')
+    expect(within(row).getByText(`${shortDate(addDays(TODAY, 7))}. ${x.list.noTasks}`)).toHaveClass('truncate')
+  })
+
   it('a failed list shows Archi and says it is on my side', async () => {
     openRoute(examServer().on('GET /exams', problem(500, 'internal_error')), '/exams')
     const alert = await screen.findByRole('alert')

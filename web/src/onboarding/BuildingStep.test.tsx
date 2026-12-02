@@ -285,6 +285,11 @@ describe('BuildingStep', () => {
     expect(exams).toContainElement(calculus)
     expect(exams).toContainElement(physics)
     expect(calculus).toHaveTextContent(en.building.examTasks(12))
+    // The count sits at the end of the row, not in the subtitle under the name.
+    const count = within(calculus as HTMLElement).getByText(en.building.examTasks(12))
+    expect(count.closest('.text-small.text-ink-muted:not(.tabular-nums)')).toBeNull()
+    expect(count).toHaveClass('tabular-nums')
+    expect(within(calculus as HTMLElement).getByText('חדו"א')).toHaveClass('user-text-truncate')
     expect(calculus).toHaveTextContent(codeText('under_budget'))
     expect(calculus).toHaveTextContent('אינטגרלים')
     // The note is user content, in a block that takes its own direction.

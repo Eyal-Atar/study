@@ -254,13 +254,13 @@ export function ExamsStep() {
             <LoadingState shape="list" rows={2} />
           </div>
         ) : hasExams ? (
-          <List aria-label={t.listTitle} className="mt-3">
+          <List aria-label={t.listTitle} className="mt-3 border-y border-line">
             {visible.map((exam) => (
               <ListRow
                 key={exam.id}
                 leading={<ExamInitial name={exam.name} colorIndex={exam.color_index} />}
                 // An exam name can be in any language: <UserText> isolates its direction.
-                title={<UserText>{exam.name}</UserText>}
+                title={<UserText truncate>{exam.name}</UserText>}
                 subtitle={
                   <span className="tabular-nums">{t.details(longDate(exam.exam_date), difficultyLabel(exam.difficulty))}</span>
                 }

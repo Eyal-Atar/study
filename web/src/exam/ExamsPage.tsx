@@ -95,10 +95,10 @@ function ExamRow({ exam, today, tasks }: { exam: Exam; today: string; tasks: Exa
     <ListRow
       to={`/exams/${exam.id}`}
       leading={<ExamInitial name={exam.name} colorIndex={exam.color_index} />}
-      title={<UserText>{exam.name}</UserText>}
+      title={<UserText truncate>{exam.name}</UserText>}
       subtitle={
         <>
-          <span>{exam.sitting === 2 ? en.closure.list.moedB(line) : line}</span>
+          <span className="block truncate">{exam.sitting === 2 ? en.closure.list.moedB(line) : line}</span>
           {shown === null || detail === null ? (
             <div className="h-[5px]" />
           ) : (
@@ -138,8 +138,8 @@ function ArchivedRow({ exam, timeZone, tasks }: { exam: Exam; timeZone: string; 
     <ListRow
       to={`/exams/${exam.id}`}
       leading={<ExamInitial name={exam.name} colorIndex={exam.color_index} />}
-      title={<UserText>{exam.name}</UserText>}
-      subtitle={<span>{detail === null ? en.closure.progress.closedOn(day) : list.closedOn(day, detail)}</span>}
+      title={<UserText truncate>{exam.name}</UserText>}
+      subtitle={<span className="block truncate">{detail === null ? en.closure.progress.closedOn(day) : list.closedOn(day, detail)}</span>}
       badge={<ExamChip colorIndex={exam.color_index}>{list.done}</ExamChip>}
     />
   )

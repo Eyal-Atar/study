@@ -303,11 +303,15 @@ describe('ExamsStep', () => {
     expect(item).toHaveTextContent('אלגוריתמים')
     // A name in any language decides its own direction.
     expect(within(item).getByText('אלגוריתמים').closest('[dir="auto"]')).not.toBeNull()
+    // The name is one cut line; the list sits between two lines.
+    expect(within(item).getByText('אלגוריתמים')).toHaveClass('user-text-truncate')
+    expect(list).toHaveClass('border-y', 'border-line')
     // "20 January 2027": day, long month, year (en-IL).
     const longDate = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }).format(date.date)
     expect(longDate).toMatch(/^\d{1,2} [A-Z][a-z]+ \d{4}$/)
     // One subtitle, with a comma-and-period separator and not a middle dot.
-    expect(within(item).getByText(t.details(longDate, t.difficultyLevels[3]))).toBeInTheDocument()
+    // It may wrap (no truncate): the level the student chose must not end up behind an ellipsis.
+    expect(within(item).getByText(t.details(longDate, t.difficultyLevels[3]))).not.toHaveClass('truncate')
 
     expect(screen.getByRole('textbox', { name: t.name })).toHaveValue('')
     expect(screen.getByRole('radio', { name: t.difficultyLevels[2] })).toBeChecked()
