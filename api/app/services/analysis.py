@@ -50,9 +50,9 @@ from app.domain.analysis import (
     validate_analysis,
 )
 from app.domain.materials import IMAGE_MIMES, PDF_MIME, IngestStatus, MaterialKind, PageText
+from app.domain.rounds import analysis_budget
 from app.jobs.pdf_text import PdfUnreadable, pdf_subset
 from app.jobs.storage import FileMissing, FileTooLarge, Storage, StorageUnavailable
-from app.domain.rounds import analysis_budget
 from app.services.profiles import Conn, lock_user
 from app.services.rounds import insert_rounds
 

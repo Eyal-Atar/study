@@ -124,8 +124,6 @@ def insert_rounds(
             ),
         )
         added.append(
-            AddedRound(
-                task_id=task.id, title=title, kind=task.kind, minutes=task.estimated_minutes
-            )
+            AddedRound(task_id=task.id, title=title, kind=task.kind, minutes=task.estimated_minutes)
         )
     return tuple(added)

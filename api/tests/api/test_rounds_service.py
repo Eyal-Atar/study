@@ -323,9 +323,7 @@ def test_a_closed_exam_gets_no_rounds(
 ) -> None:
     exam = insert_exam(db, user.id, exam_date=LONG_EXAM)
     analysis = _three_topics(db, user, exam)
-    db.execute(
-        "UPDATE app.exams SET closure = 'done', closed_at = now() WHERE id = %s", (exam,)
-    )
+    db.execute("UPDATE app.exams SET closure = 'done', closed_at = now() WHERE id = %s", (exam,))
 
     assert _insert(transaction, user, analysis) == ()
     assert _plan_rows(db, exam) == []
