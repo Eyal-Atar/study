@@ -51,6 +51,8 @@ PAST_EXAM = (
 )
 PLAN_CHUNK_DAYS = 62
 SAMPLE_TASKS = len(valid_output_dict()["tasks"])
+# The study rounds the code adds to an analysed exam (S47 Task 13).
+ROUND_KINDS = {"recall", "final_review"}
 
 
 def valid() -> AnalysisReply:
@@ -265,8 +267,14 @@ def test_onboarding_through_the_api_ends_in_a_full_plan(
     assert blocks
     assert len(blocks) == result["plan"]["blocks"]
     tasks = {task["id"]: task for exam_id, _ in flow.exams for task in _tasks(api, user, exam_id)}
-    assert len(tasks) == SAMPLE_TASKS * len(flow.exams)
-    assert {task["source"] for task in tasks.values()} == {"ai"}
+    claude = [task for task in tasks.values() if task["source"] != "plan"]
+    rounds = [task for task in tasks.values() if task["source"] == "plan"]
+    assert len(claude) == SAMPLE_TASKS * len(flow.exams)
+    assert {task["source"] for task in claude} == {"ai"}
+    # Each exam got its study rounds besides Claude's tasks.
+    for exam_id, _ in flow.exams:
+        assert any(task["exam_id"] == str(exam_id) for task in rounds), exam_id
+    assert {task["kind"] for task in rounds} <= ROUND_KINDS
     placed = {block["task_id"] for block in blocks}
     unplaced = {item["task_id"] for item in plan["unplaced"]}
     assert placed <= set(tasks)
@@ -403,8 +411,12 @@ def test_reanalysis_is_previewed_applied_and_undone(
     (exam_id, _), _ = flow.exams
     assert _generate(api, db, worker, clock, user)["status"] == "done"
     before = _tasks(api, user, exam_id)
-    assert len(before) == SAMPLE_TASKS
-    done_task = before[0]
+    before_claude = [task for task in before if task["source"] != "plan"]
+    before_rounds = [task for task in before if task["source"] == "plan"]
+    assert len(before_claude) == SAMPLE_TASKS
+    assert before_rounds
+    assert {task["kind"] for task in before_rounds} <= ROUND_KINDS
+    done_task = before_claude[0]
     _ok(api.patch(f"/tasks/{done_task['id']}", json={"status": "done"}, headers=user.headers))
 
     queued = _ok(api.post(f"/exams/{exam_id}/reanalyze", headers=user.headers), 202)
@@ -422,8 +434,18 @@ def test_reanalysis_is_previewed_applied_and_undone(
     )
     assert preview["version_id"] is None
     assert preview["kept"] == 1
-    assert len(preview["replaced"]) == SAMPLE_TASKS - 1
-    assert len(preview["added"]) == SAMPLE_TASKS
+    # Every untouched task goes: Claude's but the done one, and every round.
+    assert {t["id"] for t in preview["replaced"]} == {
+        t["id"] for t in before if t["id"] != done_task["id"]
+    }
+    assert len(preview["replaced"]) == SAMPLE_TASKS - 1 + len(before_rounds)
+    # Claude's new tasks, then the new rounds.
+    sample_titles = [task["title"] for task in valid_output_dict()["tasks"]]
+    assert [t["title"] for t in preview["added"][:SAMPLE_TASKS]] == sample_titles
+    added_rounds = preview["added"][SAMPLE_TASKS:]
+    assert added_rounds
+    assert {t["kind"] for t in added_rounds} <= ROUND_KINDS
+    assert {t["reason"] for t in added_rounds} == {None}
 
     applied = _ok(
         api.post(
@@ -439,7 +461,9 @@ def test_reanalysis_is_previewed_applied_and_undone(
     assert done_task["id"] in after_ids
     assert {t["id"] for t in before} & after_ids == {done_task["id"]}
     assert {t["task_id"] for t in applied["added"]} <= after_ids
-    assert len(after) == SAMPLE_TASKS + 1
+    after_rounds = [task for task in after if task["source"] == "plan"]
+    assert len(after_rounds) == len(added_rounds)
+    assert len(after) == 1 + SAMPLE_TASKS + len(after_rounds)
 
     # One undo brings back the tasks the draft replaced, and removes the new ones.
     _ok(api.post("/plan/undo", json={"version_id": applied["version_id"]}, headers=user.headers))
