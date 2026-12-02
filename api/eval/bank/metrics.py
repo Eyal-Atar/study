@@ -92,6 +92,7 @@ S47_METRIC_IDS: Final = (
     "days_filled_share",
     "fallback_a",
     "fallback_b",
+    "rounds_yield",
 )
 # A day counts as filled when less than this is left of its capacity (the planner's
 # shortest part), or when it is FILLED_PERCENT used.
@@ -250,6 +251,9 @@ def s47_metrics(board: Board, result: PlanResult) -> dict[str, Value]:
     - fallback_a, fallback_b: 1 when the guard of plan() took the fill without spread
       because it reports no core work (a) or fewer minutes of the kinds that never fall
       (b), else 0; their means are the guard's rates.
+    - rounds_yield: 1 when plan() took the spread in which the round work gives way to
+      the list (FillFallback.ROUNDS_YIELD, S47 Task 19), else 0; counted apart, since it
+      is not the plain fill.
     """
     tasks = {task.id: task for task in planner_tasks(board)}
     listed = {task.id for task in board.tasks}
@@ -284,6 +288,7 @@ def s47_metrics(board: Board, result: PlanResult) -> dict[str, Value]:
         "days_filled_share": _share(filled, len(capacity)),
         "fallback_a": int(result.fallback is FillFallback.BASE_REPORTS_NONE),
         "fallback_b": int(result.fallback is FillFallback.BASE_REPORTS_LESS_FIXED),
+        "rounds_yield": int(result.fallback is FillFallback.ROUNDS_YIELD),
     }
     if tuple(metrics) != S47_METRIC_IDS:
         raise RuntimeError("S47 metric keys out of step with S47_METRIC_IDS")

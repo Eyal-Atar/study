@@ -111,6 +111,7 @@ DIRECTION: Final[Mapping[str, str]] = {
     "days_filled_share": "up",
     "fallback_a": "down",
     "fallback_b": "down",
+    "rounds_yield": "info",
     "miss_first_core_reported": "down",
     "miss_mid_core_reported": "down",
     "miss_first_core_added": "down",
@@ -1383,7 +1384,7 @@ def render_markdown(
     return "\n".join(lines) + "\n"
 
 
-K14_METRICS: Final = ("work_share", "fallback_a", "fallback_b")
+K14_METRICS: Final = ("work_share", "fallback_a", "fallback_b", "rounds_yield")
 
 
 def _k14_table_groups(summary: Mapping[str, Any]) -> list[tuple[str, Sequence[str]]]:

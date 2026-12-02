@@ -66,12 +66,16 @@ class WarningCode(StrEnum):
 
 
 class FillFallback(StrEnum):
-    """Why a whole plan is the fill without spread (step 15a of S47): the spread fill
+    """Why a whole plan is not the plain spread fill (step 15a of S47): the spread fill
     reported core work, and the fill without spread reports none (BASE_REPORTS_NONE)
-    or fewer minutes of the kinds that never fall (BASE_REPORTS_LESS_FIXED)."""
+    or fewer minutes of the kinds that never fall (BASE_REPORTS_LESS_FIXED). Before that
+    replacement, the spread in which the round work (recalls and final reviews) gives way
+    to the list is tried (Task 19): ROUNDS_YIELD when plan() takes it, since it reports no
+    core work or the plain fill would not replace it either. No replacement is silent."""
 
     BASE_REPORTS_NONE = "base_reports_none"
     BASE_REPORTS_LESS_FIXED = "base_reports_less_fixed"
+    ROUNDS_YIELD = "rounds_yield"
 
 
 class WhyCode(StrEnum):

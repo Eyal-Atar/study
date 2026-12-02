@@ -2,20 +2,23 @@ import importlib
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_OID, UUID, uuid4, uuid5
 
 import pytest
 
 from app.domain.planner import (
     BlockStatus,
     BlockWhy,
+    Exam,
     ExamShortfall,
     ExistingBlock,
     FillFallback,
     Interval,
     PlannedBlock,
     PlannerInputError,
+    Profile,
     StudyWindow,
+    Task,
     TaskKind,
     TaskStatus,
     UnscheduledReason,
@@ -23,8 +26,10 @@ from app.domain.planner import (
     assign_days,
     plan,
     replan,
+    study_date,
 )
 from tests.planner.factories import (
+    JLM,
     NOW,
     as_existing,
     make_block,
@@ -735,3 +740,95 @@ def test_the_guard_runs_only_when_a_settled_plan_reports_core_work(
     tasks = [make_task(exam, 85, TaskKind.PRACTICE) for _ in range(13)]
     plan(_wide(300), [exam], tasks, [], NOW)
     assert calls == [(60, 0, 60, 0)]
+
+
+# S47 Task 19: before the guard takes the plain plan, the rounds yield (K14(a)).
+
+
+def rounds_yield_board() -> tuple[Profile, list[Exam], list[Task], datetime]:
+    """One exam with ten study days of 180 (December 6-15, as in chapter 4) and five
+    topics: a learn and a practice that waits for it, a first recall two days after the
+    learn, and a final review, 1,495 minutes in all. Found by a search (task-19-work):
+    the settled spread reports practice, since the final reviews grow the final zone
+    back into the practice phase; the plain fill places everything."""
+    profile = Profile(
+        timezone=JLM,
+        wake_time=time(8, 0),
+        sleep_time=time(0, 30),
+        daily_study_minutes=180,
+        study_windows=frozenset({StudyWindow.MORNING, StudyWindow.AFTERNOON, StudyWindow.EVENING}),
+        rest_days_before_exam=1,
+    )
+    now = datetime(2026, 12, 6, 8, 0, tzinfo=JLM)
+    exam = Exam(id=uuid5(NAMESPACE_OID, "exam"), exam_date=date(2026, 12, 17), difficulty=3)
+
+    def tid(name: str) -> UUID:
+        return uuid5(NAMESPACE_OID, name)
+
+    def add(name: str, number: int, minutes: int, kind: TaskKind, **fields: Any) -> None:
+        weight = weights[number - 1]
+        tasks.append(
+            make_task(
+                exam,
+                minutes,
+                kind,
+                id=tid(f"{name}{number}"),
+                topic_id=tid(f"T{number}"),
+                topic_weight=weight,
+                **fields,
+            )
+        )
+
+    learns, practice, weights = (60, 120, 90, 120, 150), (120, 90, 90, 60, 150), (3, 4, 2, 1, 3)
+    tasks: list[Task] = []
+    topics = range(1, len(weights) + 1)
+    for number in topics:
+        add("L", number, learns[number - 1], TaskKind.LEARN)
+        add("P", number, practice[number - 1], TaskKind.PRACTICE, depends_on=tid(f"L{number}"))
+    for number in topics:
+        add("R", number, 20, TaskKind.RECALL, depends_on=tid(f"L{number}"), gap_days=2)
+    for number in topics:
+        add("F", number, 30 + 15 * weights[number - 1], TaskKind.FINAL_REVIEW)
+    return profile, [exam], tasks, now
+
+
+def test_the_rounds_yield_before_the_guard_takes_the_plain_plan() -> None:
+    """Test 2: on rounds_yield_board, without the yield the guard takes the plain plan
+    (base_reports_none); with it, plan() takes the spread in which the rounds yield: no
+    report, and each final review on the day of its topic's last practice or after it."""
+    profile, exams, tasks, now = rounds_yield_board()
+    spread = assign_days(profile, exams, tasks, now, spread=True)
+    assert any(
+        item.task_id in {task.id for task in tasks if task.kind is TaskKind.PRACTICE}
+        for item in spread.unscheduled
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(PLAN_MODULE, "_has_round_work", lambda *_: False)
+        assert plan(profile, exams, tasks, [], now).fallback is FillFallback.BASE_REPORTS_NONE
+    result = plan(profile, exams, tasks, [], now)
+    assert result.fallback is FillFallback.ROUNDS_YIELD
+    assert result.unscheduled == ()
+    assert result.shortfalls == ()
+    days: dict[UUID, list[date]] = defaultdict(list)
+    for block in result.blocks:
+        days[block.task_id].append(study_date(profile, block.interval.start))
+    for final in (task for task in tasks if task.kind is TaskKind.FINAL_REVIEW):
+        (practice,) = (
+            task
+            for task in tasks
+            if task.kind is TaskKind.PRACTICE and task.topic_id == final.topic_id
+        )
+        assert min(days[final.id]) >= max(days[practice.id])
+
+
+def test_the_thirteen_practice_tasks_plan_as_without_the_yield() -> None:
+    """Test 4 on the board of Task 8, test 1: the spread holds (fallback None), and
+    plan() is the plan with the yield switched off."""
+    exam = make_exam(nov(6))
+    profile = _wide(300)
+    tasks = [make_task(exam, 85, TaskKind.PRACTICE) for _ in range(13)]
+    result = plan(profile, [exam], tasks, [], NOW)
+    assert result.fallback is None
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(PLAN_MODULE, "_has_round_work", lambda *_: False)
+        assert plan(profile, [exam], tasks, [], NOW) == result

@@ -336,14 +336,32 @@ def test_spreading_reports_no_core_work_the_plain_plan_places(inputs: PlanInputs
 
 @PROPERTY_SETTINGS
 @given(plan_inputs())
+def test_a_rounds_yield_reports_no_core_work_the_plain_plan_places(inputs: PlanInputs) -> None:
+    """N5 for the rounds' yield (Task 19, test 5): when plan() takes the spread in which
+    the rounds yield, and the settled plan without spread reports no core work, the
+    yield reports none either; and never more minutes of the kinds that never fall."""
+    result = plan(*inputs)
+    if result.fallback is not FillFallback.ROUNDS_YIELD:
+        return
+    core, fixed = _core_and_fixed(inputs, result)
+    base_core, base_fixed = _core_and_fixed(inputs, _PLAN_MODULE.plan(*inputs, _spread=False))
+    if base_core == 0:
+        assert core == 0
+    assert fixed <= base_fixed
+
+
+@PROPERTY_SETTINGS
+@given(plan_inputs())
 def test_a_fallback_is_the_plain_plan_and_says_why(inputs: PlanInputs) -> None:
     """Step 15a in plan(): without spread there is never a fallback; with spread, a
     fallback is exactly the settled plan without spread (its shortfalls aside, which are
-    worked out by each plan's own assignment), with the condition that chose it."""
+    worked out by each plan's own assignment), with the condition that chose it. The
+    rounds' yield (Task 19) is the one fallback that is not the plain plan: see
+    test_a_rounds_yield_reports_no_core_work_the_plain_plan_places."""
     base = _PLAN_MODULE.plan(*inputs, _spread=False)
     assert base.fallback is None
     result = plan(*inputs)
-    if result.fallback is None:
+    if result.fallback is None or result.fallback is FillFallback.ROUNDS_YIELD:
         return
     assert (result.blocks, result.removed, result.unscheduled, result.warnings) == (
         base.blocks,

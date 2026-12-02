@@ -29,6 +29,7 @@ from app.domain.planner import (
     BlockStatus,
     Exam,
     ExistingBlock,
+    FillFallback,
     Interval,
     PlannedBlock,
     PlanResult,
@@ -58,6 +59,7 @@ from app.domain.planner import (
 )
 from tests.planner.factories import make_profile
 from tests.planner.strategies import PROPERTY_SETTINGS, ReplanScenario, replan_scenarios
+from tests.planner.test_plan import rounds_yield_board
 from tests.planner.test_properties import _core_tasks
 
 # The module, not the function the package exports under the same name.
@@ -733,6 +735,34 @@ def test_a_replan_right_after_a_replan_changes_nothing(scenario: ReplanScenario)
     """N4 after a replan: stronger than test_replanning_twice_moves_nothing, which asks
     only for no more minutes in the report."""
     _settles(scenario, replan(*scenario), "replanned")
+
+
+def test_a_replan_right_after_a_rounds_yield_changes_nothing() -> None:
+    """Task 19, test 6: N4 on the board where plan() takes the rounds' yield."""
+    profile, exams, tasks, now = rounds_yield_board()
+    scenario = ReplanScenario(
+        profile=profile, exams=tuple(exams), tasks=tuple(tasks), existing_blocks=(), now=now
+    )
+    first = plan(*scenario)
+    assert first.fallback is FillFallback.ROUNDS_YIELD
+    _settles(scenario, first, "planned")
+    _settles(scenario, replan(*scenario), "replanned")
+
+
+@PROPERTY_SETTINGS
+@given(replan_scenarios())
+def test_the_rounds_yield_leaves_a_spread_plan_as_it_was(scenario: ReplanScenario) -> None:
+    """Task 19, test 4: where plan() keeps the spread (fallback None), the rounds' yield
+    changes nothing: plan() and replan() are what they are with the yield switched off.
+    The yield runs only where the guard would take the plain plan."""
+    planned = plan(*scenario)
+    replanned = replan(*scenario)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(_PLAN_MODULE, "_has_round_work", lambda *_: False)
+        if planned.fallback is None:
+            assert plan(*scenario) == planned
+        if replanned.fallback is None:
+            assert replan(*scenario) == replanned
 
 
 def _optional_simulation_before_final_review() -> ReplanScenario:

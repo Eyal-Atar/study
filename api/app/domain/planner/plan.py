@@ -15,7 +15,7 @@ from dataclasses import replace
 from typing import Final
 from uuid import UUID, uuid5
 
-from app.domain.planner.assign import assign_days
+from app.domain.planner.assign import _ROUND_KINDS, assign_days
 from app.domain.planner.availability import start_minute, study_date
 from app.domain.planner.dependencies import optional_layer, recall_rounds, resolve_dependencies
 from app.domain.planner.fixed import (
@@ -100,7 +100,11 @@ def plan(
     spreads over each exam's phases; when the settled spread plan reports core work,
     the settled plan without spread is taken instead if it reports none, or fewer
     minutes of the kinds that never fall (the guard of step 15a, `_prefer_base`), and
-    fallback says which. _spread=False plans without spread (for tests and measures).
+    fallback says which. Before the guard takes it, when round work is left to plan
+    (S47 Task 19), the settled spread in which the rounds yield (rounds_yield, see
+    `assign_days`) is tried, and taken (fallback ROUNDS_YIELD) when it reports no core
+    work or the guard would not prefer the plain plan to it either; so N5 still holds.
+    _spread=False plans without spread (for tests and measures).
     The shortfalls are worked out once, from the settled report.
     """
     check_blocks(existing_blocks)
@@ -128,6 +132,15 @@ def plan(
                         else FillFallback.BASE_REPORTS_LESS_FIXED
                     ),
                 )
+                if _has_round_work(state.tasks, layer):
+                    yielded, _, _ = _settled(
+                        *args, keep_valid, keep_optional, layer, spread=True, rounds_yield=True
+                    )
+                    yielded_core, yielded_fixed = _reported(yielded, layer, kinds)
+                    if yielded_core == 0 or not _prefer_base(
+                        yielded_core, yielded_fixed, base_core, base_fixed
+                    ):
+                        result = replace(yielded, fallback=FillFallback.ROUNDS_YIELD)
     shortfalls = _shortfalls(
         profile, exams, state, now, result.unscheduled, held, layer, spread=_spread
     )
@@ -175,9 +188,11 @@ def _round(
     layer: Collection[UUID],
     with_optional: bool,
     spread: bool,
+    rounds_yield: bool = False,
 ) -> tuple[PlanResult, FixedState, dict[UUID, frozenset[dt.date]]]:
     """_plan_once with the optional layer given, and with the state and the held days
-    of the blocks that stay, which the shortfalls are worked out from."""
+    of the blocks that stay, which the shortfalls are worked out from. rounds_yield goes
+    to the assignment (see `assign_days`)."""
     check_blocks(existing_blocks)
     start = start_minute(now)
     roles = [(block, block_role(block, start)) for block in existing_blocks]
@@ -207,6 +222,7 @@ def _round(
         spread=spread,
         missed=missed_tasks(existing_blocks, start),
         rounds=recall_rounds(tasks),
+        rounds_yield=rounds_yield,
     )
     placed = pack_assignment(state.tasks, assignment)
     result = PlanResult(
@@ -234,9 +250,11 @@ def _settled(
     layer: Collection[UUID],
     *,
     spread: bool,
+    rounds_yield: bool = False,
 ) -> tuple[PlanResult, FixedState, dict[UUID, frozenset[dt.date]]]:
     """Step 16 of S47: the plan that settles, the core work first. With the state and
-    held days of its first round (what the input's blocks that stay leave).
+    held days of its first round (what the input's blocks that stay leave). Every round
+    assigns with the same spread and rounds_yield.
 
     Stage 1 assigns without the optional layer, and plans again around its own blocks
     (`_settle`) until no core block goes in. Stage 2, only when some optional work is
@@ -258,6 +276,7 @@ def _settled(
                 layer=layer,
                 with_optional=with_optional,
                 spread=spread,
+                rounds_yield=rounds_yield,
             )[0]
 
         return round_on
@@ -273,6 +292,7 @@ def _settled(
         layer=layer,
         with_optional=False,
         spread=spread,
+        rounds_yield=rounds_yield,
     )
     if result.unscheduled:
         result = _settle(existing_blocks, result, again(False))
@@ -334,6 +354,15 @@ def _reported(
     return (
         sum(item.minutes for item in core),
         sum(item.minutes for item in core if kinds[item.task_id] in _NEVER_FALL),
+    )
+
+
+def _has_round_work(tasks: Sequence[Task], layer: Collection[UUID]) -> bool:
+    """Whether a todo task of the core layer is round work (S47 Task 19): only then can
+    the rounds yield."""
+    return any(
+        task.status is TaskStatus.TODO and task.kind in _ROUND_KINDS and task.id not in layer
+        for task in tasks
     )
 
 
@@ -513,6 +542,7 @@ def _assign(
     spread: bool = True,
     missed: Collection[UUID] = (),
     rounds: Mapping[UUID, int] | None = None,
+    rounds_yield: bool = False,
 ) -> DayAssignment:
     """Assign what the fixed blocks leave, around them, with the optional layer of
     the input tasks, and with spread: a whole plan spreads the work over the exam's
@@ -528,7 +558,8 @@ def _assign(
     size, never a task its place (review of S44). A board without a split task
     runs once, as before.
 
-    missed and rounds only label the items (see assign_days).
+    missed and rounds only label the items, and rounds_yield is the fill in which the
+    round work yields (see assign_days).
     """
 
     def run(
@@ -550,6 +581,7 @@ def _assign(
             busy_is_blocks=True,
             missed=missed,
             rounds=rounds,
+            rounds_yield=rounds_yield,
         )
 
     best = run(held)

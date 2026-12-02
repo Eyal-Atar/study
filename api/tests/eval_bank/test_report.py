@@ -1495,6 +1495,32 @@ def test_k14_is_judged_on_at_most_1_within_each_profile_and_fill() -> None:
     assert line.rstrip().endswith("| not met |")
 
 
+def test_the_rounds_yield_is_summed_apart_in_every_group() -> None:
+    """S47 Task 19: the row's rounds_yield (0 or 1) has its mean in by_profile, by_fill,
+    by_load and k14, beside fallback_a and fallback_b, and in the K14 table; it is not a
+    fallback to the plain fill, so it has no K14 target."""
+    rows = [
+        _s47_row("a:f100:full_time", work_share=0.8, exams=1, fallback_a=0, rounds_yield=1),
+        _s47_row("b:f100:full_time", work_share=0.9, exams=1, fallback_a=1, rounds_yield=0),
+        _s47_row(
+            "a:f50:full_time", fill=0.5, work_share=0.5, exams=1, fallback_a=0, rounds_yield=0
+        ),
+    ]
+    summary = _s47_summary(rows)
+    planner = summary["planner"]
+    assert planner["by_profile"]["full_time"]["rounds_yield"] == pytest.approx(1 / 3, abs=1e-4)
+    assert planner["by_fill"]["f100"]["rounds_yield"] == 0.5
+    assert planner["by_load"]["at_most_1"]["rounds_yield"] == pytest.approx(1 / 3, abs=1e-4)
+    assert planner["k14"]["by_fill"]["f100"]["rounds_yield"] == 0.5
+    assert planner["k14"]["by_profile"]["full_time"]["fallback_a"] == pytest.approx(1 / 3, abs=1e-4)
+    assert not any(key[0].startswith("s47_k14_rounds") for key in _targets_of(summary))
+    report.check_codes_only(summary)
+    text = report.render_markdown(summary)
+    k14 = text[text.index("## Planner track K14") :]
+    header = next(line for line in k14.splitlines() if line.startswith("| group"))
+    assert "rounds_yield" in header
+
+
 def test_empty_days_are_reported_on_boards_with_half_the_work() -> None:
     """by_load gains ge_half (work_share >= 0.5, Moed B left out): 0.5 and 1.2 count, 0.4
     and the moed_b board do not. Its empty_days target is reported, eq_0."""

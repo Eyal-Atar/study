@@ -51,6 +51,13 @@ kept work, and each class of work goes in only when its pace line reaches it
 them (_rescue_finals). The rescue pass is the fill without spread: it places what
 the paced passes left on any day with room, so nothing is reported that it could
 place.
+
+With rounds_yield (S47 Task 19, only with spread), the round work (_ROUND_KINDS: the core
+recalls and final reviews) gives way to the list: it loses its turn before any list task
+does, so the lines, the paced pass and the empty-day rule see the list alone and it
+spreads as it would without rounds. The rescue pass then offers the round recalls after
+each exam's list, and holds back the round final reviews that the finals-back pass
+takes, now after the rescue (_YIELD_PASSES), each on the latest day that still holds it.
 """
 
 import datetime as dt
@@ -140,6 +147,13 @@ class _Pass(Enum):
 
 _SPREAD_PASSES: Final = (_Pass.PACED, _Pass.FINALS_BACK, _Pass.RESCUE, _Pass.OPTIONAL)
 _PLAIN_PASSES: Final = (_Pass.RESCUE, _Pass.OPTIONAL)
+# With rounds_yield (Task 19): the round final reviews go back only after the rescue.
+_YIELD_PASSES: Final = (_Pass.PACED, _Pass.RESCUE, _Pass.FINALS_BACK, _Pass.OPTIONAL)
+
+# The round work (S47 Task 19): only the code makes tasks of these kinds (the API refuses
+# them), and the Moed B general review is a final review that lands at the end too, so the
+# kind is enough to tell a round from the list's work.
+_ROUND_KINDS: Final = frozenset((TaskKind.RECALL, TaskKind.FINAL_REVIEW))
 
 # The tiers each pass that fills day by day offers, in that order.
 _OFFERED: Final[Mapping[_Pass, tuple[_Tier, ...]]] = MappingProxyType(
@@ -260,6 +274,9 @@ class _ExamTasks:
     # The kept tasks of each class, for the paced pass: in input order, the final
     # reviews from the lightest topic, so the heaviest goes closest to the exam.
     by_class: Mapping[_Class, tuple[Task, ...]]
+    # The final reviews the finals-back pass offers, from the lightest topic: the kept
+    # ones, or with rounds_yield the round final reviews the rescue pass held back.
+    back_finals: tuple[Task, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,6 +314,13 @@ class _Context:
     # Tasks in after whose exam has no eligible day after that day.
     no_day_after: frozenset[UUID]
     spread: bool  # a whole plan: the passes are _SPREAD_PASSES
+    # With spread, the round work yields (Task 19): the passes are _YIELD_PASSES.
+    rounds_yield: bool
+    # With rounds_yield, the core todo tasks of _ROUND_KINDS; else empty.
+    round_work: frozenset[UUID]
+    # With rounds_yield, the round final reviews with no prerequisite that are not
+    # multi-day: the rescue pass does not offer them, the finals-back pass does.
+    held_finals: frozenset[UUID]
     # Exam -> the indices of its study days (_study_positions), in order.
     study: Mapping[UUID, tuple[int, ...]]
     # (exam, class) -> the minutes of the class due by the end of each day index
@@ -356,6 +380,7 @@ def assign_days(
     busy_is_blocks: bool = False,
     missed: Collection[UUID] = (),
     rounds: Mapping[UUID, int] | None = None,
+    rounds_yield: bool = False,
 ) -> DayAssignment:
     """Assign every todo task to study days, or report why it does not fit.
 
@@ -374,6 +399,10 @@ def assign_days(
     single task (place_task), the work goes in the next free place, in its order. The
     result is always the fill asked for, and its fallback is None: the guard that
     compares the two fills is plan()'s (step 15a of S47, from Task 8).
+
+    rounds_yield, only with spread (ignored without it), is the fill in which the round
+    work gives way to the list (Task 19, see the module docstring): plan() asks for it
+    before its guard would take the fill without spread.
 
     busy_is_blocks says that busy is only the time of blocks (plan() passes it): an exam
     has no study days (no_study_days) only when it has none without that time either;
@@ -403,6 +432,7 @@ def assign_days(
         held or {},
         optional_layer,
         spread,
+        rounds_yield=spread and rounds_yield,
     )
     # A multi-day task that never finishes is placed whole or not at all. Its parts
     # took time that other tasks could have used, so the loop runs again without
@@ -496,7 +526,14 @@ def _run_days(
     days = _new_days(study, limits)
     progress = _Progress(excluded=excluded)
     active = [day for day in days if day.windows]
-    for pass_ in _SPREAD_PASSES if context.spread else _PLAIN_PASSES:
+    passes = (
+        _YIELD_PASSES
+        if context.rounds_yield
+        else _SPREAD_PASSES
+        if context.spread
+        else _PLAIN_PASSES
+    )
+    for pass_ in passes:
         progress.current = pass_
         if pass_ is _Pass.FINALS_BACK:
             _rescue_finals(context, progress, active)
@@ -535,6 +572,8 @@ def _prepare(
     held: Mapping[UUID, Collection[dt.date]],
     layer: Collection[UUID] | None = None,
     spread: bool = False,
+    *,
+    rounds_yield: bool = False,
 ) -> _Context:
     # sorted() is stable, so the input order breaks the remaining ties.
     ranked = sorted(exams, key=lambda e: (e.exam_date, -e.difficulty))
@@ -545,8 +584,36 @@ def _prepare(
     dependencies = resolve_dependencies(tasks)
     optional = find_optional_layer(tasks) if layer is None else frozenset(layer)
     capacity = [planning_capacity(day.windows, day.limit) for day in days]
+    # With rounds_yield, the round work falls first, in the fall order, and the list falls
+    # by the capacity it has alone (round work counts as optional there: no list task
+    # waits for a round, and a round never holds a list task back).
+    position = {task.id: index for index, task in enumerate(todo)}
+    round_work = (
+        tuple(
+            task.id
+            for task in sorted(
+                (t for t in todo if t.kind in _ROUND_KINDS and t.id not in optional),
+                key=lambda t: (_FALL_ORDER.index(t.kind), t.topic_weight or 0, -position[t.id]),
+            )
+        )
+        if rounds_yield
+        else ()
+    )
     demoted = (
-        _demote(ranked, todo, optional, dependencies, days, last_day, capacity) if spread else ()
+        (
+            *round_work,
+            *_demote(
+                ranked,
+                todo,
+                optional | frozenset(round_work),
+                dependencies,
+                days,
+                last_day,
+                capacity,
+            ),
+        )
+        if spread
+        else ()
     )
     fallen = frozenset(demoted)
     tier = {
@@ -585,6 +652,14 @@ def _prepare(
     multi_day = frozenset(
         task.id for task in todo if _is_multi_day(task, [days[index] for index in usable(task)])
     )
+    kind = {task.id: task.kind for task in todo}
+    held_finals = frozenset(
+        task_id
+        for task_id in round_work
+        if kind[task_id] is TaskKind.FINAL_REVIEW
+        and task_id not in dependencies.prerequisite
+        and task_id not in multi_day
+    )
     simulations = [task for task in todo if task.kind is TaskKind.SIMULATION]
     # An exam's study days, and its phases on them (spread only).
     positions = _study_positions(eligible, capacity)
@@ -621,7 +696,9 @@ def _prepare(
                 key=lambda kept: kept[0],
             )
         ),
-        exams=tuple(_exam_tasks(exam.id, todo, tier, demoted, spread) for exam in ranked),
+        exams=tuple(
+            _exam_tasks(exam.id, todo, tier, demoted, spread, held_finals) for exam in ranked
+        ),
         tier=MappingProxyType(tier),
         demoted=demoted,
         rank=rank,
@@ -649,6 +726,9 @@ def _prepare(
             and not any(days[index].date > after[task.id] for index in eligible[task.exam_id])
         ),
         spread=spread,
+        rounds_yield=rounds_yield,
+        round_work=frozenset(round_work),
+        held_finals=held_finals,
         study=MappingProxyType(positions),
         lines=MappingProxyType(lines),
         final_from=MappingProxyType(final_from),
@@ -702,6 +782,7 @@ def _exam_tasks(
     tier: Mapping[UUID, _Tier],
     demoted: Sequence[UUID],
     spread: bool,
+    held_finals: Collection[UUID] = frozenset(),
 ) -> _ExamTasks:
     tasks = [task for task in todo if task.exam_id == exam_id]
     fell = {task_id: position for position, task_id in enumerate(demoted)}
@@ -743,11 +824,26 @@ def _exam_tasks(
         ),
         offered_others=MappingProxyType(
             {
-                pass_: tuple(task for level in _OFFERED[pass_] for task in rest[level])
+                pass_: tuple(
+                    task
+                    for level in _OFFERED[pass_]
+                    for task in rest[level]
+                    if pass_ is not _Pass.RESCUE or task.id not in held_finals
+                )
                 for pass_ in (_Pass.RESCUE, _Pass.OPTIONAL)
             }
         ),
         by_class=MappingProxyType(by_class),
+        back_finals=(
+            tuple(
+                sorted(
+                    (task for task in tasks if task.id in held_finals),
+                    key=lambda task: task.topic_weight or 0,
+                )
+            )
+            if held_finals
+            else by_class[_Class.FINAL]
+        ),
     )
 
 
@@ -1365,10 +1461,11 @@ def _pull_for_simulations(
 def _rescue_finals(context: _Context, progress: _Progress, active: Sequence[_Day]) -> None:
     """The kept final reviews the paced pass left, with no prerequisite and not
     multi-day, each on the latest day that holds it, from the heaviest topic (step 11
-    of S47): they overflow back from the last phase, not to the start of the window."""
+    of S47): they overflow back from the last phase, not to the start of the window.
+    With rounds_yield, the round final reviews the rescue pass held back (Task 19)."""
     for exam in context.exams:
         for day in reversed(active):
-            for task in reversed(exam.by_class[_Class.FINAL]):
+            for task in reversed(exam.back_finals):
                 if (
                     task.id not in context.dependencies.prerequisite
                     and task.id not in context.multi_day

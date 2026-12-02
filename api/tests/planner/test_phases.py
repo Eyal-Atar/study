@@ -34,6 +34,7 @@ from app.domain.planner.dependencies import optional_layer
 from app.domain.rounds import RoundSource, RoundTopic, round_tasks, study_rounds
 from tests.planner.factories import JLM, NOW, by_day, make_exam, make_profile, make_task
 from tests.planner.strategies import PROPERTY_SETTINGS, PlannerInputs, planner_inputs
+from tests.planner.test_plan import rounds_yield_board
 
 # make_profile(): one window, 07:00Z-15:00Z (480 minutes), and a budget of 240.
 # An exam on November 5 has study days November 1-3 (one rest day).
@@ -452,6 +453,7 @@ def test_assign_days_returns_the_spread_fill_itself() -> None:
 # exam's window stays empty while a task is ready.
 
 PACED, RESCUE = assign_module._Pass.PACED, assign_module._Pass.RESCUE
+FINALS_BACK, OPTIONAL = assign_module._Pass.FINALS_BACK, assign_module._Pass.OPTIONAL
 
 
 @pytest.fixture
@@ -468,9 +470,11 @@ def _runs(
     now: datetime = NOW,
     busy: Sequence[Interval] = (),
     used: Mapping[date, int] | None = None,
+    *,
+    rounds_yield: bool = False,
 ) -> tuple[assign_module._Context, list[assign_module._Day], assign_module._Progress]:
     """The spread fill's last run, as assign_days's rerun loop ends it: its context, its
-    days and its progress."""
+    days and its progress (rounds_yield: the fill in which the rounds yield, Task 19)."""
     limits = assign_module._Limits(
         daily=profile.daily_study_minutes,
         used=MappingProxyType(dict(used or {})),
@@ -478,7 +482,9 @@ def _runs(
     )
     study = study_days(profile, exams, now, busy)
     days = assign_module._new_days(study, limits)
-    context = assign_module._prepare(profile, exams, tasks, days, {}, {}, spread=True)
+    context = assign_module._prepare(
+        profile, exams, tasks, days, {}, {}, spread=True, rounds_yield=rounds_yield
+    )
     excluded: frozenset[UUID] = frozenset()
     while True:
         days, progress = assign_module._run_days(context, study, limits, excluded)
@@ -1018,3 +1024,64 @@ def test_the_study_dates_are_the_positions_of_a_board_without_blocks(
         exam_id: tuple(context.dates[index] for index in own)
         for exam_id, own in context.study.items()
     }
+
+
+# Task 19, test 3: the fill in which the rounds yield.
+
+
+def _assert_rounds_yield(
+    context: assign_module._Context,
+    days: Sequence[assign_module._Day],
+    progress: assign_module._Progress,
+) -> None:
+    """No round work goes in the paced pass; the finals-back pass places only the round
+    final reviews the rescue pass held back, and each on a day with no later day of its
+    exam that would have held it then (the pass goes from the last day back, so a later
+    day had then the items of every pass before the optional one)."""
+    for day in days:
+        for item, pass_ in zip(day.items, progress.passes.get(day.index, []), strict=True):
+            if item.task_id in context.round_work:
+                assert pass_ is not PACED
+            if pass_ is not FINALS_BACK:
+                continue
+            assert item.task_id in context.held_finals
+            task = context.by_id[item.task_id]
+            for later in days[day.index + 1 :]:
+                if later.index not in context.eligible[task.exam_id]:
+                    continue
+                then = assign_module._Day(
+                    index=later.index,
+                    date=later.date,
+                    windows=later.windows,
+                    limit=later.limit,
+                    takes_simulation=later.takes_simulation,
+                )
+                for earlier, earlier_pass in zip(
+                    later.items, progress.passes.get(later.index, []), strict=True
+                ):
+                    if earlier_pass is not OPTIONAL:
+                        kind = context.by_id[earlier.task_id].kind
+                        then.add(earlier, simulation=kind is TaskKind.SIMULATION)
+                assert not then.fits(task.estimated_minutes)
+
+
+def test_the_rounds_yield_on_the_board_of_test_2() -> None:
+    profile, exams, tasks, now = rounds_yield_board()
+    context, days, progress = _runs(exams, tasks, profile, now, rounds_yield=True)
+    rounds = {task.id for task in tasks if task.kind in (TaskKind.RECALL, TaskKind.FINAL_REVIEW)}
+    assert context.round_work == rounds
+    assert context.held_finals == {t.id for t in tasks if t.kind is TaskKind.FINAL_REVIEW}
+    assert set(context.demoted[: len(rounds)]) == rounds
+    assert context.lines.get((exams[0].id, "F")) is None
+    assert exams[0].id not in context.final_from
+    _assert_rounds_yield(context, days, progress)
+    placed = {pass_ for passes in progress.passes.values() for pass_ in passes}
+    assert FINALS_BACK in placed
+
+
+@PROPERTY_SETTINGS
+@given(planner_inputs())
+def test_the_rounds_yield_keeps_the_rounds_out_of_the_paced_pass(inputs: PlannerInputs) -> None:
+    profile, exams, tasks, now, busy = inputs
+    context, days, progress = _runs(exams, tasks, profile, now, busy, rounds_yield=True)
+    _assert_rounds_yield(context, days, progress)

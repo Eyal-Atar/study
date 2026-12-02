@@ -728,6 +728,7 @@ def test_the_s47_row_fields() -> None:
         "days_filled_share",
         "fallback_a",
         "fallback_b",
+        "rounds_yield",
     )
 
 
@@ -800,18 +801,21 @@ def test_days_filled_share_by_hand_on_three_days() -> None:
 @pytest.mark.parametrize(
     ("fallback", "expected"),
     [
-        (None, (0, 0)),
-        (FillFallback.BASE_REPORTS_NONE, (1, 0)),
-        (FillFallback.BASE_REPORTS_LESS_FIXED, (0, 1)),
+        (None, (0, 0, 0)),
+        (FillFallback.BASE_REPORTS_NONE, (1, 0, 0)),
+        (FillFallback.BASE_REPORTS_LESS_FIXED, (0, 1, 0)),
+        (FillFallback.ROUNDS_YIELD, (0, 0, 1)),
     ],
 )
 def test_fallback_flags_follow_the_plan_result(
-    fallback: FillFallback | None, expected: tuple[int, int]
+    fallback: FillFallback | None, expected: tuple[int, int, int]
 ) -> None:
+    """The rounds' yield (Task 19) is counted apart: it is not the plain fill, so it is
+    neither fallback_a nor fallback_b."""
     exam = _exam("a", 6)
     board = _board([exam], [_task("k1", exam)])
     metrics = s47_metrics(board, _result([], fallback=fallback))
-    assert (metrics["fallback_a"], metrics["fallback_b"]) == expected
+    assert (metrics["fallback_a"], metrics["fallback_b"], metrics["rounds_yield"]) == expected
 
 
 def test_s47_metrics_on_real_boards() -> None:
@@ -828,4 +832,5 @@ def test_s47_metrics_on_real_boards() -> None:
         )
         assert metrics["fallback_a"] in (0, 1)
         assert metrics["fallback_b"] in (0, 1)
+        assert metrics["rounds_yield"] in (0, 1)
         assert 0 < metrics["work_share"] <= 1.5  # type: ignore[operator]
