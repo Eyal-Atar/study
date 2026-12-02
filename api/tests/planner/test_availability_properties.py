@@ -4,10 +4,11 @@
 import datetime as dt
 from collections import Counter
 from dataclasses import replace
+from datetime import date, datetime
 from itertools import pairwise
 from uuid import UUID
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from app.domain.planner import (
@@ -31,6 +32,7 @@ from app.domain.planner import (
     study_date,
 )
 from app.domain.planner.dependencies import wait_days
+from tests.planner.factories import make_block, make_exam, make_profile, make_task
 from tests.planner.strategies import PROPERTY_SETTINGS, ReplanScenario, replan_scenarios
 
 _MINUTE = dt.timedelta(minutes=1)
@@ -148,10 +150,30 @@ def test_clearing_an_event_keeps_the_invariants(
         assert earlier.interval.end <= later.interval.start
 
 
+def _gap_scenario(prerequisite_status: TaskStatus, done_day: int, gap_days: int) -> ReplanScenario:
+    """A recall that waits gap_days after a learn whose one block is done, 07:00Z-08:00Z
+    on November done_day; now is 09:00Z on November 2 (in make_profile's window). The
+    generated scenarios seldom reach a gap inside the session, so the examples do."""
+    exam = make_exam(date(2026, 11, 9))
+    learn = make_task(exam, 60, status=prerequisite_status)
+    recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=gap_days)
+    done = make_block(
+        learn,
+        datetime(2026, 11, done_day, 7, tzinfo=dt.UTC),
+        datetime(2026, 11, done_day, 8, tzinfo=dt.UTC),
+        status=BlockStatus.DONE,
+    )
+    now = datetime(2026, 11, 2, 9, tzinfo=dt.UTC)
+    return ReplanScenario(make_profile(), (exam,), (learn, recall), (done,), now)
+
+
 @PROPERTY_SETTINGS
-@given(replan_scenarios(), st.data())
-def test_free_time_keeps_the_invariants(scenario: ReplanScenario, data: st.DataObject) -> None:
-    minutes = data.draw(st.integers(MIN_FREE_TIME_MINUTES, MAX_FREE_TIME_MINUTES))
+@given(replan_scenarios(), st.integers(MIN_FREE_TIME_MINUTES, MAX_FREE_TIME_MINUTES))
+# A todo prerequisite done earlier today, and a dependent that waits a day (N1).
+@example(_gap_scenario(TaskStatus.TODO, done_day=2, gap_days=1), 60)
+# A done prerequisite whose fixed block was yesterday, and a gap of 3 days.
+@example(_gap_scenario(TaskStatus.DONE, done_day=1, gap_days=3), 60)
+def test_free_time_keeps_the_invariants(scenario: ReplanScenario, minutes: int) -> None:
     profile, exams, tasks, existing, now = scenario
     result = free_time(profile, exams, tasks, existing, now, minutes)
     start = start_minute(now)
