@@ -795,7 +795,12 @@ def rounds_yield_board() -> tuple[Profile, list[Exam], list[Task], datetime]:
 def test_the_rounds_yield_before_the_guard_takes_the_plain_plan() -> None:
     """Test 2: on rounds_yield_board, without the yield the guard takes the plain plan
     (base_reports_none); with it, plan() takes the spread in which the rounds yield: no
-    report, and each final review on the day of its topic's last practice or after it."""
+    report, and each final review on the day of its topic's last practice or after it.
+
+    The per-topic assertion holds for this pinned board only, not in general: the
+    finals-back pass puts a held final review on the latest day that still holds it,
+    and on a tighter board that day can come before its topic's practice (the board of
+    1,585 minutes the search found first, task-19-work/find_unit.py)."""
     profile, exams, tasks, now = rounds_yield_board()
     spread = assign_days(profile, exams, tasks, now, spread=True)
     assert any(
@@ -822,8 +827,11 @@ def test_the_rounds_yield_before_the_guard_takes_the_plain_plan() -> None:
 
 
 def test_the_thirteen_practice_tasks_plan_as_without_the_yield() -> None:
-    """Test 4 on the board of Task 8, test 1: the spread holds (fallback None), and
-    plan() is the plan with the yield switched off."""
+    """Test 4 on the board of Task 8, test 1 (no round work): the spread holds
+    (fallback None), and plan() is the same with the yield's branch switched off. This
+    shows only that the branch leaves this plan alone; that the default assignment
+    offers what it offered before Task 19 is
+    test_without_the_yield_the_assignment_offers_what_it_did (test_phases.py)."""
     exam = make_exam(nov(6))
     profile = _wide(300)
     tasks = [make_task(exam, 85, TaskKind.PRACTICE) for _ in range(13)]

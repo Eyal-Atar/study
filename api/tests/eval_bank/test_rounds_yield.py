@@ -48,3 +48,27 @@ def test_the_rounds_yield_on_a_board_the_guard_took() -> None:
     assert {task.id: days.get(task.id) for task in board.tasks} == {
         task.id: alone_days.get(task.id) for task in board.tasks
     }
+
+
+def test_under_the_yield_the_list_settles_before_the_rounds() -> None:
+    """Fix round 1 of Task 19: s06_language_french_he:f100:worker. The list alone settles
+    with no report: six practices of 75 that no day holds whole go in parts into the
+    days' leftovers in the settling rounds. The yield settles the list first and offers
+    the round work after it, so the round work placed in the first assignment no longer
+    takes those leftovers, and the yield reports no list task either."""
+    case = next(c for c in load_cases() if c.id == "s06_language_french_he")
+    board = build_board(case, profile_by_id(load_profiles(), "worker"), fill=1.0)
+    tasks = planner_tasks(board)
+    layer = optional_layer(tasks)
+    args = (board.profile, board.exams)
+    alone = plan(*args, board.tasks, (), board.now)
+    assert [item for item in alone.unscheduled if item.task_id not in layer] == []
+    yielded, _, _ = _PLAN_MODULE._settled(
+        *args, tasks, (), board.now, False, True, layer, spread=True, rounds_yield=True
+    )
+    listed = {task.id for task in board.tasks}
+    assert [item for item in yielded.unscheduled if item.task_id in listed] == []
+    days, alone_days = _days(board.profile, yielded), _days(board.profile, alone)
+    assert {task.id: days.get(task.id) for task in board.tasks} == {
+        task.id: alone_days.get(task.id) for task in board.tasks
+    }

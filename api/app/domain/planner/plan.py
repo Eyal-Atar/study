@@ -15,7 +15,7 @@ from dataclasses import replace
 from typing import Final
 from uuid import UUID, uuid5
 
-from app.domain.planner.assign import _ROUND_KINDS, assign_days
+from app.domain.planner.assign import assign_days, find_round_work
 from app.domain.planner.availability import start_minute, study_date
 from app.domain.planner.dependencies import optional_layer, recall_rounds, resolve_dependencies
 from app.domain.planner.fixed import (
@@ -189,10 +189,12 @@ def _round(
     with_optional: bool,
     spread: bool,
     rounds_yield: bool = False,
+    with_rounds: bool = True,
 ) -> tuple[PlanResult, FixedState, dict[UUID, frozenset[dt.date]]]:
     """_plan_once with the optional layer given, and with the state and the held days
     of the blocks that stay, which the shortfalls are worked out from. rounds_yield goes
-    to the assignment (see `assign_days`)."""
+    to the assignment (see `assign_days`); without with_rounds the core round work is not
+    offered, and its tasks are not in the report (stage 1a of `_settled`)."""
     check_blocks(existing_blocks)
     start = start_minute(now)
     roles = [(block, block_role(block, start)) for block in existing_blocks]
@@ -212,6 +214,11 @@ def _round(
         if with_optional
         else replace(state, tasks=tuple(task for task in state.tasks if task.id not in layer))
     )
+    if not with_rounds:
+        held_back = find_round_work(state.tasks, layer)
+        offered = replace(
+            offered, tasks=tuple(task for task in offered.tasks if task.id not in held_back)
+        )
     assignment = _assign(
         profile,
         exams,
@@ -261,9 +268,18 @@ def _settled(
     left to plan, offers the optional layer around everything already placed, and
     again until no block goes in. The candidate blocks that stay in the first round
     stay in every round, since a later round keeps every valid block.
+
+    With rounds_yield (fix round 1 of S47 Task 19), stage 1 is two: 1a assigns and
+    settles without the round work (`_has_round_work`), so the list settles exactly as
+    the list alone does (its whole tasks go in parts into the leftovers); 1b offers the
+    round work around everything placed, and again until no block goes in. Otherwise
+    the round work placed in the first round would take the leftovers the list claims
+    only when it settles.
     """
 
-    def again(with_optional: bool) -> Callable[[Sequence[ExistingBlock]], PlanResult]:
+    def again(
+        with_optional: bool, with_rounds: bool = True
+    ) -> Callable[[Sequence[ExistingBlock]], PlanResult]:
         def round_on(board: Sequence[ExistingBlock]) -> PlanResult:
             return _round(
                 profile,
@@ -277,6 +293,7 @@ def _settled(
                 with_optional=with_optional,
                 spread=spread,
                 rounds_yield=rounds_yield,
+                with_rounds=with_rounds,
             )[0]
 
         return round_on
@@ -293,9 +310,12 @@ def _settled(
         with_optional=False,
         spread=spread,
         rounds_yield=rounds_yield,
+        with_rounds=not rounds_yield,
     )
     if result.unscheduled:
-        result = _settle(existing_blocks, result, again(False))
+        result = _settle(existing_blocks, result, again(False, not rounds_yield))
+    if rounds_yield and _has_round_work(state.tasks, layer):
+        result = _settle(existing_blocks, result, again(False), offer=True)
     if any(task.id in layer for task in state.tasks):
         result = _settle(existing_blocks, result, again(True), offer=True)
     return result, state, held
@@ -358,12 +378,9 @@ def _reported(
 
 
 def _has_round_work(tasks: Sequence[Task], layer: Collection[UUID]) -> bool:
-    """Whether a todo task of the core layer is round work (S47 Task 19): only then can
+    """Whether the tasks have round work (`find_round_work`, S47 Task 19): only then can
     the rounds yield."""
-    return any(
-        task.status is TaskStatus.TODO and task.kind in _ROUND_KINDS and task.id not in layer
-        for task in tasks
-    )
+    return bool(find_round_work(tasks, layer))
 
 
 def _prefer_base(spread_core: int, spread_fixed: int, base_core: int, base_fixed: int) -> bool:

@@ -19,13 +19,16 @@ from app.domain.planner import (
     StudyWindow,
     Task,
     TaskKind,
+    TaskStatus,
     Unscheduled,
     UnscheduledReason,
     assign_days,
     exam_study_dates,
+    last_study_day,
     phase_bounds,
     plan,
     planning_capacity,
+    resolve_dependencies,
     study_date,
     study_days,
 )
@@ -1085,3 +1088,55 @@ def test_the_rounds_yield_keeps_the_rounds_out_of_the_paced_pass(inputs: Planner
     profile, exams, tasks, now, busy = inputs
     context, days, progress = _runs(exams, tasks, profile, now, busy, rounds_yield=True)
     _assert_rounds_yield(context, days, progress)
+
+
+@PROPERTY_SETTINGS
+@given(planner_inputs())
+def test_without_the_yield_the_assignment_offers_what_it_did(inputs: PlannerInputs) -> None:
+    """Fix round 1 of Task 19 (review minor b): with rounds_yield off, _prepare is the
+    path from before Task 19. The demoted tasks are _demote's on the whole input, no
+    task is round work or held back, the rescue pass offers each exam's kept work and
+    then its demoted work, and the finals-back pass offers the kept final reviews."""
+    profile, exams, tasks, now, busy = inputs
+    context = _context(exams, tasks, profile, now, busy)
+    assert context.round_work == frozenset()
+    assert context.held_finals == frozenset()
+    limits = assign_module._Limits(
+        daily=profile.daily_study_minutes, used=MappingProxyType({}), simulation_days=frozenset()
+    )
+    days = assign_module._new_days(study_days(profile, exams, now, busy), limits)
+    ranked = sorted(exams, key=lambda e: (e.exam_date, -e.difficulty))
+    last_day = {exam.id: last_study_day(exam, profile) for exam in exams}
+    capacity = [planning_capacity(day.windows, day.limit) for day in days]
+    todo = [task for task in tasks if task.status is TaskStatus.TODO]
+    assert context.demoted == assign_module._demote(
+        ranked,
+        todo,
+        optional_layer(tasks),
+        resolve_dependencies(tasks),
+        days,
+        last_day,
+        capacity,
+    )
+    kept, demoted = assign_module._Tier.KEPT, assign_module._Tier.DEMOTED
+    for exam in context.exams:
+        rescue = exam.offered_others[assign_module._Pass.RESCUE]
+        assert rescue == (*exam.others[kept], *exam.others[demoted])
+        assert exam.back_finals == exam.by_class[assign_module._Class.FINAL]
+
+
+def test_round_work_is_what_no_other_core_task_waits_for() -> None:
+    """Fix round 1 of Task 19: a recall that a learn waits for is not round work (holding
+    it back would let the learn go before it), and neither is the recall it waits for;
+    an optional or done task and a final review nobody waits for are what they were."""
+    exam = _exam_in(10)
+    free = make_task(exam, 20, TaskKind.RECALL)
+    first = make_task(exam, 20, TaskKind.RECALL)
+    second = make_task(exam, 20, TaskKind.RECALL, depends_on=first.id)
+    learn = make_task(exam, 60, depends_on=second.id)
+    final = make_task(exam, 60, TaskKind.FINAL_REVIEW)
+    extra = make_task(exam, 20, TaskKind.RECALL, optional=True)
+    done = make_task(exam, 20, TaskKind.RECALL, status=TaskStatus.DONE)
+    tasks = [free, first, second, learn, final, extra, done]
+    found = assign_module.find_round_work(tasks, optional_layer(tasks))
+    assert found == {free.id, final.id}

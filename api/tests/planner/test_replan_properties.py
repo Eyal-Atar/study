@@ -752,9 +752,13 @@ def test_a_replan_right_after_a_rounds_yield_changes_nothing() -> None:
 @PROPERTY_SETTINGS
 @given(replan_scenarios())
 def test_the_rounds_yield_leaves_a_spread_plan_as_it_was(scenario: ReplanScenario) -> None:
-    """Task 19, test 4: where plan() keeps the spread (fallback None), the rounds' yield
-    changes nothing: plan() and replan() are what they are with the yield switched off.
-    The yield runs only where the guard would take the plain plan."""
+    """Task 19, test 4, as far as a property can show it: where plan() or replan()
+    returns fallback None, it returns the same with the yield's branch in plan()
+    switched off (_has_round_work patched to False). So the yield is never taken, and
+    never changes a result, where the guard keeps the spread. It does not compare with
+    the code before Task 19: that the default assignment (rounds_yield off) offers what
+    it did is test_without_the_yield_the_assignment_offers_what_it_did (test_phases.py),
+    and the unchanged older tests and the plan_eval runs back it up."""
     planned = plan(*scenario)
     replanned = replan(*scenario)
     with pytest.MonkeyPatch.context() as patch:

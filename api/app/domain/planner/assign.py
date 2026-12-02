@@ -52,7 +52,7 @@ them (_rescue_finals). The rescue pass is the fill without spread: it places wha
 the paced passes left on any day with room, so nothing is reported that it could
 place.
 
-With rounds_yield (S47 Task 19, only with spread), the round work (_ROUND_KINDS: the core
+With rounds_yield (S47 Task 19, only with spread), the round work (ROUND_KINDS: the core
 recalls and final reviews) gives way to the list: it loses its turn before any list task
 does, so the lines, the paced pass and the empty-day rule see the list alone and it
 spreads as it would without rounds. The rescue pass then offers the round recalls after
@@ -153,7 +153,7 @@ _YIELD_PASSES: Final = (_Pass.PACED, _Pass.RESCUE, _Pass.FINALS_BACK, _Pass.OPTI
 # The round work (S47 Task 19): only the code makes tasks of these kinds (the API refuses
 # them), and the Moed B general review is a final review that lands at the end too, so the
 # kind is enough to tell a round from the list's work.
-_ROUND_KINDS: Final = frozenset((TaskKind.RECALL, TaskKind.FINAL_REVIEW))
+ROUND_KINDS: Final = frozenset((TaskKind.RECALL, TaskKind.FINAL_REVIEW))
 
 # The tiers each pass that fills day by day offers, in that order.
 _OFFERED: Final[Mapping[_Pass, tuple[_Tier, ...]]] = MappingProxyType(
@@ -316,12 +316,13 @@ class _Context:
     spread: bool  # a whole plan: the passes are _SPREAD_PASSES
     # With spread, the round work yields (Task 19): the passes are _YIELD_PASSES.
     rounds_yield: bool
-    # With rounds_yield, the core todo tasks of _ROUND_KINDS; else empty.
+    # With rounds_yield, the core todo tasks of ROUND_KINDS; else empty.
     round_work: frozenset[UUID]
     # With rounds_yield, the round final reviews with no prerequisite that are not
     # multi-day: the rescue pass does not offer them, the finals-back pass does.
     held_finals: frozenset[UUID]
-    # Exam -> the indices of its study days (_study_positions), in order.
+    # Exam -> the indices of its study days (_study_positions), in order. Kept only so
+    # a test can check exam_study_dates against it (Task 19, test 8); nothing reads it.
     study: Mapping[UUID, tuple[int, ...]]
     # (exam, class) -> the minutes of the class due by the end of each day index
     # (_lines); an exam's class with no kept minutes has none.
@@ -585,14 +586,15 @@ def _prepare(
     optional = find_optional_layer(tasks) if layer is None else frozenset(layer)
     capacity = [planning_capacity(day.windows, day.limit) for day in days]
     # With rounds_yield, the round work falls first, in the fall order, and the list falls
-    # by the capacity it has alone (round work counts as optional there: no list task
-    # waits for a round, and a round never holds a list task back).
+    # by the capacity it has alone (round work counts as optional there: no other core
+    # task waits for round work, see find_round_work).
     position = {task.id: index for index, task in enumerate(todo)}
+    rounds_found = find_round_work(tasks, optional) if rounds_yield else frozenset()
     round_work = (
         tuple(
             task.id
             for task in sorted(
-                (t for t in todo if t.kind in _ROUND_KINDS and t.id not in optional),
+                (t for t in todo if t.id in rounds_found),
                 key=lambda t: (_FALL_ORDER.index(t.kind), t.topic_weight or 0, -position[t.id]),
             )
         )
@@ -735,6 +737,36 @@ def _prepare(
         daily=profile.daily_study_minutes,
         new_cap=tuple(minutes * NEW_MATERIAL_DAY_PERCENT // 100 for minutes in capacity),
     )
+
+
+def find_round_work(tasks: Sequence[Task], optional: Collection[UUID]) -> frozenset[UUID]:
+    """The round work of the yield (S47 Task 19): the core todo tasks of ROUND_KINDS, not
+    on a dependency cycle, that no other core todo task waits for, directly or through
+    other tasks. In the product no list task waits for a round (only the code makes
+    rounds, and a round waits only for a learn or another round); the rule keeps the
+    yield sound on any input: holding round work back never holds back core work that
+    waits for it, and settling the list without it (`_settled`) never places a task
+    before its prerequisite."""
+    dependencies = resolve_dependencies(tasks)
+    todo = [task for task in tasks if task.status is TaskStatus.TODO]
+    work = {
+        task.id
+        for task in todo
+        if task.kind in ROUND_KINDS
+        and task.id not in optional
+        and task.id not in dependencies.in_cycle
+    }
+    changed = True
+    while changed:
+        changed = False
+        for task in todo:
+            if task.id in work or task.id in optional:
+                continue
+            prerequisite = dependencies.prerequisite.get(task.id)
+            if prerequisite in work:
+                work.discard(prerequisite)
+                changed = True
+    return frozenset(work)
 
 
 def _eligible_days(
