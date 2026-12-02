@@ -665,7 +665,7 @@ flowchart RL
 - ריפו פרטי, בלי סודות בקוד, ו-Dependabot פעיל. כל push נסרק עם gitleaks על כל ההיסטוריה, כי בריפו פרטי אין סריקת סודות חינמית של GitHub.
 - RLS על כל הטבלאות, וסכמת `app` לא חשופה.
 - bucket פרטי עם מדיניות לפי `user_id`. **(S10):** ה-bucket `materials` פרטי, עם `file_size_limit` ו-`allowed_mime_types`; ל-`authenticated` יש INSERT ו-SELECT רק על אובייקטים ב-`materials` שהתיקייה הראשונה שלהם היא `auth.uid()` (ולהעלאה: בדיוק שתי תיקיות). אין UPDATE (אין דריסה) ואין DELETE (מחיקה רק דרך ה-API). המדיניות נבדקת גם מקומית, מול חיקוי של סכמת `storage` ב-shim של הבדיקות. המפתח הסודי של Supabase (`SUPABASE_SECRET_KEY`) קיים רק בתהליך ה-worker, אף פעם לא ב-API.
-- **הגבלת קצב (S21):** שכבה לפי IP ב-middleware (600 בדקה; ב-production לפי `Fly-Client-IP` דרך `CLIENT_IP_HEADER`) ושכבה לפי משתמש (300 בדקה, וכתיבה 60), ו-429 עם `rate_limited`. `/health` ו-`OPTIONS` לא נספרים. המונה בזיכרון, לכן מכונת API אחת.
+- **הגבלת קצב (S21):** שכבה לפי IP ב-middleware (600 בדקה; ב-production לפי `Fly-Client-IP` דרך `CLIENT_IP_HEADER`) ושכבה לפי משתמש (300 בדקה, וכתיבה 60), ו-429 עם `rate_limited`. `/health`, ‏`/health/ready` ו-`OPTIONS` לא נספרים. המונה בזיכרון, לכן מכונת API אחת.
 - **Sentry בלי מידע אישי (S21):** בלי request body, ‏cookies, ‏headers, ‏query string ומשתנים מקומיים; ‏`user` הוא ה-uuid בלבד; בלי breadcrumbs של HTTP יוצא ב-worker; הודעת חריגה של psycopg מוחלפת בשם המחלקה וב-SQLSTATE; בלי traces ו-replay.
 - מכסות: ניתוחי AI ביום, בקשות לשינוי בשפה חופשית ביום, ומגבלות העלאה.
 - כל פלט מוצג דרך React (escaping אוטומטי); `dangerouslySetInnerHTML` אסור.

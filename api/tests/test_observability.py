@@ -318,8 +318,11 @@ def test_an_outgoing_http_call_leaves_no_breadcrumb(
     transport: CapturingTransport, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger="app.jobs")
+    caplog.set_level(logging.INFO, logger="uvicorn.access")
     sentry_sdk.add_breadcrumb(type="http", category="httplib", data={"url": STORAGE_URL})
     logging.getLogger("app.jobs").info("job done")
+    # uvicorn's access line carries the query string; it must never become a breadcrumb.
+    logging.getLogger("uvicorn.access").info("GET /courses?name=calculus-secret HTTP/1.1 200")
     logging.getLogger("app.jobs").error("delete_account failed for good")
     sentry_sdk.flush()
 

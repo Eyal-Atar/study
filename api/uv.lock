@@ -1258,7 +1258,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.16.0" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1" },
     { name = "pypdfium2", specifier = ">=5.15.0" },
-    { name = "sentry-sdk", extras = ["fastapi"], specifier = ">=3.0.0" },
+    { name = "sentry-sdk", extras = ["fastapi"], specifier = ">=3.0.0,<4" },
     { name = "tzdata", specifier = ">=2026.5" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
 ]

@@ -7,6 +7,11 @@ primary_region = "lhr"
 
 [env]
   SENTRY_ENVIRONMENT = "production"
+  # Not secrets, and no defaults in code: without them every job fails with ai_not_configured.
+  # Same values as api/.env.example (the S11 and S35 evals chose them).
+  AI_MODEL_ANALYSIS = "claude-sonnet-5-5"
+  AI_MODEL_LIGHT = "claude-haiku-5-5"
+  AI_MODEL_TIMETABLE = "claude-sonnet-5-5"
 
 # No http_service: the worker serves no traffic.
 [processes]

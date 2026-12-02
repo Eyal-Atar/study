@@ -19,7 +19,7 @@ import psycopg
 import psycopg.errors
 import sentry_sdk
 from sentry_sdk.integrations.anthropic import AnthropicIntegration
-from sentry_sdk.integrations.logging import LoggingIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger_for_events
 from sentry_sdk.transport import Transport
 
 from app.config import Settings
@@ -128,6 +128,8 @@ def init_sentry(
     """
     if not settings.sentry_dsn:
         return
+    # uvicorn's access line is the request line with its query string; never a breadcrumb.
+    ignore_logger_for_events("uvicorn.access")
     options: dict[str, Any] = {}
     if transport is not None:
         options["transport"] = transport

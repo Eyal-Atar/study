@@ -1,9 +1,10 @@
 """The worker's heartbeat to the uptime check.
 
 `OpsLoop` runs in a thread of its own, every `worker_heartbeat_seconds`, and sends one GET to
-`worker_heartbeat_url` only when the worker is really working: the job loop started a round
-in the last 5 minutes, and, when push is configured, the reminders thread is alive. A worker
-that hangs or lost its ticker then stops pinging, and the uptime check raises the alarm.
+`worker_heartbeat_url` only when the worker is really working: the job loop made progress
+in the last 5 minutes (a round started or a lock was renewed), and, when push is configured,
+the reminders thread is alive. A worker that hangs or lost its ticker then stops pinging, and
+the uptime check raises the alarm.
 
 Logging: the URL is a secret (whoever holds it can fake a live worker), so it is never
 logged; a failure logs the exception class name or the HTTP status only.
@@ -24,7 +25,8 @@ from app.domain.ai_cost import month_to_date_usd
 
 logger = logging.getLogger(__name__)
 
-# The longest a job-loop round may go without starting before the worker counts as stuck.
+# The longest the job loop may go without progress (a round started, a lock renewed) before
+# the worker counts as stuck.
 STALE_AFTER_SECONDS: Final = 300
 REQUEST_TIMEOUT_SECONDS: Final = 10.0
 SPEND_CHECK_SECONDS: Final = 3600

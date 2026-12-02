@@ -55,7 +55,7 @@
 | `DATABASE_URL` | סודי | התפקיד `studyflow_api`, דרך ה-session pooler, עם הסיסמה שלו |
 | `SUPABASE_URL` | ציבורי | כתובת הפרויקט, בלי path |
 | `CORS_ORIGINS` | ציבורי | רשימת JSON עם ה-origin של האתר, בדיוק כמו שהדפדפן שולח |
-| `SENTRY_DSN` | ציבורי לפי תכנון, מטופל כמו סוד | ה-DSN של `studyflow-api` |
+| `SENTRY_DSN` | ציבורי לפי תכנון, מטופל כמו סוד | ה-DSN של `studyflow-api`. ה-DSN מאפשר רק לשלוח אירועים ולכן ציבורי מטבעו (ב-web הוא variable שנכנס ל-bundle); ב-Fly הוא בכל זאת ב-secrets כי אין סיבה לחשוף אותו בקובץ ב-git, ומי שמחזיק אותו יכול להציף את המכסה של Sentry |
 | `CLIENT_IP_HEADER` | ציבורי | מוגדר ב-`fly.api.toml` (`Fly-Client-IP`), לא צריך להקליד. **חייב להיות מוגדר**: בלעדיו כל הבקשות נספרות על כתובת ה-proxy, כלומר 600 בקשות בדקה לכל האפליקציה |
 | `SENTRY_ENVIRONMENT` | ציבורי | `production`, מוגדר ב-`fly.api.toml` |
 | `API_DOCS` | | **לא מוגדר** (ברירת המחדל false): `/docs` ו-`/openapi.json` כבויים |
@@ -75,8 +75,9 @@
 | `WORKER_HEARTBEAT_SECONDS` | ציבורי, רשות | ברירת מחדל 60 |
 | `AI_MONTHLY_ALERT_USD` | ציבורי, רשות | קו ההתראה בדולרים לחודש (UTC). מגדירים מתחת לקרדיט שנטען |
 | `SUPABASE_URL` | ציבורי | |
-| `SENTRY_DSN` | ציבורי לפי תכנון, מטופל כמו סוד | ה-DSN של `studyflow-api` (אין פרויקט נפרד ל-worker) |
+| `SENTRY_DSN` | ציבורי לפי תכנון, מטופל כמו סוד | אותו DSN של `studyflow-api` כמו ב-API (אין פרויקט נפרד ל-worker; ה-tag `component` מבדיל בין השניים) |
 | `SENTRY_ENVIRONMENT` | ציבורי | `production`, מוגדר ב-`fly.worker.toml` |
+| `AI_MODEL_ANALYSIS`, ‏`AI_MODEL_LIGHT`, ‏`AI_MODEL_TIMETABLE` | ציבורי | מוגדרים ב-`[env]` של `fly.worker.toml` (`claude-sonnet-5-5`, ‏`claude-haiku-5-5`, ‏`claude-sonnet-5-5`), לא צריך להקליד. אין להם ברירת מחדל בקוד: בלעדיהם כל עבודת AI נכשלת ב-`ai_not_configured`. רק ה-worker קורא אותם, ולכן הם לא ב-`fly.api.toml` |
 
 ### GitHub: ‏secrets (`gh secret set <שם>`)
 
@@ -117,7 +118,7 @@ gh run watch
 מה בודקים אחרי כל פריסה (חלק מזה ה-workflow כבר בודק, והשאר ביד):
 
 1. ה-workflow ירוק. הצעדים האחרונים שלו בודקים `GET <VITE_API_URL>/health/ready` ושהאתר שולח `content-security-policy`.
-2. ‏`fly status --app <FLY_APP_WORKER>`: מכונה אחת ב-`started`, ו-`fly logs` של ה-worker בלי שגיאות. אחרי כמה דקות ה-heartbeat ב-Better Stack ירוק.
+2. ‏`fly status --app <FLY_APP_API>`: מכונה אחת בדיוק (`--ha=false` ב-`deploy.yml` מונע את המכונה השנייה ש-`flyctl` יוצר כברירת מחדל; מגבלות הקצב בזיכרון נספרות לכל מכונה בנפרד). ‏`fly status --app <FLY_APP_WORKER>`: מכונה אחת ב-`started`, ו-`fly logs` של ה-worker בלי שגיאות. אחרי כמה דקות ה-heartbeat ב-Better Stack ירוק.
 3. **בפריסה הראשונה בלבד:** ש-source maps הגיעו ל-Sentry (פרויקט `studyflow-web`, ‏Source Maps). כשל בהעלאה לא מכשיל את ה-build, ולכן בלי בדיקה ידנית אפשר לגלות שהם חסרים רק כששגיאה אמיתית מגיעה בלי stack קריא.
 4. כניסה עם Google בדפדפן, והאתר לא מציג שגיאת CSP בקונסול.
 
@@ -152,17 +153,29 @@ gh workflow run deploy.yml -f target=migrate-only
 הגיבוי (`backup.yml`) רץ כל יום ב-01:30 UTC ומוצפן ב-`age`. פרטים: `ops/backup/README.md`.
 
 1. המנהל מריץ `gh workflow run backup.yml` ומחכה לריצה ירוקה (וה-heartbeat של הגיבוי ירוק).
-2. אייל מוריד את ה-artifact: ‏`gh run download <run-id> -D ~/studyflow-manager/backups/`, ומפענח **בטרמינל שלו**: ‏`age -d -i ~/studyflow-manager/backups/age-key.txt -o backup.tar backup-<date>.tar.age && tar -xf backup.tar`.
+2. אייל מוריד את ה-artifact: ‏`gh run download <run-id> -n backup -D ~/studyflow-manager/backups/`, ומפענח **בטרמינל שלו** בלי להשאיר `backup.tar` לא מוצפן על הדיסק: ‏`age -d -i ~/studyflow-manager/backups/age-key.txt ~/studyflow-manager/backups/backup-<date>.tar.age | tar -xf - -C ~/studyflow-manager/backups/`.
 3. מריצים `ops/backup/restore_check.sh <התיקייה המפוענחת>` מול ה-Postgres המקומי: הוא משחזר למסד `studyflow_restore_check` ומשווה את מספר השורות של כל טבלה ל-`counts.tsv`. הצלחה: `restore check: OK (<n> tables, <rows> rows)`.
 4. מוחקים את `studyflow_restore_check` (הסקריפט עושה זאת בהצלחה; בכישלון ידנית: `dropdb studyflow_restore_check`) ואת הקבצים **הלא מוצפנים** (הנתונים המפוענחים הם נתוני production). הקובץ המוצפן נשאר.
 
 מגבלות שחשוב להכיר:
 
 - **הגיבוי הוא מסד הנתונים בלבד.** קבצים ב-Supabase Storage לא נכללים (אחרי הניתוח הם נחוצים רק לניתוח חוזר, ומשתמש יכול להעלות שוב). ‏sessions, ‏refresh tokens ו-MFA לא מגובים: המשתמשים נכנסים מחדש.
-- **`--no-privileges`.** בשחזור אמיתי לפרויקט Supabase חדש צריך להחיל מחדש את ה-GRANTs של המיגרציות.
+- **`--no-privileges`.** בשחזור אמיתי לפרויקט Supabase חדש צריך להחיל מחדש את ה-GRANTs של המיגרציות (ראו המתווה למטה).
 - **`app.dump` ו-`auth.dump` אינם snapshot אחד**, וטבלאות `app` מצביעות ב-FK ל-`auth.users`. אם שחזור נכשל בגלל זה, מריצים שוב.
 - **לא מריצים `restore_check.sh` כשיש מנהרה או proxy ל-production שמאזינים על localhost.**
 - **ה-artifact נשמר 14 יום.** עותק לטווח ארוך דורש `gh run download` ושמירה אצל אייל.
+
+**מתווה לשחזור אמיתי לפרויקט Supabase חדש (לא נבדק; מקור: `restore_check.sh` ומיגרציות 0001 ואילך).** התרגול למעלה משחזר למסד מקומי בלבד. שחזור אמיתי הוא תחילה פרויקט Supabase ריק, ובסדר הזה:
+
+1. הרשאות ותפקידים: להחיל את החלק של `api/migrations/versions/0001_*` שיוצר את `anon`, `authenticated`, `service_role` ו-`studyflow_api` (ב-Supabase הראשונים כבר קיימים) ואת חברויות התפקידים.
+2. `auth`: `pg_restore` של `auth.dump` (‏`auth.users` ו-`auth.identities`) לפני `app`, כי טבלאות `app` מצביעות ב-FK ל-`auth.users`.
+3. `app`: `pg_restore` של `app.dump`.
+4. ה-dump נוצר עם `--no-privileges`: להחיל מחדש את ה-GRANTs של המיגרציות על סכמת `app` ועל הטבלאות והרצפים שבה (בלי זה ה-API לא רואה כלום, כי RLS רץ מעל הרשאות חסרות).
+5. להגדיר סיסמה חדשה ל-`studyflow_api` (`ALTER ROLE ... PASSWORD`, בטרמינל של אייל) ולעדכן `DATABASE_URL` ב-Fly וכן את `WORKER_DATABASE_URL` ו-`PROD_MIGRATION_DATABASE_URL` לפרויקט החדש.
+6. `alembic stamp head` (עם `STUDYFLOW_ENV=production`) כדי שהמיגרציות לא ירוצו שוב על מסד שכבר מכיל את הסכמה.
+7. לוודא עם `counts.tsv` שמספרי השורות תואמים, ולפרוס `target=all`.
+
+**אזהרה:** הסדר והפקודות לא נבדקו בפועל. בפעם הראשונה עושים זאת קודם על פרויקט Supabase זמני, לא ב-production תחת לחץ, ורושמים כאן מה שנדרש לתקן במתווה.
 
 **שחזור אחרון שנבדק:** טרם בוצע (Task 21 בתוכנית; התאריך והמספרים נרשמים כאן אחרי התרגול).
 
