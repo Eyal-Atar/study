@@ -288,13 +288,16 @@ def test_a_gap_waits_calendar_days_after_the_prerequisite() -> None:
 
 
 def test_a_gap_goes_on_the_first_study_day_far_enough() -> None:
+    """The gap counts calendar days, not study days: with November 2 busy, the study
+    days are November 1, 3 and 4, and a recall two days after November 1 goes on
+    November 3. A rule that counted study days would put it on November 4."""
     exam = make_exam(nov(6))  # study days November 1-4
     learn = make_task(exam, 60)
     recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=2)
-    # Busy all of November 3 (local, UTC+2): it keeps no window.
-    busy = [Interval(Z(2026, 11, 2, 22), Z(2026, 11, 3, 22))]
+    # Busy all of November 2 (local, UTC+2): it keeps no window.
+    busy = [Interval(Z(2026, 11, 1, 22), Z(2026, 11, 2, 22))]
     result = assign_days(make_profile(), [exam], [recall, learn], NOW, busy)
-    assert by_day(result) == {nov(1): [(learn.id, 60)], nov(4): [(recall.id, 20)]}
+    assert by_day(result) == {nov(1): [(learn.id, 60)], nov(3): [(recall.id, 20)]}
     assert result.unscheduled == ()
 
 
