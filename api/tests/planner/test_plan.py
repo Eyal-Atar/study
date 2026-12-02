@@ -361,6 +361,25 @@ def test_input_that_is_invalid_two_ways_reports_the_blocks_first(call: Any) -> N
         call(make_profile(), [exam], [a], blocks, datetime(2026, 11, 1, 6))
 
 
+@pytest.mark.parametrize("call", [plan, replan])
+def test_the_blocks_are_checked_once_per_call(call: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """check_blocks runs at the entry point only: the plans and rounds inside a call get
+    blocks the entry point already checked, or that the planner built (_board_with)."""
+    exam = make_exam(nov(5))
+    a, b = make_task(exam, 120), make_task(exam, 60, optional=True)
+    blocks = [make_block(a, Z(2026, 11, 2, 7), Z(2026, 11, 2, 8))]
+    real = PLAN_MODULE.check_blocks
+    calls: list[int] = []
+
+    def spy(existing_blocks: Any) -> None:
+        calls.append(len(existing_blocks))
+        real(existing_blocks)
+
+    monkeypatch.setattr(PLAN_MODULE, "check_blocks", spy)
+    call(make_profile(), [exam], [a, b], blocks, NOW)
+    assert calls == [1]
+
+
 def test_an_over_budget_simulation_suggests_its_minutes() -> None:
     exam = make_exam(nov(5))
     simulation = make_task(exam, 300, TaskKind.SIMULATION)

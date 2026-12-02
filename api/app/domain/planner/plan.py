@@ -189,8 +189,10 @@ def _plan(
 
     calendar (of profile, exams and now) gives every assignment and validity check of the
     call the study days and dates once (see `StudyCalendar`); it changes nothing else.
+
+    The blocks are not checked here (nor in `_round`): they are those of an entry point
+    that checked them (plan, replan), or a board the planner built (`_board_with`).
     """
-    check_blocks(existing_blocks)
     # The layer of the input tasks, once for every assignment: what the fixed blocks
     # leave of the tasks could make an optional prerequisite of a covered task look
     # optional.
@@ -271,7 +273,6 @@ def _round(
     to the assignment (see `assign_days`); without with_rounds the core round work is not
     offered, and its tasks are not in the report (stage 1a of `_settled`). calendar only
     saves work (see `_plan`)."""
-    check_blocks(existing_blocks)
     start = start_minute(now)
     roles = [(block, block_role(block, start)) for block in existing_blocks]
     stays: set[UUID] = set()  # only tested for membership
