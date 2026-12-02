@@ -106,7 +106,9 @@ jobs:
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT_WEB }}
       - name: The CSP hashes match the built index.html
-        run: npx vitest run src/pwa/headersDist.test.ts
+        run: |
+          test -f dist/index.html
+          npx vitest run src/pwa/headersDist.test.ts
       - name: The CSP allows the API and Supabase origins
         # A missing variable only warns at build time; here it fails the job.
         run: |
@@ -137,6 +139,7 @@ jobs:
         env:
           API_URL: ${{ vars.VITE_API_URL }}
       - name: The site sends a Content-Security-Policy
+        shell: bash
         run: |
           curl -fsSI --retry 5 --retry-delay 5 --retry-all-errors "$WEB_URL" | tee headers.txt
           grep -qi '^content-security-policy:' headers.txt || { echo "::error::no content-security-policy header"; exit 1; }

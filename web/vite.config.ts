@@ -90,6 +90,9 @@ export default defineConfig(({ mode }) => {
         // the apple-touch-icon (duplicates are dropped), so every icon works offline.
         includeAssets: ['icons/*.png'],
         injectManifest: {
+          // vite-plugin-pwa builds the worker in closeBundle, after the Sentry upload deleted the maps, and
+          // would inherit build.sourcemap: no map for sw.js, so dist never holds a *.map.
+          sourcemap: false,
           // One classic script: every browser runs it, including those without module workers.
           rollupFormat: 'iife',
           // The fonts and Archi's drawings (about 372KB) are needed so the calendar looks right without a network (S38).
