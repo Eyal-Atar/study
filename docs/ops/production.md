@@ -74,6 +74,7 @@
 | `WORKER_HEARTBEAT_URL` | **סודי** | ה-URL עצמו הוא הסוד: מי שמחזיק אותו יכול להעמיד פנים שה-worker חי |
 | `WORKER_HEARTBEAT_SECONDS` | ציבורי, רשות | ברירת מחדל 60 |
 | `AI_MONTHLY_ALERT_USD` | ציבורי, רשות | קו ההתראה בדולרים לחודש (UTC). מגדירים מתחת לקרדיט שנטען |
+| `AI_PARALLEL_ANALYSES` | ציבורי, רשות | ברירת מחדל 3, טווח 1–5 (ב-`app/config.py`). כמה ניתוחי מבחנים רצים יחד ב-`generate_plan`; 1 = בטור. כל ניתוח שרץ פותח חיבור נוסף למסד, מעבר לחיבור הראשי של ה-worker ולחיבור של ה-ticker של התזכורות (כש-VAPID מוגדר). לפני העלאה מעל 3, לבדוק שמגבלת החיבורים של ה-session pooler שב-`WORKER_DATABASE_URL` מכילה אותם |
 | `SUPABASE_URL` | ציבורי | |
 | `SENTRY_DSN` | ציבורי לפי תכנון, מטופל כמו סוד | אותו DSN של `studyflow-api` כמו ב-API (אין פרויקט נפרד ל-worker; ה-tag `component` מבדיל בין השניים) |
 | `SENTRY_ENVIRONMENT` | ציבורי | `production`, מוגדר ב-`fly.worker.toml` |
