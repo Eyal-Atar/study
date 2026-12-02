@@ -181,10 +181,13 @@ export function AppShell() {
               className={cx(
                 // no ring: the screen takes the focus after a navigation (tabIndex -1), it is not a control.
                 'w-full outline-none',
-                // A bare screen brings its own padding, and has no bar at the bottom to clear.
-                !bare && 'pb-[calc(7rem+env(safe-area-inset-bottom))]',
+                // A bare screen brings its own padding, and has no bar at the bottom to clear. Everywhere else the
+                // end of the screen keeps the room of Archi's anchor (S62 Task 8, --spacing-anchor-clear and its lg
+                // twin in index.css), so the last row scrolls clear of him; that also clears the action bar of
+                // the onboarding (68px and the safe area).
+                !bare && 'pb-[calc(var(--spacing-anchor-clear)+env(safe-area-inset-bottom))]',
                 // The calendar uses the whole width, and from lg the whole height under the top bar.
-                !bare && (frame.fullBleed ? 'lg:pb-0' : 'mx-auto max-w-3xl px-page py-section lg:pb-12'),
+                !bare && (frame.fullBleed ? 'lg:pb-0' : 'mx-auto max-w-3xl px-page py-section lg:pb-anchor-clear-lg'),
                 // The onboarding has no top bar (S58 O9) to keep its first row clear of the notch of
                 // an installed app, so its <main> does, above the section's own space.
                 onboarding && 'pt-[calc(var(--spacing-section)+env(safe-area-inset-top))]',

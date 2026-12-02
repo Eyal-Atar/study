@@ -29,7 +29,7 @@ function setup(withSheet: ReactNode = null, lifted?: boolean) {
 
 const BOTTOM = ['bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4']
 // S40: on the screens with Archi's anchor the stack sits above him, 1.5rem higher.
-const LIFTED = ['bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]', 'lg:bottom-4']
+const LIFTED = ['bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]', 'lg:bottom-4']
 const TOP = 'top-[calc(env(safe-area-inset-top)+1rem)]'
 
 const sheet: { close?: () => void } = {}

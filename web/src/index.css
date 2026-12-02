@@ -248,6 +248,13 @@
      phone. */
   --spacing-topbar: 3.75rem;
   --spacing-bottombar: 3.5rem;
+  /* What every scrolling area keeps under its end below lg, so the last row can scroll clear of Archi's
+     anchor: the bottom bar (3.5rem), his 3.5rem on it, and half a rem of air. The toast stands at the
+     same height. */
+  --spacing-anchor-clear: 7.5rem;
+  /* The same from lg, where he stands on the bottom edge of the window: his 4.5rem (72px), lifted
+     0.25rem, and half a rem of air. */
+  --spacing-anchor-clear-lg: 5.25rem;
 
   /* ---- Corners ---- */
   /* The corners of the all-screens mockup (S31 decision 27): 6px for a badge, 12px for a field

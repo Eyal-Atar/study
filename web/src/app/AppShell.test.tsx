@@ -301,6 +301,16 @@ describe('Archi’s anchor (S40)', () => {
       .on('GET /progress', makeProgress()).api
   }
 
+  // S62 Task 8: one token says how much room a scrolling area keeps under its end, so the last row scrolls clear of him.
+  it('the main of a screen keeps the anchor’s room under its end, from the token', async () => {
+    open('/settings')
+    await screen.findByRole('button', anchorName)
+
+    const main = screen.getByRole('main')
+    expect(main).toHaveClass('pb-[calc(var(--spacing-anchor-clear)+env(safe-area-inset-bottom))]', 'lg:pb-anchor-clear-lg')
+    expect(main).not.toHaveClass('lg:pb-12')
+  })
+
   it.each(['/exams', '/calendar', '/progress', '/settings'])('%s has the one anchor, in the banner, and it opens a dialog', async (path) => {
     open(path)
 
@@ -367,7 +377,7 @@ describe('Archi’s anchor (S40)', () => {
     })
 
     const region = screen.getByRole('region', { name: en.common.notifications })
-    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]', 'lg:bottom-4')
+    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]', 'lg:bottom-4')
     expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]')
   })
 
@@ -384,7 +394,7 @@ describe('Archi’s anchor (S40)', () => {
 
     const region = screen.getByRole('region', { name: en.common.notifications })
     expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
-    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]')
+    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]')
   })
 
   // S29: the screen that deletes the account has no anchor (companion/screenOf.ts), so nothing to stand above.
@@ -399,7 +409,7 @@ describe('Archi’s anchor (S40)', () => {
 
     const region = screen.getByRole('region', { name: en.common.notifications })
     expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
-    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]')
+    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]')
   })
 
   it('in the onboarding, without him, the toasts stay where they were', async () => {
@@ -413,7 +423,7 @@ describe('Archi’s anchor (S40)', () => {
 
     const region = screen.getByRole('region', { name: en.common.notifications })
     expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
-    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+7.5rem)]')
+    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]')
   })
 
   it('on the bare focus screen, without him, the toasts stay where they were', async () => {

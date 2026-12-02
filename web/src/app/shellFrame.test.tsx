@@ -112,7 +112,7 @@ describe('useShellFrame', () => {
     const main = screen.getByRole('main')
     expect(main.className).not.toContain('max-w-3xl')
     expect(main.className).not.toContain('px-page')
-    expect(main.className).not.toContain('pb-[calc(7rem')
+    expect(main.className).not.toContain('pb-[calc(var(--spacing-anchor-clear)')
     await user.click(screen.getByRole('button', { name: 'Stop' }))
     expect(await screen.findByText('Stopped for now')).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Plain' }))

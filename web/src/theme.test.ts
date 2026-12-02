@@ -169,6 +169,8 @@ const TOKENS = [
   '--shadow-sheet',
   '--spacing-topbar',
   '--spacing-bottombar',
+  '--spacing-anchor-clear',
+  '--spacing-anchor-clear-lg',
   '--font-sans',
   '--font-weight-medium',
   '--font-weight-bold',
