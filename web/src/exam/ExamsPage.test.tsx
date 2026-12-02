@@ -53,6 +53,15 @@ describe('ExamsPage', () => {
     expect(alert).toHaveTextContent('Something went wrong on my side. Please try again in a moment.')
   })
 
+  it('a failed list makes "Try again" the primary action and "New exam" secondary', async () => {
+    openRoute(examServer().on('GET /exams', problem(500, 'internal_error')), '/exams')
+    const retry = await screen.findByRole('button', { name: en.common.retry })
+    expect(retry).toHaveClass('bg-brand')
+    const newExam = screen.getByRole('button', { name: t.list.newExam })
+    expect(newExam).not.toHaveClass('bg-brand')
+    expect(newExam).toHaveClass('border')
+  })
+
   it('lists the exams by date on one card, each row one link named by the exam', async () => {
     const fake = examServer({
       exams: [
@@ -159,6 +168,7 @@ describe('ExamsPage', () => {
     const user = userEvent.setup()
     openRoute(examServer(), '/exams')
     await screen.findByRole('list', { name: t.list.listTitle })
+    expect(screen.getByRole('button', { name: t.list.newExam })).toHaveClass('bg-brand')
     await user.click(screen.getByRole('button', { name: t.list.newExam }))
     expect(screen.getByRole('heading', { level: 2, name: t.list.formTitle })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t.list.newExam })).not.toBeInTheDocument()

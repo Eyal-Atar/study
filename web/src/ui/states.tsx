@@ -164,7 +164,9 @@ export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = 
         </div>
       )}
       {onRetry === undefined ? null : (
-        <Button variant="secondary" onPress={onRetry}>
+        // A screen-wide error (figure) has nothing else to do: trying again is its one primary action.
+        // Inside a card it stays secondary, beside the card's own actions.
+        <Button variant={hasFigure ? 'primary' : 'secondary'} onPress={onRetry}>
           {retryLabel}
         </Button>
       )}

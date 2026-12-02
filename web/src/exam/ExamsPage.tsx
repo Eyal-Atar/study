@@ -237,7 +237,8 @@ export function ExamsPage() {
         // One blue button on the screen: while the form is open it is the form's own.
         action={
           adding ? null : (
-            <Button onPress={open}>
+            // While the list failed, Try again is the primary action and New exam steps back.
+            <Button variant={exams.isError ? 'secondary' : 'primary'} onPress={open}>
               <Plus aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
               {t.list.newExam}
             </Button>

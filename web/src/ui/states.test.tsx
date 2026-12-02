@@ -215,6 +215,16 @@ describe('ErrorState', () => {
     expect(message.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
+  it('with figure the retry is the one primary button; inside a card it stays secondary', () => {
+    const { unmount } = render(<ErrorState figure={<ErrorFigure />} onRetry={vi.fn()} />)
+    expect(screen.getByRole('button', { name: en.common.retry })).toHaveClass('bg-brand')
+    unmount()
+    render(<ErrorState onRetry={vi.fn()} />)
+    const button = screen.getByRole('button', { name: en.common.retry })
+    expect(button).not.toHaveClass('bg-brand')
+    expect(button).toHaveClass('border')
+  })
+
   it('without figure there is no Archi', () => {
     render(<ErrorState onRetry={vi.fn()} />)
     expect(screen.getByRole('alert').querySelector('[data-mood]')).toBeNull()
