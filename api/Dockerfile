@@ -21,6 +21,9 @@ COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini ./
 
+# Byte-compile as root so the non-root process does not recompile on each start.
+RUN python -m compileall -q app
+
 ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
 
