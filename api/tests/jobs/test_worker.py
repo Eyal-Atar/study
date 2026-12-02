@@ -1067,3 +1067,225 @@ def test_keeping_alive_that_fails_to_start_leaves_no_state(
 
     assert make_worker({"k": handler}).run_once() is True
     assert read_job(job_id).status == "done", read_job(job_id).error
+
+
+# S59: the context used from several threads at once (one exam analysis per thread).
+
+THREADS = 4
+
+
+def _run_threads(target: Callable[[int], None], count: int = THREADS) -> list[BaseException]:
+    """Run `target(i)` in `count` threads; return what each one raised (BaseException too)."""
+    errors: list[BaseException] = []
+    lock = threading.Lock()
+
+    def run(index: int) -> None:
+        try:
+            target(index)
+        except BaseException as exc:
+            with lock:
+                errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert not any(thread.is_alive() for thread in threads)
+    return errors
+
+
+def test_worker_connection_runs_as_the_user(
+    db: psycopg.Connection,
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+) -> None:
+    a = make_user()
+    b = make_user()
+    for user, name in ((a, "Mine"), (b, "Theirs")):
+        db.execute(
+            "INSERT INTO app.exams (user_id, name, exam_date) VALUES (%s, %s, %s)",
+            (user.id, name, "2027-01-20"),
+        )
+    job_id = make_job(a)
+    main_states: list[TransactionStatus] = []
+
+    def handler(ctx: JobContext) -> Mapping[str, Any]:
+        with ctx.worker_connection() as conn:
+            assert conn is not ctx._conn
+            with ctx.user_transaction_on(conn) as c:
+                main_states.append(ctx._conn.info.transaction_status)
+                names = [row["name"] for row in c.execute("SELECT name FROM app.exams")]
+                role = c.execute("SELECT current_user AS r").fetchone()
+            main_states.append(ctx._conn.info.transaction_status)
+        assert role is not None
+        return {"names": names, "role": role["r"]}
+
+    assert make_worker({"k": handler}).run_once() is True
+
+    job = read_job(job_id)
+    assert job.status == "done", job.error
+    assert job.result == {"names": ["Mine"], "role": "authenticated"}
+    assert main_states == [TransactionStatus.IDLE, TransactionStatus.IDLE]
+
+
+def test_worker_connection_is_closed_after_the_block(
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+) -> None:
+    job_id = make_job(make_user())
+    conns: list[Conn] = []
+
+    def handler(ctx: JobContext) -> None:
+        with ctx.worker_connection() as conn:
+            conns.append(conn)
+        assert conn.closed
+        with pytest.raises(ArithmeticError):
+            with ctx.worker_connection() as conn:
+                conns.append(conn)
+                raise ArithmeticError("boom")
+        assert conn.closed
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert read_job(job_id).status == "done", read_job(job_id).error
+    assert len(conns) == 2
+    assert all(conn.closed for conn in conns)
+
+
+def test_worker_connection_needs_the_conninfo(
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+) -> None:
+    job_id = make_job(make_user())
+
+    def handler(ctx: JobContext) -> None:
+        ctx._conninfo = None
+        with pytest.raises(RuntimeError, match="conninfo"):
+            with ctx.worker_connection():
+                pass
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert read_job(job_id).status == "done", read_job(job_id).error
+
+
+def test_progress_from_threads_inside_keeping_alive(
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+    clock: FrozenClock,
+) -> None:
+    job_id = make_job(make_user())
+    errors: list[BaseException] = []
+
+    def handler(ctx: JobContext) -> None:
+        clock.advance(seconds=5)
+        with ctx.keeping_alive(interval=0.01):
+
+            def report(index: int) -> None:
+                for _ in range(50):
+                    ctx.progress("analyzing", 10 + index * 20)
+                    ctx.keepalive()
+
+            errors.extend(_run_threads(report))
+        assert ctx._conn.info.transaction_status == TransactionStatus.IDLE
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert errors == []
+    job = read_job(job_id)
+    assert job.status == "done", job.error
+
+
+def test_progress_from_threads_renews_the_lock(
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+    clock: FrozenClock,
+) -> None:
+    job_id = make_job(make_user())
+    claimed_at = clock.now
+    seen: list[JobRow] = []
+
+    def handler(ctx: JobContext) -> None:
+        clock.advance(seconds=5)
+        with ctx.keeping_alive(interval=0.01):
+
+            def report(index: int) -> None:
+                for _ in range(50):
+                    ctx.progress("analyzing", 10 + index * 20)
+
+            assert _run_threads(report) == []
+            seen.append(read_job(job_id))
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert seen[0].locked_at == claimed_at + timedelta(seconds=5)
+    assert seen[0].stage == "analyzing"
+    assert seen[0].percent in {10, 30, 50, 70}
+
+
+def test_record_usage_from_threads(
+    owner_db: Conn,
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+) -> None:
+    user = make_user()
+    job_id = make_job(user)
+    exam_ids = [uuid4() for _ in range(THREADS)]
+
+    def handler(ctx: JobContext) -> None:
+        with ctx.keeping_alive(interval=0.005):
+
+            def spend(index: int) -> None:
+                for _ in range(10):
+                    ctx.record_usage([Usage("test-model", 1, 1, 0, 0)], exam_id=exam_ids[index])
+                    ctx.progress("analyzing", index)
+
+            assert _run_threads(spend) == []
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert read_job(job_id).status == "done", read_job(job_id).error
+    rows = owner_db.execute(
+        "SELECT exam_id, count(*) AS n FROM app.ai_usage WHERE job_id = %s GROUP BY exam_id",
+        (job_id,),
+    ).fetchall()
+    assert sorted(row["n"] for row in rows) == [10] * THREADS
+    assert {row["exam_id"] for row in rows} == set(exam_ids)
+
+
+def test_keepalive_inside_block_raises_job_lost_in_every_thread(
+    owner_db: Conn,
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+    clock: FrozenClock,
+) -> None:
+    job_id = make_job(make_user())
+    raised: list[BaseException] = []
+
+    def handler(ctx: JobContext) -> None:
+        with ctx.keeping_alive(interval=TICK):
+            _reclaim(owner_db, job_id, clock)
+
+            def wait_for_loss(index: int) -> None:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    ctx.keepalive()
+                    threading.Event().wait(TICK / 4)
+
+            raised.extend(_run_threads(wait_for_loss))
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert len(raised) == THREADS
+    assert all(isinstance(exc, JobLost) for exc in raised)
+    assert read_job(job_id).stage == "reclaimed"
+    assert _keepalive_threads() == []

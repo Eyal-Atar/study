@@ -24,6 +24,12 @@ transaction; app.jobs and app.ai_usage are the only tables the worker writes as 
 `JobContext.auth_admin()` builds the Auth admin client the same way, and
 `user_storage_names` lists the job user's files in Storage, read as the owner (S15).
 
+Threads (S59): a handler may run work in several threads at once, one per exam. Each thread
+opens its own connection with `worker_connection()` and reaches the user's data through
+`user_transaction_on(conn)`; the worker's own connection stays the owner's. Every owner write
+on it (the heartbeat, `progress`, `record_usage`) and the ticker's beat run under one lock,
+`_owner_lock`, so they may come from any thread.
+
 A delete_account job ends by deleting its user from Auth, which cascades to its own row:
 its end write then finds nothing, and that is logged at INFO, not as a lost claim. It gets
 10 attempts (the worker raises the row's max_attempts when it claims it, since the API may
@@ -121,6 +127,8 @@ class JobContext:
     now: datetime
     _conn: psycopg.Connection[DictRow] = field(repr=False)
     _clock: Callable[[], datetime] = field(repr=False)
+    # The worker's conninfo, for the extra connections of worker_connection().
+    _conninfo: str | None = field(repr=False, default=None)
     _ai_client_factory: AiClientFactory = field(
         repr=False, default=AnthropicAnalysisClient.from_settings
     )
@@ -138,6 +146,10 @@ class JobContext:
     _on_progress: Callable[[], None] = field(repr=False, default=lambda: None)
     # Set while a keeping_alive ticker runs: the ticker's "claim lost" flag.
     _ticker_lost: threading.Event | None = field(repr=False, default=None, init=False)
+    # Held around every use of _conn as the owner, from any thread (the ticker's included):
+    # the idle check and the write it guards must not interleave with another thread's write,
+    # whose statement shows the autocommit connection as ACTIVE while it runs.
+    _owner_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def __post_init__(self) -> None:
         # The claim itself set locked_at to `now`.
@@ -151,11 +163,32 @@ class JobContext:
         """One transaction as the job's user, under RLS."""
         return self._user_transaction()
 
+    def _user_transaction(self) -> AbstractContextManager[psycopg.Connection[DictRow]]:
+        return self.user_transaction_on(self._conn)
+
     @contextmanager
-    def _user_transaction(self) -> Iterator[psycopg.Connection[DictRow]]:
+    def user_transaction_on(
+        self, conn: psycopg.Connection[DictRow]
+    ) -> Iterator[psycopg.Connection[DictRow]]:
+        """One transaction as the job's user, under RLS, on `conn` (from worker_connection)."""
         user = CurrentUser(id=self.job.user_id, email=None, claims={})
-        with user_transaction(self._conn, user):
-            yield self._conn
+        with user_transaction(conn, user):
+            yield conn
+
+    @contextmanager
+    def worker_connection(self) -> Iterator[psycopg.Connection[DictRow]]:
+        """A new connection with the worker's conninfo, for one thread; closed on exit.
+
+        Autocommit with dict rows, like the worker's own. It connects as the worker does (the
+        schema owner), so a thread reaches the user's data only through user_transaction_on.
+        """
+        if self._conninfo is None:
+            raise RuntimeError("worker_connection needs the worker's conninfo")
+        conn = psycopg.connect(self._conninfo, row_factory=dict_row, autocommit=True)
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     @staticmethod
     def _check_progress(stage: str, percent: int) -> None:
@@ -168,8 +201,9 @@ class JobContext:
     def progress(self, stage: str, percent: int) -> None:
         """Report progress; it also renews the job's lock. JobLost if the claim was lost."""
         self._check_progress(stage, percent)
-        self._require_idle("progress")
-        self._beat(stage=stage, percent=percent)
+        with self._owner_lock:
+            self._require_idle("progress")
+            self._beat(stage=stage, percent=percent)
 
     def keepalive(self) -> None:
         """Renew the lock, at most every KEEPALIVE_SECONDS; JobLost if the claim was lost.
@@ -182,9 +216,10 @@ class JobContext:
             if self._ticker_lost.is_set():
                 raise JobLost(str(self.job.id))
             return
-        self._require_idle("keepalive")
-        if self._clock() - self._last_beat >= timedelta(seconds=KEEPALIVE_SECONDS):
-            self._beat()
+        with self._owner_lock:
+            self._require_idle("keepalive")
+            if self._clock() - self._last_beat >= timedelta(seconds=KEEPALIVE_SECONDS):
+                self._beat()
 
     def keeping_alive(self, *, interval: float = KEEPALIVE_SECONDS) -> AbstractContextManager[None]:
         """Renew the lock from a daemon thread every `interval` seconds while the block runs.
@@ -195,9 +230,10 @@ class JobContext:
 
         Only around a call that holds no transaction: entering with one open raises
         RuntimeError, and a beat that finds one open skips. The thread shares the worker's
-        connection (psycopg serializes on its lock), so the block itself must not use the
-        connection (`keepalive` inside the block is a no-op that only reports a lost claim;
-        blocks do not nest). On exit the thread is stopped and joined. An exception from the block
+        connection, so the block must not open a user transaction on the connection; progress
+        and record_usage may run from any thread, under the owner lock (`keepalive` inside the
+        block is a no-op that only reports a lost claim; blocks do not nest). On exit the thread
+        is stopped and joined. An exception from the block
         propagates unchanged; otherwise, if a beat found the claim lost, exit raises JobLost.
         """
         return self._keeping_alive(interval)
@@ -213,10 +249,13 @@ class JobContext:
         def run() -> None:
             while not stop.wait(interval):
                 try:
-                    if self._conn.info.transaction_status != TransactionStatus.IDLE:
-                        continue
-                    now = self._clock()
-                    alive = heartbeat(self._conn, self.job.id, self.job.attempts, now)
+                    with self._owner_lock:
+                        if self._conn.info.transaction_status != TransactionStatus.IDLE:
+                            continue
+                        now = self._clock()
+                        alive = heartbeat(self._conn, self.job.id, self.job.attempts, now)
+                        if alive:
+                            self._last_beat = now
                 except Exception as exc:
                     # Class name only (a psycopg message can quote row data); the end write
                     # meets the same database and reports it. The thread keeps beating.
@@ -225,7 +264,6 @@ class JobContext:
                 if not alive:
                     lost.set()
                     return
-                self._last_beat = now
                 self._on_progress()
 
         thread = threading.Thread(target=run, name=f"keepalive-{self.job.id}", daemon=True)
@@ -250,6 +288,7 @@ class JobContext:
             raise RuntimeError(f"{name} needs a connection that is not in a transaction")
 
     def _beat(self, *, stage: str | None = None, percent: int | None = None) -> None:
+        # The caller holds _owner_lock.
         now = self._clock()
         if not heartbeat(
             self._conn, self.job.id, self.job.attempts, now, stage=stage, percent=percent
@@ -283,12 +322,13 @@ class JobContext:
         storage policies would decide what is visible. A name's first folder being the user
         does not make the rest of it safe; the caller still checks each name.
         """
-        self._require_idle("user_storage_names")
-        rows = self._conn.execute(
-            "SELECT name FROM storage.objects "
-            "WHERE bucket_id = %s AND (storage.foldername(name))[1] = %s ORDER BY name",
-            (bucket, str(self.job.user_id)),
-        ).fetchall()
+        with self._owner_lock:
+            self._require_idle("user_storage_names")
+            rows = self._conn.execute(
+                "SELECT name FROM storage.objects "
+                "WHERE bucket_id = %s AND (storage.foldername(name))[1] = %s ORDER BY name",
+                (bucket, str(self.job.user_id)),
+            ).fetchall()
         return [row["name"] for row in rows]
 
     def record_usage(self, usage: Sequence[Usage], *, exam_id: UUID | None) -> None:
@@ -299,9 +339,14 @@ class JobContext:
         """
         # Not fenced on the claim: the money was spent even if the claim is lost; on the
         # autocommit connection each row commits as it is written.
-        self._require_idle("record_usage")
-        if not usage:
-            return
+        with self._owner_lock:
+            self._require_idle("record_usage")
+            if not usage:
+                return
+            self._insert_usage(usage, exam_id)
+
+    def _insert_usage(self, usage: Sequence[Usage], exam_id: UUID | None) -> None:
+        # The caller holds _owner_lock.
         now = self._clock()
         with self._conn.cursor() as cursor:
             cursor.executemany(
@@ -413,6 +458,7 @@ class Worker:
             now=now,
             _conn=conn,
             _clock=self._clock,
+            _conninfo=self._conninfo,
             _ai_client_factory=self._ai_client_factory,
             _auth_admin_factory=self._auth_admin_factory,
             _timetable_ai_client_factory=self._timetable_ai_client_factory,
