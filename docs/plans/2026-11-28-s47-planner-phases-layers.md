@@ -1,6 +1,6 @@
 # S47: המתכנן — שלבים, שכבות, חזרות מרווחות ונושאים
 
-**תאריך:** 2026-11-28 · **ענף:** `s47-planner-phases` · **worktree:** `~/studyflow-manager/worktrees/s47`
+**תאריך:** 2026-11-28 (ענף ב' רוענן ב-2026-12-02 מול `main` ‏`3a6cff0`) · **ענפים:** `s47-planner-phases` (מוזג), `s47b` · **worktree:** `~/studyflow-manager/worktrees/s47`
 **המקור המחייב:** `docs/spec/2026-11-26-plan-quality-implementation.md`, סעיף 4 (כל הפריטים 1–9, כולל 8א). האינווריאנטים: `docs/spec/2026-10-19-studyflow-v2-design.md`, סעיף 7.6.
 
 **המטרה:** לו"ז שמתפרס על כל חלון המבחן, בשלבים (למידה, תרגול וסימולציות, חזרה מסכמת) ובשכבות (ליבה ומעליה רשות), עם סבבי שליפה מרווחים וחזרה מסכמת שהקוד יוצר, ושמכיר נושאים ומשקלים. היום המתכנן ממלא כל יום עד הסוף מהיום הראשון, ולכן כל הלמידה נדחסת להתחלה והימים שלפני המבחן ריקים.
@@ -72,7 +72,8 @@ place_task(), free_time() ─► assign_days(spread=False): "המקום הפנו
 - בדיקה לפני קוד. כל משימה נגמרת כשכל הבדיקות של `api/` (או `web/`) ירוקות, כולל `ruff check`, ‏`ruff format --check` ו-`mypy` (או `lint`, ‏`typecheck`, ‏`build`).
 - בדיקה קיימת משתנה רק כשההתנהגות שהיא מקבעת משתנה במכוון לפי סעיף 4. המפתח כותב בדוח איזו בדיקה, מה היא קיבעה ומה היא מקבעת עכשיו. בדיקה שנשברת ולא ברשימה של המשימה: עוצרים ומדווחים למנהל.
 - משימה אחת לא נוגעת גם באלגוריתם המילוי (`assign.py`) וגם בשירותים (`app/services`).
-- כל טבלה או עמודה חדשה: מיגרציה אחת, `0019`, עם SQL מפורש ב-`op.execute`. החלת המיגרציה על פרויקט ה-dev היא צעד של המנהל אחרי המיזוג.
+- כל טבלה או עמודה חדשה: מיגרציה אחת, `0019`, עם SQL מפורש ב-`op.execute`. החלת המיגרציה על פרויקט ה-dev היא צעד של המנהל (מתי שרוצים אחרי הסקירה של Task 11, ולפני שקוד של Task 12 ומעלה רץ מול ה-dev). קוד של ענף ב' לא רץ על מסד בלי `0019`.
+- pytest אחד בכל פעם ב-`api/` (כל הבדיקות על אותו `studyflow_test`). כל שינוי ב-`app/domain/planner` מריץ `uv run python eval/plan_eval.py --boards 100 --results-dir ~/studyflow/api/eval/results`, כי הכלי נשען על פונקציות פרטיות של `assign.py`.
 - אין שינוי ב-`ai/prompts.py`. הדבר היחיד שמשתנה בניתוח הוא המספר שהוא מקבל כתקציב.
 - באג שלא קשור למשימה לא מתוקן: מדווחים עליו למנהל.
 
@@ -113,6 +114,11 @@ place_task(), free_time() ─► assign_days(spread=False): "המקום הפנו
 | החלון של `study_rounds` (Task 19) | `window`: התאריכים של `exam_study_dates(profile, exams, now)[exam]`; סבב `k` רק כש-`len(window) ≥ 5` וגם `window[b1 − 1] + sum(RECALL_GAPS[:k]) ימים ≤ window[−1]` |
 | ביצועים | `plan_eval.py`: ‏p95 של `plan()` ושל `replan()` עד 2 שניות; מסלול המתכנן של המאגר מתחת ל-60 שניות; הסטודנטים בתוך הסף של המאגר (600 שניות ל-1,000 תקופות); נמדד צמוד מול `d49205a` ונשפט לפי היחס (Task 20) |
 | מה נשאר קבוע אחרי שלב א של Task 18 | `FRESH_MIN_GAIN_*` = ‏50/60; ‏`NEW_MATERIAL_CAP_ENABLED = False` |
+| עבודת סבבים, ציבורית (ענף ב') | `ROUND_KINDS` ו-`find_round_work` ב-`assign.py`; ‏`exam_study_dates` ו-`phase_bounds` מיוצאות מ-`app.domain.planner` |
+| `FIRST_OPTIONAL_ROUND` | 2 (`rounds.py`) |
+| `general_kind` של `build_moed_b_tasks` | רק `review` או `final_review` (Task 13) |
+| מקור הסבבים במסד | `source = 'plan'`; ‏`round_tasks(exam, topics, rounds, new_id)` היא ההמרה היחידה מ-`NewRound` ל-`Task` (המאגר והשירות) |
+| `unplaced` ו-`unscheduled_count` | ליבה בלבד; לצדם `unplaced_optional` (`GET /plan`) ו-`unscheduled_optional` (תוצאת `generate_plan`) |
 
 **ממשק:** כל טקסט שהמשתמש רואה רק ב-`web/src/i18n/en.ts`, בקול של Archi בגוף ראשון (`docs/design/archi-voice.md`). תוכן משתמש דרך `ui/UserText` ב-JSX ודרך `isolate()` בתוך מחרוזת. אפס אימוג'י. אייקון הוא רכיב מ-`web/src/ui/icons/`. תג (`Badge`) הוא למצב בלבד (`design-language.md` 5.5), ולכן "Extra" הוא טקסט בשורת המשנה ולא תג.
 
@@ -753,20 +759,21 @@ def study_rounds(topics: Sequence[RoundTopic], tasks: Sequence[RoundSource],
 
 ### Task 11: מיגרציה `0019`
 
-**מודל:** `sonnet` — SQL מפורש לפי תבנית קיימת; הזהירות היא בהחלפה של שני `CHECK`.
+**מודל:** `sonnet` — SQL מפורש לפי תבנית קיימת (`0018`); הזהירות היא בהחלפה של שני `CHECK` וב-`downgrade` שמוחק שורות.
 
-**הקשר:** המסד צריך להכיר את מה שהדומיין כבר מכיר: שני סוגי משימות, מקור חדש, שתי עמודות על `app.tasks` ועמודה על `app.blocks`. לכל הטבלאות כבר יש RLS, ואין טבלה חדשה.
+**הקשר:** הדומיין כבר מכיר את מה שהמסד עוד לא (ענף א' מוזג ב-`3a6cff0`): שני סוגי משימות (`TaskKind.RECALL`, ‏`TaskKind.FINAL_REVIEW` ב-`app/domain/planner/model.py`), מקור חדש (`plan`), ‏`Task.gap_days` ו-`Task.optional`, ו-`PlannedBlock.why` (‏`BlockWhy`: ‏`code` ועד שלושה מספרים `round`, ‏`days`, ‏`layer`). המיגרציה מוסיפה אותם למסד. אין טבלה חדשה: ל-`app.tasks` ול-`app.blocks` כבר יש RLS. המיגרציה האחרונה ב-`main` היא `0018_first_plan_xp.py`. *למה המשימה ראשונה בענף:* Tasks 12 ו-13 קוראים וכותבים את העמודות האלה, והבדיקות שלהם רצות על מסד שעבר `alembic upgrade head`.
 
-**קבצים:** `api/migrations/versions/0019_planner_phases.py` (חדש), ‏`api/tests/db/test_schema.py`.
+**קבצים:** `api/migrations/versions/0019_planner_phases.py` (חדש); ‏`api/tests/db/test_planner_phases_schema.py` (חדש, בסגנון של `tests/db/test_first_plan_xp.py` ו-`tests/db/test_task_split_schema.py`: לכל מיגרציה קובץ בדיקות משלה). לא נוגעים ב-`app/`.
 
-**בדיקות קודם (`tests/db/test_schema.py`, בסגנון הקיים):**
-1. `INSERT` של משימה עם `kind = 'recall'` ועם `kind = 'final_review'` מצליח; `kind = 'x'` נכשל.
-2. `source = 'plan'` מצליח; `source = 'x'` נכשל.
-3. `gap_days`: ברירת מחדל 0; ‏−1 ו-61 נכשלים. ‏`optional`: ברירת מחדל `false`.
-4. `blocks.why`: ‏`NULL` ו-`'{"code": "phase_learn"}'` מצליחים; `'[]'`, ‏`'"x"'` ו-`'{}'` נכשלים.
-5. `downgrade` ואחריו `upgrade` עוברים על מסד ריק.
+**בדיקות קודם (`tests/db/test_planner_phases_schema.py`):**
+1. `INSERT` של משימה עם `kind = 'recall'` ועם `kind = 'final_review'` מצליח; `kind = 'x'` נכשל (`CheckViolation` על `tasks_kind_valid`).
+2. `source = 'plan'` מצליח; `source = 'x'` נכשל (`tasks_source_valid`).
+3. `gap_days`: בלי ערך ← 0; ‏0 ו-60 מצליחים; ‏−1 ו-61 נכשלים (`tasks_gap_days_range`). ‏`optional`: בלי ערך ← `false`; ‏`NULL` נכשל.
+4. `blocks.why`: ‏`NULL`, ‏`'{"code": "phase_learn"}'` ו-`'{"code": "recall_round", "round": 2, "days": 5}'` מצליחים; `'[]'`, ‏`'"x"'` ו-`'{}'` נכשלים (`blocks_why_shape`). המסד לא בודק את ערכי ה-`code`: זה תפקיד הדומיין.
+5. `downgrade` ל-`0018` על מסד שיש בו משימת `recall`, משימת `final_review` שמקורה `ai`, משימת `learn` שמקורה `plan` ומשימת `learn` של המשתמש, עם בלוק לכל אחת: שלוש הראשונות נמחקות (והבלוקים שלהן איתן, `ON DELETE CASCADE`), הרביעית נשארת; העמודות `gap_days`, ‏`optional`, ‏`why` לא קיימות; `INSERT` של `kind = 'recall'` נכשל שוב. אחר כך `upgrade` ל-`head` עובר. (התבנית: `create_database` ו-`alembic_config` מ-`tests/db/support.py`, כמו ב-`test_first_plan_xp.py`.)
+6. הבדיקות הקיימות עוברות בלי שינוי, ובהן `tests/db/test_schema.py::test_every_app_table_has_rls_and_an_owner_policy` ו-`tests/db/test_migrations.py` (הן מגלות את ה-head לבד).
 
-**ה-SQL (`revision = "0019"`, ‏`down_revision = "0018"`):**
+**ה-SQL (`revision = "0019"`, ‏`down_revision = "0018"`), כל משפט ב-`op.execute` משלו:**
 
 ```sql
 ALTER TABLE app.tasks DROP CONSTRAINT tasks_kind_valid;
@@ -785,102 +792,135 @@ ALTER TABLE app.blocks
         CHECK (why IS NULL OR (jsonb_typeof(why) = 'object' AND why ? 'code'));
 ```
 
-- ברירת מחדל קבועה ממלאת את השורות הקיימות בלי `UPDATE`.
-- **הרשאות:** בודקים ב-`0002` ובמיגרציות שאחריה איך `authenticated` מקבל הרשאות על `app.tasks` ועל `app.blocks`. אם ההרשאות הן לכל הטבלה, לא צריך כלום; אם לפי עמודה (כמו ב-`0011` ו-`0018`), מוסיפים `GRANT` לעמודות החדשות באותה צורה. ה-docstring של המיגרציה אומר מה נמצא.
-- `downgrade`: מוחק קודם את המשימות של הסוגים החדשים ואת המשימות עם `source = 'plan'` (אחרת ה-`CHECK` הישן נכשל), ואז מסיר עמודות ומחזיר את שני ה-`CHECK` הישנים. ה-docstring אומר זאת, כמו ב-`0018`.
+- ברירת מחדל קבועה ממלאת את השורות הקיימות בלי `UPDATE` (שינוי metadata בלבד ב-Postgres 11 ומעלה).
+- **הרשאות: אין `GRANT`.** ‏`0002` נותן ל-`authenticated` הרשאות על כל הטבלה (`GRANT SELECT, INSERT, UPDATE, DELETE ON app.tasks` ו-`ON app.blocks`), ואף מיגרציה אחריה לא צמצמה אותן לעמודות (`0004` מצמצם רק את `plan_versions`; כמו שכתוב ב-docstring של `0016`). ה-docstring של `0019` אומר את זה במשפט אחד.
+- **`downgrade`**, בסדר הזה: `DELETE FROM app.tasks WHERE kind IN ('recall', 'final_review') OR source = 'plan'` (אחרת ה-`CHECK` הישן נכשל; הבלוקים נמחקים ב-cascade, ומשימה שתלויה במשימה שנמחקה מקבלת `depends_on_task_id = NULL`); מסירים את `blocks_why_shape` ואת `why`; את `tasks_gap_days_range`, ‏`optional` ו-`gap_days`; ומחזירים את שני ה-`CHECK` של `0002`. ה-docstring אומר, כמו ב-`0018`, שה-`downgrade` מוחק גם את החזרות הכלליות של מועד ב' (`final_review` עם `source = 'ai'`, Task 13), ושה-`downgrade` חסום בייצור (`STUDYFLOW_ENV=production`, ‏`api/migrations/env.py`).
 - ה-XP תלוי רק במיקוד ובדקות, ולכן אין שינוי ב-`xp_events`.
 
-**פקודות:** `uv run pytest tests/db -q`. לא מריצים `alembic upgrade` על פרויקט ה-dev: זה צעד של המנהל אחרי המיזוג.
+**פקודות (מתוך `api/`):** `uv run pytest tests/db -q`; אחר כך `uv run pytest -q`, ‏`uv run ruff check . && uv run ruff format --check . && uv run mypy`. לא מריצים `alembic upgrade` על פרויקט ה-dev ולא על הייצור.
 
-**קבלה:** `tests/db` ירוק, כולל הבדיקה שכל טבלה ב-`app` עם RLS; ‏`uv run pytest -q` ירוק.
+**קבלה:** הבדיקות החדשות עוברות, וכל `tests/db` ירוק (כולל RLS); ‏`uv run pytest -q`, ‏`ruff`, ‏`mypy` ירוקים.
+
+**אחרי המשימה, צעד של המנהל (לא של המפתח): החלה על פרויקט ה-dev ב-Supabase.**
+- *מתי:* בכל רגע אחרי שהמשימה נסקרה, ולפני שקוד של Task 12 ומעלה רץ מול פרויקט ה-dev (שרת מקומי או worker שקוראים את `api/.env`). המיגרציה תואמת לאחור: הקוד של `main` היום (בלי ענף ב') עובד על סכמה של `0019`, כי העמודות נוספות עם ברירת מחדל וה-`CHECK` רק מתרחבים. לכן אפשר להחיל אותה מוקדם, ואין סיבה לחכות למיזוג.
+- *בדיקה מקדימה (קריאה בלבד, ב-SQL Editor):* `SELECT version_num FROM app.alembic_version` חייב להחזיר `0018`. אם הוא נמוך יותר, מרנדרים קודם את המיגרציות שחסרות, באותה דרך.
+- *רינדור:* Alembic offline: ‏`MigrationContext.configure(dialect_name="postgresql", opts={"as_sql": True, "output_buffer": buf})` ו-`Operations.context(ctx)`, וקריאה ל-`upgrade()` של `0019` בלבד; עוטפים ב-`BEGIN; … COMMIT;` ומוסיפים בסוף `UPDATE app.alembic_version SET version_num = '0019' WHERE version_num = '0018';`.
+- *ניסוי יבש:* מסד מקומי זמני שעבר `alembic upgrade 0018`, מריצים עליו את הקובץ, ו-`MIGRATION_DATABASE_URL=postgresql://localhost:5432/<scratch> uv run alembic current` מדפיס `0019 (head)`.
+- *החלה:* בדפדפן, `/dashboard/project/<ref>/sql/new`; ‏`window.monaco.editor.getEditors()[0].setValue(sql)`; משווים SHA-256 של `getValue()` לקובץ בתוך הדף; Run.
+- *אימות:* `SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conname IN ('tasks_kind_valid', 'tasks_source_valid', 'tasks_gap_days_range', 'blocks_why_shape')`, ו-`information_schema.columns` מראה את `tasks.gap_days`, ‏`tasks.optional`, ‏`blocks.why`.
+
+**הייצור:** `deploy.yml` מריץ `alembic upgrade head` לפני ה-API וה-worker, ולכן פריסה רגילה של `main` אחרי המיזוג מחילה את `0019` קודם. **השרת וה-worker של ענף ב' חייבים לחכות למיגרציה:** מ-Task 12, ‏`load_board` קורא `t.gap_days` ו-`b.why`, ובלי העמודות כל קריאה נכשלת ב-500. ההפך בטוח: אפשר להחיל את `0019` על הייצור לפני שהקוד מוכן (`gh workflow run deploy.yml -f target=migrate-only`).
 
 ---
 
 ### Task 12: הלוח, הכתיבה והקריאה מכירים את השדות החדשים
 
-**מודל:** `sonnet` — מיפוי של עמודות לטיפוסים ולסכמות, עם שתי נקודות עדינות (`fingerprint`, ‏`unplaced`) שמפורטות למטה.
+**מודל:** `sonnet` — מיפוי של עמודות לטיפוסים ולסכמות, עם שלוש נקודות עדינות (`fingerprint`, ‏`unplaced`, ‏`why` שלא נוגעים בו בבלוק שנשאר) שמפורטות למטה.
 
-**הקשר:** השירותים ממפים שורות מהמסד ל-`Task` של הדומיין, כותבים את הבלוקים שהמתכנן מחזיר, ומחזירים את הלוח ל-web. אחרי Task 11 המסד מחזיק `tasks.gap_days`, ‏`tasks.optional` ו-`blocks.why`; המשקל של נושא נמצא ב-`topics.weight`. עדיין אין משימות של הקוד (Task 13).
+**הקשר:** השירותים ממפים שורות מהמסד ל-`Task` של הדומיין (`services/board.py`), כותבים את הבלוקים שהמתכנן מחזיר (`services/plan_writes.py::write_changes`, המקום היחיד שמכניס בלוקים חדשים; השני, ב-`undo_version`, מחזיר בלוקים מ-snapshot), ומחזירים את הלוח ל-web (`services/plan_views.py`). אחרי Task 11 המסד מחזיק `tasks.gap_days`, ‏`tasks.optional` ו-`blocks.why`; המשקל של נושא נמצא ב-`topics.weight` (1–5, ‏`0007`). לנושאים אין מחיקה רכה: נושא נמחק מחיקה קשה, ו-`tasks.topic_id` מתאפס (`ON DELETE SET NULL (topic_id)`). המשימות של הקוד (`source = 'plan'`) נוצרות רק ב-Task 13, ולכן הבדיקות כאן מכניסות שורות ב-SQL ישיר. *למה לפני Task 13:* בלי המיפוי, `plan()` לא היה רואה את `gap_days` ואת `optional` של הסבבים, וה-`why` שהוא מחזיר היה נזרק.
 
-**קבצים:** `api/app/services/board.py`, ‏`plan_writes.py`, ‏`plan_views.py`, ‏`tasks.py`; ‏`api/app/schemas/plan.py`, ‏`blocks.py`, ‏`tasks.py`; בדיקות: הקבצים הקיימים של השירותים האלה ושל ה-API ב-`api/tests/`.
+**קבצים:** `api/app/services/board.py`, ‏`plan_writes.py`, ‏`plan_views.py`, ‏`tasks.py`; ‏`api/app/schemas/plan.py`, ‏`tasks.py`; בדיקות: הקבצים הקיימים של השירותים ושל ה-API האלה ב-`api/tests/` (המפתח מוצא אותם לפי שם הפונקציה, למשל `rg -l "load_board|fingerprint|write_changes|unplaced" tests`). לא נוגעים ב-`app/domain`.
 
 **בדיקות קודם:**
-1. `load_board`: משימה עם נושא במשקל 4, ‏`gap_days = 2`, ‏`optional = true` ← ‏`Task(topic_id=…, topic_weight=4, gap_days=2, optional=True)`. משימה בלי נושא, או שהנושא שלה נמחק ← ‏`topic_id=None`, ‏`topic_weight=None`.
-2. `fingerprint`: לוח בלי אף אחד מהשדות החדשים נותן את אותו ערך כמו לפני המשימה (מקבעים ערך על לוח קבוע לפני השינוי); שינוי ב-`gap_days`, ב-`optional` או במשקל של הנושא משנה אותו.
-3. `write_changes`: בלוק חדש עם `why` נכתב כ-JSON (`{"code": "recall_round", "round": 2, "days": 5}`, בלי מפתחות שהם `None`); בלי `why` ← ‏`NULL`. בלוק קיים שממוספר מחדש שומר את ה-`why` שלו.
+1. `load_board`: משימה עם נושא במשקל 4, ‏`gap_days = 2`, ‏`optional = true` ← ‏`Task(topic_id=<הנושא>, topic_weight=4, gap_days=2, optional=True)`. משימה בלי נושא, ומשימה שהנושא שלה נמחק (`DELETE FROM app.topics`) ← ‏`topic_id=None`, ‏`topic_weight=None`.
+2. `fingerprint`: **קודם** כותבים בדיקה שמקבעת את ה-hex של `fingerprint` על לוח קבוע בלי אף אחד מהשדות החדשים, ומריצים אותה על הקוד של היום כדי לקבל את הערך; אחרי השינוי הערך זהה. ושינוי ב-`gap_days`, ב-`optional` או במשקל של הנושא משנה אותו; שינוי ב-`topic_id` לבדו (נושא אחר באותו משקל) לא משנה אותו, וגם לא `why` של בלוק.
+3. `write_changes`: בלוק חדש עם `why=BlockWhy(code=WhyCode.RECALL_ROUND, round=2, days=5)` נכתב כ-`{"code": "recall_round", "round": 2, "days": 5}` (בלי מפתחות שערכם `None`); בלוק בלי `why` ← ‏`NULL`. בלוק קיים שממוספר מחדש (`diff.renumbered`) שומר את ה-`why` שלו במסד.
 4. `GET /plan` ו-`GET /today`: כל בלוק מחזיר `why` (אובייקט או `null`) ו-`task_optional`.
 5. `GET /plan`: משימת רשות שלא על הלוח אינה ב-`unplaced`, ו-`unplaced_optional` הוא 1. משימת ליבה שלא על הלוח ב-`unplaced`, כמו היום.
-6. תצוגה מקדימה של תכנון מחדש: ‏`unscheduled` כולל משימת רשות עם `reason: "optional_no_time"`; ‏`shortfalls` לא סופר אותה.
-7. `GET /exams/{id}/tasks`: כל משימה מחזירה `optional`, ‏`gap_days` ו-`source`.
-8. ביטול (`undo_version`): בלוק שחוזר מה-snapshot חוזר עם `why = NULL` (הבדיקה מקבעת את ההתנהגות המתועדת).
+6. תצוגה מקדימה של תכנון מחדש (ה-endpoint של `services/replans.py`): ‏`unscheduled` כולל משימת רשות עם `reason: "optional_no_time"`; ‏`shortfalls` לא סופר את הדקות שלה.
+7. `GET /exams/{id}/tasks`, ותשובות היצירה והעדכון של משימה: כל משימה מחזירה `optional`, ‏`gap_days` ו-`source`.
+8. ביטול (`undo_version`): בלוק שחוזר מה-snapshot חוזר עם `why = NULL`. הבדיקה מקבעת את ההתנהגות המתועדת (ממצא 6).
+9. `PATCH` של משימה לא מקבל `optional` או `gap_days` (‏422, כמו כל שדה לא מוכר: `extra="forbid"`).
 
 **מימוש:**
-- `board.py`: השאילתה של המשימות מוסיפה `t.topic_id`, ‏`t.gap_days`, ‏`t.optional`, ו-`LEFT JOIN app.topics` למשקל (בודקים ב-`0007` אם לנושאים יש מחיקה רכה, ומסננים בהתאם). ב-`fingerprint`, כמו ש-`bite_minutes` נכנס רק כשהוא קיים: ‏`gap_days` רק כשאינו 0, ‏`optional` רק כשהוא `True`, ‏`topic_weight` רק כשאינו `None`. ‏`topic_id` לא נכנס (הוא לא משנה את התוכנית). ‏`BLOCK_COLUMNS` ו-`BlockRow` מקבלים `why`.
-- `plan_writes.py`: ‏`write_changes` כותב `why` עם `Jsonb`. ה-`INSERT` של הביטול לא משתנה.
-- `plan_views.py`: ‏`BlockView.why`, ‏`BlockView.task_optional`; ‏`_unplaced` מדלג על רשות; ‏`PlanView.unplaced_optional: int`.
-- הסכמות: ‏`why: dict[str, Any] | None`, ‏`task_optional: bool`, ‏`unplaced_optional: int`; במשימה: `optional: bool`, ‏`gap_days: int`. המשתמש לא עורך `optional` או `gap_days` (לא בסכמות היצירה והעדכון).
+- `board.py`: השאילתה של המשימות מוסיפה `t.topic_id, t.gap_days, t.optional, tp.weight AS topic_weight` עם `LEFT JOIN app.topics tp ON tp.id = t.topic_id AND tp.user_id = t.user_id`. ב-`fingerprint`, כמו ש-`bite_minutes` נכנס רק כשהוא קיים: ‏`gap_days` רק כשאינו 0, ‏`optional` רק כשהוא `True`, ‏`topic_weight` רק כשאינו `None`. ‏`topic_id` לא נכנס (הוא לא משנה את התוכנית). ‏`BLOCK_COLUMNS` מקבל `why`, ‏`BlockRow.why: dict[str, Any] | None`, ו-`to_block_row` קורא אותו. ‏`to_snapshot_block` לא משתנה.
+- `plan_writes.py`: פונקציה `why_json(why: BlockWhy | None) -> Jsonb | None` (המפתחות `code` ו-`round`, ‏`days`, ‏`layer` רק כשאינם `None`), ו-`write_changes` כותב את `why` בכל `INSERT`. ה-`UPDATE` של `renumbered` וה-`INSERT` של הביטול לא משתנים.
+- `plan_views.py`: ‏`_BLOCK_QUERY` מוסיף `t.optional AS task_optional` (ו-`b.why` מגיע דרך `BLOCK_COLUMNS`); ‏`BlockView.why`, ‏`BlockView.task_optional`; ‏`_unplaced` מדלג על משימה עם `task.optional` וסופר אותה; ‏`PlanView.unplaced_optional: int`.
+- `tasks.py`: ‏`TASK_COLUMNS` מקבל `gap_days, optional`. ‏`_UPDATABLE` ו-`TASK_BEFORE_FIELDS` לא משתנים.
+- הסכמות: מודל `BlockWhyOut(code: str, round: int | None = None, days: int | None = None, layer: int | None = None)` ב-`schemas/plan.py`; ‏`BlockOut.why: BlockWhyOut | None`, ‏`BlockOut.task_optional: bool`; ‏`PlanResponse.unplaced_optional: int`; ‏`TaskOut.optional: bool`, ‏`TaskOut.gap_days: int`. *למה מודל ולא `dict`:* ה-OpenAPI מתאר את הצורה, והטיפוס ב-web (Task 15) נכתב לפיו. סכמות היצירה והעדכון לא מקבלות את השדות.
+- בלוק שהמשתמש מזיז בתוך היום (`services/moves.py`) שומר את ה-`why`: הוא נשאר באותו יום, וההסבר נוגע ליום.
 
-**קבלה:** `uv run pytest -q` ירוק; ‏`mypy` נקי; אין שינוי ב-`app/domain`.
+**פקודות:** `uv run pytest -q` (pytest אחד בכל פעם; הבדיקות משתמשות ב-`studyflow_test` המקומי), ‏`ruff`, ‏`mypy`.
+
+**קבלה:** הבדיקות החדשות עוברות; ‏`uv run pytest -q`, ‏`ruff`, ‏`mypy` ירוקים; ‏`git diff --stat` לא כולל קובץ ב-`app/domain`.
 
 ---
 
 ### Task 13: הניתוח מקבל 80%, והקוד מוסיף את הסבבים
 
-**מודל:** `opus` — מסלול שעולה כסף ושנוגע בהחלפת משימות ובביטול.
+**מודל:** `opus` — מסלול שעולה כסף, שנוגע בהחלפת משימות ובביטול, ושצריך לשקף בדיוק את מה שהמאגר מדד.
 
-**הקשר:** כשניתוח מוחל, בפעם הראשונה (`save_analysis`) ובניתוח חוזר (`apply_analysis`), הקוד מוסיף את המשימות של `study_rounds` (Task 9) עם `source = 'plan'`. כדי שיהיה להן מקום, הניתוח מקבל רק `analysis_budget(budget)`. בניתוח חוזר הן מוחלפות באותם כללים של משימות `ai`: רק `todo` בלי בלוק שבוצע. במועד ב' אין סבבים; השירות של מועד ב' רק מבקש שהחזרה הכללית תהיה `final_review` (הכרעה 3), עכשיו שהמסד מכיר את הסוג.
+**הקשר:** כשניתוח מוחל, בפעם הראשונה (`save_analysis`, מתוך `analyze_exam` ב-job ‏`generate_plan`) ובניתוח חוזר (`apply_analysis` ב-`services/analyses.py`), הקוד מוסיף את המשימות של `study_rounds` עם `source = 'plan'`. כדי שיהיה להן מקום, הניתוח מקבל רק `analysis_budget(budget)`. בניתוח חוזר הן מוחלפות באותם כללים של משימות `ai`: רק `todo` בלי בלוק `done`. במועד ב' אין סבבים; השירות של מועד ב' רק מבקש שהחזרה הכללית תהיה `final_review` (הכרעה 3), עכשיו שהמסד מכיר את הסוג (Task 11).
 
-**קבצים:** `api/app/services/analysis.py`, ‏`analyses.py`, ‏`api/app/services/rounds.py` (חדש), ‏`api/app/jobs/plan_jobs.py`; ‏`api/eval/generate_eval.py` ו-`api/eval/analysis_eval.py` רק אם החתימה שהם קוראים לה משתנה; בדיקות: הקבצים הקיימים של `analysis`, ‏`analyses` ו-`plan_jobs`, ועוד `tests/services/test_rounds.py` (או המיקום המקביל). וגם `api/app/services/moed_b.py` והבדיקות שלו.
+**מה כבר קיים בדומיין (ענף א', אל תכתוב מחדש):**
+- `app/domain/rounds.py`: ‏`analysis_budget(budget)`; ‏`RoundTopic(id, weight, position)`, ‏`RoundSource(id, kind, topic_id, position)`; ‏`study_rounds(topics, tasks, window, minutes) -> tuple[NewRound, ...]`, כש-`window` הוא **רשימת תאריכים** (לא מספר ימים): שליפות רק כש-`len(window) ≥ 5`, וסבב `k` רק כשהמרווח המצטבר שלו נכנס אחרי סוף שלב הלמידה (`FIRST_OPTIONAL_ROUND = 2`: מהסבב השני השליפות רשות); ‏`round_tasks(exam, topics, rounds, new_id) -> tuple[Task, ...]`, ההמרה האחת מ-`NewRound` ל-`Task` של המתכנן (מזהה לכל סבב מ-`new_id(key)`, ‏`depends_on_key` הופך למזהה של הסבב, ומשקל הנושא נכנס ל-`topic_weight`).
+- `app.domain.planner.exam_study_dates(profile, exams, now) -> dict[UUID, tuple[dt.date, ...]]`: ימי הלימוד של כל מבחן כמו שהמתכנן סופר אותם. זה ה-`window`.
+- `api/eval/bank/boards.py::_rounds`: הדרך שבה המאגר בונה את הסבבים, והשירות חייב לשקף אותה: הנושאים הם הנושאים של הרשימה **שיש להם משימות**; ‏`RoundSource` לכל משימה של הרשימה; ‏`minutes = max(0, budget − סכום הרשימה)`.
+- `app/domain/moed_b.py::build_moed_b_tasks(..., general_kind: TaskKind = TaskKind.REVIEW)`: היום הוא מקבל כל `TaskKind` (שורה 249).
+
+**קבצים:** `api/app/services/rounds.py` (חדש); ‏`api/app/services/analysis.py`, ‏`api/app/services/analyses.py`, ‏`api/app/jobs/plan_jobs.py`, ‏`api/app/services/moed_b.py`; ‏`api/app/domain/moed_b.py` (רק ההגבלה של `general_kind`); ‏`api/eval/analysis_eval.py` (רק חישוב התקציב); בדיקות: `api/tests/` של `analysis`, ‏`analyses`, ‏`plan_jobs`, ‏`moed_b` (המפתח מוצא לפי שם), ‏`tests/test_moed_b_domain.py`, ועוד קובץ חדש לבדיקות של `services/rounds.py` ליד הבדיקות של `analyses`. לא נוגעים ב-`app/domain/planner` ולא ב-`app/ai/prompts.py`.
 
 **בדיקות קודם:**
-1. `_prepare`: עם `budget_minutes = 3000` הבקשה ל-Claude נבנית עם 2400, ו-`prepared.budget_minutes == 2400`. התקרה `settings.max_analysis_minutes` והרצפה `minimum_budget` חלות על המספר הזה. אין שינוי בטקסט של הפרומפט (בדיקה שמשווה את ה-`system` לפני ואחרי, חוץ מהמספר).
-2. ניתוח ראשון: אחרי `save_analysis`, למבחן יש משימות `source = 'plan'`: ‏`final_review` לכל נושא (כותרת = שם הנושא, ‏`topic_id`, ‏`estimated_minutes = 30 + 15 × weight`), ו-`recall` עם `depends_on_task_id` של ה-`learn` האחרון של הנושא ו-`gap_days = 2`. לכולן ה-`analysis_id` של הניתוח, ו-`position` אחרי המשימות של Claude.
-3. הדקות: ‏`max(0, exam_budgets(...)[exam] − סכום ה-estimated_minutes של משימות ה-todo החיות של המבחן שאינן plan)`. כשהניתוח החזיר פחות מהתקציב שלו, ההפרש מגיע לסבבים.
-4. `window` הוא `exam_study_dates(profile, exams, now)[exam_id]` (Task 19): ימי הלימוד של המבחן כמו שהמתכנן סופר אותם.
-5. ניתוח חוזר (`apply_analysis`): משימות `plan` שהן `todo` בלי בלוק `done` מוחלפות (נמחקות רכות, עם הבלוקים הפתוחים שלהן) ונוצרות חדשות לנושאים החדשים; משימת `plan` עם בלוק `done` נשארת. הכול בגרסה אחת, והתצוגה המקדימה מראה את אותו דבר.
-6. ביטול של `exam_reanalyzed` מוחק גם את משימות ה-`plan` של הניתוח ומחזיר את אלה שהוחלפו.
-7. מבחן בלי נושאים ← אין סבבים, ואין שגיאה.
-8. `has_ai_tasks` לא סופר משימות `plan`.
-9. מועד ב': אחרי `start_moed_b` אין אף משימה עם `source = 'plan'` בסבב החדש, והחזרות הכלליות נשמרות עם `kind = 'final_review'` (החזרה של נושא חלש נשארת `review`).
-10. `generate_plan` (ה-job): הלוח שנכתב מכיל בלוקים של `final_review` ושל `recall`, עם `why`.
+1. `_prepare`: עם `budget_minutes = 3000` הבקשה ל-Claude נבנית עם 2400, ו-`prepared.budget_minutes == 2400`. התקרה `settings.max_analysis_minutes` והרצפה `minimum_budget` חלות על המספר הזה (`min(analysis_budget(3000), cap)`). ה-`system` של הבקשה זהה לזה של היום חוץ מהמספר.
+2. ניתוח ראשון: אחרי `save_analysis`, למבחן יש משימות `source = 'plan'`: ‏`final_review` לכל נושא של הניתוח שיש לו משימה (כותרת = שם הנושא, ‏`topic_id`, ‏`estimated_minutes = 30 + 15 × weight`, ‏`focus = 5`, ‏`gap_days = 0`, ‏`optional = false`), ו-`recall` ראשון עם `depends_on_task_id` של ה-`learn` האחרון של הנושא לפי `position`, ‏`gap_days = 2`, ‏`focus = 6`, ‏`estimated_minutes = 20`. לכולן ה-`analysis_id` של הניתוח, ו-`position` אחרי המשימות של Claude (‏`max(position) + 1 + key`). נושא בלי משימות לא מקבל סבב.
+3. הדקות: `minutes = max(0, exam_budgets(board.profile, board.exams, now)[exam] − סכום ה-estimated_minutes של משימות ה-todo החיות של המבחן בסבב הנוכחי (sitting))`, מחושב אחרי שהמשימות של הניתוח נכתבו ואחרי שהמשימות שהוחלפו נמחקו. כשהניתוח החזיר פחות מהתקציב שלו, ההפרש מגיע לסבבים. בניתוח ראשון זה בדיוק `budget − סכום הרשימה` של המאגר.
+4. `window` הוא `exam_study_dates(board.profile, board.exams, now)[exam_id]`: על לוח של 4 ימי לימוד אין `recall` (רק `final_review`); על לוח של 14 ימים יש `recall` שני רק לנושא במשקל 3 ומעלה, והוא `optional = true`.
+5. ניתוח חוזר (`apply_analysis`): משימות `plan` שהן `todo` בלי בלוק `done` מוחלפות (נמחקות רכות, עם הבלוקים הפתוחים שלהן) ונוצרות חדשות לנושאים של הניתוח החדש; משימת `plan` עם בלוק `done` נשארת. הכול בגרסה אחת. התצוגה המקדימה (`preview_analysis`) מראה את אותו דבר: `added` כולל גם את משימות ה-`plan` החדשות (`kind` שלהן, `reason = None`), ו-`replaced` את אלה שהוחלפו.
+6. ביטול של `exam_reanalyzed` מוחק גם את משימות ה-`plan` של הניתוח (יש להן את ה-`analysis_id`) ומחזיר את אלה שהוחלפו (`replaced_task_ids`).
+7. מבחן בלי נושאים ← אין סבבים, ואין שגיאה. מבחן שאינו בלוח (נסגר או עבר) ← אין סבבים.
+8. `has_ai_tasks` לא סופר משימות `plan` (בדיקת רגרסיה; השאילתה כבר מסננת `source = 'ai'`).
+9. מועד ב': אחרי `open_moed_b` אין אף משימה עם `source = 'plan'` בסבב החדש, והחזרות הכלליות נשמרות עם `kind = 'final_review'` (החזרה של נושא חלש נשארת `review`). ניתוח חוזר על מבחן בסבב 2 לא מוסיף סבבים.
+10. `generate_plan` (ה-job), על מבחן עם חומר וניתוח מזויף: הלוח שנכתב מכיל בלוקים של `final_review` ושל `recall`, וב-`why` שלהם `phase_final` ו-`recall_round`. בתוצאת ה-job, ‏`plan.unscheduled_count` לא סופר משימות עם `optional_no_time`, ו-`plan.unscheduled_optional` סופר אותן.
+11. `build_moed_b_tasks(..., general_kind=TaskKind.LEARN)` זורק `ValueError`; ‏`REVIEW` ו-`FINAL_REVIEW` עובדים (`tests/test_moed_b_domain.py`).
 
 **מימוש:**
-- `services/rounds.py`: ‏`insert_rounds(conn, user_id, exam_id, analysis_id, now) -> int`. טוען את הלוח (`load_board`), מחשב תקציב (`exam_budgets`) וחלון (`exam_study_dates`, Task 19), קורא את הנושאים החיים ואת המשימות החיות של הסבב הנוכחי, קורא ל-`study_rounds`, וכותב את המשימות (`source = 'plan'`, ‏`title` = שם הנושא, חתוך ל-200 תווים). מבחן שאינו בלוח (נסגר או עבר) ← 0.
-- `analysis.py`: ב-`_prepare`, ‏`budget = min(analysis_budget(budget_minutes), settings.max_analysis_minutes)`. ‏`save_analysis` ו-`analyze_exam` מקבלים `now: dt.datetime`, ו-`save_analysis` קורא ל-`insert_rounds` אחרי `insert_analysis_tasks`, באותה טרנזקציה.
-- `analyses.py`: ‏`_replaced_tasks` עם `source IN ('ai', 'plan')`; ‏`apply_analysis` קורא ל-`insert_rounds` אחרי `insert_analysis_tasks` ולפני `replan`.
-- `plan_jobs.py`: מעביר `now` (`ctx.now`).
-- `moed_b.py` (השירות): קבוע `MOED_B_GENERAL_KIND: Final = TaskKind.FINAL_REVIEW`, שעובר ל-`build_moed_b_tasks(general_kind=...)`. זה המתג של הכרעה 3.
+- `services/rounds.py`: ‏`insert_rounds(conn, user_id, exam_id, analysis_id, now) -> tuple[AddedRound, ...]` (‏`AddedRound`: ‏`task_id`, ‏`title`, ‏`kind`, ‏`minutes`). הקורא מחזיק את נעילת המשתמש. הצעדים: `load_board(conn, user_id, now)`; מבחן שאינו ב-`board.exams`, או שה-`sitting` שלו אינו 1 ← `()`; הנושאים: `SELECT id, name, weight, position FROM app.topics WHERE user_id = %s AND analysis_id = %s` שיש להם משימה חיה בסבב הנוכחי; ‏`RoundSource` לכל משימה חיה של הסבב הנוכחי שה-`topic_id` שלה באחד הנושאים; הדקות לפי בדיקה 3; ‏`window` לפי בדיקה 4; ‏`study_rounds`; ‏`round_tasks(exam, topics, rounds, lambda _key: uuid4())`; כתיבה לפי הסדר (דרישה מוקדמת תמיד לפני מי שתלוי בה, כי `depends_on_key < key`), עם `id` מפורש, ‏`source = 'plan'`, ‏`title` = שם הנושא, ‏`kind`, ‏`estimated_minutes`, ‏`focus`, ‏`depends_on_task_id`, ‏`topic_id`, ‏`gap_days`, ‏`optional`, ‏`position`, ‏`analysis_id`. ה-trigger ‏`tasks_set_sitting` ממלא את `sitting`. *למה `round_tasks`:* זו ההמרה שהמאגר מודד, ולכן מה שנכתב למסד הוא בדיוק מה שנמדד.
+- `analysis.py`: ב-`_prepare`, ‏`budget = min(analysis_budget(budget_minutes), settings.max_analysis_minutes)`. ‏`analyze_exam` ו-`save_analysis` מקבלים `now: dt.datetime` (keyword), ו-`save_analysis` קורא ל-`insert_rounds` אחרי `insert_analysis_tasks`, באותה טרנזקציה. ‏`draft_analysis` לא משתנה (טיוטה לא כותבת משימות).
+- `analyses.py`: ‏`_replaced_tasks` עם `t.source IN ('ai', 'plan')`; ‏`apply_analysis` קורא ל-`insert_rounds` אחרי `insert_analysis_tasks` ולפני ה-`replan`, ומוסיף את מה שהוא מחזיר ל-`added`.
+- `plan_jobs.py`: ‏`_analyze_one` מעביר `now=ctx.now` ל-`analyze_exam`. ‏`_plan_result`: ‏`unscheduled` ו-`unscheduled_count` בלי `optional_no_time`, ושדה חדש `unscheduled_optional: int`. *למה:* מסך הבנייה באונבורדינג מציג כרטיס אזהרה כש-`unscheduled_count > 0`, ומשימת Extra שלא נכנסה אינה סיבה לאזהרה (החלטה 8).
+- `services/moed_b.py`: קבוע `MOED_B_GENERAL_KIND: Final = TaskKind.FINAL_REVIEW`, שעובר ל-`build_moed_b_tasks(general_kind=MOED_B_GENERAL_KIND)` ב-`open_moed_b`. זה המתג של הכרעה 3 (המאגר כבר משתמש באותו ערך: `eval/bank/tasklists.py`).
+- `domain/moed_b.py`: בתחילת `build_moed_b_tasks`, ‏`if general_kind not in (TaskKind.REVIEW, TaskKind.FINAL_REVIEW): raise ValueError(...)`, ושורה ב-docstring (הבקשה של סקירת Task 9).
+- `eval/analysis_eval.py` (שורה ~216, "The same cap and floor as analyze_exam"): ‏`budget = min(analysis_budget(int(case["budget_minutes"])), settings.max_analysis_minutes)`, כדי שההערה תישאר נכונה. ‏`eval/generate_eval.py` עוטף את `analyze_exam` עם `**kwargs`, ולכן `now` עובר בלי שינוי; אם הוא קורא לפונקציה ישירות, מעבירים `now`.
 - כותרת המשימה היא תוכן משתמש (שם הנושא, בשפת החומרים), ולכן אין כאן טקסט באנגלית.
+- **מגבלה ידועה (לא מתקנים):** החזרות הכלליות של מועד ב' תלויות במשימה החלשה האחרונה (`depends_on=last_weak`), ולכן ההצלה של החזרות המסכמות (שחלה רק על חזרה בלי דרישה מוקדמת) לא חלה עליהן. ‏K3 של `moed_b` נמדד ב-Task 18 עם אותה בנייה ועמד.
 
-**קבלה:** `uv run pytest -q` ירוק; ‏`uv run python eval/analysis_eval.py` ו-`uv run python eval/generate_eval.py` (הערכת עלות בלבד, בלי רשת) רצים עד הסוף; אין שינוי ב-`ai/prompts.py`.
+**פקודות:** `uv run pytest -q` (אחד בכל פעם), ‏`ruff`, ‏`mypy`; ‏`uv run python eval/analysis_eval.py` ו-`uv run python eval/generate_eval.py` (הערכת עלות בלבד, בלי רשת).
+
+**קבלה:** הבדיקות עוברות; ‏`uv run pytest -q`, ‏`ruff`, ‏`mypy` ירוקים; שני ה-eval רצים עד הסוף בלי רשת; ‏`git diff` לא נוגע ב-`app/ai/prompts.py` ולא ב-`app/domain/planner`.
 
 ---
 
-### Task 14: הניסוחים והאייקונים של הממשק
+### Task 14: הניסוחים, האייקונים והטיפוס של הסוגים בממשק
 
 **מודל:** `fable` — ניסוחים של Archi ושני אייקונים חדשים.
 
-**הקשר:** הממשק צריך להציג שני סוגי משימות חדשים ("Recall", "Final review"), סימון של משימת רשות ("Extra"), הסבר "למה הבלוק כאן" לפי הקוד של המתכנן, וסיבה חדשה בדוח. המשימה כותבת את הטקסטים ב-`en.ts` ומציירת את האייקונים; החיבור לרכיבים הוא Task 15. מקורות: `docs/design/archi-voice.md` (הקול והמילון), ‏`docs/design/design-language.md` (5.5 תג, 5.7 אייקונים), ‏`docs/design/2026-11-21-archi-ux-audit.md` (סעיפים 6 ו-13), וההדמיה `docs/design/prototype/all-screens.html` (גיליון הבלוק ב-"Calendar actions", ו-"Why this task?" במסך המבחן).
+**הקשר:** הממשק צריך להציג שני סוגי משימות חדשים ("Recall", "Final review"), סימון של משימת רשות ("Extra"), הסבר "למה הבלוק כאן" לפי הקוד של המתכנן, וסיבה חדשה בדוח (`optional_no_time`). המשימה כותבת את הטקסטים, מציירת את האייקונים, ומרחיבה את איחוד הטיפוסים `TaskKind` בשלושת המקומות שבהם הוא מוגדר. *למה הטיפוס כאן ולא ב-Task 15:* ‏`enFocus.fiveTask` מוגדר `satisfies Record<TaskKind, string>`, ו-`KIND_ICON` מוקלד לפי הסוגים; בלי להרחיב את הטיפוס יחד עם המפות, ה-`typecheck` נשבר באמצע. החיבור לרכיבים (`why`, ‏`task_optional`, ‏Extra) הוא Task 15. המשימה לא תלויה בקוד של ה-API.
 
-**קבצים:** `web/src/i18n/en.ts`, ‏`web/src/i18n/codes.ts` ו-`codes.test.ts`, ‏`web/src/ui/icons/kinds.tsx`, ‏`maps.ts`, ‏`index.ts`, ‏`icons.test.tsx`; ‏`docs/design/archi-voice.md` (המילון), ‏`docs/design/design-language.md` (טבלת האייקונים ב-5.7).
+מקורות: `docs/design/archi-voice.md` (הקול והמילון), ‏`docs/design/design-language.md` (5.5 תג, 5.7 אייקונים), ‏`docs/design/2026-11-21-archi-ux-audit.md` (סעיף 6: גוף ראשון; סעיף 13: בידול סוגי משימות), וההדמיה `docs/design/prototype/all-screens.html` (גיליון הבלוק ב-"Calendar actions", ו-"Why this task?" במסך המבחן, שורה ~718).
+
+**קבצים:** `web/src/i18n/en.ts`, ‏`web/src/i18n/enFocus.ts`, ‏`web/src/i18n/codes.test.ts`, בדיקה חדשה `web/src/i18n/enWhy.test.ts`; ‏`web/src/ui/icons/kinds.tsx`, ‏`maps.ts`, ‏`index.ts`, ‏`icons.test.tsx`; ‏`web/src/board/types.ts`, ‏`web/src/exam/types.ts`, ‏`web/src/exam/analysis.ts` (רק איחוד ה-`TaskKind`); ‏`docs/design/archi-voice.md` (המילון), ‏`docs/design/design-language.md` (טבלת האייקונים ב-5.7).
 
 **מה כותבים:**
 1. `en.board.kinds` ו-`en.exam.tasks.kinds`: ‏`recall: 'Recall'`, ‏`final_review: 'Final review'`.
-2. `en.board.extra: 'Extra'`, ונוסח לשורת המשנה שמוסיף אותו אחרי הסוג, בפסיקים ובלי נקודה אמצעית (למשל "…, Recall, Extra"). ונוסח קצר שמסביר מה זה Extra, לשימוש בגיליון של הבלוק: משימה שמוסיפה, ושיכולה לרדת כשהזמן קצר. בלי אשמה ובלי לחץ.
-3. `en.board.why`: כותרת קצרה ("Why now" או נוסח טוב יותר), ופונקציה לכל קוד. הפרמטרים: `phase_learn`, ‏`phase_practice`, ‏`phase_final`, ‏`simulation_spread`, ‏`after_simulation`, ‏`catch_up` בלי פרמטרים; `recall_round(round: number, days: number | null)`; ‏`optional_layer(layer: number)`. הדומיין לא מוסר שם נושא (שם המשימה מופיע ממילא מעל ההסבר), ולכן המשפטים לא כוללים תוכן משתמש. גוף ראשון, עובדתי, משפט אחד. דוגמאות לכיוון (לא נוסח מחייב): "I put new material in the first half, so there's time to practise it."; "Second recall, 5 days after the first."; "This came back after a block that went by."
+2. `en.board.extra: 'Extra'`, ונוסח לשורת המשנה שמוסיף אותו אחרי הסוג, בפסיקים ובלי נקודה אמצעית (למשל "…, Recall, Extra"). ונוסח קצר שמסביר מה זה Extra, לגיליון של הבלוק: משימה שמוסיפה, ושיכולה לרדת כשהזמן קצר. בלי אשמה ובלי לחץ.
+3. `en.board.why`: כותרת קצרה ("Why now", או נוסח טוב יותר; ההדמיה כותבת "Why this task?"), ופונקציה לכל אחד משמונת הקודים של `WhyCode` בדומיין: ‏`phase_learn`, ‏`phase_practice`, ‏`phase_final`, ‏`simulation_spread`, ‏`after_simulation`, ‏`catch_up` בלי פרמטרים; ‏`recall_round(round: number, days: number | null)` (‏`round` 1–4); ‏`optional_layer(layer: number)` (‏`layer` 2–4; היום רק 2 ו-3). הדומיין לא מוסר שם נושא (שם המשימה מופיע ממילא מעל ההסבר), ולכן המשפטים לא כוללים תוכן משתמש. גוף ראשון, עובדתי, משפט אחד. דוגמאות לכיוון (לא נוסח מחייב): "I put new material in the first half, so there's time to practise it."; "Second recall, 5 days after the first."; "This came back after a block that went by."
 4. `en.codes.optional_no_time`: משפט שאומר שהמשימה לא נכנסה ושזה בסדר, כי היא Extra.
-5. `en.board.report`: שורה שקטה לספירה של משימות Extra שלא נכנסו (יחיד ורבים נכונים).
-6. במילון של `archi-voice.md`: שורות ל-Recall (סבב שליפה קצר), Final review (חזרה מסכמת על נושא) ו-Extra (משימת רשות), עם "לא לכתוב" לכל אחת (למשל Optional, Bonus; Revision; Quiz).
+5. `en.board.report`: שורה שקטה לספירה של משימות Extra שלא נכנסו (יחיד ורבים נכונים), למשל `extraLeft(count: number)`.
+6. `enFocus.fiveTask`: שורות ל-`recall` ול-`final_review`, בסגנון של השורות הקיימות ("Just … with me.").
+7. במילון של `archi-voice.md`: שורות ל-Recall (סבב שליפה קצר), Final review (חזרה מסכמת על נושא) ו-Extra (משימת רשות), עם "לא לכתוב" לכל אחת (למשל Optional, Bonus; Revision; Quiz).
+8. `TaskKind` ב-`board/types.ts`, ב-`exam/types.ts` וב-`exam/analysis.ts` מקבל `'recall' | 'final_review'`. ‏`TASK_KINDS` ב-`exam/types.ts` נשאר ששת הסוגים של המשתמש, ושמו משתנה ל-`USER_TASK_KINDS` עם הערה (ה-API מקבל רק אותם, Task 2 בענף א'); הקוראים מתעדכנים.
 
-**האייקונים:** `RecallIcon` ו-`FinalReviewIcon` ב-`kinds.tsx`, באותו קו של שאר האייקונים של Archi (רשת 24, קו 1.75, קצוות עגולים, `currentColor`, ‏"מילוי נייר" על הצורה הראשית), עם צללית שנבדלת במבט אחד מ-`ReviewIcon` ומ-`LearningIcon`. נכנסים ל-`KIND_ICON` (שהטיפוס שלו מתרחב לשמונה סוגים) ול-`ARCHI_ICONS`, ונבדקים ב-16, 20, 24 ו-48px. שורה בטבלה של 5.7.
+**האייקונים:** `RecallIcon` ו-`FinalReviewIcon` ב-`kinds.tsx` (בעזרת `createIcon`, כמו השאר), באותו קו של שאר האייקונים של Archi (רשת 24, קו 1.75, קצוות עגולים, `currentColor`, ‏"מילוי נייר" על הצורה הראשית), עם צללית שנבדלת במבט אחד מ-`ReviewIcon` ומ-`LearningIcon`. נכנסים ל-`KIND_ICON` (שהטיפוס שלו מתרחב לשמונה סוגים) ול-`ARCHI_ICONS`, ונבדקים ב-16, 20, 24 ו-48px. שורה בטבלה של 5.7.
 
 **בדיקות קודם:**
-- `codes.test.ts`: ‏`optional_no_time` ברשימת הסיבות, ויש לו טקסט.
-- בדיקה חדשה: לכל אחד משמונת קודי ה-`why` יש נוסח שאינו ריק; `recall_round` עם `days = null` לא מדפיס "null".
-- `icons.test.tsx` עובר עם שני האייקונים.
+- `codes.test.ts`: ‏`optional_no_time` ברשימת `CODES`, ויש לו טקסט משלו.
+- `enWhy.test.ts`: לכל אחד משמונת הקודים יש נוסח שאינו ריק; ‏`recall_round(2, null)` לא מדפיס "null"; ‏`recall_round(1, 2)` ו-`recall_round(4, 25)` שונים; ‏`optional_layer(2)` ו-`optional_layer(3)` מחזירים מחרוזת; אין עברית ואין אימוג'י.
+- `icons.test.tsx` עובר עם שני האייקונים (הבדיקה הקיימת דורשת שכל `KIND_ICON` יהיה ב-`ARCHI_ICONS`).
 - `src/test/sourceGuards.test.ts` עובר (אין "Archi" בגוף שלישי, אין אימוג'י, אין עברית).
 
-**קבלה:** `npm test`, ‏`npm run lint`, ‏`npm run typecheck` ירוקים. המפתח מצרף לדוח את כל המחרוזות החדשות ברשימה אחת, כדי שהסוקר ואייל יקראו אותן ברצף.
+**פקודות (מתוך `web/`):** `npm test`, ‏`npm run lint`, ‏`npm run typecheck`, ‏`npm run build`; ‏`npm run shots -- --filter exam-active --no-build` אחרי build, כדי לראות את האייקונים במסך (הנתונים המזויפים מקבלים סוג חדש רק ב-Task 15, אז כאן מספיקה בדיקה ש-`icons.test.tsx` מצייר אותם).
+
+**קבלה:** ‏`npm test`, ‏`lint`, ‏`typecheck`, ‏`build` ירוקים. המפתח מצרף לדוח את כל המחרוזות החדשות ברשימה אחת, כדי שהסוקר ואייל יקראו אותן ברצף, וצילום של שני האייקונים ב-24 וב-48px ליד `ReviewIcon` ו-`LearningIcon`.
 
 ---
 
@@ -888,26 +928,30 @@ ALTER TABLE app.blocks
 
 **מודל:** `sonnet` — חיבור של שדות חדשים מה-API לרכיבים קיימים, עם טקסטים שכבר נכתבו.
 
-**הקשר:** ה-API מחזיר לכל בלוק `why` (אובייקט עם `code` ואולי `round`, ‏`days`, ‏`layer`; או `null`) ו-`task_optional`; לכל משימה `optional`, ‏`gap_days`, ‏`source`; ב-`GET /plan` את `unplaced_optional`; ושני סוגי משימות חדשים. הטקסטים והאייקונים קיימים (Task 14). הממשק באנגלית בלבד, LTR.
+**הקשר:** ה-API (Task 12, ‏Task 13) מחזיר לכל בלוק `why` (אובייקט עם `code` ואולי `round`, ‏`days`, ‏`layer`; או `null`) ו-`task_optional`; לכל משימה `optional`, ‏`gap_days`, ו-`source` שיכול להיות `'plan'`; ב-`GET /plan` את `unplaced_optional`; ובתצוגה המקדימה של ניתוח חוזר, ב-`added`, גם משימות `recall` ו-`final_review`. הטקסטים, האייקונים ואיחוד ה-`TaskKind` קיימים (Task 14). הממשק באנגלית בלבד, LTR.
 
-**קבצים:** `web/src/board/types.ts`, ‏`web/src/exam/types.ts`, ‏`web/src/calendar/BlockCard.tsx`, ‏`BlockActionsSheet.tsx`, ‏`web/src/board/PlanReport.tsx`, ‏`web/src/exam/TaskRow.tsx`, ‏`TaskForm.tsx`, והבדיקות שלידם; נתוני הדמה של הבדיקות (`calendar/testFixtures.ts`).
+**קבצים:** `web/src/board/types.ts`, ‏`web/src/exam/types.ts`, ‏`web/src/exam/analysis.ts`, ‏`web/src/i18n/codes.ts` (‏`whyText`), ‏`web/src/calendar/BlockCard.tsx`, ‏`BlockActionsSheet.tsx`, ‏`web/src/board/PlanReport.tsx`, ‏`web/src/exam/TaskRow.tsx`, ‏`TaskForm.tsx`, ‏`taskDraft.ts`, והבדיקות שלידם; נתוני הדמה של הבדיקות (`calendar/testFixtures.ts`, ‏`test/analysisFixtures.ts`); ‏`web/shots/scenes.ts` והנתונים המזויפים של מכונת הצילום (`web/shots/app/server/calendar.ts`, ‏`exams.ts`).
 
 **בדיקות קודם:**
-1. `BlockCard`: בלוק עם `task_kind: 'recall'` מציג את האייקון ואת "Recall"; עם `task_optional: true` שורת המשנה כוללת "Extra".
-2. `BlockActionsSheet`: בלוק עם `why: {code: 'recall_round', round: 2, days: 5}` מציג את הכותרת ואת המשפט; עם `why: null` אין שורה כזו; עם קוד שהממשק לא מכיר אין שורה ואין קריסה.
-3. `PlanReport`: כש-`unplaced` ריק ו-`unplaced_optional` הוא 2, הכרטיס לא מופיע. כשיש `unplaced`, מופיעה גם השורה השקטה עם הספירה.
-4. `TaskRow`: משימת `final_review` מציגה את האייקון והתווית שלה; משימה עם `optional` מציגה "Extra" בשורת הפרטים.
-5. `TaskForm`: רשימת הסוגים ליצירה נשארת ששה. בעריכה של משימת `recall` או `final_review` הסוג מוצג כטקסט ולא כבחירה, וה-`PATCH` לא שולח `kind` (ה-API מקבל רק את ששת הסוגים של המשתמש, Task 2); שאר השדות נשמרים כרגיל.
-6. הבדיקות הקיימות של היומן עוברות עם הטיפוסים המורחבים.
+1. `BlockCard`: בלוק עם `task_kind: 'recall'` מציג את `RecallIcon` ואת "Recall"; עם `task_optional: true` שורת המשנה כוללת "Extra" כטקסט (לא `Badge`).
+2. `BlockActionsSheet`: בלוק עם `why: {code: 'recall_round', round: 2, days: 5}` מציג את הכותרת ואת המשפט; עם `why: null`, או בלי השדה, אין שורה כזו; עם קוד שהממשק לא מכיר אין שורה ואין קריסה. בלוק עם `task_optional: true` מציג גם את המשפט שמסביר מה זה Extra.
+3. `PlanReport`: כש-`unplaced` ריק ו-`unplaced_optional` הוא 2, הכרטיס לא מופיע. כשיש `unplaced` ו-`unplaced_optional > 0`, מופיעה גם השורה השקטה עם הספירה.
+4. `TaskRow`: משימת `final_review` מציגה את האייקון והתווית שלה; משימה עם `optional: true` מציגה "Extra" בשורת הפרטים.
+5. `TaskForm`: רשימת הסוגים ליצירה היא `USER_TASK_KINDS` (ששה). בעריכה של משימת `recall` או `final_review` הסוג מוצג כטקסט ולא כבחירה, וה-`PATCH` לא שולח `kind` (ה-API מקבל רק את ששת הסוגים של המשתמש); שאר השדות נשמרים כרגיל.
+6. `AnalysisPreview`: ‏`added` עם משימת `recall` מציג את התווית "Recall"; ‏`unscheduled` עם `optional_no_time` מקובץ עם הטקסט של Task 14.
+7. הבדיקות הקיימות של היומן, של מסך המבחן ושל האונבורדינג עוברות בלי שינוי בציפיות.
 
 **מימוש:**
-- `TaskKind` בשני קובצי הטיפוסים מקבל `'recall' | 'final_review'`. ‏`Block.why: BlockWhy | null` ו-`Block.task_optional: boolean`; ‏`Plan.unplaced_optional: number`; ‏`Task.optional`, ‏`Task.gap_days`. שדה שחסר בתשובה (API ישן) מתפרש כ-`null`, ‏`false` או 0.
-- פונקציה אחת, `whyText(why): string | null` (ליד `i18n/codes.ts`), שממפה קוד לנוסח ומחזירה `null` לקוד לא מוכר.
+- הטיפוסים: ‏`BlockWhy = { code: string; round?: number | null; days?: number | null; layer?: number | null }`; ‏`Block.why?: BlockWhy | null` ו-`Block.task_optional?: boolean`; ‏`Plan.unplaced_optional?: number`; במשימה (`exam/types.ts` ו-`ExamTaskItem` ב-`exam/analysis.ts`): ‏`optional?: boolean`, ‏`gap_days?: number`, ו-`source: 'ai' | 'user' | 'plan'`. *למה שדות אופציונליים:* שדה שחסר בתשובה (API ישן, או נתוני דמה קיימים) מתפרש כ-`null`, ‏`false` או 0 בלי לשנות כל fixture.
+- פונקציה אחת, `whyText(why: BlockWhy | null | undefined): string | null` ב-`i18n/codes.ts`, שממפה קוד לנוסח של `en.board.why` ומחזירה `null` לקוד לא מוכר או לפרמטר חסר (למשל `optional_layer` בלי `layer`).
 - "Extra" הוא טקסט בשורת המשנה, לא `Badge` (5.5 ב-`design-language.md`).
 - ההסבר מופיע בגיליון הפעולות של הבלוק, מתחת ל-`BlockCard`: כותרת קטנה ומשפט, ב-`text-small`. ברשת של היומן אין שינוי חוץ מהאייקון של הסוג.
-- שום מחרוזת ב-JSX: הכול מ-`en.ts`.
+- מכונת הצילום: בנתונים המזויפים, בלוק אחד של `recall` עם `why` ו-`task_optional: true`, ובלוק של `final_review`; משימה אחת של `final_review` עם `source: 'plan'` במסך המבחן. scene חדש ב-`scenes.ts`: גיליון הפעולות של בלוק ה-`recall` פתוח (עם `act: 'pressBlock:<id>'`, כמו scenes קיימים), כדי שההסבר וה-Extra יצולמו. ‏`scenes.test.ts` עובר.
+- שום מחרוזת ב-JSX: הכול מ-`en.ts`. תוכן משתמש (שם משימה) דרך `UserText`.
 
-**קבלה:** `npm test`, ‏`npm run lint`, ‏`npm run typecheck`, ‏`npm run build` ירוקים; `sourceGuards.test.ts` עובר.
+**פקודות (מתוך `web/`):** `npm test`, ‏`npm run lint`, ‏`npm run typecheck`, ‏`npm run build`; ‏`SHOTS_STRICT=1 npm run shots -- --filter calendar` ו-`--filter exam-active` (גם `--keys` על ה-scene החדש).
+
+**קבלה:** ‏`npm test`, ‏`lint`, ‏`typecheck`, ‏`build` ירוקים; ‏`sourceGuards.test.ts` עובר; הצילומים של ה-scene החדש בשתי הערכות ובשני הרוחבים בלי שגיאת קונסול ובלי הפרת axe, ומצורפים לדוח.
 
 ---
 
@@ -944,18 +988,27 @@ ALTER TABLE app.blocks
 
 ### Task 17: המסמכים מתארים את המתכנן החדש
 
-**מודל:** `sonnet` — כתיבה טכנית בעברית לפי קוד קיים.
+**מודל:** `opus` — סעיף 7.6 הוא התיאור המחייב של מתכנן עם 17 צעדים, ויתור של סבבים ושחרור רשות; כל משפט צריך להיבדק מול הקוד, וטעות כאן מטעה כל scope שאחריו.
 
-**הקשר:** סעיף 7.6 במסמך התכנון הראשי הוא התיאור המחייב של המתכנן, וכל מי שנוגע בו קורא אותו קודם. אחרי S47 חסרים בו השלבים, השכבות, המרווח, ההתיישבות והסיבות החדשות.
+**הקשר:** סעיף 7.6 במסמך התכנון הראשי הוא התיאור המחייב של המתכנן, וכל מי שנוגע בו קורא אותו קודם. אחרי S47 חסרים בו השלבים, השכבות, המרווח, ההתיישבות, הוויתור של הסבבים והסיבות החדשות; ב-7.4, ‏7.5, ‏7.7 ו-7.13 חסרים העמודות, התקציב של הניתוח, השדות של ה-API והחזרה הכללית של מועד ב'. ‏`api/eval/README.md` כבר כולל את התוצאה של S47 (Task 18 שלב ב), אבל שתי שורות בו עדיין אומרות שעד S47 כל המשימות ליבה. זו המשימה האחרונה של ענף ב', ולכן היא גם מריצה את כל הבדיקות.
 
-**קבצים:** `docs/spec/2026-10-19-studyflow-v2-design.md` (7.4: העמודות החדשות; 7.6; 7.7: השדות החדשים ב-API), ‏`api/eval/README.md`, ‏`CLAUDE.md` (רק אם שורת הפקודה של `plan_eval.py` או של `bank_eval.py` השתנתה).
+**קבצים:** `docs/spec/2026-10-19-studyflow-v2-design.md` (7.4, ‏7.5, ‏7.6, ‏7.7, ‏7.13); ‏`api/eval/README.md`; ‏`docs/plans/2026-11-28-s47-planner-phases-layers.md` (רק ההערות בפרק האלגוריתם שמפורטות למטה); ‏`CLAUDE.md` (רק שורה ל-`eval/placement_dump.py` בטבלת הפקודות של `api/`, אם המפתח מוצא שהיא חסרה). לא נוגעים בקוד.
 
 **מה כותבים:**
-- ב-7.6, בסגנון הקיים ("החלטות של מי שבונה, S47"): שלב 3 (שיבוץ לימים) עם `spread`, השלבים, קווי הקצב, כלל האמצע, התקרה של 60%, "אין יום ריק", הנפילה כאיבוד תור, שלוש השכבות והמעברים; `gap_days` בכל מקום שבודק תלות, כולל הצמצום ב-`place_task`; ההתיישבות; כלל הבחירה של `replan` עם שחרור הרשות; `why`; הסיבה `optional_no_time`; ורשימת האינווריאנטים עם N1–N4. וגם שלוש ההכרעות והמתגים שלהן, הסדר של `replan` (היציב, שחרור רשות בלי סף, הנקי עם סף), ההגדרה האחת של שכבת הרשות, והאינווריאנט המרוכך של `replan` מול תכנון נקי.
-- משפט אחד על כל מגבלה ידועה: `why` לא נשמר ב-snapshot; השלבים מחושבים על הימים שנותרו; `recall` של ליבה יכול להיכנס לדוח עם `dependency_too_late`.
-- ב-`eval/README.md`: איך המאגר בונה את הלוחות אחרי S47 (80% לרשימה, הסבבים), הקבוצות `by_fill` ו-`by_load`, ‏`--results-dir` של `plan_eval.py`.
+- **7.6**, בסגנון הקיים ("החלטות של מי שבונה, S47"): שלב 3 (שיבוץ לימים) עם `spread`, השלבים (`PHASE_LEARN_END_PERCENT = 50`, ‏`PHASE_PRACTICE_END_PERCENT = 80`, ‏`phase_bounds`), קווי הקצב, כלל האמצע, התקרה של 60% (**קיימת וכבויה**: `NEW_MATERIAL_CAP_ENABLED = False`, לפי שלב א של Task 18), "אין יום ריק", הנפילה כאיבוד תור, שלוש השכבות והמעברים; `gap_days` בכל מקום שבודק תלות, כולל הצמצום ב-`place_task` (החלטה 3) ומרווח מדרישה מוקדמת שהושלמה (החלטה 4); ההתיישבות; השומר של צעד 15א ו-`PlanResult.fallback` עם שלושת הערכים (`base_reports_none`, ‏`base_reports_less_fixed`, ‏`rounds_yield`); הוויתור של הסבבים (Task 19: עבודת סבבים לפי `ROUND_KINDS` ו-`find_round_work`, ‏`_YIELD_PASSES`); כלל הבחירה של `replan` (היציב, שחרור רשות בלי סף, הנקי עם סף, ו-`plan()` שמסתיים בשחרור של צעד 17.2); ‏`why` ושמונת הקודים; הסיבה `optional_no_time`; ההגדרה האחת של שכבת הרשות (`optional_layer`); ‏`exam_study_dates` כחלון של `study_rounds`; ורשימת האינווריאנטים עם N1–N5 והאינווריאנט המרוכך של `replan` מול תכנון נקי. וגם שלוש ההכרעות והמתגים שלהן (`FRESH_MIN_GAIN_PERCENT`/`_MINUTES`, ‏`ROUND_ORDER`, ‏`MOED_B_GENERAL_KIND`), וההכרעה של 2.12 שהסבב השני רשות (`FIRST_OPTIONAL_ROUND = 2`).
+- משפט אחד על כל מגבלה ידועה: `why` לא נשמר ב-snapshot; השלבים מחושבים על הימים שנותרו; ‏`recall` של ליבה יכול להיכנס לדוח עם `dependency_too_late`; ‏K14(א) לא עמד במלואו (6 מתוך 378, `s47-2026-12-02.md`); חריג K2 של `s12…:parent`; ה-churn של `miss_mid` פתוח ל-S48; והבאגים שנרשמו במפת הדרכים במיזוג של ענף א' (החדר של `day_fits` לא מונוטוני; הפסקה ארוכה שחסרה אחרי התיישבות; סריקת ה-shortfall עם `spread` גם כשהוחזר המילוי של היום; הצעת `daily_minutes` ששונה בין `plan` ל-`replan`; שכבת הרשות של `place_task` לפי משימה בודדת).
+- **7.4:** ‏`tasks.kind` עם `recall` ו-`final_review`; ‏`tasks.source` עם `plan`; ‏`tasks.gap_days` (0–60), ‏`tasks.optional`; ‏`blocks.why` (‏jsonb, אובייקט עם `code`). מיגרציה `0019`.
+- **7.5:** הניתוח מקבל `analysis_budget(budget)` (80%), והקוד מוסיף את הסבבים (`services/rounds.py::insert_rounds`) עם מה שנשאר; בניתוח חוזר משימות `plan` מוחלפות באותם כללים של `ai`.
+- **7.7:** ‏`BlockOut.why`, ‏`BlockOut.task_optional`, ‏`PlanResponse.unplaced_optional`, ‏`TaskOut.optional`/`gap_days`, ‏`unscheduled_optional` בתוצאת `generate_plan`, ו-`added` של התצוגה המקדימה שכולל משימות `plan`. המשתמש לא יוצר ולא עורך את שני הסוגים ואת שני השדות.
+- **7.13:** החזרה הכללית של מועד ב' היא `final_review` (‏`MOED_B_GENERAL_KIND`), ואין סבבים במועד ב'.
+- **`eval/README.md`:** איך המאגר בונה את הלוחות אחרי S47 (80% לרשימה, `_rounds` עם `exam_study_dates`), הקבוצות `by_fill` ו-`by_load`, השדות `fallback_a`/`fallback_b`/`rounds_yield`, ‏`--results-dir` של `plan_eval.py`, ו-`placement_dump.py` (אם לא מתועד). לתקן את השורה של `unscheduled_core_minutes` ("עד S47 כל המשימות ליבה") ואת פסקת "מה עדיין לא נכנס" (`Task.optional` "מגיע ב-S47").
+- **התוכנית הזו, פרק האלגוריתם:** בפרק 4 ("דוגמה ביד"), משפט אחרי "תקרת חומר חדש: 108": הטבלה של מבחן אחד מחושבת עם התקרה דלוקה, והבדיקה שמקבעת אותה מדליקה אותה; ברירת המחדל כבויה (Task 7, ‏Task 18). בפרק 5 סעיף 8: משפט שההוכחה של (ב) נשארה שלמה (‏`_over_bite` הוסר, ‏1.12), ושפגם (c) תוקן ב-`a597390`.
 
-**קבלה:** כל טענה במסמך נבדקה מול הקוד של הענף; אין אימוג'י; מונחים טכניים באנגלית. זו המשימה האחרונה של הענף השני, ולכן היא נגמרת בהרצה מלאה: `uv run pytest -q`, ‏`ruff`, ‏`mypy`, ומתוך `web/` ‏`npm test`, ‏`lint`, ‏`typecheck`, ‏`build`.
+**בדיקה:** אין בדיקה אוטומטית למסמכים. המפתח מצרף לדוח טבלה: כל טענה חדשה ב-7.6 ← הקובץ והפונקציה בקוד שמראים אותה (למשל `FIRST_OPTIONAL_ROUND` ← `app/domain/rounds.py`).
+
+**פקודות (ההרצה המלאה של סוף הענף):** מתוך `api/`: ‏`uv run pytest -q`, ‏`uv run ruff check . && uv run ruff format --check . && uv run mypy`; מתוך `web/`: ‏`npm test`, ‏`npm run lint`, ‏`npm run typecheck`, ‏`npm run build`.
+
+**קבלה:** כל טענה במסמך נבדקה מול הקוד של הענף (הטבלה בדוח); אין אימוג'י; מונחים טכניים באנגלית; כל הבדיקות של `api/` ו-`web/` ירוקות.
 
 ---
 
@@ -1145,6 +1198,33 @@ if spread_core:
 
 ---
 
+### Task 22: ניקוי הדומיין שנדחה מענף א'
+
+**מודל:** `opus` — רוב הפריטים מכניים, אבל התיקון ב-`place_task` משנה במכוון את המרווח של משימה בודדת, וכל השאר חייב להוכיח אפס שינוי בתוצאה.
+
+**הקשר:** הסקירה הסופית של ענף א' השאירה פריטים קטנים בדומיין ובבדיקות שלו, ונדחו לענף ב'. אף אחד מהם לא שייך ל-Tasks 11–15 או 17: הם נוגעים ב-`app/domain/planner` וב-`tests/planner`, ולפי ה-Global Constraints משימה של השירותים לא נוגעת באלגוריתם המילוי. לכן הם משימה אחת, שלא נוגעת באף קובץ של 11–15. *למה עכשיו ולא ב-scope אחר:* קוד שקיים רק בשביל בדיקה וייבוא של פונקציה פרטית מתרבים אם משאירים אותם, והתוכנית הזו עוברת לארכיון בסוף הענף.
+
+**קבצים:** `api/app/domain/planner/plan.py`, ‏`assign.py`, ‏`budget.py`, ‏`place.py`; ‏`api/app/domain/rounds.py`; בדיקות: `api/tests/planner/test_plan_properties.py`, ‏`test_phases.py`, ‏`test_assign.py`, ‏`test_replan_properties.py`, ‏`test_availability_properties.py`, ‏`api/tests/test_rounds_domain.py`. לא נוגעים ב-`app/services` וב-`eval/bank`.
+
+**הפריטים, כל אחד ב-commit משלו, בסדר הזה:**
+1. **`_plan_once` (plan.py ~שורה 251) קיים רק בשביל בדיקה אחת** (`test_plan_properties.py::test_a_round_packs_what_its_days_hold`). מוחקים אותו מ-`plan.py`, ובבדיקה כותבים helper ‏`_one_round(inputs)` שקורא ל-`_PLAN_MODULE._round(..., keep_valid=False, keep_optional=True, layer=optional_layer(tasks), with_optional=True, spread=True)[0]`, כמו שהפונקציה עשתה. ה-docstring של `_round` מפסיק להפנות ל-`_plan_once`.
+2. **`_Context.study` (assign.py ~שורה 331) קיים רק בשביל בדיקה** (`test_phases.py::test_the_study_dates_are_the_positions_of_a_board_without_blocks`). מוחקים את השדה ואת ההשמה שלו ב-`_prepare`. הבדיקה תופסת את ה-positions ש-`_prepare` מחשב דרך spy: `monkeypatch` על `assign_module._study_positions` שעוטף את המקורית ושומר את מה שהיא מחזירה, ואז `_context(...)`. *למה spy ולא חישוב בבדיקה:* הבדיקה צריכה להשוות את `exam_study_dates` למה ש-`_prepare` באמת חישב, לא לעותק של אותו קוד.
+3. **`check_blocks` רץ כמה פעמים בכל `plan()`** (ב-`plan()`, ב-`_plan` וב-`_round` שנקרא בכל סבב התיישבות; ‏`replan()` קורא לו שוב). משאירים אותו רק בנקודות הכניסה הציבוריות (`plan`, ‏`replan`, ‏`valid_blocks`, ‏`place_task`, ‏`free_time`, ‏`clear_interval`) ומסירים מ-`_plan` ומ-`_round`, שמקבלים רק לוחות שנקודת כניסה כבר בדקה או שהמתכנן בנה בעצמו (`_board_with`). סדר השגיאות לא משתנה: ב-`plan()` הבדיקה עדיין לפני `StudyCalendar` (התיקון של סקירת Task 20). ‏`valid_blocks` ציבורית ושומרת את הבדיקה שלה גם כש-`_round` קורא לה; גרסה פרטית בלי הבדיקה אינה חלק מהמשימה.
+4. **`assign.py` מייבא את `_share_day` הפרטי מ-`budget.py`** (assign.py ~שורה 77). משנים את השם ל-`share_day` (ציבורי בתוך החבילה, בלי ייצוא ב-`__init__.py`), ומעדכנים את שני הקוראים ואת ההערה ב-`assign.py` (~שורה 1030).
+5. **`test_assign.py::test_a_dependent_waits_for_the_latest_part_of_its_prerequisite` (~שורה 610)**: ה-assertion `not extra_days or not long_days or max(long_days) < min(extra_days)` ריק, כי בלוח הזה אף אחת מהשתיים לא משובצת (`by_day(result) == {}`). בונים לוח שבו המעבר הראשון משאיר את `long` לא גמור, ומעבר הרשות מציב גם את `long` וגם את `extra`, כך ששני הצדדים לא ריקים. RED: עם כלל ה-`finished` של Task 4 שבור בכוונה (זמנית, לא ב-commit), ה-assertion נכשל.
+6. **`test_assign.py::test_a_gap_goes_on_the_first_study_day_far_enough` (~שורה 285)**: היום התפוס הוא 3.11, ולכן הבדיקה לא מבחינה בין ימי לוח לימי לימוד. מעבירים את היום התפוס ל-2.11 (‏`Interval(Z(2026, 11, 1, 22), Z(2026, 11, 2, 22))`): המרווח נספר בימי לוח, ולכן ה-`recall` נכנס ב-3.11 (‏`by_day == {nov(1): [(learn.id, 60)], nov(3): [(recall.id, 20)]}`); כלל שסופר ימי לימוד היה שם אותו ב-4.11. הבדיקה הקיימת `test_a_gap_waits_calendar_days_after_the_prerequisite` נשארת.
+7. **אין בדיקת מרווח ב-`test_availability_properties.py::test_free_time_keeps_the_invariants`** (N1 ל-`free_time`). מוסיפים: לכל בלוק חדש של משימה שיש לה דרישה מוקדמת `todo`, ההפרש בימי לוח מהבלוק האחרון של הדרישה המוקדמת (קבוע או חדש) הוא לפחות `wait_days(task, prerequisite)`; ומדרישה מוקדמת `done`, לפחות `task.gap_days` מהבלוקים הקבועים שלה. אותה צורה כמו ב-`test_replan_properties.py` (~שורות 520–545).
+8. **`RoundTopic.weight` לא נבדק** (`rounds.py`). ‏`__post_init__` ל-`RoundTopic`: ‏`weight` הוא `int` בין 1 ל-5 ו-`position` הוא `int`, אחרת `ValueError`. בדיקה ב-`tests/test_rounds_domain.py`: 0, 6 ו-`True` נדחים; 1 ו-5 מתקבלים. (השירות של Task 13 קורא משקלים מהמסד, שם יש `CHECK` של 1–5, ולכן זה לא משנה התנהגות.)
+9. **`place_task` סופר בלוק מועמד עתידי של דרישה מוקדמת שהושלמה** (place.py ~שורה 95: ‏`board = fixed_state(profile, tasks, live, start)`, ו-`live` כולל מועמדים). המרווח מדרישה מוקדמת `done` נספר מה-`last_day_ever` שלה, ולכן בלוק `planned` עתידי של משימה שסומנה `done` דוחה את המשימה (מחמיר בלבד). התיקון: ה-`after` של המשימה מחושב מ-`fixed_state` על `live` בלי בלוקים מועמדים של משימות שאינן `todo` (ה-`busy` וה-`used` נשארים מכל `live`, כי הבלוקים האלה עדיין תופסים זמן). RED: לוח עם `learn` שסומנה `done`, בלוק `planned` עתידי שלה ביום 5, ו-`recall` עם `gap_days = 2` שתלוי בה; היום `place_task` מניח את ה-`recall` ביום 7 ומעלה, אחרי התיקון לפי הבלוק הקבוע האחרון שלה. ובבדיקת ה-property של `place_task` ב-`test_replan_properties.py` (~שורות 940–948, "its gap after a done prerequisite's live blocks"), הלולאה עוברת על הבלוקים הקבועים של הדרישה המוקדמת בלבד, כמו ב-property של `replan` (~שורה 535).
+
+**בדיקת אפס שינוי (פריטים 1–8):** לפני פריט 1: `uv run python eval/placement_dump.py --boards 200 --bank 120 <scratchpad>/before.pickle`. אחרי כל commit של 1–8: dump חדש ו-`uv run python eval/placement_dump.py --compare <before> <after>` יוצא 0. אחרי פריט 9 ה-compare מותר לשנות רק תוצאות של `place_task`; המפתח מדווח כמה ובאילו לוחות.
+
+**פקודות (מתוך `api/`):** `uv run pytest tests/planner tests/test_rounds_domain.py -q`; ‏`uv run pytest -q` (אחד בכל פעם); ‏`ruff`, ‏`mypy`; ‏`uv run python eval/plan_eval.py --boards 100 --results-dir ~/studyflow/api/eval/results` (נשען על פונקציות פרטיות של `assign.py`; אם שם השתנה, מתקנים באותו commit).
+
+**קבלה:** תשעה commits; dump זהה אחרי 1–8; ‏`rg "_plan_once|_share_day|context\.study" api` לא מוצא כלום; ‏`check_blocks` לא מופיע ב-`_plan` וב-`_round`; כל `tests/planner` ו-`uv run pytest -q`, ‏`ruff`, ‏`mypy` ירוקים.
+
+---
+
 ## סדר ותלויות
 
 קובץ תוכנית אחד, שני ענפים. בכל ענף המשימות רצות לפי הסדר שכתוב לו, אחת אחרי השנייה.
@@ -1152,25 +1232,38 @@ if spread_core:
 ```
 1 ─► 2 ─► 3 ─► 4 ─► 5 ─► 6 ─► 7 ─► 8 ─► 9 ─► 10      הדומיין (1 עצמאית)
                                          │
-                    11 ─► 12 ─► 13       │             המסד, השירותים, ה-API (12 צריך 10 ו-11; 13 צריך 9 ו-12)
-                                14 ─► 15               הממשק (15 צריך 12 ו-14)
                                          16 ─► 18א ─► 19 ─► 21 ─► 20 ─► 18ב   המאגר, המדידה, שלושת התיקונים, הדוח
-                                         17 (ענף ב, אחרי המיזוג)
+──────────────── ענף א' מוזג ל-main ‏(3a6cff0, 2.12.2026) ────────────────
+ענף ב' (s47b):
+   11 ─► 12 ─► 13            המסד, השירותים, ה-API (13 צריך 11 ו-12)
+   22                        ניקוי הדומיין (בלי תלות; לפני 13 עדיף)
+   14 ─► 15                  הממשק (15 צריך 14; את החוזה של 12 הוא מקבל מהתוכנית)
+   17                        המסמכים והבדיקה המלאה (אחרי כולן)
 ```
 
 - כל משימה מ-2 עד 10 משאירה את כל `tests/planner` ירוק, ו-`plan()` של המוצר עובד אחרי כל אחת מהן. מ-Task 6 הלוחות של המוצר מתפזרים לפי שלבים, גם בלי משימות חדשות.
-- Task 14 לא תלוי בקוד של ה-API (הוא כותב טקסטים ואייקונים), ואפשר להקדים אותו.
 - Task 16 ו-Task 18 תלויים רק בדומיין (Tasks 2–10), ולא בשום דבר מ-11–15.
 - **שלושת התיקונים (2.12, אייל: "לתקן את שניהם").** Task 18 שלב א (מדידה ואבחון) הושלם. אחריו, אחת אחרי השנייה: **19** (הסבבים מפנים מקום; משנה את `assign.py`, ‏`plan.py`, ‏`rounds.py` והמאגר), **21** (ימים ריקים; `_fill_empty_day` ב-`assign.py`, ולכן אחרי 19 שנוגע באותו קובץ ושיכול לשנות את הלוחות האלה), **20** (ביצועים; אחרון מבין השלושה, כי בדיקת השקילות צריכה לרוץ על הלוגיקה הסופית, ו-19 מוסיף ריצת התיישבות שצריך למדוד), ואז **18 שלב ב** (מדידה חוזרת, כיוונון מותר, הדוח). כיוונון בשלב ב משנה תוצאה בכוונה, ולכן אחריו חוזרים על המדידה הצמודה של Task 20.
 - כל אחת מ-19, 21, 20 נגמרת עם N4, N5, תכונות ה-bite ויציבות 0/0/0 על 200 הלוחות של `plan_eval`.
+
+**ענף ב', הסדר המומלץ (ריצה סדרתית ב-worktree אחד): 11 ← 12 ← 22 ← 13 ← 14 ← 15 ← 17.**
+- *11 לפני 12 ו-13:* הבדיקות שלהן רצות על מסד שעבר `alembic upgrade head`, והקוד שלהן קורא וכותב את העמודות של `0019`.
+- *12 לפני 13:* בלי המיפוי של `board.py`, ‏`plan()` לא רואה את `gap_days` ואת `optional` של הסבבים, ו-`write_changes` לא כותב את ה-`why` שבדיקה 10 של Task 13 מחפשת.
+- *22 לפני 13:* שתיהן נוגעות ב-`app/domain` בקבצים שונים (22: ‏`planner/*`, ‏`rounds.py`; ‏13: ‏`moed_b.py` בלבד), אבל 22 מוסיף בדיקת קלט ל-`RoundTopic`, ו-13 בונה `RoundTopic` מהמסד; עדיף ש-13 ירוץ על הכלל הסופי. אין תלות אחרת, ולכן 22 יכול לרוץ בכל מקום לפני 13.
+- *14 לפני 15:* 15 משתמש בטקסטים, באייקונים ובאיחוד ה-`TaskKind` של 14.
+- *17 אחרון:* הוא בודק כל טענה מול הקוד הסופי ומריץ את כל הבדיקות.
+
+**מה יכול לרוץ במקביל בלי לגעת באותם קבצים.** השרשרת של `api/` (11, 12, 22, 13) והשרשרת של `web/` (14, 15) זרות זו לזו בקבצים: 14 ו-15 נוגעים רק ב-`web/` וב-`docs/design/`. לכן 14 יכול לרוץ במקביל ל-11, ו-15 במקביל ל-13, בתנאי שהמנהל מריץ אותן ב-worktree נפרד (או מקבל שני מפתחים על אותו worktree בתיקיות שונות, עם commit לפי שם קובץ). בתוך `api/` לא מריצים במקביל: כל הבדיקות משתמשות באותו `studyflow_test` מקומי, ו-pytest אחד בכל פעם (הלקח של Task 1).
+
+**המיגרציה מול הפריסה.** החלה של `0019` על פרויקט ה-dev: צעד של המנהל, מתי שרוצים אחרי הסקירה של Task 11 ולפני שהקוד של 12 ומעלה רץ מול ה-dev (הפירוט בסוף Task 11). בייצור, `deploy.yml` מריץ את המיגרציה לפני ה-API וה-worker. הקוד של ענף ב' לא רץ על מסד בלי `0019`; הקוד של היום רץ על מסד עם `0019`.
 
 ### שני ענפים
 
 | ענף | משימות, לפי הסדר | מה נכנס ל-`main` |
 | --- | --- | --- |
-| `s47-planner-phases` | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 18א, 19, 21, 20, 18ב | הדומיין הטהור, החיבור למאגר, הכיוונון וההשוואה מול הבסיס |
-| `s47b` (אחרי המיזוג של הראשון) | 11, 12, 13, 14, 15, 17 | המיגרציה, השירותים וה-API, הממשק, המסמכים |
+| `s47-planner-phases` (מוזג, `3a6cff0`) | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 18א, 19, 21, 20, 18ב | הדומיין הטהור, החיבור למאגר, הכיוונון וההשוואה מול הבסיס |
+| `s47b` | 11, 12, 22, 13, 14, 15, 17 | המיגרציה, השירותים וה-API, ניקוי הדומיין שנדחה, הממשק, המסמכים |
 
-**אף משימה לא עברה בין הקבוצות.** מה שנבדק: Task 16 קורא רק ל-`study_rounds`, ל-`analysis_budget` ול-`build_moed_b_tasks(general_kind=…)`, שלושתם ב-Task 9; Task 18 מודד רק את הדומיין; ההגבלה של ה-API לששת הסוגים של המשתמש נמצאת ב-Task 2, בענף הראשון, כי היא מה ששומר על המסד בתקופת הביניים.
+**אף משימה לא עברה בין הקבוצות, ונוספה אחת.** Task 22 נוסף ב-2.12, כשהתוכנית רועננה מול `main` אחרי המיזוג: הוא אוסף את הפריטים של הדומיין שהסקירה הסופית של ענף א' דחתה. Task 16 קורא רק ל-`study_rounds`, ל-`analysis_budget` ול-`build_moed_b_tasks(general_kind=…)`, שלושתם ב-Task 9; Task 18 מודד רק את הדומיין; ההגבלה של ה-API לששת הסוגים של המשתמש נמצאת ב-Task 2, בענף הראשון, כי היא מה ששומר על המסד בתקופת הביניים.
 
 **מה הסטודנט רואה בין שני המיזוגים, ולמה זה בטוח.** אחרי המיזוג הראשון המוצר קורא ל-`plan()` החדש עם משימות כמו של היום: `services/board.py` עוד לא ממפה נושא, מרווח או רשות (ברירות המחדל: בלי משקל, `gap_days = 0`, ‏`optional = False`), הניתוח עדיין מקבל את כל התקציב, ואין סבבים של הקוד. הסטודנט רואה שינוי אחד: בלוקים *חדשים* (תוכנית חדשה, תכנון מחדש) מתפזרים לפי שלבים, למידה בחצי הראשון, תרגול אחריה וסימולציות בחלק השני, במקום להידחס להתחלה; ובתכנון מחדש של לוח עמוס הלוח זז פחות (הכרעה 1). בלוקים קיימים ותקפים נשארים במקומם. זה בטוח כי: שום דבר לא נכתב למסד בצורה חדשה (אין סוג חדש, אין `source = 'plan'`, וה-`why` שהדומיין מחזיר לא נשמר ולא נשלח); ה-API דוחה `recall` ו-`final_review` מהמשתמש; מועד ב' ממשיך לבנות `review` (ברירת המחדל של `general_kind`); `optional_no_time` לא יכול להופיע בלי משימת רשות; וכשאין משקלים, סדר הנפילה יורד לסוג המשימה ולסדר הקלט. מה שחסר עד הענף השני: חזרה מסכמת, שליפות ו-"למה עכשיו", ולכן לוח של מבחן רחוק מפוזר אבל עדיין לא מלא.
