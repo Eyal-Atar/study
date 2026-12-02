@@ -110,6 +110,11 @@ export const ACTS: Record<string, Act> = {
     })
     await sleep(400)
   },
+  // S62: the "Hours a day" preference row opened, so the Stepper is shot inside the settings card.
+  openHours: async (page) => {
+    await clickText(page, 'main h3 button', 'Hours a day')
+    await sleep(500)
+  },
   // The exam screen: the actions menu of the first task (TaskRow's IconButton, named "Actions: <title>"), opened from
   // the keyboard as a keyboard user opens it: the focus on the button, then Enter (React Aria then focuses the first item).
   openTaskMenu: async (page) => {
