@@ -26,6 +26,33 @@ describe('Card', () => {
     expect(card.className).not.toMatch(/shadow/)
   })
 
+  it('pads by the card rule unless it is told otherwise: padding="answer" is 14px, padding="list" is the list card', () => {
+    const { rerender } = render(
+      <Card role="group" aria-label="Padded">
+        Content
+      </Card>,
+    )
+    expect(screen.getByRole('group', { name: 'Padded' })).toHaveClass('p-card')
+
+    rerender(
+      <Card role="group" aria-label="Padded" padding="answer">
+        Content
+      </Card>,
+    )
+    let card = screen.getByRole('group', { name: 'Padded' })
+    expect(card).toHaveClass('p-3.5')
+    expect(card).not.toHaveClass('p-card')
+
+    rerender(
+      <Card role="group" aria-label="Padded" padding="list">
+        Content
+      </Card>,
+    )
+    card = screen.getByRole('group', { name: 'Padded' })
+    expect(card).toHaveClass('px-card', 'py-1')
+    expect(card).not.toHaveClass('p-card')
+  })
+
   it.each([
     ['danger', 'border-danger', 'bg-danger-soft'],
     ['warning', 'border-warning', 'bg-warning-soft'],

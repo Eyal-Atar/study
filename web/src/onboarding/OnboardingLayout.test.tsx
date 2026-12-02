@@ -219,6 +219,18 @@ describe('OnboardingLayout', () => {
     expect(answerPart(bare.container).querySelector('.rounded-card')).toBeNull()
   })
 
+  it('the answer card is padded at 14px (p-3.5), the density of the prototype', () => {
+    const { container } = renderAt(
+      STEP_PATHS.exams,
+      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={null}>
+        <p>Content</p>
+      </OnboardingLayout>,
+    )
+    const card = answerPart(container).querySelector('.rounded-card')
+    expect(card).toHaveClass('p-3.5')
+    expect(card).not.toHaveClass('p-card')
+  })
+
   it('a new step comes in with a short fade and an 8px slide, and the question never moves', () => {
     mockReducedMotion(false)
     const { container } = renderAt(

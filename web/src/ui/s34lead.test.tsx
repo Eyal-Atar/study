@@ -75,7 +75,8 @@ describe('ArchiLead', () => {
   it('the context is one muted sentence under the question, beside him', () => {
     render(<ArchiLead mood="intentions" question={QUESTION} context={CONTEXT} />)
     const context = screen.getByText(CONTEXT)
-    expect(context).toHaveClass('text-body', 'text-ink-muted')
+    expect(context).toHaveClass('text-small', 'text-ink-muted')
+    expect(context).not.toHaveClass('text-body')
     const heading = screen.getByRole('heading', { name: QUESTION })
     expect(context.parentElement).toBe(heading.parentElement)
     expect(heading.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -85,7 +86,8 @@ describe('ArchiLead', () => {
     const { container } = render(<ArchiLead mood="wisdom" question={QUESTION} below={BELOW} />)
     const below = screen.getByText(BELOW)
     expect(below.tagName).toBe('P')
-    expect(below).toHaveClass('border-t', 'border-line', 'text-ink-muted')
+    expect(below).toHaveClass('border-t', 'border-line', 'text-small', 'text-ink-muted')
+    expect(below).not.toHaveClass('text-body')
     // Not inside the row: it takes the full width under Archi and the question.
     expect(below).not.toBe(archiPlace(container).parentElement)
     expect(archiPlace(container).parentElement).not.toContainElement(below)

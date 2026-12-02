@@ -64,10 +64,10 @@ export function ArchiLead({ mood, question, context, below, headingLevel = 1, en
           <Heading className="font-display text-[2.125rem] leading-none font-bold tracking-[0.01em] text-balance break-words text-ink">
             {question}
           </Heading>
-          {context === undefined ? null : <p className="mt-1.5 text-body text-ink-muted">{context}</p>}
+          {context === undefined ? null : <p className="mt-1.5 text-small text-ink-muted">{context}</p>}
         </div>
       </div>
-      {below === undefined ? null : <p className="border-t border-line pt-2 pb-2.5 text-body text-ink-muted">{below}</p>}
+      {below === undefined ? null : <p className="border-t border-line pt-2 pb-2.5 text-small text-ink-muted">{below}</p>}
     </div>
   )
 }

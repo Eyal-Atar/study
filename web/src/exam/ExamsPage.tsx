@@ -255,7 +255,7 @@ export function ExamsPage() {
           {sorted.length === 0 ? (
             <p className="text-body text-ink-muted">{en.closure.list.noneComing}</p>
           ) : (
-            <Card>
+            <Card padding="list">
               <List aria-label={t.list.listTitle}>
                 {sorted.map((exam, index) => (
                   <ExamRow key={exam.id} exam={exam} today={today} tasks={taskQueries[index]?.data} />
@@ -268,7 +268,7 @@ export function ExamsPage() {
               <SectionHeading id="exams-archive" level={2}>
                 {en.closure.list.archive}
               </SectionHeading>
-              <Card>
+              <Card padding="list">
                 <List aria-label={en.closure.list.archive}>
                   {archived.map((exam, index) => (
                     <ArchivedRow key={exam.id} exam={exam} timeZone={timeZone} tasks={taskQueries[sorted.length + index]?.data} />

@@ -126,7 +126,7 @@ export function OnboardingLayout({
               <RecapLine {...recap} />
             </div>
           )}
-          {bare ? <div className="flex flex-col gap-6">{children}</div> : <Card>{children}</Card>}
+          {bare ? <div className="flex flex-col gap-6">{children}</div> : <Card padding="answer">{children}</Card>}
         </div>
       </div>
 

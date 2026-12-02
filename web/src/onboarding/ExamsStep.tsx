@@ -292,7 +292,7 @@ export function ExamsStep() {
           event.preventDefault()
           submit()
         }}
-        className="mt-4 flex flex-col gap-5"
+        className="mt-4 flex flex-col gap-2.5"
       >
         <TextField
           label={t.name}

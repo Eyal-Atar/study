@@ -87,6 +87,10 @@ describe('ExamsPage', () => {
     openRoute(fake, '/exams')
     expect(await screen.findByRole('heading', { level: 1, name: t.list.title })).toBeInTheDocument()
     const list = await screen.findByRole('list', { name: t.list.listTitle })
+    // The card of the list holds only rows: 16px at the sides, 4px at the top and bottom (padding="list").
+    const listCard = list.closest('.rounded-card')
+    expect(listCard).toHaveClass('px-card', 'py-1')
+    expect(listCard).not.toHaveClass('p-card')
     const links = within(list).getAllByRole('link')
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/exams/e1', '/exams/e2'])
     expect(links[0]).toHaveAccessibleName('חדו"א')
