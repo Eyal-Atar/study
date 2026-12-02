@@ -12,7 +12,7 @@ import { NavigationType, useLocation, useNavigationType } from 'react-router'
 //   unless it carries state { focusTitle: true }: a replace the user's own action caused, away from a
 //   screen that is gone with the pressed button (S45b: the screen of a deleted exam);
 // - when only the search params changed (?from= of the week): it is the same screen;
-// - on a navigation that carries state { keepFocus: true }: one that opens a screen for a sheet that
+// - on a push that carries state { keepFocus: true }: one that opens a screen for a sheet that
 //   takes the focus there and must give it back to what opened it (S29, bug 19: Archi's card opens
 //   the calendar and the free-time sheet in it, and closing the sheet returns to his anchor).
 export function useRouteFocus(main: RefObject<HTMLElement | null>): void {
@@ -29,7 +29,9 @@ export function useRouteFocus(main: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     if (handled.current === pathname) return
     handled.current = pathname
-    if (keepFocus) return
+    // Only on the push that asked for it: Back or Forward to that entry is the user's own move, and
+    // its state is still there.
+    if (keepFocus && navigationType === NavigationType.Push) return
     if (navigationType === NavigationType.Replace && !focusTitle) return
     const container = main.current
     if (container === null) return

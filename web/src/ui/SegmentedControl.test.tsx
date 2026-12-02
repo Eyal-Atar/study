@@ -139,6 +139,53 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus()
   })
 
+  // The value changes from outside (Archi's card opens another view) while the focus is elsewhere:
+  // coming back, the focus is on the option now chosen, not on the one it left.
+  it('after the value changes from outside, the focus comes back to the chosen option', async () => {
+    const user = userEvent.setup()
+    const group = (value: Three) => (
+      <>
+        <button type="button">Before</button>
+        <SegmentedControl aria-label={NAME} options={THREE} value={value} onChange={vi.fn()} />
+        <button type="button">After</button>
+      </>
+    )
+    const { rerender } = render(group('a'))
+    await user.tab()
+    await user.tab()
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus()
+    rerender(group('c'))
+    await user.tab({ shift: true })
+    expect(screen.getByRole('radio', { name: 'C' })).toHaveFocus()
+    // From the pointer, the option pressed keeps the focus, not the one the focus last left.
+    await user.tab({ shift: true })
+    expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus()
+    await user.click(screen.getByRole('radio', { name: 'B' }))
+    expect(screen.getByRole('radio', { name: 'B' })).toHaveFocus()
+  })
+
+  // The focus stays on an option the value moved away from while it was there: Space or Enter
+  // chooses it again.
+  it('Space or Enter chooses the focused option', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const group = (value: Three) => <SegmentedControl aria-label={NAME} options={THREE} value={value} onChange={onChange} />
+    const { rerender } = render(group('a'))
+    await user.tab()
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveFocus()
+    rerender(group('b'))
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveFocus()
+    await user.keyboard(' ')
+    expect(onChange).toHaveBeenLastCalledWith('a')
+    rerender(group('c'))
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(onChange).toHaveBeenLastCalledWith('a')
+    expect(onChange).toHaveBeenCalledTimes(2)
+  })
+
   it('down is next and up is previous, and both wrap from one end to the other', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()

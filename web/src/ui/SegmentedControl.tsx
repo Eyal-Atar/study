@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef } from 'react'
+import { type FocusEvent, type KeyboardEvent, useRef } from 'react'
 import { ToggleButton, ToggleButtonGroup, useLocale, type Key } from 'react-aria-components'
 import { cx, FOCUS_RING } from './styles'
 
@@ -67,9 +67,24 @@ export function SegmentedControl<T extends string>({
     if (next !== undefined && next.id !== value) onChange(next.id)
   }
 
+  // React Aria's toolbar gives the focus back to the option it last left when the focus comes into
+  // the group, and that may no longer be the chosen one (the value changed from outside meanwhile).
+  // Runs after it, in the bubble phase: on a focus that came from outside, the option the focus
+  // landed on keeps it. From the keyboard that is the chosen option, the only Tab stop; from the
+  // pointer, the option pressed.
+  function onEnter(event: FocusEvent<HTMLDivElement>) {
+    const group = groupRef.current
+    if (group === null) return
+    const from = event.relatedTarget
+    if (from instanceof Node && group.contains(from)) return
+    const landed = event.target
+    if (!(landed instanceof HTMLElement) || landed.getAttribute('role') !== 'radio' || !group.contains(landed)) return
+    if (document.activeElement !== landed) landed.focus()
+  }
+
   return (
     // display: contents, so the wrapper adds no box and the group lays out as before.
-    <div className="contents" onKeyDownCapture={onArrow}>
+    <div className="contents" onKeyDownCapture={onArrow} onFocus={onEnter}>
       <ToggleButtonGroup
         ref={groupRef}
         aria-label={label}

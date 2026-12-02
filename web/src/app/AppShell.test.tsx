@@ -606,6 +606,23 @@ describe('focus after a navigation', () => {
     expect(button).toHaveFocus()
   })
 
+  // The history entry keeps its state: Back to a screen Archi once opened is the user's own move,
+  // and no sheet waits there to take the focus.
+  it('Back to an entry that once asked to keep the focus still moves it to the title', async () => {
+    const { router } = open('/settings')
+    await screen.findByRole('heading', { level: 1, name: en.settings.title })
+    await router.navigate('/exams', { state: { keepFocus: true } })
+    await screen.findByRole('heading', { level: 1, name: en.exam.list.title })
+    await router.navigate('/settings')
+    await screen.findByRole('heading', { level: 1, name: en.settings.title })
+    await router.navigate(-1)
+    const heading = await screen.findByRole('heading', { level: 1, name: en.exam.list.title })
+    expect(router.state.location.state).toEqual({ keepFocus: true })
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
+  })
+
   it('a change of the search params alone does not move the focus', async () => {
     const { router } = open('/calendar?view=week')
 

@@ -62,3 +62,8 @@ export function takeXpOrigin(blockId: string): Element | null {
   origins.delete(blockId)
   return box
 }
+
+// A Done that failed brings no moment to take the box: it is forgotten with the failure.
+export function dropXpOrigin(blockId: string): void {
+  origins.delete(blockId)
+}

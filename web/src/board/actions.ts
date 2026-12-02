@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { useApi } from '../api/ApiContext'
 import { ApiError, errorMessage } from '../api/client'
 import type { DeferRequest } from '../availability/types'
-import { emitCompleted } from './xpEvents'
+import { dropXpOrigin, emitCompleted } from './xpEvents'
 import { tasksKey } from '../exam/api'
 import { codeText, unscheduledText } from '../i18n/codes'
 import { en } from '../i18n/en'
@@ -228,6 +228,7 @@ export function useBlockActions(): BlockActions {
     mutationFn: ({ block }) => api.post<CompleteResult>(`/blocks/${block.id}/complete`),
     onMutate: ({ block }) => patchBlock(block.id, (b) => ({ ...b, status: 'done', state: 'done' })),
     onError: (error, { block }, snapshot) => {
+      dropXpOrigin(block.id)
       restore(block.id, snapshot)
       fail(error)
     },

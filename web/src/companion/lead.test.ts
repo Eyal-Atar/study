@@ -80,6 +80,16 @@ describe('readLead', () => {
     qc.setQueryData(planKey('u'), plan(1), { updatedAt: NOW - 180 * MINUTE })
     expect(readLead(qc, 'u', false, NOW, TZ)).toBeNull()
   })
+  // A task skipped or an exam deleted away from the calendar only invalidates the review and the plan
+  // (nothing refetches while no screen watches them), so the cached answer may already be resolved.
+  it('an invalidated review or plan is not trusted, even the same day', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(reviewKey('u'), review(2), { updatedAt: NOW - MINUTE })
+    qc.setQueryData(planKey('u'), plan(1), { updatedAt: NOW - MINUTE })
+    await qc.invalidateQueries({ queryKey: reviewKey('u') })
+    await qc.invalidateQueries({ queryKey: planKey('u') })
+    expect(readLead(qc, 'u', false, NOW, TZ)).toBeNull()
+  })
   it('the day is the one of the profile’s clock, not of the device or of UTC', () => {
     // 21:50 and 22:10 in UTC are one day there, and 23:50 and 00:10 in Jerusalem (UTC+2 in November).
     const before = Date.parse('2026-11-24T21:50:00Z')

@@ -40,6 +40,9 @@ type Freshness = { rule: 'window' } | { rule: 'sameDay'; tz: string }
 function fresh(queryClient: QueryClient, key: readonly unknown[], now: number, freshness: Freshness): unknown {
   const state = queryClient.getQueryState(key)
   if (state?.data === undefined) return undefined
+  // An invalidated review or plan waits for a refetch that only a watching screen starts: a task
+  // skipped or an exam deleted elsewhere may already have answered it.
+  if (freshness.rule === 'sameDay' && state.isInvalidated) return undefined
   const trusted =
     freshness.rule === 'window'
       ? now - state.dataUpdatedAt <= LEAD_FRESH_MS

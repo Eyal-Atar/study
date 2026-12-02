@@ -76,7 +76,10 @@ export function ScheduleStep() {
   // Null too while no window is chosen: the issue then is the missing window, not a lack of time.
   // The busy time counts as in step 4 (decision 7): the saved busy times and the hours marked there
   // and not saved yet, so the note says the same here as there. Null until they load.
-  const saved = commitments.data
+  // The busy time failed to load and nothing of it is cached: the estimate counts none, and one more
+  // line in the note says so. A refetch that fails keeps the data it had, and with it no such line.
+  const busyFailed = commitments.isError && commitments.data === undefined
+  const saved = busyFailed ? [] : commitments.data
   const estimate =
     profile === undefined || exams.data === undefined || saved === undefined || windows.length === 0
       ? null
@@ -153,7 +156,7 @@ export function ScheduleStep() {
               </p>
             ) : null}
           </div>
-          <FeasibilityNote estimate={estimate} busyFailed={commitments.isError} />
+          <FeasibilityNote estimate={estimate} busyFailed={busyFailed} />
           {windows.includes('night') ? <Note>{t.nightNote}</Note> : null}
           {updateMe.isError ? (
             <p role="alert" className="text-small text-danger">

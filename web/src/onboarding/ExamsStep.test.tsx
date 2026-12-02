@@ -6,6 +6,7 @@ import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Me } from '../api/me'
 import { AppProviders } from '../app/AppProviders'
+import { commitmentsKey } from '../availability/api'
 import type { Commitment } from '../availability/types'
 import { addDays, todayIn } from '../exam/dates'
 import { en } from '../i18n/en'
@@ -72,7 +73,7 @@ function renderExams(fake: FakeApi) {
       <ToastRegion />
     </AppProviders>,
   )
-  return router
+  return Object.assign(router, { queryClient })
 }
 
 // A local date `days` from today, as 'YYYY-MM-DD' and as its parts.
@@ -159,6 +160,26 @@ describe('ExamsStep', () => {
     renderExams(examsApi([soonExam]))
     const status = await screen.findByText(/study hours/)
     expect(status).not.toHaveTextContent(f.none('שפת C'))
+  })
+
+  // The line that says the busy time is missing belongs to an estimate that counts none: shown when
+  // the first GET /commitments failed, not when a refetch failed and the estimate still counts it.
+  it('a failed load of the busy time gives an estimate without it, and says so', async () => {
+    renderExams(examsApi([soonExam]).on('GET /commitments', problem(503, 'database_unavailable')))
+    const status = await screen.findByText(/study hours/)
+    expect(status).toHaveTextContent(f.noBusy)
+  })
+
+  it('a refetch of the busy time that fails keeps the estimate that counts it, without that line', async () => {
+    const fake = examsApi([soonExam]).on('GET /commitments', { commitments: [busyTomorrow] })
+    const { queryClient } = renderExams(fake)
+    const status = (await screen.findByText(f.none('שפת C'))).closest('[role="status"]')
+    fake.on('GET /commitments', problem(503, 'database_unavailable'))
+    await queryClient.refetchQueries({ queryKey: commitmentsKey('user-a') })
+    expect(queryClient.getQueryState(commitmentsKey('user-a'))?.status).toBe('error')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(status).toHaveTextContent(f.none('שפת C'))
+    expect(status).not.toHaveTextContent(f.noBusy)
   })
 
   it('shows the step and Archi’s question, and with no exam only the form under it', async () => {

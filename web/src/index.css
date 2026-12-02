@@ -514,6 +514,12 @@ body {
   content: attr(data-cut);
 }
 
+/* The cut text already ends with its ellipsis. The canvas measure and the layout can differ by a
+   fraction of a pixel, and an ellipsis from CSS on top would show two: a cut name only clips. */
+.user-text-truncate:has(> .user-text-cut) {
+  text-overflow: clip;
+}
+
 .user-text-sizer {
   display: block;
   block-size: 0;

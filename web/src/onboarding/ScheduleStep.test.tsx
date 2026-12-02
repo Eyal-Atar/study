@@ -6,6 +6,7 @@ import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Me, MePatch } from '../api/me'
 import { AppProviders } from '../app/AppProviders'
+import { commitmentsKey } from '../availability/api'
 import type { Commitment } from '../availability/types'
 import { addDays, todayIn } from '../exam/dates'
 import { en } from '../i18n/en'
@@ -73,7 +74,7 @@ function renderSchedule(fake: FakeApi) {
       <RouterProvider router={router} />
     </AppProviders>,
   )
-  return Object.assign(router, { container: view.container })
+  return Object.assign(router, { container: view.container, queryClient })
 }
 
 const windowName = (w: keyof typeof t.windows) => new RegExp(t.windows[w].label)
@@ -145,6 +146,33 @@ describe('ScheduleStep', () => {
       expect(note).not.toBeEmptyDOMElement()
     })
     expect(note).not.toHaveTextContent(en.onboardingFlow.feasibility.none('Calculus'))
+  })
+
+  // The line that says the busy time is missing belongs to a note that counts none: shown when the
+  // first GET /commitments failed, not when a refetch failed and the note still counts what loaded.
+  it('a failed load of the busy time adds the line that says so', async () => {
+    renderSchedule(meApi().on('GET /exams', [soonExam]).on('GET /commitments', problem(503, 'database_unavailable')))
+    await screen.findByText(t.hours(4))
+    const note = noteRegion()
+    await waitFor(() => {
+      expect(note).toHaveTextContent(en.onboardingFlow.feasibility.noBusy)
+    })
+  })
+
+  it('a refetch of the busy time that fails keeps the note that counts it, without that line', async () => {
+    const fake = meApi().on('GET /exams', [soonExam]).on('GET /commitments', { commitments: [busyTomorrow] })
+    const { queryClient } = renderSchedule(fake)
+    await screen.findByText(t.hours(4))
+    const note = noteRegion()
+    await waitFor(() => {
+      expect(note).toHaveTextContent(en.onboardingFlow.feasibility.none('Calculus'))
+    })
+    fake.on('GET /commitments', problem(503, 'database_unavailable'))
+    await queryClient.refetchQueries({ queryKey: commitmentsKey('user-a') })
+    expect(queryClient.getQueryState(commitmentsKey('user-a'))?.status).toBe('error')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(note).toHaveTextContent(en.onboardingFlow.feasibility.none('Calculus'))
+    expect(note).not.toHaveTextContent(en.onboardingFlow.feasibility.noBusy)
   })
 
   it('starts from the profile: 4 hours, morning and afternoon', async () => {

@@ -94,7 +94,10 @@ export function ExamsStep() {
   // as step 4 counts it (decision 7): the saved busy times and the hours marked there and not saved
   // yet, so a student who comes back here reads the same estimate. Null until they load. It follows
   // the list, so it changes the moment an exam is added or deleted.
-  const saved = commitments.data
+  // The busy time failed to load and nothing of it is cached: the estimate counts none, and one more
+  // line in the note says so. A refetch that fails keeps the data it had, and with it no such line.
+  const busyFailed = commitments.isError && commitments.data === undefined
+  const saved = busyFailed ? [] : commitments.data
   const estimate =
     me.data === undefined || saved === undefined
       ? null
@@ -279,7 +282,7 @@ export function ExamsStep() {
 
       {/* The live region is always here, and takes its space only when Archi has something to say. */}
       <div className={estimate === null ? undefined : 'mt-2'}>
-        <FeasibilityNote estimate={estimate} busyFailed={commitments.isError} />
+        <FeasibilityNote estimate={estimate} busyFailed={busyFailed} />
       </div>
 
       <Form

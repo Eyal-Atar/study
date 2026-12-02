@@ -5,7 +5,7 @@ import type { UNSTABLE_ToastQueue as ToastQueue } from 'react-aria-components'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, errorMessage } from '../api/client'
 import type { DeferRequest } from '../availability/types'
-import { onCompleted } from './xpEvents'
+import { noteXpOrigin, onCompleted, takeXpOrigin } from './xpEvents'
 import { codeText, unscheduledText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { makeBlock, makeMe, makePlan, makeToday, renderBoard, USER_ID } from '../test/boardFixtures'
@@ -157,6 +157,22 @@ describe('useBlockActions', () => {
     await ready()
     expect(queryClient.getQueryData<{ blocks: Block[] }>(todayKey(USER_ID))?.blocks[0]?.status).toBe('planned')
     expect(queryClient.getQueryData<{ blocks: Block[] }>(planKey(USER_ID, '2026-11-15', '2026-11-21'))?.blocks[0]?.state).toBe('upcoming')
+  })
+
+  // The box a Done was pressed on waits for the moment that never comes: a later Done of the block
+  // from a sheet must not fly from it.
+  it('a failed complete forgets the box it was pressed on', async () => {
+    const user = userEvent.setup()
+    const { fake, state } = setup()
+    await ready()
+    state.frozen = true
+    const failure = problem(0, 'network')
+    fake.on('POST /blocks/block-1/complete', failure)
+
+    noteXpOrigin('block-1', document.createElement('span'))
+    await user.click(screen.getByRole('button', { name: 'complete' }))
+    expect(await (await toasts()).findByText(errorMessage(failure))).toBeInTheDocument()
+    expect(takeXpOrigin('block-1')).toBeNull()
   })
 
   it("complete moves today's minutes from planned to done at once, and a failure moves them back", async () => {
