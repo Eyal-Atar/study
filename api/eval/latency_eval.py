@@ -16,10 +16,12 @@ import argparse
 import dataclasses
 import datetime as dt
 import json
+import signal
 import sys
+import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -183,7 +185,7 @@ def case_line(record: dict[str, Any]) -> str:
         f"minutes={record['minutes'] if ok else '-'}/{record['budget']} stable={stable} "
         f"reason={_pct(shares.get('reason'))} evidence={_pct(shares.get('evidence'))} "
         f"429={record['rate_limit_429']} tokens={tokens_in}/{record['output_tokens']} "
-        f"cost={record['cost_usd']:.2f}"
+        f"cost={record['cost_usd']:.3f}"
     )
 
 
@@ -197,11 +199,17 @@ def run_group(
     parallel: bool,
     stable_n: int,
     first_days_minutes: int,
+    on_record: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """The cases of one (model, effort), together or one after another, and the group's timing."""
+    """The cases of one (model, effort), together or one after another, and the group's timing.
+
+    ``on_record`` gets each record the moment its call ends (under a lock, so from any thread),
+    which is what keeps a paid result from being lost when the group is interrupted.
+    """
+    lock = threading.Lock()
 
     def one(item: Prepared) -> dict[str, Any]:
-        return run_case(
+        record = run_case(
             item,
             model,
             effort,
@@ -210,11 +218,18 @@ def run_group(
             stable_n=stable_n,
             first_days_minutes=first_days_minutes,
         )
+        if on_record is not None:
+            with lock:
+                on_record(record)
+        return record
 
     started = time.perf_counter()
     if parallel and items:
         with ThreadPoolExecutor(max_workers=len(items)) as pool:
-            records = list(pool.map(one, items))
+            futures = [pool.submit(one, item) for item in items]
+            for future in as_completed(futures):
+                future.result()  # re-raises an interrupt or a bug from a worker
+            records = [f.result() for f in futures]
     else:
         records = [one(item) for item in items]
     wall = time.perf_counter() - started
@@ -226,17 +241,21 @@ def run_group(
         "effort": effort,
         "wall": wall,
         "sum_individual": individual,
-        "speedup": individual / wall if parallel and wall > 0 else None,
+        "concurrency_ratio": individual / wall if parallel and wall > 0 else None,
         "rate_limit_429": sum(r["rate_limit_429"] for r in records),
     }
     return records, timing
 
 
 def timing_line(timing: dict[str, Any]) -> str:
-    speedup = "" if timing["speedup"] is None else f" speedup={timing['speedup']:.2f}"
+    ratio = (
+        ""
+        if timing["concurrency_ratio"] is None
+        else f" concurrency_ratio={timing['concurrency_ratio']:.2f}"
+    )
     return (
         f"parallel effort={timing['effort']}: wall={timing['wall']:.1f} "
-        f"sum_individual={timing['sum_individual']:.1f}{speedup} "
+        f"sum_individual={timing['sum_individual']:.1f}{ratio} "
         f"rate_limit_429={timing['rate_limit_429']}"
     )
 
@@ -271,18 +290,19 @@ def render_markdown(
         "Times are seconds from the start of the call; cells are median (min-max) over the "
         "successful calls only; `-` means no successful call.",
         "",
-        "| model | effort | cases | failed | first event | text start | first task | first days "
-        "| total | topics | tasks | minutes/budget | second attempt | stable | reason | evidence "
-        "| gaps | cost |",
+        "| model | effort | cases | failed | skipped | first event | text start | first task "
+        "| first days | total | topics | tasks | minutes/budget | second attempt | stable "
+        "| reason | evidence | gaps | cost |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- "
-        "| --- | --- | --- | --- |",
+        "| --- | --- | --- | --- | --- |",
     ]
     for model in models:
         for effort in efforts:
             rows = [r for r in results if r["model"] == model and r["effort"] == effort]
             if not rows:
                 continue
-            ok = [r for r in rows if r.get("ok")]
+            ran = [r for r in rows if not r.get("skipped")]
+            ok = [r for r in ran if r.get("ok")]
 
             def vals(key: str, source: list[dict[str, Any]] = ok) -> list[float]:
                 return [r[key] for r in source if r.get(key) is not None]
@@ -298,32 +318,40 @@ def render_markdown(
             share = [r["shares"] for r in ok if r.get("shares")]
             ratio = [r["minutes"] / r["budget"] for r in ok if r["budget"]]
             lines.append(
-                f"| {short_model(model)} | {effort} | {len(ok)}/{len(rows)} "
-                f"| {len(rows) - len(ok)} "
+                f"| {short_model(model)} | {effort} | {len(ok)}/{len(ran)} "
+                f"| {len(ran) - len(ok)} | {len(rows) - len(ran)} "
                 f"| {_range(vals('t_first_event'))} | {_range(vals('t_text_start'))} "
                 f"| {_range(vals('t_first_task'))} | {_range(vals('t_first_days'))} "
                 f"| {_range(vals('seconds'))} "
                 f"| {avg([len(r['topics']) for r in ok])} "
                 f"| {avg([len(r['tasks']) for r in ok])} "
                 f"| {avg(ratio, '{:.2f}')} "
-                f"| {_pct(_mean([1.0 if r['retried'] else 0.0 for r in rows]))} "
+                f"| {_pct(_mean([1.0 if r['retried'] else 0.0 for r in ran]))} "
                 f"| {kept}/{compared} "
                 f"| {pct([s['reason'] for s in share])} "
                 f"| {pct([s['evidence'] for s in share])} "
                 f"| {pct([s['gaps'] for s in share])} "
-                f"| {sum(r['cost_usd'] for r in rows):.2f} |"
+                f"| {sum(r['cost_usd'] for r in ran):.3f} |"
             )
     if parallel:
         lines += [
             "",
-            "| model | effort | wall | sum individual | speedup | 429 |",
+            "| model | effort | wall | sum individual | concurrency ratio | 429 |",
             "| --- | --- | --- | --- | --- | --- |",
         ]
         for t in timings:
             lines.append(
                 f"| {short_model(t['model'])} | {t['effort']} | {t['wall']:.1f} "
-                f"| {t['sum_individual']:.1f} | {_num(t['speedup'], 2)} | {t['rate_limit_429']} |"
+                f"| {t['sum_individual']:.1f} | {_num(t['concurrency_ratio'], 2)} "
+                f"| {t['rate_limit_429']} |"
             )
+        lines += [
+            "",
+            "The concurrency ratio is sum individual over wall inside one parallel run. It is "
+            "not a speedup: when calls slow each other down both sides grow and it stays near "
+            "the number of cases. The real speedup is the wall of a serial run divided by the "
+            "wall of a parallel run, same cases and effort, from two separate runs.",
+        ]
     return "\n".join(lines) + "\n"
 
 
@@ -438,6 +466,20 @@ def main(argv: list[str] | None = None) -> int:
     return run_all(args, prepared, models, efforts, prices, make_client_factory(settings, api_key))
 
 
+def _skipped(item: Prepared, model: str, effort: str, estimate: float) -> dict[str, Any]:
+    return {
+        "case": item.case_id,
+        "model": model,
+        "effort": effort,
+        "skipped": True,
+        "estimate_usd": estimate,
+    }
+
+
+def _sigterm_as_exit(signum: int, frame: Any) -> None:
+    raise SystemExit(128 + signum)  # unwinds through the ``finally`` that saves
+
+
 def run_all(
     args: argparse.Namespace,
     prepared: list[Prepared],
@@ -448,13 +490,32 @@ def run_all(
 ) -> int:
     results: list[dict[str, Any]] = []
     timings: list[dict[str, Any]] = []
-    spent = 0.0
+    spent = [0.0]
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
     out_dir = Path(args.out_dir)
 
     def save() -> Path:
         return write_reports(out_dir, models, efforts, args.parallel, results, timings, stamp)
 
+    def on_record(record: dict[str, Any]) -> None:
+        # Called under run_group's lock as soon as a call ends: the result is on disk before
+        # the next one is awaited, so an interrupt cannot lose a paid result.
+        spent[0] += record["cost_usd"]
+        results.append(record)
+        save()
+
+    def skip(item: Prepared, model: str, effort: str, estimate: float) -> None:
+        print(
+            f"{short_model(model)} {effort} {item.case_id}: skipped, "
+            f"spent={spent[0]:.3f} estimate={estimate:.3f} max_usd={args.max_usd:.2f}"
+        )
+        results.append(_skipped(item, model, effort, estimate))
+
+    previous = None
+    try:
+        previous = signal.signal(signal.SIGTERM, _sigterm_as_exit)
+    except ValueError:  # not the main thread
+        previous = None
     try:
         for model in models:
             for effort in efforts:
@@ -463,12 +524,8 @@ def run_all(
                     group: list[dict[str, Any]] = []
                     for item in prepared:
                         estimate = item.estimate_usd(prices[model])
-                        if spent + estimate * SAFETY > args.max_usd:
-                            print(
-                                f"{short_model(model)} {effort} {item.case_id}: skipped, "
-                                f"spent={spent:.3f} estimate={estimate:.3f} "
-                                f"max_usd={args.max_usd:.2f}"
-                            )
+                        if spent[0] + estimate * SAFETY > args.max_usd:
+                            skip(item, model, effort, estimate)
                             continue
                         records, timing = run_group(
                             [item],
@@ -479,15 +536,20 @@ def run_all(
                             parallel=False,
                             stable_n=args.stable_n,
                             first_days_minutes=args.first_days_minutes,
+                            on_record=on_record,
                         )
-                        spent += records[0]["cost_usd"]
-                        results.extend(records)
                         group.append(timing)
                         print(case_line(records[0]))
                     merged = _merge(model, effort, group)
                     timings.append(merged)
                     print(timing_line(merged))
                 else:
+                    estimates = [item.estimate_usd(prices[model]) for item in prepared]
+                    if spent[0] + sum(estimates) * SAFETY > args.max_usd:
+                        for item, estimate in zip(prepared, estimates, strict=True):
+                            skip(item, model, effort, estimate)
+                        save()
+                        continue
                     records, timing = run_group(
                         prepared,
                         model,
@@ -497,20 +559,24 @@ def run_all(
                         parallel=True,
                         stable_n=args.stable_n,
                         first_days_minutes=args.first_days_minutes,
+                        on_record=on_record,
                     )
-                    spent += sum(r["cost_usd"] for r in records)
-                    results.extend(records)
                     timings.append(timing)
                     for record in records:
                         print(case_line(record))
                     print(timing_line(timing))
-                save()  # paid results reach the disk after every effort group
+                save()
     finally:
         # An interrupt or an unexpected error still writes what was collected.
         path = save() if results else None
-    print(f"summary: spent_usd={spent:.3f} max_usd={args.max_usd:.2f}")
+        if previous is not None:
+            signal.signal(signal.SIGTERM, previous)
+    print(f"summary: spent_usd={spent[0]:.3f} max_usd={args.max_usd:.2f}")
     if path:
         print(f"results written to {path.name} and {path.with_suffix('.md').name}")
+    ran = [r for r in results if not r.get("skipped")]
+    if ran and not any(r.get("ok") for r in ran):
+        return 1
     return 0
 
 
@@ -521,7 +587,7 @@ def _merge(model: str, effort: str, parts: list[dict[str, Any]]) -> dict[str, An
         "effort": effort,
         "wall": wall,
         "sum_individual": wall,
-        "speedup": None,
+        "concurrency_ratio": None,
         "rate_limit_429": sum(p["rate_limit_429"] for p in parts),
     }
 
