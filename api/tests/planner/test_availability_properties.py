@@ -30,6 +30,7 @@ from app.domain.planner import (
     start_minute,
     study_date,
 )
+from app.domain.planner.dependencies import wait_days
 from tests.planner.strategies import PROPERTY_SETTINGS, ReplanScenario, replan_scenarios
 
 _MINUTE = dt.timedelta(minutes=1)
@@ -194,8 +195,10 @@ def test_free_time_keeps_the_invariants(scenario: ReplanScenario, data: st.DataO
     for earlier, later in pairwise(new):
         assert earlier.interval.end <= later.interval.start
 
-    # Each placed task waits for its prerequisite; a simulation is one whole block, on a
-    # study day without another simulation.
+    # Each placed task waits for its prerequisite, and its wait in calendar days after
+    # the prerequisite's last day, fixed or new (N1); a done prerequisite holds it back
+    # only by its gap, from its fixed blocks. A simulation is one whole block, on a study
+    # day without another simulation.
     final = [
         *((b.task_id, b.interval) for b in others),
         *((b.task_id, b.interval) for b in result.blocks),
@@ -205,16 +208,26 @@ def test_free_time_keeps_the_invariants(scenario: ReplanScenario, data: st.DataO
         own_new = [b for b in new if b.task_id == task_id]
         assert own_new
         first = own_new[0].interval
+        first_day = study_date(profile, first.start)
         prerequisite = None if task.depends_on is None else tasks_by_id.get(task.depends_on)
         if prerequisite is not None and prerequisite.status is TaskStatus.TODO:
             pair = TaskKind.SIMULATION in (task.kind, prerequisite.kind)
+            wait = wait_days(task, prerequisite)
             for other_id, interval in final:
                 if other_id == prerequisite.id:
                     assert interval.end <= first.start
                     if pair:
-                        assert study_date(profile, interval.start) < study_date(
-                            profile, first.start
-                        )
+                        assert study_date(profile, interval.start) < first_day
+                    apart = (first_day - study_date(profile, interval.start)).days
+                    assert apart >= wait, f"{task_id} is {apart} days after its prerequisite"
+        if prerequisite is not None and prerequisite.status is TaskStatus.DONE and task.gap_days:
+            for stored in existing:
+                if (
+                    stored.task_id == prerequisite.id
+                    and block_role(stored, start) is BlockRole.FIXED
+                ):
+                    apart = (first_day - study_date(profile, stored.interval.start)).days
+                    assert apart >= task.gap_days, f"{task_id} is {apart} days after its done one"
         if task.kind is TaskKind.SIMULATION:
             assert len(own_new) == 1 and own_new[0].pinned
             day = study_date(profile, first.start)
