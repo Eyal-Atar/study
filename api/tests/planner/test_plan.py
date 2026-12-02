@@ -346,6 +346,21 @@ def test_duplicate_block_ids_are_rejected() -> None:
         plan(make_profile(), [exam], [a], blocks, NOW)
 
 
+@pytest.mark.parametrize("call", [plan, replan])
+def test_input_that_is_invalid_two_ways_reports_the_blocks_first(call: Any) -> None:
+    """Duplicate block ids and a naive now: the error is about the blocks, as the order
+    of the checks has always been (the calendar is built after them)."""
+    exam = make_exam(nov(5))
+    a = make_task(exam, 120)
+    block_id = uuid4()
+    blocks = [
+        make_block(a, Z(2026, 11, 1, 7), Z(2026, 11, 1, 8), id=block_id),
+        make_block(a, Z(2026, 11, 1, 9), Z(2026, 11, 1, 10), id=block_id),
+    ]
+    with pytest.raises(PlannerInputError, match="duplicate block id"):
+        call(make_profile(), [exam], [a], blocks, datetime(2026, 11, 1, 6))
+
+
 def test_an_over_budget_simulation_suggests_its_minutes() -> None:
     exam = make_exam(nov(5))
     simulation = make_task(exam, 300, TaskKind.SIMULATION)
@@ -743,6 +758,159 @@ def test_the_guard_runs_only_when_a_settled_plan_reports_core_work(
 
 
 # S47 Task 19: before the guard takes the plain plan, the rounds yield (K14(a)).
+
+
+def test_a_round_that_removes_a_block_leaves_no_task_unaccounted() -> None:
+    """_settle keeps its result when a round removes a block (it should not happen). What
+    that round placed is then not in the blocks, so it is in the report: no task of the
+    round goes missing."""
+    from app.domain.planner import PlanResult, Unscheduled
+
+    placed, reported = uuid4(), uuid4()
+
+    def empty(**fields: Any) -> PlanResult:
+        return PlanResult(
+            **{"blocks": (), "removed": (), "unscheduled": (), "warnings": (), "shortfalls": ()}
+            | fields
+        )
+
+    def again(board: Any) -> PlanResult:
+        return empty(
+            blocks=(PlannedBlock(task_id=placed, interval=span(7, 8), part_index=1, part_count=1),),
+            removed=(uuid4(),),
+            unscheduled=(
+                Unscheduled(task_id=reported, minutes=30, reason=UnscheduledReason.NOT_ENOUGH_TIME),
+            ),
+        )
+
+    settled = PLAN_MODULE._settle([], empty(), again, offer=True)
+    assert settled.blocks == ()
+    assert {item.task_id: item.minutes for item in settled.unscheduled} == {
+        placed: 60,
+        reported: 30,
+    }
+
+
+def test_settled_with_the_yield_covers_every_task_and_keeps_the_learn_after_its_recall() -> None:
+    """_settled with spread and rounds_yield on a board where a learn waits for a recall:
+    that recall is not round work, so it goes with the list, before the learn; the free
+    recall and the final review are round work, offered in stage 1b. Every todo task is
+    placed or reported."""
+    from app.domain.planner.dependencies import optional_layer
+
+    exam = make_exam(nov(5))
+    recall = make_task(exam, 30, TaskKind.RECALL)
+    learn = make_task(exam, 60, depends_on=recall.id)
+    free = make_task(exam, 30, TaskKind.RECALL)
+    final = make_task(exam, 30, TaskKind.FINAL_REVIEW)
+    tasks = [recall, learn, free, final]
+    result, _, _ = PLAN_MODULE._settled(
+        make_profile(),
+        [exam],
+        tasks,
+        [],
+        NOW,
+        True,
+        True,
+        optional_layer(tasks),
+        spread=True,
+        rounds_yield=True,
+    )
+    placed = {block.task_id for block in result.blocks}
+    reported = {item.task_id for item in result.unscheduled}
+    assert {task.id for task in tasks} <= placed | reported
+    assert {recall.id, learn.id} <= placed
+    recall_end = max(b.interval.end for b in result.blocks if b.task_id == recall.id)
+    learn_start = min(b.interval.start for b in result.blocks if b.task_id == learn.id)
+    assert learn_start >= recall_end
+
+
+def test_the_release_keeps_the_why_of_each_round_through_several_rounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """_release_optional with three rounds (the plan is stubbed): a block that an earlier
+    round placed comes back on the next round's board as a block that stays, with no
+    why, and the result gives it the why it was placed with; the block of the last round
+    keeps its own."""
+    from app.domain.planner import PlanResult, Unscheduled
+
+    exam = make_exam(nov(5))
+    optional = make_task(exam, 30, optional=True)
+    core = [make_task(exam, 30) for _ in range(3)]
+    stored = make_block(optional, Z(2026, 11, 2, 7), Z(2026, 11, 2, 8))
+    whys = [BlockWhy(code=WhyCode.PHASE_LEARN), CATCH_UP, BlockWhy(code=WhyCode.PHASE_FINAL)]
+    # Core minutes in the report fall from round to round: 90, 60, 30, 0.
+    calls: list[int] = []
+
+    def fake_plan(
+        profile: Profile, exams: Any, tasks: Any, board: Any, now: Any, **_: Any
+    ) -> tuple[PlanResult, Any]:
+        round_ = len(calls)
+        calls.append(round_)
+        kept = tuple(
+            PlannedBlock(
+                task_id=block.task_id,
+                interval=block.interval,
+                part_index=1,
+                part_count=1,
+                block_id=block.id,
+            )
+            for block in board
+        )
+        new = PlannedBlock(
+            task_id=core[round_].id,
+            interval=span(9 + round_, 10 + round_),
+            part_index=1,
+            part_count=1,
+            why=whys[round_],
+        )
+        report = tuple(
+            Unscheduled(task_id=task.id, minutes=30, reason=UnscheduledReason.NOT_ENOUGH_TIME)
+            for task in core[round_ + 1 :]
+        )
+        result = PlanResult(
+            blocks=(*kept, new),
+            removed=(),
+            unscheduled=report,
+            warnings=(),
+            shortfalls=(),
+        )
+        return result, lambda: ()
+
+    monkeypatch.setattr(PLAN_MODULE, "_plan", fake_plan)
+    first = PlanResult(
+        blocks=(
+            PlannedBlock(
+                task_id=optional.id,
+                interval=stored.interval,
+                part_index=1,
+                part_count=1,
+                block_id=stored.id,
+            ),
+        ),
+        removed=(),
+        unscheduled=tuple(
+            Unscheduled(task_id=task.id, minutes=30, reason=UnscheduledReason.NOT_ENOUGH_TIME)
+            for task in core
+        ),
+        warnings=(),
+        shortfalls=(),
+    )
+    chosen, _ = PLAN_MODULE._release_optional(
+        make_profile(),
+        [exam],
+        [optional, *core],
+        [stored],
+        NOW,
+        (first, lambda: ()),
+        frozenset({optional.id}),
+        PLAN_MODULE.StudyCalendar(make_profile(), [exam], NOW),
+    )
+    assert len(calls) == 3
+    assert [(block.task_id, block.why, block.block_id) for block in chosen.blocks] == [
+        (optional.id, None, stored.id),
+        *((task.id, why, None) for task, why in zip(core, whys, strict=True)),
+    ]
 
 
 def rounds_yield_board() -> tuple[Profile, list[Exam], list[Task], datetime]:

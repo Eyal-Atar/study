@@ -770,10 +770,10 @@ def test_the_rounds_yield_leaves_a_spread_plan_as_it_was(scenario: ReplanScenari
 
 
 def _optional_simulation_before_final_review() -> ReplanScenario:
-    """S47 Task 8 closing (Hypothesis, seed 401, shrunk; defect (c)): one exam on 2.11,
-    one evening window, a budget of 210. plan() puts the optional simulation T4 (30) on
-    31.10 in its optional stage while the core final review T6 (30) is reported; a
-    replan right after it releases T4 and places T6 there, so the board moves."""
+    """Defect (c) (Hypothesis, shrunk): one exam on 2.11,
+    one evening window, a budget of 210. plan() puts the optional simulation T14 (30) on
+    31.10 in its optional stage while the core final review T16 (30) is reported; a
+    replan right after it releases T14 and places T16 there, so the board moves."""
     exam = Exam(id=_id(1), exam_date=dt.date(2026, 11, 2), difficulty=1)
 
     def task(number: int, kind: TaskKind, minutes: int, *, optional: bool = False) -> Task:

@@ -108,6 +108,9 @@ def plan(
     _spread=False plans without spread (for tests and measures).
     The shortfalls are worked out once, from the settled report.
     """
+    # The blocks are checked before the calendar is built, so that input that is invalid
+    # in two ways reports the blocks first.
+    check_blocks(existing_blocks)
     result, shortfalls = _plan(
         profile,
         exams,
@@ -331,8 +334,9 @@ def _settled(
     stay in every round, since a later round keeps every valid block.
 
     With rounds_yield (fix round 1 of S47 Task 19), stage 1 is two: 1a assigns and
-    settles without the round work (`_has_round_work`), so the list settles exactly as
-    the list alone does (its whole tasks go in parts into the leftovers); 1b offers the
+    settles without the round work (`_has_round_work`), so the list settles as the
+    list alone does when every final review is round work (its whole tasks go in parts
+    into the leftovers); 1b offers the
     round work around everything placed, and again until no block goes in. Otherwise
     the round work placed in the first round would take the leftovers the list claims
     only when it settles.
@@ -396,10 +400,11 @@ def _settle(
 
     A round that adds no block ends it, and its report replaces the result's: that is
     the report a replan of the result would give. A round that removes a block ends it
-    too, and the result stays as it is (it should not happen: every block the planner
-    places is valid). Otherwise the result takes the round's blocks and report: the ids
-    derived for the board's new blocks go back to None (their why stays), and removed
-    and warnings stay those of the first round.
+    too, and the result keeps its blocks (it should not happen: every block the planner
+    places is valid); what the round reported or placed is added to the report, so the
+    work of that round does not vanish from it. Otherwise the result takes the round's
+    blocks and report: the ids derived for the board's new blocks go back to None (their
+    why stays), and removed and warnings stay those of the first round.
 
     It ends: a round that goes on keeps every block before it and places at least one
     more task, whole (a task is placed whole or reported, never in part), so that task
@@ -411,7 +416,7 @@ def _settle(
         board = _board_with(existing_blocks, result)
         round_ = again(board)
         if round_.removed:
-            return result
+            return replace(result, unscheduled=_with_dropped(result, round_))
         if all(block.block_id is not None for block in round_.blocks):
             return replace(result, unscheduled=round_.unscheduled)
         whys = _new_whys(result)
@@ -426,6 +431,24 @@ def _settle(
             unscheduled=round_.unscheduled,
         )
     return result
+
+
+def _with_dropped(result: PlanResult, round_: PlanResult) -> tuple[Unscheduled, ...]:
+    """The report of the result when a round that removed a block is not taken: what the
+    round reports, and what it placed, are reported too (a task of the round that the
+    result neither places nor reports would be lost)."""
+    reported = {item.task_id for item in result.unscheduled}
+    extra = [item for item in round_.unscheduled if item.task_id not in reported]
+    reported.update(item.task_id for item in extra)
+    dropped: dict[UUID, int] = defaultdict(int)
+    for block in round_.blocks:
+        if block.block_id is None and block.task_id not in reported:
+            dropped[block.task_id] += block.interval.minutes
+    extra.extend(
+        Unscheduled(task_id=task_id, minutes=minutes, reason=UnscheduledReason.NOT_ENOUGH_TIME)
+        for task_id, minutes in dropped.items()
+    )
+    return (*result.unscheduled, *extra)
 
 
 def _reported(
@@ -480,6 +503,7 @@ def replan(
     one a replan of the result makes again; the fresh plan does not depend on the
     candidate blocks, so it is the same in that replan too.
     """
+    check_blocks(existing_blocks)
     layer = optional_layer(tasks)
     args = (profile, exams, tasks, existing_blocks, now)
     # One calendar for every plan of the call: they share profile, exams and now.

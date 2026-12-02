@@ -38,6 +38,7 @@ from app.domain.planner import (  # noqa: E402
     BlockStatus,
     ExistingBlock,
     FreeTimeResult,
+    PlannedBlock,
     PlanResult,
     free_time,
     place_task,
@@ -55,6 +56,12 @@ STUDENT_BEHAVIORS = ("typical", "struggling")
 FIELDS = ("blocks", "removed", "unscheduled", "shortfalls", "fallback")
 
 
+def _why_key(block: PlannedBlock) -> tuple[Any, ...] | None:
+    if block.why is None:
+        return None
+    return (str(block.why.code), block.why.round, block.why.days, block.why.layer)
+
+
 def result_key(result: PlanResult) -> tuple[Any, ...]:
     """The whole result, in its order: ids as text, the why as a tuple."""
     return (
@@ -67,9 +74,7 @@ def result_key(result: PlanResult) -> tuple[Any, ...]:
                 block.part_count,
                 None if block.block_id is None else str(block.block_id),
                 block.pinned,
-                None
-                if block.why is None
-                else (str(block.why.code), block.why.round, block.why.days, block.why.layer),
+                _why_key(block),
             )
             for block in result.blocks
         ),
@@ -99,11 +104,13 @@ def _free_key(result: FreeTimeResult) -> tuple[Any, ...]:
                 block.part_count,
                 None if block.block_id is None else str(block.block_id),
                 block.pinned,
+                _why_key(block),
             )
             for block in result.blocks
         ),
         tuple(str(block_id) for block_id in result.removed),
         tuple(str(task_id) for task_id in result.placed),
+        (result.session.start.isoformat(), result.session.end.isoformat()),
         None if result.failure is None else str(result.failure),
     )
 

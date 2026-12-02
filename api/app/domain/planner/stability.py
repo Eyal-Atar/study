@@ -187,7 +187,9 @@ def _valid_in_time(
     # The latest end of the kept candidates. They come in start order, so each one kept
     # starts at or before this candidate, and it overlaps one of them exactly when it
     # starts before one ends: before the latest end (S47 Task 20: the same test as
-    # overlapping any kept block, without the scan).
+    # overlapping any kept block, without the scan). That also needs every interval to be
+    # longer than zero, which Interval guarantees: a kept block that ends where it starts
+    # would not count as overlapping anything.
     kept_end: dt.datetime | None = None
     for block in candidates:
         task = tasks_by_id[block.task_id]

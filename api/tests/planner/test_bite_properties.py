@@ -53,11 +53,11 @@ from app.domain.planner import (
     study_date,
     study_days,
 )
+from app.domain.planner.dependencies import optional_layer
 from app.domain.planner.plan import _held
 from app.domain.planner.split import bite_for
 from tests.planner.factories import NOW, make_profile
 from tests.planner.strategies import PROPERTY_SETTINGS, ReplanScenario, replan_scenarios
-from tests.planner.test_properties import _core_tasks
 from tests.planner.test_replan_properties import (
     _apart,
     _applied,
@@ -179,7 +179,7 @@ def _last_day_of(scenario: ReplanScenario, result: PlanResult) -> LastDay:
 
 
 def _settled_last_day_of(scenario: ReplanScenario, result: PlanResult) -> LastDay:
-    """_last_day_of for a settled plan (S47 Task 8). A plan places some tasks in later
+    """_last_day_of for a settled plan. A plan places some tasks in later
     rounds, around the blocks of the rounds before, as a replan of the result would: a
     split task's day may also be its last usable day, or the task one that its bites
     cannot hold, around the blocks that stay and the result's new blocks of every
@@ -229,7 +229,7 @@ def _stuck(
     rather than lose them (plan._assign), so their days are not held to it. As plan()
     does, the optional layer is the input tasks' (an optional task that a covered core
     task waits for is core). The fill is the one plan() kept: with spread, or without
-    it when its guard took that fill (S47 Task 8: the guard is plan()'s, and the
+    it when its guard took that fill (the guard is plan()'s, and the
     result's fallback says which)."""
     start = start_minute(now)
     state = fixed_state(profile, tasks, stays, start)
@@ -245,17 +245,11 @@ def _stuck(
             simulation_days=state.simulation_days,
             after=state.after,
             held=held,
-            optional_layer=_input_layer(tasks),
+            optional_layer=optional_layer(tasks),
             spread=spread,
         )
         stuck.update(item.task_id for item in assignment.unscheduled)
     return frozenset(stuck)
-
-
-def _input_layer(tasks: Sequence[Task]) -> frozenset[UUID]:
-    """The optional layer of the input tasks: optional, and no core task waits for it."""
-    core = _core_tasks(tasks)
-    return frozenset(task.id for task in tasks if task.optional and task.id not in core)
 
 
 def _moved(scenario: ReplanScenario, result: PlanResult) -> list[tuple[UUID, Interval]]:
@@ -269,7 +263,7 @@ def _moved(scenario: ReplanScenario, result: PlanResult) -> list[tuple[UUID, Int
 
 
 def _after_release() -> ReplanScenario:
-    """S47 Task 8 review: a split task's bites after an optional block makes room. One
+    """A split task's bites after an optional block makes room. One
     window of 60 a day (06:00-07:00) and a budget of 60, study days October 25-31; each
     candidate takes a day's only room. In the stable plan the optional candidates stay,
     so October 25 is the split learn's last usable day and takes all 60 of it; the
@@ -332,7 +326,7 @@ AFTER_RELEASE = _after_release()
 
 
 def _kept_part() -> ReplanScenario:
-    """S47 Task 8 review, fix round 2 (Hypothesis, task 25afadb4): one of the split
+    """One of the split
     learn's parts that the stable plan placed stayed on the release's board, held its
     day, and when the held run left something out the rerun without held days put a
     second bite next to it, on 28.10, a day that is not its last."""
@@ -409,7 +403,7 @@ def _kept_part() -> ReplanScenario:
 
 
 def _other_new_block() -> ReplanScenario:
-    """S47 Task 8 review, fix round 2 (constructed, c1): study days 1-3.11, a budget of
+    """Study days 1-3.11, a budget of
     60. The stable plan keeps the optional candidate on 3.11, so the split learn's
     bites do not fit and it goes in without its bite (60 and 60). When the release kept
     the stable plan's new blocks, the split learn was planned again around another
@@ -456,7 +450,7 @@ KEPT_PART = _kept_part()
 OTHER_NEW_BLOCK = _other_new_block()
 
 
-# S47 Task 8, fix round 4 (fail_0): round 1's bite-less rerun of the split custom
+# Round 1's bite-less rerun of the split custom
 # pushes the simulation review out, and settling places it around round 1's blocks, on
 # its last usable day there (200 on 11.9, a bite of 60).
 RERUN_PUSHED_OUT = ReplanScenario(
@@ -598,7 +592,7 @@ RERUN_PUSHED_OUT = ReplanScenario(
     now=dt.datetime(2026, 9, 5, 14, 32, tzinfo=dt.UTC),
 )
 
-# S47 Task 8, fix round 4 (fail_1): the optional split custom is first offered after
+# The optional split custom is first offered after
 # the core work settled, around its blocks, where its bites do not fit up to its last
 # day, so it goes in without its bite (120 on 27.10).
 OPTIONAL_AFTER_CORE = ReplanScenario(
@@ -725,10 +719,10 @@ OPTIONAL_AFTER_CORE = ReplanScenario(
     now=dt.datetime(2026, 10, 24, 14, 23, tzinfo=dt.UTC),
 )
 
-# S47 Task 8, fix round 4 (fail_2): no release and no settling round; the optional
+# No release and no settling round; the optional
 # simulation is core for plan() (a covered review waits for it), so the split learn is
-# stuck with its bites and goes in whole (240 on 14.3). The test's _stuck used another
-# layer than plan() (the one of what the blocks leave).
+# stuck with its bites and goes in whole (240 on 14.3). _stuck reads the optional layer of the
+# input tasks, as plan() does.
 INPUT_LAYER = ReplanScenario(
     profile=Profile(
         timezone=ZoneInfo("Australia/Lord_Howe"),
@@ -817,7 +811,7 @@ def test_split_tasks_keep_their_bites_through_plan_and_replan(scenario: ReplanSc
     """A plan and a replan judge a split task's exceptions to the bite rule against
     the board of some round that could have placed it: the input's blocks that stay,
     or those and the result's blocks of the other tasks, which a replan of the result
-    keeps (S47 Task 8: the plan settles, so it is the fixed point of such a replan).
+    keeps (the plan settles, so it is the fixed point of such a replan).
     What this gives up: when a day is justified only around the other tasks' new
     blocks, the trade made when the plan was built (a second bite against minutes of
     another task on a later day) is not checked, only that the plan is consistent."""
@@ -859,7 +853,7 @@ def test_split_tasks_keep_their_bites_through_plan_and_replan(scenario: ReplanSc
 @example(OPTIONAL_AFTER_CORE)
 @example(INPUT_LAYER)
 def test_a_replan_with_split_and_optional_tasks_changes_nothing(scenario: ReplanScenario) -> None:
-    """N4 with split tasks and optional tasks together (S47 Task 8 review): the optional
+    """N4 with split tasks and optional tasks together: the optional
     release must check the board with the chosen plan exactly as the next replan does
     (chapter 5, section 8b), which a filter on the chosen plan's new blocks once broke.
     Measured here: plan, replan, replan;

@@ -380,7 +380,11 @@ class _Progress:
     lined: set[tuple[int, UUID]] = field(default_factory=set)
     # id of a task list of the context -> (the list, how many of its first tasks are
     # placed): placing is for good within a run, so _first_fitting starts after them
-    # (S47 Task 20). The list is kept to check that the id is still that list's.
+    # (S47 Task 20). Keyed by id() because the lists are plain sequences of the context,
+    # with no key of their own; the list is kept beside its count, and _first_fitting
+    # uses the entry only when it is that very list (`is`), so a reused id is never
+    # taken for another list. An explicit key would mean a key on every list of the
+    # context for no gain.
     skip: dict[int, tuple[Sequence[Task], int]] = field(default_factory=dict)
 
 
@@ -460,6 +464,13 @@ def assign_days(
         spread,
         rounds_yield=spread and rounds_yield,
     )
+    context = replace(
+        context,
+        missed=frozenset(missed),
+        rounds=MappingProxyType(dict(recall_rounds(tasks) if rounds is None else rounds)),
+    )
+    if busy_is_blocks and busy:
+        context = _with_days_without_busy(context, profile, exams, now, calendar)
     # A multi-day task that never finishes is placed whole or not at all. Its parts
     # took time that other tasks could have used, so the loop runs again without
     # it. Each run drops one: the unfinished task of the earliest exam, and of that
@@ -471,13 +482,6 @@ def assign_days(
     # goes before it.) The others may have failed only because of it. Every rerun
     # excludes one more task, so this ends. A simulation is never multi-day, and
     # keeps the day it was given in every run.
-    context = replace(
-        context,
-        missed=frozenset(missed),
-        rounds=MappingProxyType(dict(recall_rounds(tasks) if rounds is None else rounds)),
-    )
-    if busy_is_blocks and busy:
-        context = _with_days_without_busy(context, profile, exams, now, calendar)
     return _fill(context, profile, study, limits)
 
 
