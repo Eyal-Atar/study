@@ -164,13 +164,22 @@ class JobContext:
         return self._user_transaction()
 
     def _user_transaction(self) -> AbstractContextManager[psycopg.Connection[DictRow]]:
-        return self.user_transaction_on(self._conn)
+        return self._as_user(self._conn)
 
-    @contextmanager
     def user_transaction_on(
         self, conn: psycopg.Connection[DictRow]
-    ) -> Iterator[psycopg.Connection[DictRow]]:
-        """One transaction as the job's user, under RLS, on `conn` (from worker_connection)."""
+    ) -> AbstractContextManager[psycopg.Connection[DictRow]]:
+        """One transaction as the job's user, under RLS, on `conn` (from worker_connection).
+
+        RuntimeError on the worker's own connection inside a `keeping_alive` block: the
+        threads' owner writes go there, and must never run inside the user's transaction.
+        """
+        if conn is self._conn and self._ticker_lost is not None:
+            raise RuntimeError("user_transaction_on the worker's connection inside keeping_alive")
+        return self._as_user(conn)
+
+    @contextmanager
+    def _as_user(self, conn: psycopg.Connection[DictRow]) -> Iterator[psycopg.Connection[DictRow]]:
         user = CurrentUser(id=self.job.user_id, email=None, claims={})
         with user_transaction(conn, user):
             yield conn
@@ -235,6 +244,10 @@ class JobContext:
         block is a no-op that only reports a lost claim; blocks do not nest). On exit the thread
         is stopped and joined. An exception from the block
         propagates unchanged; otherwise, if a beat found the claim lost, exit raises JobLost.
+
+        Never call progress or record_usage from inside an open transaction on a thread's
+        connection that holds a row lock an owner write may need: that deadlock runs through
+        the Python lock and the database, so Postgres cannot detect it.
         """
         return self._keeping_alive(interval)
 
@@ -242,7 +255,8 @@ class JobContext:
     def _keeping_alive(self, interval: float) -> Iterator[None]:
         if self._ticker_lost is not None:
             raise RuntimeError("keeping_alive blocks do not nest")
-        self._require_idle("keeping_alive")
+        with self._owner_lock:
+            self._require_idle("keeping_alive")
         stop = threading.Event()
         lost = threading.Event()
 

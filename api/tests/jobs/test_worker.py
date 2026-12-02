@@ -1289,3 +1289,30 @@ def test_keepalive_inside_block_raises_job_lost_in_every_thread(
     assert all(isinstance(exc, JobLost) for exc in raised)
     assert read_job(job_id).stage == "reclaimed"
     assert _keepalive_threads() == []
+
+
+def test_user_transaction_on_the_main_connection_is_refused_inside_keeping_alive(
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+) -> None:
+    job_id = make_job(make_user())
+    states: list[TransactionStatus] = []
+
+    def handler(ctx: JobContext) -> None:
+        with ctx.keeping_alive(interval=TICK):
+            with pytest.raises(RuntimeError, match="keeping_alive"):
+                with ctx.user_transaction_on(ctx._conn):
+                    pass
+            states.append(ctx._conn.info.transaction_status)
+            # A thread's own connection is still fine inside the block.
+            with ctx.worker_connection() as conn, ctx.user_transaction_on(conn) as c:
+                c.execute("SELECT 1")
+        # Outside the block the main connection is allowed again.
+        with ctx.user_transaction_on(ctx._conn) as c:
+            c.execute("SELECT 1")
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert read_job(job_id).status == "done", read_job(job_id).error
+    assert states == [TransactionStatus.IDLE]
