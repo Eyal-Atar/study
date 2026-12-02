@@ -311,14 +311,14 @@
 
 **מודל: `sonnet`**: ‏thread עם `stop` כמו ה-ticker הקיים, ובדיקות עם שעון מוזרק.
 
-**קבצים:** `api/app/jobs/ops.py` (חדש), ‏`api/app/jobs/worker.py` (חותמת זמן של הסבב האחרון), ‏`api/app/jobs/__main__.py`, ‏`api/app/config.py`, ‏`api/.env.example`, בדיקות: ‏`api/tests/jobs/test_ops.py` (חדש).
+**קבצים:** `api/app/jobs/ops.py` (חדש), ‏`api/app/jobs/worker.py` (חותמת `last_progress_at`), ‏`api/app/jobs/__main__.py`, ‏`api/app/config.py`, ‏`api/.env.example`, בדיקות: ‏`api/tests/jobs/test_ops.py` (חדש).
 
 **הגדרות:** ‏`worker_heartbeat_url: SecretStr | None = None` (ה-URL הוא בעצם סוד: מי שמחזיק אותו יכול להעמיד פנים שה-worker חי), ‏`worker_heartbeat_seconds: float = Field(default=60, gt=0)`.
 
 **בדיקות קודם:**
-1. `Worker.last_loop_at` מתעדכן בכל סבב של `run_forever`, גם כשאין עבודה.
+1. `Worker.last_progress_at` מתעדכן בתחילת כל סבב של `run_forever` (גם כשאין עבודה) ובכל keepalive מוצלח של עבודה ארוכה (חידוש ה-lock), כך ש-PDF שנקרא או ניתוח שרץ זמן רב לא נחשב תקוע.
 2. `OpsLoop.tick(now)` שולח GET ל-URL רק כש:
-   (א) `now - worker.last_loop_at <= 300` שניות, וגם
+   (א) `now - worker.last_progress_at <= 300` שניות, וגם
    (ב) ה-thread של התזכורות חי כשה-Push מוגדר (`ticker_thread.is_alive()`).
    אחרת לא שולח, ורושם WARNING ‏`heartbeat skipped: worker loop stale` או `heartbeat skipped: reminders thread is not running`.
 3. כשל ברשת או סטטוס ≠ 2xx → ‏WARNING ‏`heartbeat failed: <ExceptionName or status>`, **בלי** ה-URL. הלולאה ממשיכה.

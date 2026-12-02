@@ -6,6 +6,7 @@
 
 - מסמך התכנון: `docs/spec/2026-10-19-studyflow-v2-design.md`
 - עיצוב: `docs/design/design-language.md`, הקול: `docs/design/archi-voice.md`, ההדמיה המחייבת: `docs/design/prototype/all-screens.html`, רשימת הבדיקה ל-VoiceOver: `docs/design/voiceover-checklist.md`
+- ייצור: `docs/ops/production.md`
 - תוכניות של scopes פעילים: `docs/plans/` (גם כש-skill מציע נתיב אחר). scope שהושלם: התוכנית שלו עוברת ל-`docs/archive/plans/`.
 - `docs/archive/`: היסטוריה. לא קוראים משם אלא אם התבקש.
 - מפת הדרכים והסטטוסים: [artifact](https://claude.ai/code/artifact/29a3c52e-d399-425e-90b6-7c05e9146bfa). הלשונית "מצב עכשיו" קצרה, ורק בה מעדכנים סטטוס.
