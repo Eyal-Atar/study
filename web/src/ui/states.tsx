@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { en } from '../i18n/en'
 import { useOnline } from '../offline/online'
 import { Button } from './Button'
+import { ROW } from './List'
 import { cx, ICON_STROKE } from './styles'
 
 // The three states every screen has besides its content: loading, empty and failed.
@@ -78,7 +79,7 @@ export function LoadingState({ shape = 'list', rows = 3, label = en.common.loadi
 // The same row as a ListRow: 52px, a line between rows.
 function SkeletonRow() {
   return (
-    <div data-skeleton-row="" className="flex min-h-13 items-center gap-3 py-[11px] border-t border-line first:border-t-0">
+    <div data-skeleton-row="" className={ROW}>
       <Skeleton className="h-4 w-10 shrink-0" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <Skeleton className="h-4 w-1/2" />

@@ -215,6 +215,11 @@ export const SCENES: readonly Scene[] = [
   scene('exam-waiting-retake', '/exams/:examId', 'data', 'onboarded', 'An exam waiting for its retake (Moed B).', { path: '/exams/e3', data: ['closure'] }),
   scene('exam-retake-active', '/exams/:examId', 'data', 'onboarded', 'An exam in its retake, active again.', { path: '/exams/e5', data: ['closure'] }),
   scene('exam-done', '/exams/:examId', 'data', 'onboarded', 'A closed exam in the archive.', { path: '/exams/e6', data: ['closure'] }),
+  scene('exam-analysis-preview', '/exams/:examId', 'data', 'onboarded', 'One exam with a reanalysis draft waiting and its preview open: what it replaces, keeps and adds, in flat rows.', {
+    path: '/exams/e4',
+    data: ['analysis-draft'],
+    act: 'openAnalysisPreview',
+  }),
   scene('exam-loading', '/exams/:examId', 'loading', 'onboarded', 'One exam while it loads.', { path: '/exams/e4', full: false }),
   scene('exam-error', '/exams/:examId', 'error', 'onboarded', 'One exam when it could not load.', { path: '/exams/e4', full: false }),
   scene('exam-missing', '/exams/:examId', 'data', 'onboarded', 'An address of an exam that does not exist.', {
@@ -225,6 +230,10 @@ export const SCENES: readonly Scene[] = [
 
   // ---- Progress ----
   scene('progress-data', '/progress', 'data', 'onboarded', 'The progress board of a student on level 2 with some badges.', { storage: CELEBRATED }),
+  scene('progress-archive', '/progress', 'data', 'onboarded', 'The progress board with closed exams: the archive card of flat rows, a retake button on the first sitting.', {
+    storage: CELEBRATED,
+    data: ['closure'],
+  }),
   scene('progress-empty', '/progress', 'empty', 'onboarded', 'The progress board of a student who has not studied yet.', { storage: CELEBRATED }),
   scene('progress-badges-open', '/progress', 'data', 'onboarded', 'The progress board with "See all badges" opened: every badge by group.', { storage: CELEBRATED, act: 'openBadges' }),
   scene('progress-reduced-motion', '/progress', 'data', 'onboarded', 'The progress board with reduced motion: the end state at once.', { storage: CELEBRATED, reduced: true, viewports: ['phone'] }),

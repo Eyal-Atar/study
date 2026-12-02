@@ -34,14 +34,14 @@ export function ArchiveList({ archive, timeZone }: { archive: ArchivedExam[]; ti
       <SectionHeading id={titleId} level={2}>
         {t.title}
       </SectionHeading>
-      <Card>
+      <Card padding="list">
         <List aria-label={t.title}>
           {archive.map((exam) => (
             <ListRow
               key={exam.exam_id}
               to={`/exams/${exam.exam_id}`}
               leading={<ExamInitial name={exam.name} colorIndex={exam.color_index} />}
-              title={<UserText>{exam.name}</UserText>}
+              title={<UserText truncate>{exam.name}</UserText>}
               subtitle={
                 <span className="flex flex-col tabular-nums">
                   <span>{closedLine(exam, timeZone)}</span>

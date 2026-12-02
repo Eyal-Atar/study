@@ -204,4 +204,27 @@ export function examsRoutes(ctx: ShotContext): void {
   const empty = ctx.scene.state === 'empty' && ctx.scene.route === '/exams'
   const world = baseWorld(ctx.has('archive-only'))
   registerWorld(ctx, empty ? { ...world, exams: [], blocks: [] } : world)
+  // `analysis-draft`: the exam e4 has a reanalysis draft waiting, and its preview shows what it would replace and add (S62).
+  if (ctx.has('analysis-draft')) {
+    const e4 = world.topics['e4']
+    if (e4 !== undefined) ctx.fake.on({ method: 'GET', path: /^\/exams\/e4\/topics$/ }, { ...e4, draft_analysis_id: 'a-draft' })
+    ctx.fake.on('POST /analyses/a-draft/apply', {
+      basis: 'basis-1',
+      version_id: null,
+      replaced: [
+        { id: 't1', title: 'Read chapter 3 again' },
+        { id: 't2', title: 'Practice sheet 2' },
+      ],
+      kept: 4,
+      added: [
+        { task_id: 'n1', title: 'Work through the proofs of chapter 3', kind: 'learn', minutes: 60, reason: null },
+        { task_id: 'n2', title: 'Timed practice on past-exam questions', kind: 'practice', minutes: 45, reason: null },
+        { task_id: 'n3', title: 'Review the mistakes of the practice exam', kind: 'review', minutes: 30, reason: null },
+      ],
+      added_blocks: [],
+      removed_blocks: [],
+      unscheduled: [],
+      shortfalls: [],
+    })
+  }
 }

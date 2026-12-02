@@ -383,13 +383,22 @@ describe('the progress board', () => {
       expect(within(list).getByText('Closed on 13 November 2026')).toBeInTheDocument()
     })
 
+    it('the card holds only rows, so it pads like the list card, and the name is cut at its end', async () => {
+      setup(makeProgress({ archive: [archived()] }))
+      const list = await screen.findByRole('list', { name: closed.title })
+      const listCard = list.closest('.rounded-card')
+      expect(listCard).toHaveClass('px-card', 'py-1')
+      expect(listCard).not.toHaveClass('p-card')
+      expect(within(list).getByText('הסתברות')).toHaveClass('user-text-truncate')
+    })
+
     it('a name that ends in a number is the student’s text, isolated with its own direction', async () => {
       setup(makeProgress({ archive: [archived({ name: 'חדו״א 1' })] }))
       const list = await screen.findByRole('list', { name: closed.title })
       const link = within(list).getByRole('link', { name: 'חדו״א 1' })
       const name = within(link).getByText('חדו״א 1')
-      // The same element as the exams list (UserText): <bdi dir="auto">, so the digit stays at the end.
-      expect(name.tagName).toBe('BDI')
+      // The same element as the exams list (UserText truncate): a block with dir="auto", so the digit stays at the end.
+      expect(name.tagName).toBe('SPAN')
       expect(name).toHaveAttribute('dir', 'auto')
       expect(name).toHaveAttribute('data-user-text')
     })

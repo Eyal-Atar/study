@@ -52,10 +52,10 @@ const STRETCHED = 'outline-none after:absolute after:inset-0 after:rounded-[12px
 // The .r of the prototype inside its .rows: a flat row on the surface it stands on, 52px at least,
 // with a hairline between one row and the next (none above the first). The tile (.task) is the
 // side bar's alone (calendar/TodayTasks.tsx).
-// ROW_FLAT is the padding and the line alone, for a row that lays out its own lines (a file on the
-// exam screen, S58).
+// ROW is the whole row's classes (SkeletonRow uses it, so the skeleton cannot drift). ROW_FLAT is the
+// padding and the line alone, for a row that lays out its own lines (a file on the exam screen, S58).
 export const ROW_FLAT = 'py-[11px] border-t border-line first:border-t-0'
-const ROW = cx('flex min-h-13 items-center gap-3', ROW_FLAT)
+export const ROW = `flex min-h-13 items-center gap-3 ${ROW_FLAT}`
 
 // A row of at least 52px. With `to` (a link) or `onPress` (a button), the title is that link or
 // button, stretched over the whole row, so the row has one control with a short name instead of

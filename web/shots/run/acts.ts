@@ -110,6 +110,12 @@ export const ACTS: Record<string, Act> = {
     })
     await sleep(400)
   },
+  // S62: the exam screen with a reanalysis draft waiting: "Show the change" opens the preview dialog (AnalysisPreview).
+  openAnalysisPreview: async (page) => {
+    await clickText(page, 'main button', 'Show the change')
+    await page.waitForSelector('[role=dialog]', { timeout: 5000 })
+    await sleep(600)
+  },
   // S62: the "Hours a day" preference row opened, so the Stepper is shot inside the settings card.
   openHours: async (page) => {
     await clickText(page, 'main h3 button', 'Hours a day')

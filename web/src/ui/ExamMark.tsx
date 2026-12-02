@@ -9,7 +9,7 @@ import { cx } from './styles'
 export interface ExamInitialProps {
   name: string
   colorIndex: number | null | undefined
-  // md: 42px, the tile of the exams list. lg: 44px, beside the title of the exam screen.
+  // md: 42px, the row of the exams list. lg: 44px, beside the title of the exam screen.
   size?: 'md' | 'lg'
 }
 
