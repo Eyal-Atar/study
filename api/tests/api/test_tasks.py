@@ -411,3 +411,26 @@ def test_patch_to_a_planner_only_kind_is_422(
     task = insert_task(db, user.id, exam)
     response = api.patch(f"/tasks/{task}", json={"kind": kind}, headers=user.headers)
     assert response.status_code == 422, response.text
+
+
+def test_tasks_carry_optional_gap_days_and_source(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    created = _post(api, user, exam).json()["task"]
+    assert (created["optional"], created["gap_days"], created["source"]) == (False, 0, "user")
+    db.execute("UPDATE app.tasks SET optional = true, gap_days = 5 WHERE id = %s", (created["id"],))
+    [listed] = _tasks(api, user, exam)
+    assert (listed["optional"], listed["gap_days"], listed["source"]) == (True, 5, "user")
+    patched = _patch(api, user, created["id"], title="renamed")
+    assert (patched["task"]["optional"], patched["task"]["gap_days"]) == (True, 5)
+
+
+@pytest.mark.parametrize("fields", [{"optional": True}, {"gap_days": 3}])
+def test_patch_and_create_do_not_accept_optional_or_gap_days(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, fields: dict[str, Any]
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    task = insert_task(db, user.id, exam)
+    assert api.patch(f"/tasks/{task}", json=fields, headers=user.headers).status_code == 422
+    assert _post(api, user, exam, **fields).status_code == 422

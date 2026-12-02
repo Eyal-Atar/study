@@ -37,6 +37,9 @@ class TaskOut(BaseModel):
     position: int | None
     # The bite of a task the user split (S44): the planner gives it one part this long a day.
     bite_minutes: int | None
+    # Set by the planner for its recall rounds (source 'plan'); a user task has the defaults.
+    optional: bool
+    gap_days: int
 
 
 class TaskListItem(TaskOut):

@@ -736,3 +736,18 @@ def test_undo_of_a_deleted_exam_keeps_its_colour_even_if_a_new_exam_took_it(
     colours = {e["id"]: e["color_index"] for e in api.get("/exams", headers=user.headers).json()}
     assert colours[str(exam)] == 0
     assert colours[created.json()["exam"]["id"]] == 0
+
+
+def test_undo_restores_a_block_without_its_why(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    # The snapshot keeps no why: a block brought back by undo has none (documented, finding 6).
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    task = insert_task(db, user.id, exam)
+    start = Z(2026, 11, 16, 8, 0)
+    snapshot = {"v": 1, "blocks": [_snapshot_block(task, start, Z(2026, 11, 16, 9, 0))]}
+    version = _version(db, user, "replan", snapshot)
+    response = _undo(api, user, version)
+    assert response.status_code == 200, response.text
+    assert scalar(db, "SELECT count(*) FROM app.blocks WHERE task_id = %s", task) == 1
+    assert scalar(db, "SELECT why FROM app.blocks WHERE task_id = %s", task) is None

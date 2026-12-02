@@ -39,8 +39,8 @@ _QUERY_MARGIN: Final = dt.timedelta(days=2)
 _BLOCK_QUERY: Final = (
     "SELECT "
     + ", ".join(f"b.{column.strip()}" for column in BLOCK_COLUMNS.split(","))
-    + ", t.exam_id, t.title AS task_title, t.kind AS task_kind, e.name AS exam_name, "
-    "e.color_index AS exam_color_index "
+    + ", t.exam_id, t.title AS task_title, t.kind AS task_kind, "
+    "t.optional AS task_optional, e.name AS exam_name, e.color_index AS exam_color_index "
     "FROM app.blocks b "
     "JOIN app.tasks t ON t.id = b.task_id AND t.user_id = b.user_id "
     "JOIN app.exams e ON e.id = t.exam_id AND e.user_id = t.user_id "
@@ -65,6 +65,8 @@ class BlockView:
     pinned: bool
     status: BlockStatus
     state: str
+    why: dict[str, Any] | None = None
+    task_optional: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,8 @@ class PlanView:
     unplaced: tuple[UnplacedTask, ...]
     undo: VersionRow | None
     busy: tuple[BusyView, ...] = ()
+    # Optional (extra) todo tasks with no live block: left out of `unplaced`, counted here.
+    unplaced_optional: int = 0
 
 
 @dataclass(frozen=True)
@@ -147,6 +151,8 @@ def _view(row: Mapping[str, Any], profile: Profile, now: dt.datetime) -> BlockVi
         pinned=block.pinned,
         status=block.status,
         state=block_state(block, now),
+        why=block.why,
+        task_optional=row["task_optional"],
     )
 
 
@@ -260,8 +266,9 @@ def _invalid_range(field: str, kind: str) -> ApiError:
     return ApiError("validation_error", extra={"errors": [{"loc": ["query", field], "type": kind}]})
 
 
-def _unplaced(conn: Conn, user_id: UUID, now: dt.datetime) -> tuple[UnplacedTask, ...]:
-    """Todo tasks whose live blocks (done, or planned and not over) do not cover them."""
+def _unplaced(conn: Conn, user_id: UUID, now: dt.datetime) -> tuple[tuple[UnplacedTask, ...], int]:
+    """Core todo tasks whose live blocks (done, or planned and not over) do not cover them,
+    and the number of optional (extra) tasks in that state, which are not listed."""
     board = load_board(conn, user_id, now)
     start = start_minute(now)
     live: dict[UUID, int] = {}
@@ -276,8 +283,10 @@ def _unplaced(conn: Conn, user_id: UUID, now: dt.datetime) -> tuple[UnplacedTask
         if task.status is TaskStatus.TODO
         and not is_complete(task, live.get(task.id, 0), has_live_block=task.id in with_block)
     ]
+    optional = sum(1 for task, _ in missing if task.optional)
+    missing = [(task, left) for task, left in missing if not task.optional]
     if not missing:
-        return ()
+        return (), optional
     rows = {
         row["id"]: row
         for row in conn.execute(
@@ -287,7 +296,7 @@ def _unplaced(conn: Conn, user_id: UUID, now: dt.datetime) -> tuple[UnplacedTask
             (user_id, [task.id for task, _ in missing]),
         ).fetchall()
     }
-    return tuple(
+    listed = tuple(
         UnplacedTask(
             task_id=task.id,
             exam_id=task.exam_id,
@@ -297,6 +306,7 @@ def _unplaced(conn: Conn, user_id: UUID, now: dt.datetime) -> tuple[UnplacedTask
         )
         for task, left in missing
     )
+    return listed, optional
 
 
 def plan_view(
@@ -319,13 +329,15 @@ def plan_view(
         raise _invalid_range("to", "before_from")
     if (last - first).days + 1 > MAX_RANGE_DAYS:
         raise _invalid_range("to", "range_too_long")
+    unplaced, unplaced_optional = _unplaced(conn, user_id, now)
     return PlanView(
         from_date=first,
         to_date=last,
         blocks=_blocks_in_days(conn, user_id, profile, now, first, last),
-        unplaced=_unplaced(conn, user_id, now),
+        unplaced=unplaced,
         undo=latest_version(conn, user_id),
         busy=_busy_in_days(conn, user_id, profile, first, last),
+        unplaced_optional=unplaced_optional,
     )
 
 

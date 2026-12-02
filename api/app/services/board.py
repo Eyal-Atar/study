@@ -43,6 +43,8 @@ class BlockRow:
     pinned: bool
     status: BlockStatus
     plan_version_id: UUID | None
+    # Why the planner put the block here (blocks.why); None for a block without a reason.
+    why: dict[str, Any] | None = None
 
     @property
     def interval(self) -> Interval:
@@ -78,7 +80,7 @@ class Board:
 
 # The columns to_block_row reads, for every query that maps blocks.
 BLOCK_COLUMNS = (
-    "id, task_id, starts_at, ends_at, part_index, part_count, pinned, status, plan_version_id"
+    "id, task_id, starts_at, ends_at, part_index, part_count, pinned, status, plan_version_id, why"
 )
 
 
@@ -94,6 +96,7 @@ def to_block_row(row: Mapping[str, Any]) -> BlockRow:
         pinned=row["pinned"],
         status=BlockStatus(row["status"]),
         plan_version_id=row["plan_version_id"],
+        why=row["why"],
     )
 
 
@@ -130,9 +133,11 @@ def load_board(conn: Conn, user_id: UUID, now: dt.datetime, *, lock: bool = Fals
     # Moed B gets its own.
     task_rows = conn.execute(
         "SELECT t.id, t.exam_id, t.kind, t.estimated_minutes, t.focus, t.depends_on_task_id, "
-        "t.status, t.bite_minutes "
+        "t.status, t.bite_minutes, t.topic_id, t.gap_days, t.optional, "
+        "tp.weight AS topic_weight "
         "FROM app.tasks t "
         "JOIN app.exams e ON e.id = t.exam_id AND e.user_id = t.user_id "
+        "LEFT JOIN app.topics tp ON tp.id = t.topic_id AND tp.user_id = t.user_id "
         "WHERE t.user_id = %s AND t.deleted_at IS NULL AND t.exam_id = ANY(%s) "
         "AND t.sitting = e.sitting "
         "ORDER BY t.position NULLS LAST, t.created_at, t.id",
@@ -149,6 +154,10 @@ def load_board(conn: Conn, user_id: UUID, now: dt.datetime, *, lock: bool = Fals
             depends_on=row["depends_on_task_id"] if row["depends_on_task_id"] in task_ids else None,
             status=TaskStatus(row["status"]),
             bite_minutes=row["bite_minutes"],
+            topic_id=row["topic_id"],
+            topic_weight=row["topic_weight"],
+            gap_days=row["gap_days"],
+            optional=row["optional"],
         )
         for row in task_rows
     )
@@ -215,6 +224,11 @@ def fingerprint(board: Board) -> str:
             {
                 # Only a split task carries its bite, so the basis of other boards is as before.
                 **({} if t.bite_minutes is None else {"bite_minutes": t.bite_minutes}),
+                # Likewise the round fields: only a task that has them (topic_id is not the
+                # basis of any plan, its weight is).
+                **({} if t.gap_days == 0 else {"gap_days": t.gap_days}),
+                **({"optional": True} if t.optional else {}),
+                **({} if t.topic_weight is None else {"topic_weight": t.topic_weight}),
                 "id": str(t.id),
                 "exam_id": str(t.exam_id),
                 "kind": t.kind.value,

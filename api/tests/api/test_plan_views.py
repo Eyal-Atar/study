@@ -92,6 +92,8 @@ def test_plan_range_by_study_date(api: TestClient, user: ApiUser, db: psycopg.Co
         "pinned": False,
         "status": "planned",
         "state": "upcoming",
+        "why": None,
+        "task_optional": False,
     }
     default = api.get("/plan", headers=user.headers).json()
     assert (default["from"], default["to"]) == ("2026-11-15", "2026-11-21")
@@ -314,7 +316,7 @@ def test_plan_and_today_return_the_busy_time_of_their_days(
         },
     ]
     # The existing fields are unchanged.
-    assert set(body) == {"from", "to", "blocks", "unplaced", "undo", "busy"}
+    assert set(body) == {"from", "to", "blocks", "unplaced", "undo", "busy", "unplaced_optional"}
 
     later = api.get("/plan?from=2026-11-23&to=2026-11-23", headers=user.headers).json()
     assert [(item["id"], item["starts_at"]) for item in later["busy"]] == [
@@ -365,3 +367,50 @@ def test_blocks_and_unplaced_carry_the_colour_of_their_exam(
         by_exam = {block["exam_id"]: block["exam_color_index"] for block in body["blocks"]}
         assert by_exam == {str(first): 0, str(second): 1}
     assert [(u["task_id"], u["exam_color_index"]) for u in plan["unplaced"]] == [(str(missing), 1)]
+
+
+def test_blocks_carry_why_and_task_optional_in_plan_and_today(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-25")
+    core = insert_task(db, user.id, exam, title="core")
+    extra = insert_task(db, user.id, exam, title="extra")
+    db.execute("UPDATE app.tasks SET optional = true WHERE id = %s", (extra,))
+    why_block = insert_block(db, user.id, core, Z(2026, 11, 15, 8, 0), Z(2026, 11, 15, 9, 0))
+    optional_block = insert_block(
+        db, user.id, extra, Z(2026, 11, 15, 10, 0), Z(2026, 11, 15, 11, 0)
+    )
+    db.execute(
+        "UPDATE app.blocks SET why = %s WHERE id = %s",
+        ('{"code": "recall_round", "round": 2, "days": 5}', why_block),
+    )
+    for body in (
+        api.get("/plan?from=2026-11-15&to=2026-11-15", headers=user.headers).json(),
+        api.get("/today", headers=user.headers).json(),
+    ):
+        by_id = {block["id"]: block for block in body["blocks"]}
+        assert by_id[str(why_block)]["why"] == {
+            "code": "recall_round",
+            "round": 2,
+            "days": 5,
+            "layer": None,
+        }
+        assert by_id[str(why_block)]["task_optional"] is False
+        assert by_id[str(optional_block)]["why"] is None
+        assert by_id[str(optional_block)]["task_optional"] is True
+
+
+def test_unplaced_leaves_optional_tasks_out_and_counts_them(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-25")
+    core = insert_task(db, user.id, exam, title="core")
+    extra = insert_task(db, user.id, exam, title="extra")
+    db.execute("UPDATE app.tasks SET optional = true WHERE id = %s", (extra,))
+    body = api.get("/plan", headers=user.headers).json()
+    assert [item["task_id"] for item in body["unplaced"]] == [str(core)]
+    assert body["unplaced_optional"] == 1
+    db.execute("UPDATE app.tasks SET optional = false WHERE id = %s", (extra,))
+    body = api.get("/plan", headers=user.headers).json()
+    assert {item["task_id"] for item in body["unplaced"]} == {str(core), str(extra)}
+    assert body["unplaced_optional"] == 0

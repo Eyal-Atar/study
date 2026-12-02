@@ -236,3 +236,16 @@ def test_apply_ignores_the_tasks_of_a_deleted_exam(
     db.execute("UPDATE app.exams SET deleted_at = now() WHERE id = %s", (exam,))
     replan_apply(api, user)
     assert _onboarded_at(db, user) is None
+
+
+def test_optional_task_without_time_is_reported_apart_from_the_shortfall(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-17")
+    extra = insert_task(db, user.id, exam, minutes=600)
+    db.execute("UPDATE app.tasks SET optional = true WHERE id = %s", (extra,))
+    body = replan_preview(api, user)
+    assert [(u["task_id"], u["reason"]) for u in body["unscheduled"]] == [
+        (str(extra), "optional_no_time")
+    ]
+    assert body["shortfalls"] == []

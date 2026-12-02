@@ -254,3 +254,108 @@ def test_done_blocks_of_loaded_tasks_count_whatever_their_age(
     _block(db, user, deleted, "2026-11-12 10:00Z", "2026-11-12 11:00Z", status="done")
     board = _board(database, user)
     assert [block.id for block in board.blocks] == [old_done]
+
+
+FIXED_EXAM = UUID("00000000-0000-0000-0000-0000000000e1")
+FIXED_TASK = UUID("00000000-0000-0000-0000-0000000000a1")
+FIXED_BLOCK = UUID("00000000-0000-0000-0000-0000000000b1")
+PINNED_FINGERPRINT = "e9235eeacf380b3403366abb3e0ce1472f39b2d8ebb54275b342f27ef7ca54eb"
+
+
+def _fixed_board(db: psycopg.Connection, user: CurrentUser) -> None:
+    db.execute(
+        "INSERT INTO app.exams (id, user_id, name, exam_date) VALUES (%s, %s, 'E', '2026-12-20')",
+        (FIXED_EXAM, user.id),
+    )
+    db.execute(
+        "INSERT INTO app.tasks (id, user_id, exam_id, title, kind, estimated_minutes, source) "
+        "VALUES (%s, %s, %s, 'T', 'learn', 60, 'user')",
+        (FIXED_TASK, user.id, FIXED_EXAM),
+    )
+    db.execute(
+        "INSERT INTO app.blocks (id, user_id, task_id, starts_at, ends_at) "
+        "VALUES (%s, %s, %s, '2026-11-16 08:00Z', '2026-11-16 09:00Z')",
+        (FIXED_BLOCK, user.id, FIXED_TASK),
+    )
+
+
+def test_fingerprint_of_a_board_without_the_new_fields_is_pinned(
+    database: Database, make_user: MakeUser, db: psycopg.Connection
+) -> None:
+    user = make_user()
+    _fixed_board(db, user)
+    assert fingerprint(_board(database, user)) == PINNED_FINGERPRINT
+
+
+def _topic(db: psycopg.Connection, user: CurrentUser, exam_id: UUID, weight: int) -> UUID:
+    row = db.execute(
+        "INSERT INTO app.topics (user_id, exam_id, name, weight, position) "
+        "VALUES (%s, %s, 'Topic', %s, 1) RETURNING id",
+        (user.id, exam_id, weight),
+    ).fetchone()
+    assert row is not None
+    return UUID(str(row[0]))
+
+
+def test_load_board_maps_topic_weight_gap_days_and_optional(
+    database: Database, make_user: MakeUser, db: psycopg.Connection
+) -> None:
+    user = make_user()
+    exam = _exam(db, user, "2026-12-20")
+    topic = _topic(db, user, exam, 4)
+    rich = _task(db, user, exam, position=1)
+    bare = _task(db, user, exam, position=2)
+    orphan = _task(db, user, exam, position=3)
+    orphan_topic = _topic(db, user, exam, 2)
+    db.execute(
+        "UPDATE app.tasks SET topic_id = %s, gap_days = 2, optional = true WHERE id = %s",
+        (topic, rich),
+    )
+    db.execute("UPDATE app.tasks SET topic_id = %s WHERE id = %s", (orphan_topic, orphan))
+    db.execute("DELETE FROM app.topics WHERE id = %s", (orphan_topic,))
+    by_id = {task.id: task for task in _board(database, user).tasks}
+    assert (by_id[rich].topic_id, by_id[rich].topic_weight) == (topic, 4)
+    assert (by_id[rich].gap_days, by_id[rich].optional) == (2, True)
+    assert (by_id[bare].topic_id, by_id[bare].topic_weight) == (None, None)
+    assert (by_id[bare].gap_days, by_id[bare].optional) == (0, False)
+    assert (by_id[orphan].topic_id, by_id[orphan].topic_weight) == (None, None)
+
+
+def test_fingerprint_sees_gap_days_optional_and_topic_weight_but_not_the_topic(
+    database: Database, make_user: MakeUser, db: psycopg.Connection
+) -> None:
+    user = make_user()
+    _fixed_board(db, user)
+    base = fingerprint(_board(database, user))
+    seen = {base}
+
+    db.execute("UPDATE app.tasks SET gap_days = 3 WHERE id = %s", (FIXED_TASK,))
+    seen.add(fingerprint(_board(database, user)))
+    db.execute("UPDATE app.tasks SET gap_days = 0, optional = true WHERE id = %s", (FIXED_TASK,))
+    seen.add(fingerprint(_board(database, user)))
+    db.execute("UPDATE app.tasks SET optional = false WHERE id = %s", (FIXED_TASK,))
+    assert fingerprint(_board(database, user)) == base
+
+    first = _topic(db, user, FIXED_EXAM, 2)
+    other = _topic(db, user, FIXED_EXAM, 2)
+    heavy = _topic(db, user, FIXED_EXAM, 5)
+    db.execute("UPDATE app.tasks SET topic_id = %s WHERE id = %s", (first, FIXED_TASK))
+    weighted = fingerprint(_board(database, user))
+    seen.add(weighted)
+    db.execute("UPDATE app.tasks SET topic_id = %s WHERE id = %s", (other, FIXED_TASK))
+    assert fingerprint(_board(database, user)) == weighted
+    db.execute("UPDATE app.tasks SET topic_id = %s WHERE id = %s", (heavy, FIXED_TASK))
+    seen.add(fingerprint(_board(database, user)))
+    assert len(seen) == 5
+
+
+def test_fingerprint_ignores_the_why_of_a_block(
+    database: Database, make_user: MakeUser, db: psycopg.Connection
+) -> None:
+    user = make_user()
+    _fixed_board(db, user)
+    base = fingerprint(_board(database, user))
+    db.execute(
+        'UPDATE app.blocks SET why = \'{"code": "phase_learn"}\' WHERE id = %s', (FIXED_BLOCK,)
+    )
+    assert fingerprint(_board(database, user)) == base

@@ -10,6 +10,15 @@ from app.services.plan_writes import UndoOutcome
 from app.services.replans import ReplanOutcome
 
 
+class BlockWhyOut(BaseModel):
+    """Why the planner put a block where it is: a code and the numbers it speaks of."""
+
+    code: str
+    round: int | None = None
+    days: int | None = None
+    layer: int | None = None
+
+
 class BlockOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -28,6 +37,8 @@ class BlockOut(BaseModel):
     pinned: bool
     status: BlockStatus
     state: str
+    why: BlockWhyOut | None
+    task_optional: bool
 
 
 def _blocks(views: tuple[BlockView, ...]) -> list[BlockOut]:
@@ -77,6 +88,8 @@ class PlanResponse(BaseModel):
     undo: UndoInfo | None
     # Commitment occurrences and busy events over the waking hours of the range's days.
     busy: list[BusyOut]
+    # Optional (extra) todo tasks with no block, which `unplaced` leaves out.
+    unplaced_optional: int
 
     @classmethod
     def from_view(cls, view: PlanView) -> Self:
@@ -92,6 +105,7 @@ class PlanResponse(BaseModel):
                 version_id=version.id, reason=version.reason, created_at=version.created_at
             ),
             busy=_busy(view.busy),
+            unplaced_optional=view.unplaced_optional,
         )
 
 

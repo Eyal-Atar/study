@@ -23,6 +23,7 @@ from psycopg.types.json import Jsonb
 
 from app.domain.planner import (
     BlockStatus,
+    BlockWhy,
     Interval,
     PlannedBlock,
     PlanResult,
@@ -272,6 +273,18 @@ def delete_planned(conn: Conn, user_id: UUID, ids: Collection[UUID]) -> None:
         )
 
 
+def why_json(why: BlockWhy | None) -> Jsonb | None:
+    """A block's reason as stored in blocks.why: code, plus round, days and layer if set."""
+    if why is None:
+        return None
+    fields: dict[str, Any] = {"code": why.code.value}
+    for name in ("round", "days", "layer"):
+        value = getattr(why, name)
+        if value is not None:
+            fields[name] = value
+    return Jsonb(fields)
+
+
 def write_changes(conn: Conn, user_id: UUID, diff: Changes, version_id: UUID | None) -> None:
     """Delete, insert and renumber; written blocks get version_id (None keeps theirs)."""
     delete_planned(conn, user_id, diff.removed)
@@ -279,7 +292,8 @@ def write_changes(conn: Conn, user_id: UUID, diff: Changes, version_id: UUID | N
         if diff.added:
             cursor.executemany(
                 "INSERT INTO app.blocks (user_id, task_id, starts_at, ends_at, part_index, "
-                "part_count, pinned, plan_version_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                "part_count, pinned, plan_version_id, why) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 [
                     (
                         user_id,
@@ -290,6 +304,7 @@ def write_changes(conn: Conn, user_id: UUID, diff: Changes, version_id: UUID | N
                         block.part_count,
                         block.pinned,
                         version_id,
+                        why_json(block.why),
                     )
                     for block in diff.added
                 ],
