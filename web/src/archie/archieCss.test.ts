@@ -104,3 +104,17 @@ describe('archie.css: the gestures of S41', () => {
     expect(puff.vars['--dy']).toBe('calc(-9.00 * var(--archie-u))')
   })
 })
+
+// S29 Task 17: archie.css is imported by a component, so in the bundle it stands before index.css,
+// and the first `@layer components` it opens would put that layer under Tailwind's base. Then the
+// reset of base (margin: 0, border: 0) wins over the pieces of the motion layer, and each one sits
+// half its size down and to the right of its place (the glow of the hand ended in a straight line
+// at the edge of the sign-in art). The order is stated before the first block, as Tailwind states it.
+describe('archie.css: the order of the layers', () => {
+  it('states the order of the layers before it opens one', () => {
+    const order = css.indexOf('@layer properties, theme, base, components, utilities;')
+    const firstBlock = /@layer\s+[\w-]+\s*\{/.exec(css)?.index ?? -1
+    expect(order).toBeGreaterThanOrEqual(0)
+    expect(firstBlock).toBeGreaterThan(order)
+  })
+})

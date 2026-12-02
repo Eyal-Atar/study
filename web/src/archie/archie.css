@@ -16,6 +16,12 @@
 
    In the components layer, so a utility class (the size of an avatar, for example) wins. */
 
+/* This file is imported by a component, so in the bundle it stands before index.css. Without the
+   order stated here, the block below would be the first layer of the page and so the lowest, under
+   Tailwind's base, whose reset (margin: 0, border: 0) then won over the margins that centre each
+   piece of the motion layer and over the line of the ripple (S29). The order is Tailwind's own. */
+@layer properties, theme, base, components, utilities;
+
 @layer components {
   /* An avatar is 40px unless the place that shows it gives a size (size-16, w-12). */
   /* The avatar is a bust with no circle and no box. The square that cuts it never shows: its
