@@ -359,3 +359,23 @@ def test_fingerprint_ignores_the_why_of_a_block(
         'UPDATE app.blocks SET why = \'{"code": "phase_learn"}\' WHERE id = %s', (FIXED_BLOCK,)
     )
     assert fingerprint(_board(database, user)) == base
+
+
+def test_a_topic_of_another_user_gives_no_topic_weight(
+    database: Database, make_user: MakeUser, db: psycopg.Connection
+) -> None:
+    # The composite foreign key (topic_id, exam_id, user_id) already forbids this state, so
+    # it is built with the foreign key triggers off: the JOIN on user_id is the second guard.
+    user = make_user()
+    other = make_user()
+    exam = _exam(db, user, "2026-12-20")
+    other_exam = _exam(db, other, "2026-12-20")
+    foreign_topic = _topic(db, other, other_exam, 5)
+    task = _task(db, user, exam)
+    db.execute("SET session_replication_role = replica")
+    try:
+        db.execute("UPDATE app.tasks SET topic_id = %s WHERE id = %s", (foreign_topic, task))
+    finally:
+        db.execute("SET session_replication_role = DEFAULT")
+    (loaded,) = _board(database, user).tasks
+    assert (loaded.topic_id, loaded.topic_weight) == (foreign_topic, None)

@@ -306,6 +306,8 @@ def test_export_has_the_documented_shape(
         "position",
         "analysis_id",
         "bite_minutes",
+        "gap_days",
+        "optional",
         "split_dismissed_at",
         "deleted_at",
         "created_at",
@@ -323,6 +325,7 @@ def test_export_has_the_documented_shape(
         "part_count",
         "pinned",
         "status",
+        "why",
         "created_at",
     }
     (topic,) = body["topics"]

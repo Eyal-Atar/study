@@ -159,7 +159,9 @@ def test_write_changes_stores_why_without_none_keys_and_null_without_why(
     assert rows[8] == {"code": "recall_round", "round": 2, "days": 5}
     assert rows[10] is None
     assert why_json(None) is None
-    assert why_json(BlockWhy(code=WhyCode.OPTIONAL_LAYER, layer=3)) is not None
+    layer = why_json(BlockWhy(code=WhyCode.OPTIONAL_LAYER, layer=3))
+    assert layer is not None
+    assert layer.obj == {"code": "optional_layer", "layer": 3}
 
 
 def test_renumbering_a_block_keeps_its_why(
