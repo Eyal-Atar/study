@@ -17,7 +17,7 @@ from typing import Final
 from uuid import UUID, uuid5
 
 from app.domain.planner.assign import assign_days, find_round_work
-from app.domain.planner.availability import start_minute, study_date
+from app.domain.planner.availability import StudyCalendar, date_finder, start_minute
 from app.domain.planner.dependencies import optional_layer, recall_rounds, resolve_dependencies
 from app.domain.planner.fixed import (
     BlockRole,
@@ -117,6 +117,7 @@ def plan(
         keep_valid=keep_valid,
         keep_optional=keep_optional,
         spread=_spread,
+        calendar=StudyCalendar(profile, exams, now),
     )
     return replace(result, shortfalls=shortfalls())
 
@@ -131,6 +132,7 @@ def _plan(
     keep_valid: bool,
     keep_optional: bool,
     spread: bool,
+    calendar: StudyCalendar,
 ) -> tuple[PlanResult, Callable[[], tuple[ExamShortfall, ...]]]:
     """plan() without its shortfalls, and what works them out (S47 Task 20).
 
@@ -138,6 +140,9 @@ def _plan(
     replan() compares several plans but returns one: it works out the shortfalls only of
     the plan it returns, from the same input that plan was made with, so they are those
     plan() would give. The result's shortfalls field is empty.
+
+    calendar (of profile, exams and now) gives every assignment and validity check of the
+    call the study days and dates once (see `StudyCalendar`); it changes nothing else.
     """
     check_blocks(existing_blocks)
     # The layer of the input tasks, once for every assignment: what the fixed blocks
@@ -145,14 +150,18 @@ def _plan(
     # optional.
     layer = optional_layer(tasks)
     args = (profile, exams, tasks, existing_blocks, now)
-    result, state, held = _settled(*args, keep_valid, keep_optional, layer, spread=spread)
+    result, state, held = _settled(
+        *args, keep_valid, keep_optional, layer, spread=spread, calendar=calendar
+    )
     if spread:
         kinds = {task.id: task.kind for task in tasks}
         spread_core, spread_fixed = _reported(result, layer, kinds)
         if spread_core:
             # Greedy filling is not monotonic: spreading changes which task is reported
             # when one must be, and only a comparison makes sure it never makes a report.
-            base, _, _ = _settled(*args, keep_valid, keep_optional, layer, spread=False)
+            base, _, _ = _settled(
+                *args, keep_valid, keep_optional, layer, spread=False, calendar=calendar
+            )
             base_core, base_fixed = _reported(base, layer, kinds)
             if _prefer_base(spread_core, spread_fixed, base_core, base_fixed):
                 # Never silent: the result says which condition chose the plain fill.
@@ -166,7 +175,13 @@ def _plan(
                 )
                 if _has_round_work(state.tasks, layer):
                     yielded, _, _ = _settled(
-                        *args, keep_valid, keep_optional, layer, spread=True, rounds_yield=True
+                        *args,
+                        keep_valid,
+                        keep_optional,
+                        layer,
+                        spread=True,
+                        rounds_yield=True,
+                        calendar=calendar,
                     )
                     yielded_core, yielded_fixed = _reported(yielded, layer, kinds)
                     if yielded_core == 0 or not _prefer_base(
@@ -174,7 +189,16 @@ def _plan(
                     ):
                         result = replace(yielded, fallback=FillFallback.ROUNDS_YIELD)
     return result, partial(
-        _shortfalls, profile, exams, state, now, result.unscheduled, held, layer, spread=spread
+        _shortfalls,
+        profile,
+        exams,
+        state,
+        now,
+        result.unscheduled,
+        held,
+        layer,
+        spread=spread,
+        calendar=calendar,
     )
 
 
@@ -221,11 +245,13 @@ def _round(
     spread: bool,
     rounds_yield: bool = False,
     with_rounds: bool = True,
+    calendar: StudyCalendar | None = None,
 ) -> tuple[PlanResult, FixedState, dict[UUID, frozenset[dt.date]]]:
     """_plan_once with the optional layer given, and with the state and the held days
     of the blocks that stay, which the shortfalls are worked out from. rounds_yield goes
     to the assignment (see `assign_days`); without with_rounds the core round work is not
-    offered, and its tasks are not in the report (stage 1a of `_settled`)."""
+    offered, and its tasks are not in the report (stage 1a of `_settled`). calendar only
+    saves work (see `_plan`)."""
     check_blocks(existing_blocks)
     start = start_minute(now)
     roles = [(block, block_role(block, start)) for block in existing_blocks]
@@ -234,12 +260,14 @@ def _round(
         released = frozenset() if keep_optional else layer
         stays = {
             block.id
-            for block in valid_blocks(profile, exams, tasks, existing_blocks, now)
+            for block in valid_blocks(
+                profile, exams, tasks, existing_blocks, now, calendar=calendar
+            )
             if block.task_id not in released
         }
     fixed = [block for block, role in roles if role is BlockRole.FIXED or block.id in stays]
-    state = fixed_state(profile, tasks, fixed, start)
-    held = _held(profile, tasks, fixed)
+    state = fixed_state(profile, tasks, fixed, start, calendar=calendar)
+    held = _held(profile, tasks, fixed, calendar)
     offered = (
         state
         if with_optional
@@ -261,6 +289,7 @@ def _round(
         missed=missed_tasks(existing_blocks, start),
         rounds=recall_rounds(tasks),
         rounds_yield=rounds_yield,
+        calendar=calendar,
     )
     placed = pack_assignment(state.tasks, assignment)
     result = PlanResult(
@@ -289,6 +318,7 @@ def _settled(
     *,
     spread: bool,
     rounds_yield: bool = False,
+    calendar: StudyCalendar | None = None,
 ) -> tuple[PlanResult, FixedState, dict[UUID, frozenset[dt.date]]]:
     """Step 16 of S47: the plan that settles, the core work first. With the state and
     held days of its first round (what the input's blocks that stay leave). Every round
@@ -325,6 +355,7 @@ def _settled(
                 spread=spread,
                 rounds_yield=rounds_yield,
                 with_rounds=with_rounds,
+                calendar=calendar,
             )[0]
 
         return round_on
@@ -342,6 +373,7 @@ def _settled(
         spread=spread,
         rounds_yield=rounds_yield,
         with_rounds=not rounds_yield,
+        calendar=calendar,
     )
     if result.unscheduled:
         result = _settle(existing_blocks, result, again(False, not rounds_yield))
@@ -450,14 +482,19 @@ def replan(
     """
     layer = optional_layer(tasks)
     args = (profile, exams, tasks, existing_blocks, now)
+    # One calendar for every plan of the call: they share profile, exams and now.
+    calendar = StudyCalendar(profile, exams, now)
     chosen, shortfalls = _release_optional(
-        *args, _plan(*args, keep_valid=True, keep_optional=True, spread=True), layer
+        *args,
+        _plan(*args, keep_valid=True, keep_optional=True, spread=True, calendar=calendar),
+        layer,
+        calendar,
     )
     chosen_core = _core_minutes(chosen, layer)
     if chosen_core:
-        fresh = _plan(*args, keep_valid=False, keep_optional=True, spread=True)
+        fresh = _plan(*args, keep_valid=False, keep_optional=True, spread=True, calendar=calendar)
         if _fresh_wins(chosen_core, _core_minutes(fresh[0], layer)):
-            chosen, shortfalls = _release_optional(*args, fresh, layer)
+            chosen, shortfalls = _release_optional(*args, fresh, layer, calendar)
     # Only the plan returned has its shortfalls worked out (S47 Task 20, see _plan).
     return replace(chosen, shortfalls=shortfalls())
 
@@ -470,6 +507,7 @@ def _release_optional(
     now: dt.datetime,
     planned: tuple[PlanResult, Callable[[], tuple[ExamShortfall, ...]]],
     layer: Collection[UUID],
+    calendar: StudyCalendar,
 ) -> tuple[PlanResult, Callable[[], tuple[ExamShortfall, ...]]]:
     """Step 17.2: the optional layer's candidate blocks make room for the core work
     that chosen reports, as long as that reports strictly fewer core minutes.
@@ -493,7 +531,15 @@ def _release_optional(
         ):
             break
         again, again_shortfalls = _plan(
-            profile, exams, tasks, board, now, keep_valid=True, keep_optional=False, spread=True
+            profile,
+            exams,
+            tasks,
+            board,
+            now,
+            keep_valid=True,
+            keep_optional=False,
+            spread=True,
+            calendar=calendar,
         )
         if _core_minutes(again, layer) >= core:
             break
@@ -571,14 +617,18 @@ def _core_minutes(result: PlanResult, layer: Collection[UUID]) -> int:
 
 
 def _held(
-    profile: Profile, tasks: Sequence[Task], fixed: Sequence[ExistingBlock]
+    profile: Profile,
+    tasks: Sequence[Task],
+    fixed: Sequence[ExistingBlock],
+    calendar: StudyCalendar | None = None,
 ) -> dict[UUID, frozenset[dt.date]]:
     """Split task -> the study days of its blocks that stay, which it then skips."""
+    date_of = date_finder(profile, calendar)
     split = {task.id for task in tasks if task.bite_minutes is not None}
     days: dict[UUID, set[dt.date]] = defaultdict(set)
     for block in fixed:
         if block.task_id in split:
-            days[block.task_id].add(study_date(profile, block.interval.start))
+            days[block.task_id].add(date_of(block.interval.start))
     return {task_id: frozenset(dates) for task_id, dates in days.items()}
 
 
@@ -594,6 +644,7 @@ def _assign(
     missed: Collection[UUID] = (),
     rounds: Mapping[UUID, int] | None = None,
     rounds_yield: bool = False,
+    calendar: StudyCalendar | None = None,
 ) -> DayAssignment:
     """Assign what the fixed blocks leave, around them, with the optional layer of
     the input tasks, and with spread: a whole plan spreads the work over the exam's
@@ -633,6 +684,7 @@ def _assign(
             missed=missed,
             rounds=rounds,
             rounds_yield=rounds_yield,
+            calendar=calendar,
         )
 
     best = run(held)
@@ -763,6 +815,7 @@ def _shortfalls(
     layer: Collection[UUID],
     *,
     spread: bool = True,
+    calendar: StudyCalendar | None = None,
 ) -> tuple[ExamShortfall, ...]:
     """Per exam with missing minutes in the report: the smallest larger daily budget
     that fits them.
@@ -797,6 +850,7 @@ def _shortfalls(
             held,
             layer,
             spread=spread,
+            calendar=calendar,
         )
         still = _missing_minutes(exams, tasks, trial.unscheduled, stuck, layer)
         fixed.update({id_: budget for id_ in sweep if id_ not in fixed and still[id_] == 0})

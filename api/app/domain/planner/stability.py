@@ -19,15 +19,22 @@ not required of a block that is already there.
 """
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from uuid import UUID
 
-from app.domain.planner.availability import last_study_day, open_windows, start_minute, study_date
+from app.domain.planner.availability import (
+    StudyCalendar,
+    date_finder,
+    last_study_day,
+    open_windows,
+    start_minute,
+)
 from app.domain.planner.capacity import MIN_PART_MINUTES
 from app.domain.planner.dependencies import Dependencies, resolve_dependencies, wait_days
 from app.domain.planner.fixed import (
     MIN_REMAINDER_MINUTES,
     BlockRole,
+    FixedState,
     after_done,
     block_role,
     check_blocks,
@@ -57,11 +64,17 @@ def valid_blocks(
     tasks: Sequence[Task],
     existing_blocks: Sequence[ExistingBlock],
     now: dt.datetime,
+    *,
+    calendar: StudyCalendar | None = None,
 ) -> tuple[ExistingBlock, ...]:
     """The candidate blocks that stay where they are, by (interval.start, id).
 
     Raises PlannerInputError for an item that is not an ExistingBlock or a duplicate id.
+    calendar only saves work (see `StudyCalendar`).
     """
+    if calendar is not None and not calendar.serves(profile, exams, now):
+        calendar = None
+    date_of = date_finder(profile, calendar)
     check_blocks(existing_blocks)
     start = start_minute(now)
     roles = [(block, block_role(block, start)) for block in existing_blocks]
@@ -70,14 +83,20 @@ def valid_blocks(
         (block for block, role in roles if role is BlockRole.CANDIDATE),
         key=lambda block: (block.interval.start, block.id),
     )
-    state = fixed_state(profile, tasks, fixed, start)
+    state = fixed_state(profile, tasks, fixed, start, calendar=calendar)
     # Cycles are found among what the fixed blocks leave, as plan finds them: a
     # covered member no longer holds the other members of its cycle back.
     in_cycle = resolve_dependencies(state.tasks).in_cycle
-    alone = _valid_alone(profile, exams, tasks, fixed, candidates, now, in_cycle)
-    in_time = _valid_in_time(profile, tasks, fixed, alone, start)
+    windows = open_windows(profile, exams, now) if calendar is None else calendar.open_windows()
+    alone = _valid_alone(profile, exams, tasks, fixed, candidates, windows, in_cycle, date_of)
+    in_time = _valid_in_time(profile, tasks, fixed, alone, state, date_of)
     return _valid_in_order(
-        profile, tasks, fixed, in_time, resolve_dependencies(tasks), after_done(tasks, state)
+        tasks,
+        fixed,
+        in_time,
+        resolve_dependencies(tasks),
+        after_done(tasks, state),
+        date_of,
     )
 
 
@@ -91,13 +110,14 @@ def _valid_alone(
     tasks: Sequence[Task],
     fixed: Sequence[ExistingBlock],
     candidates: Sequence[ExistingBlock],
-    now: dt.datetime,
+    windows: Mapping[dt.date, tuple[Interval, ...]],
     in_cycle: frozenset[UUID],
+    date_of: Callable[[dt.datetime], dt.date],
 ) -> list[ExistingBlock]:
-    """Pass 1: the candidates that are valid each by itself, in the given order."""
+    """Pass 1: the candidates that are valid each by itself, in the given order (windows:
+    `open_windows`)."""
     tasks_by_id = {task.id: task for task in tasks}
     exams_by_id = {exam.id: exam for exam in exams}
-    windows = open_windows(profile, exams, now)
     with_fixed = {block.task_id for block in fixed}
     kept: list[ExistingBlock] = []
     for block in candidates:
@@ -110,7 +130,7 @@ def _valid_alone(
         if exam is None:
             continue
         interval = block.interval
-        day = study_date(profile, interval.start)
+        day = date_of(interval.start)
         if day > last_study_day(exam, profile):
             continue
         if not any(
@@ -133,11 +153,12 @@ def _valid_in_time(
     tasks: Sequence[Task],
     fixed: Sequence[ExistingBlock],
     candidates: Sequence[ExistingBlock],
-    start: dt.datetime,
+    state: FixedState,
+    date_of: Callable[[dt.datetime], dt.date],
 ) -> list[ExistingBlock]:
-    """Pass 2: in (start, id) order, the candidates that still fit next to those kept."""
+    """Pass 2: in (start, id) order, the candidates that still fit next to those kept
+    (state: what the fixed blocks leave)."""
     tasks_by_id = {task.id: task for task in tasks}
-    state = fixed_state(profile, tasks, fixed, start)
     task_minutes: dict[UUID, int] = {}
     for block in fixed:
         task_minutes[block.task_id] = task_minutes.get(block.task_id, 0) + block.interval.minutes
@@ -148,7 +169,7 @@ def _valid_in_time(
     for block in candidates:
         task = tasks_by_id[block.task_id]
         interval = block.interval
-        day = study_date(profile, interval.start)
+        day = date_of(interval.start)
         minutes = interval.minutes
         simulation = task.kind is TaskKind.SIMULATION
         if (
@@ -198,12 +219,12 @@ def _ranks(tasks: Sequence[Task], prerequisite: Mapping[UUID, UUID]) -> dict[UUI
 
 
 def _valid_in_order(
-    profile: Profile,
     tasks: Sequence[Task],
     fixed: Sequence[ExistingBlock],
     candidates: Sequence[ExistingBlock],
     dependencies: Dependencies,
     gap_after_done: Mapping[UUID, dt.date],
+    date_of: Callable[[dt.datetime], dt.date],
 ) -> tuple[ExistingBlock, ...]:
     """Pass 3: prerequisites before their dependents, each task's candidates judged
     against its prerequisite's live blocks (or, after a done prerequisite, against
@@ -238,11 +259,11 @@ def _valid_in_order(
                 own = [
                     block
                     for block in own
-                    if not _too_early(profile, block, required_live, wait=wait)
+                    if not _too_early(date_of, block, required_live, wait=wait)
                 ]
         elif own and task.id in gap_after_done:
             last = gap_after_done[task.id]
-            own = [block for block in own if study_date(profile, block.interval.start) > last]
+            own = [block for block in own if date_of(block.interval.start) > last]
         # A remainder shorter than a part cannot be planned: free the latest kept block.
         fixed_minutes = sum(block.interval.minutes for block in live.get(task.id, []))
         while own:
@@ -257,7 +278,7 @@ def _valid_in_order(
 
 
 def _too_early(
-    profile: Profile,
+    date_of: Callable[[dt.datetime], dt.date],
     block: ExistingBlock,
     required_live: Sequence[ExistingBlock],
     *,
@@ -266,9 +287,9 @@ def _too_early(
     """Whether a dependent's block starts before its prerequisite's live blocks allow:
     before one of them ends, or fewer than wait calendar days after one's day."""
     start = block.interval.start
-    day = study_date(profile, start)
+    day = date_of(start)
     return any(
         other.interval.end > start
-        or (wait > 0 and (day - study_date(profile, other.interval.start)).days < wait)
+        or (wait > 0 and (day - date_of(other.interval.start)).days < wait)
         for other in required_live
     )

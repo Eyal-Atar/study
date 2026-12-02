@@ -6,7 +6,9 @@ and rest days are decided.
 """
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import fields
+from functools import partial
 from types import MappingProxyType
 from typing import Final
 
@@ -190,9 +192,99 @@ def study_days(
     busy: Sequence[Interval] = (),
 ) -> tuple[StudyDay, ...]:
     """One StudyDay per local day from today (or last night) to the last study day."""
+    return _study_days(_open_windows(profile, exams, start_minute(now)), busy)
+
+
+def _study_days(
+    open_days: Sequence[tuple[dt.date, list[Interval]]], busy: Sequence[Interval]
+) -> tuple[StudyDay, ...]:
+    """The open windows of each day less the busy time, without the remnants shorter
+    than a part."""
     days: list[StudyDay] = []
-    for day, windows in _open_windows(profile, exams, start_minute(now)):
+    for day, windows in open_days:
         for taken in busy:
             windows = subtract(windows, taken)
         days.append(StudyDay(date=day, windows=tuple(_long_enough(windows))))
     return tuple(days)
+
+
+def _hours(profile: Profile) -> tuple[object, ...]:
+    """Every field of the profile but the daily budget: all that study days and study
+    dates depend on."""
+    return tuple(
+        getattr(profile, item.name)
+        for item in fields(profile)
+        if item.name != "daily_study_minutes"
+    )
+
+
+class StudyCalendar:
+    """The study days and study dates of one profile's hours, exams and now, each worked
+    out once (S47 Task 20).
+
+    plan() and replan() make one per call and pass it down. The open windows
+    (_open_windows) depend neither on the fixed blocks nor on the daily budget, so every
+    assignment of the call (the settling rounds, the guard's fills, the shortfall sweep)
+    and every validity check reads them from here; so do the study days with each busy
+    time, and the study date of each instant. What it gives is what study_days,
+    open_windows and study_date give: a caller with other hours, exams or now (serves()
+    is False) works them out as before.
+    """
+
+    __slots__ = ("_dates", "_days", "_exams", "_hours", "_now", "_open", "_profile")
+
+    def __init__(self, profile: Profile, exams: Sequence[Exam], now: dt.datetime) -> None:
+        self._profile = profile
+        self._hours = _hours(profile)
+        self._exams = tuple(exams)
+        self._now = start_minute(now)
+        self._open: list[tuple[dt.date, list[Interval]]] | None = None
+        self._days: dict[tuple[Interval, ...], tuple[StudyDay, ...]] = {}
+        self._dates: dict[dt.datetime, dt.date] = {}
+
+    def serves_hours(self, profile: Profile) -> bool:
+        """Whether the profile has this calendar's hours (any daily budget)."""
+        return profile is self._profile or _hours(profile) == self._hours
+
+    def serves(self, profile: Profile, exams: Sequence[Exam], now: dt.datetime) -> bool:
+        """Whether study_days(profile, exams, now, ...) is what this calendar gives."""
+        return (
+            self.serves_hours(profile)
+            and tuple(exams) == self._exams
+            and start_minute(now) == self._now
+        )
+
+    def _open_windows(self) -> list[tuple[dt.date, list[Interval]]]:
+        if self._open is None:
+            self._open = _open_windows(self._profile, self._exams, self._now)
+        return self._open
+
+    def study_days(self, busy: Sequence[Interval] = ()) -> tuple[StudyDay, ...]:
+        """study_days(profile, exams, now, busy) of the calendar's profile, exams and now."""
+        key = tuple(busy)
+        days = self._days.get(key)
+        if days is None:
+            days = _study_days(self._open_windows(), key)
+            self._days[key] = days
+        return days
+
+    def open_windows(self) -> dict[dt.date, tuple[Interval, ...]]:
+        """open_windows(profile, exams, now) of the calendar's profile, exams and now."""
+        return {day: tuple(windows) for day, windows in self._open_windows()}
+
+    def study_date(self, instant: dt.datetime) -> dt.date:
+        """study_date(profile, instant) of the calendar's profile."""
+        day = self._dates.get(instant)
+        if day is None:
+            day = study_date(self._profile, instant)
+            self._dates[instant] = day
+        return day
+
+
+def date_finder(
+    profile: Profile, calendar: StudyCalendar | None
+) -> Callable[[dt.datetime], dt.date]:
+    """study_date for the profile: from the calendar when it serves the profile's hours."""
+    if calendar is not None and calendar.serves_hours(profile):
+        return calendar.study_date
+    return partial(study_date, profile)

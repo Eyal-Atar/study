@@ -68,7 +68,12 @@ from types import MappingProxyType
 from typing import Final
 from uuid import UUID
 
-from app.domain.planner.availability import day_windows, last_study_day, study_days
+from app.domain.planner.availability import (
+    StudyCalendar,
+    day_windows,
+    last_study_day,
+    study_days,
+)
 from app.domain.planner.budget import _share_day
 from app.domain.planner.capacity import (
     MIN_PART_MINUTES,
@@ -382,6 +387,7 @@ def assign_days(
     missed: Collection[UUID] = (),
     rounds: Mapping[UUID, int] | None = None,
     rounds_yield: bool = False,
+    calendar: StudyCalendar | None = None,
 ) -> DayAssignment:
     """Assign every todo task to study days, or report why it does not fit.
 
@@ -415,10 +421,15 @@ def assign_days(
     (`missed_tasks`), and rounds maps each recall to its round (`recall_rounds`);
     plan() and place_task() pass those of their input, and without rounds the rounds of
     these tasks are used.
+
+    calendar, when it serves this profile's hours, these exams and now, gives the study
+    days that study_days would (S47 Task 20: one per call of plan or replan).
     """
     _check_input(exams, tasks)
+    if calendar is not None and not calendar.serves(profile, exams, now):
+        calendar = None
     # study_days rejects a naive now, even when there is nothing to plan.
-    study = study_days(profile, exams, now, busy)
+    study = study_days(profile, exams, now, busy) if calendar is None else calendar.study_days(busy)
     limits = _Limits(
         daily=profile.daily_study_minutes,
         used=MappingProxyType(dict(used or {})),
@@ -452,12 +463,16 @@ def assign_days(
         rounds=MappingProxyType(dict(recall_rounds(tasks) if rounds is None else rounds)),
     )
     if busy_is_blocks and busy:
-        context = _with_days_without_busy(context, profile, exams, now)
+        context = _with_days_without_busy(context, profile, exams, now, calendar)
     return _fill(context, profile, study, limits)
 
 
 def _with_days_without_busy(
-    context: _Context, profile: Profile, exams: Sequence[Exam], now: dt.datetime
+    context: _Context,
+    profile: Profile,
+    exams: Sequence[Exam],
+    now: dt.datetime,
+    calendar: StudyCalendar | None = None,
 ) -> _Context:
     """The context with days_without_busy: of the exams with no eligible day, those that
     have one in the study days without the busy time (commitments and busy events still
@@ -465,7 +480,7 @@ def _with_days_without_busy(
     empty = [exam_id for exam_id, own in context.eligible.items() if not own]
     if not empty:
         return context
-    free = study_days(profile, exams, now)
+    free = study_days(profile, exams, now) if calendar is None else calendar.study_days()
     found = frozenset(
         exam_id
         for exam_id in empty

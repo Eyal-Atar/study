@@ -14,7 +14,7 @@ from types import MappingProxyType
 from typing import Final
 from uuid import UUID
 
-from app.domain.planner.availability import study_date
+from app.domain.planner.availability import StudyCalendar, date_finder
 from app.domain.planner.capacity import BREAK_MINUTES
 from app.domain.planner.dependencies import wait_days
 from app.domain.planner.intervals import Interval
@@ -102,8 +102,12 @@ def fixed_state(
     tasks: Sequence[Task],
     fixed: Sequence[ExistingBlock],
     start: dt.datetime,
+    *,
+    calendar: StudyCalendar | None = None,
 ) -> FixedState:
-    """The state the fixed blocks leave, given in input order, when planning starts at start."""
+    """The state the fixed blocks leave, given in input order, when planning starts at start.
+    calendar only saves work (see `StudyCalendar`)."""
+    date_of = date_finder(profile, calendar)
     tasks_by_id = {task.id: task for task in tasks}
     busy: list[Interval] = []
     used: dict[dt.date, int] = {}
@@ -113,7 +117,7 @@ def fixed_state(
     last_day_ever: dict[UUID, dt.date] = {}  # task -> its latest fixed block, past ones too
     for block in fixed:
         interval = block.interval
-        day = study_date(profile, interval.start)
+        day = date_of(interval.start)
         used[day] = used.get(day, 0) + interval.minutes
         minutes[block.task_id] = minutes.get(block.task_id, 0) + interval.minutes
         task = tasks_by_id.get(block.task_id)
