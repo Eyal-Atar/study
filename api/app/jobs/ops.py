@@ -13,17 +13,21 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from datetime import UTC, date, datetime
 from typing import Final, Protocol
 
 import httpx2
+import psycopg
 
 from app.config import Settings
+from app.domain.ai_cost import month_to_date_usd
 
 logger = logging.getLogger(__name__)
 
 # The longest a job-loop round may go without starting before the worker counts as stuck.
 STALE_AFTER_SECONDS: Final = 300
 REQUEST_TIMEOUT_SECONDS: Final = 10.0
+SPEND_CHECK_SECONDS: Final = 3600
 
 
 class LoopStamp(Protocol):
@@ -37,10 +41,11 @@ class OpsLoop:
         worker: LoopStamp,
         ticker_thread: threading.Thread | None,
         stop: threading.Event,
-        http_client: httpx2.Client,
+        http_client: httpx2.Client | None,
         clock: Callable[[], float] = time.monotonic,
         *,
         push_configured: bool | None = None,
+        wall_clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._url = (
             settings.worker_heartbeat_url.get_secret_value()
@@ -56,6 +61,11 @@ class OpsLoop:
         self._stop = stop
         self._http = http_client
         self._clock = clock
+        self._wall_clock = wall_clock
+        self._database_url = settings.worker_database_url
+        self._alert_usd = settings.ai_monthly_alert_usd
+        self._last_spend_check: float | None = None
+        self._last_alert_day: date | None = None
 
     def run(self) -> None:
         while not self._stop.wait(self._interval):
@@ -66,7 +76,38 @@ class OpsLoop:
                 logger.warning("heartbeat failed: unexpected error")
 
     def tick(self, now: float) -> None:
-        if self._url is None:
+        self._heartbeat(now)
+        self._check_spend(now)
+
+    def _check_spend(self, now: float) -> None:
+        if self._alert_usd is None or self._database_url is None:
+            return
+        if (
+            self._last_spend_check is not None
+            and now - self._last_spend_check < SPEND_CHECK_SECONDS
+        ):
+            return
+        self._last_spend_check = now
+        wall = self._wall_clock()
+        try:
+            # A short connection per check, as the schema owner (which already writes
+            # ai_usage); nothing stays open between checks.
+            with psycopg.connect(self._database_url, connect_timeout=10) as conn:
+                spent = month_to_date_usd(conn, wall)
+        except Exception as exc:
+            logger.warning("ai spend check failed: %s", type(exc).__name__)
+            return
+        today = wall.astimezone(UTC).date()
+        if spent >= self._alert_usd and self._last_alert_day != today:
+            self._last_alert_day = today
+            logger.error(
+                "ai spend alert: about $%.2f this month, alert line $%.2f",
+                spent,
+                self._alert_usd,
+            )
+
+    def _heartbeat(self, now: float) -> None:
+        if self._url is None or self._http is None:
             return
         if now - self._worker.last_progress_at > STALE_AFTER_SECONDS:
             logger.warning("heartbeat skipped: worker loop stale")
@@ -92,10 +133,19 @@ def start_heartbeat(
     stop: threading.Event,
     http_client: httpx2.Client | None,
 ) -> threading.Thread | None:
-    """Start the heartbeat thread, or return None (and say so) when no URL is set."""
-    if settings.worker_heartbeat_url is None or http_client is None:
+    """Start the ops thread, or return None (and say so) when it has nothing to do.
+
+    It has something to do when the heartbeat is configured (URL and client) or the monthly
+    AI spend alert is.
+    """
+    heartbeat = settings.worker_heartbeat_url is not None and http_client is not None
+    spend = settings.ai_monthly_alert_usd is not None and settings.worker_database_url is not None
+    if not heartbeat and not spend:
         logger.info("heartbeat not configured")
         return None
+    if not heartbeat:
+        logger.info("heartbeat not configured; spend alert only")
+        http_client = None
     loop = OpsLoop(settings, worker, ticker_thread, stop, http_client)
     # Not a daemon, like the reminders ticker: main joins it on shutdown.
     thread = threading.Thread(target=loop.run, name="heartbeat")

@@ -105,6 +105,10 @@ class Settings(BaseSettings):
     # pretend the worker is alive.
     worker_heartbeat_url: SecretStr | None = None
     worker_heartbeat_seconds: float = Field(default=60, gt=0)
+    # The worker logs an ERROR (once a day) when the estimated AI spend this UTC month
+    # reaches this many dollars. Anthropic credit is prepaid with no cap, so this is the
+    # early warning. None means no check.
+    ai_monthly_alert_usd: float | None = Field(default=None, gt=0)
 
     @field_validator(
         "database_url",
@@ -121,6 +125,7 @@ class Settings(BaseSettings):
         "vapid_public_key",
         "vapid_subject",
         "worker_heartbeat_url",
+        "ai_monthly_alert_usd",
         mode="before",
     )
     @classmethod

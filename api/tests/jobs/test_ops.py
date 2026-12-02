@@ -229,3 +229,163 @@ def test_settings_defaults_and_validation(settings: Settings) -> None:
     assert s.worker_heartbeat_seconds == 60
     with pytest.raises(ValidationError):
         Settings.model_validate({**base, "worker_heartbeat_seconds": 0})
+
+
+# --- monthly AI spend alert ---------------------------------------------------------------
+
+from datetime import UTC, datetime  # noqa: E402
+
+import psycopg  # noqa: E402
+
+from app.domain.ai_cost import month_to_date_usd  # noqa: E402
+
+SPEND_LOGGER = "app.jobs.ops"
+
+
+def add_usage(
+    conn: psycopg.Connection, user_id: object, model: str, inp: int, out: int, at: datetime
+) -> None:
+    conn.execute(
+        "INSERT INTO app.ai_usage (user_id, model, input_tokens, output_tokens, created_at) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (user_id, model, inp, out, at),
+    )
+
+
+@pytest.fixture
+def usage_user(make_user: Callable[[], CurrentUser]) -> object:
+    return make_user().id
+
+
+def spend_loop(
+    settings: Settings,
+    url: str | None,
+    alert: float | None,
+    now: list[datetime],
+    mono: list[float],
+) -> OpsLoop:
+    configured = settings.model_copy(
+        update={"worker_database_url": url, "ai_monthly_alert_usd": alert}
+    )
+    return OpsLoop(
+        configured,
+        FakeWorker(0.0),
+        None,
+        threading.Event(),
+        None,
+        lambda: mono[0],
+        push_configured=False,
+        wall_clock=lambda: now[0],
+    )
+
+
+def test_month_to_date_counts_only_this_utc_month(
+    migrated_database_url: str, db: psycopg.Connection, usage_user: object
+) -> None:
+    add_usage(
+        db, usage_user, "claude-sonnet-5-5", 1_000_000, 100_000, datetime(2026, 12, 1, tzinfo=UTC)
+    )
+    add_usage(
+        db,
+        usage_user,
+        "claude-sonnet-5-5",
+        1_000_000,
+        0,
+        datetime(2026, 11, 30, 23, 59, tzinfo=UTC),
+    )
+    add_usage(db, usage_user, "claude-haiku-5-5", 1_000_000, 0, datetime(2026, 12, 2, tzinfo=UTC))
+    with psycopg.connect(migrated_database_url) as conn:
+        total = month_to_date_usd(conn, datetime(2026, 12, 2, 12, tzinfo=UTC))
+    assert total == pytest.approx(3.00 + 0.10)
+
+
+def test_alert_logs_error_once_per_day_and_again_next_day(
+    settings: Settings,
+    migrated_database_url: str,
+    db: psycopg.Connection,
+    usage_user: object,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    add_usage(
+        db, usage_user, "claude-sonnet-5-5", 1_000_000, 100_000, datetime(2026, 12, 1, tzinfo=UTC)
+    )
+    now = [datetime(2026, 12, 2, 8, tzinfo=UTC)]
+    mono = [10_000.0]
+    loop = spend_loop(settings, migrated_database_url, 2.50, now, mono)
+    with caplog.at_level(logging.INFO, logger=SPEND_LOGGER):
+        loop.tick(mono[0])
+        mono[0] += 3600
+        now[0] = datetime(2026, 12, 2, 9, tzinfo=UTC)
+        loop.tick(mono[0])
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert errors[0].getMessage() == "ai spend alert: about $3.00 this month, alert line $2.50"
+    assert str(usage_user) not in caplog.text
+    mono[0] += 3600
+    now[0] = datetime(2026, 12, 3, 9, tzinfo=UTC)
+    with caplog.at_level(logging.INFO, logger=SPEND_LOGGER):
+        loop.tick(mono[0])
+    assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 2
+
+
+def test_spend_is_checked_hourly_not_every_tick(
+    settings: Settings,
+    migrated_database_url: str,
+    db: psycopg.Connection,
+    usage_user: object,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    now = [datetime(2026, 12, 2, 8, tzinfo=UTC)]
+    mono = [10_000.0]
+    loop = spend_loop(settings, migrated_database_url, 2.50, now, mono)
+    loop.tick(mono[0])  # first check: below the line
+    add_usage(
+        db, usage_user, "claude-sonnet-5-5", 1_000_000, 100_000, datetime(2026, 12, 1, tzinfo=UTC)
+    )
+    mono[0] += 60
+    with caplog.at_level(logging.INFO, logger=SPEND_LOGGER):
+        loop.tick(mono[0])
+    assert not [r for r in caplog.records if r.levelno == logging.ERROR]
+    mono[0] += 3600
+    with caplog.at_level(logging.INFO, logger=SPEND_LOGGER):
+        loop.tick(mono[0])
+    assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 1
+
+
+def test_no_alert_setting_opens_no_connection(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*args: object, **kwargs: object) -> None:
+        raise AssertionError("connected")
+
+    monkeypatch.setattr(psycopg, "connect", boom)
+    loop = spend_loop(
+        settings, "postgresql://nowhere/x", None, [datetime(2026, 12, 2, tzinfo=UTC)], [1.0]
+    )
+    loop.tick(1.0)
+
+
+def test_database_failure_warns_and_continues(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    now = [datetime(2026, 12, 2, tzinfo=UTC)]
+    mono = [1.0]
+    loop = spend_loop(settings, "postgresql://127.0.0.1:1/none?connect_timeout=1", 1.0, now, mono)
+    with caplog.at_level(logging.INFO, logger=SPEND_LOGGER):
+        loop.tick(mono[0])
+    assert "ai spend check failed: OperationalError" in caplog.text
+    assert not [r for r in caplog.records if r.levelno == logging.ERROR]
+
+
+def test_alert_setting_validation(settings: Settings) -> None:
+    from pydantic import ValidationError
+
+    base = settings.model_dump()
+    assert (
+        Settings.model_validate({**base, "ai_monthly_alert_usd": ""}).ai_monthly_alert_usd is None
+    )
+    assert (
+        Settings.model_validate({**base, "ai_monthly_alert_usd": "25"}).ai_monthly_alert_usd == 25
+    )
+    with pytest.raises(ValidationError):
+        Settings.model_validate({**base, "ai_monthly_alert_usd": 0})
