@@ -8,16 +8,17 @@ import httpx2
 import pytest
 from pydantic import SecretStr
 
+from app.auth import CurrentUser
 from app.config import Settings
 from app.jobs.ops import OpsLoop, start_heartbeat
-from app.jobs.worker import Handler, Worker
+from app.jobs.worker import Handler, JobContext, Worker
 
 URL = "https://heartbeat.example.test/ping/not-a-real-secret"
 
 
 class FakeWorker:
-    def __init__(self, last_loop_at: float) -> None:
-        self.last_loop_at = last_loop_at
+    def __init__(self, last_progress_at: float) -> None:
+        self.last_progress_at = last_progress_at
 
 
 class AliveThread(threading.Thread):
@@ -76,24 +77,54 @@ def test_worker_loop_stamps_every_round_even_without_work(
     handlers: dict[str, Handler] = {}
     worker = make_worker(handlers, settings=fast)
     stop = threading.Event()
-    first = worker.last_loop_at
+    first = worker.last_progress_at
     thread = threading.Thread(target=worker.run_forever, kwargs={"stop": stop})
     thread.start()
     try:
         for _ in range(200):
-            if worker.last_loop_at > first:
+            if worker.last_progress_at > first:
                 break
             threading.Event().wait(0.01)
-        second = worker.last_loop_at
+        second = worker.last_progress_at
         assert second > first
         for _ in range(200):
-            if worker.last_loop_at > second:
+            if worker.last_progress_at > second:
                 break
             threading.Event().wait(0.01)
-        assert worker.last_loop_at > second
+        assert worker.last_progress_at > second
     finally:
         stop.set()
         thread.join(2)
+
+
+def test_progress_inside_a_long_job_refreshes_the_stamp(
+    make_worker: Callable[..., Worker],
+    make_user: Callable[[], CurrentUser],
+    make_job: Callable[..., object],
+    worker_settings: Settings,
+) -> None:
+    """A job that runs longer than the stale limit keeps the heartbeat alive by its beats."""
+    seen: list[tuple[float, float]] = []
+    holder: list[Worker] = []
+
+    def handler(ctx: JobContext) -> None:
+        worker = holder[0]
+        before = worker.last_progress_at
+        threading.Event().wait(0.02)
+        ctx.progress("work", 10)
+        after_progress = worker.last_progress_at
+        with ctx.keeping_alive(interval=0.02):
+            threading.Event().wait(0.15)
+        seen.append((before, after_progress))
+        seen.append((after_progress, worker.last_progress_at))
+
+    worker = make_worker({"k": handler}, settings=worker_settings)
+    holder.append(worker)
+    make_job(make_user())
+    assert worker.run_once() is True
+    assert len(seen) == 2
+    assert seen[0][1] > seen[0][0]
+    assert seen[1][1] > seen[1][0]
 
 
 def test_pings_when_the_loop_is_fresh(settings: Settings) -> None:

@@ -27,7 +27,7 @@ REQUEST_TIMEOUT_SECONDS: Final = 10.0
 
 
 class LoopStamp(Protocol):
-    last_loop_at: float
+    last_progress_at: float
 
 
 class OpsLoop:
@@ -68,7 +68,7 @@ class OpsLoop:
     def tick(self, now: float) -> None:
         if self._url is None:
             return
-        if now - self._worker.last_loop_at > STALE_AFTER_SECONDS:
+        if now - self._worker.last_progress_at > STALE_AFTER_SECONDS:
             logger.warning("heartbeat skipped: worker loop stale")
             return
         if self._push_configured and (
@@ -90,10 +90,10 @@ def start_heartbeat(
     worker: LoopStamp,
     ticker_thread: threading.Thread | None,
     stop: threading.Event,
-    http_client: httpx2.Client,
+    http_client: httpx2.Client | None,
 ) -> threading.Thread | None:
     """Start the heartbeat thread, or return None (and say so) when no URL is set."""
-    if settings.worker_heartbeat_url is None:
+    if settings.worker_heartbeat_url is None or http_client is None:
         logger.info("heartbeat not configured")
         return None
     loop = OpsLoop(settings, worker, ticker_thread, stop, http_client)

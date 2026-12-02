@@ -134,6 +134,8 @@ class JobContext:
     )
     _auth_admin: AuthAdmin | None = field(repr=False, default=None, init=False)
     _last_beat: datetime = field(repr=False, init=False)
+    # Called after every successful lock renewal: the worker's "last sign of progress".
+    _on_progress: Callable[[], None] = field(repr=False, default=lambda: None)
     # Set while a keeping_alive ticker runs: the ticker's "claim lost" flag.
     _ticker_lost: threading.Event | None = field(repr=False, default=None, init=False)
 
@@ -224,6 +226,7 @@ class JobContext:
                     lost.set()
                     return
                 self._last_beat = now
+                self._on_progress()
 
         thread = threading.Thread(target=run, name=f"keepalive-{self.job.id}", daemon=True)
         try:
@@ -253,6 +256,7 @@ class JobContext:
         ):
             raise JobLost(str(self.job.id))
         self._last_beat = now
+        self._on_progress()
 
     def ai_client(self) -> AnalysisClient:
         """The Claude client, built on first use; AiError (e.g. ai_not_configured) propagates."""
@@ -366,8 +370,12 @@ class Worker:
             else SupabaseAuthAdmin.from_settings
         )
         self._conn: psycopg.Connection[DictRow] | None = None
-        # time.monotonic() at the start of the last run_forever round; the heartbeat reads it.
-        self.last_loop_at: float = time.monotonic()
+        # time.monotonic() of the last sign of progress: the start of a run_forever round, or a
+        # successful lock renewal inside a long job. The heartbeat reads it.
+        self.last_progress_at: float = time.monotonic()
+
+    def _mark_progress(self) -> None:
+        self.last_progress_at = time.monotonic()
 
     def connect(self) -> None:
         self.close()
@@ -408,6 +416,7 @@ class Worker:
             _ai_client_factory=self._ai_client_factory,
             _auth_admin_factory=self._auth_admin_factory,
             _timetable_ai_client_factory=self._timetable_ai_client_factory,
+            _on_progress=self._mark_progress,
         )
         if job.attempts > job.max_attempts:
             crashed = self._on_crashed.get(job.kind)
@@ -506,7 +515,7 @@ class Worker:
         stop = stop if stop is not None else threading.Event()
         poll = self._settings.worker_poll_seconds
         while not stop.is_set():
-            self.last_loop_at = time.monotonic()
+            self._mark_progress()
             try:
                 if self._conn is None:
                     self.connect()

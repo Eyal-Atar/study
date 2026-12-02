@@ -76,16 +76,21 @@ def main() -> None:
         ticker_thread.start()
     else:
         logger.warning("push not configured; reminders are off")
-    heartbeat_client = httpx2.Client()
-    heartbeat_thread = start_heartbeat(settings, worker, ticker_thread, stop, heartbeat_client)
+    heartbeat_client: httpx2.Client | None = None
+    heartbeat_thread: threading.Thread | None = None
     try:
+        # Inside the try: if starting it fails, the finally still stops and joins the ticker.
+        if settings.worker_heartbeat_url is not None:
+            heartbeat_client = httpx2.Client()
+        heartbeat_thread = start_heartbeat(settings, worker, ticker_thread, stop, heartbeat_client)
         worker.run_forever(stop=stop)
     finally:
         # run_forever may also end by an exception; the threads must stop either way.
         stop.set()
         if heartbeat_thread is not None:
             heartbeat_thread.join()
-        heartbeat_client.close()
+        if heartbeat_client is not None:
+            heartbeat_client.close()
         if ticker_thread is not None:
             ticker_thread.join()
         if sender is not None:
