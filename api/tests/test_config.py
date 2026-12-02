@@ -327,3 +327,7 @@ def test_push_limits_must_be_positive(monkeypatch: pytest.MonkeyPatch, name: str
     monkeypatch.setenv(name, "0")
     with pytest.raises(ValidationError):
         _vapid_settings()
+
+
+def test_interactive_docs_are_off_by_default() -> None:
+    assert Settings(supabase_url="https://test-ref.supabase.co", _env_file=None).api_docs is False

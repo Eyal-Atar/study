@@ -44,7 +44,9 @@ Dump = dict[str, list[tuple[Any, ...]]]
 A_PUSH_ENDPOINT = "https://fcm.googleapis.com/fcm/send/a-device"
 
 # Routes that are not part of the API surface under test.
-EXCLUDED_PATHS = frozenset({"/health", "/docs", "/docs/oauth2-redirect", "/openapi.json", "/redoc"})
+EXCLUDED_PATHS = frozenset(
+    {"/health", "/health/ready", "/docs", "/docs/oauth2-redirect", "/openapi.json", "/redoc"}
+)
 
 
 @dataclass(frozen=True)

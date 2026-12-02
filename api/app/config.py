@@ -37,6 +37,8 @@ class Settings(BaseSettings):
 
     supabase_url: HttpUrl
     cors_origins: list[str] = []
+    # The interactive docs (/docs, /redoc, /openapi.json). Local only: never set in production.
+    api_docs: bool = False
     database_url: str | None = None
     # The worker's settings. The worker connects as the schema owner; the API never reads these.
     worker_database_url: str | None = None

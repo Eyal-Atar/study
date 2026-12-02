@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth import SigningKeySource, TokenVerifier, jwks_client
 from app.config import Settings
 from app.db.pool import Database
-from app.errors import CatchAllMiddleware, register_error_handlers
+from app.errors import CatchAllMiddleware, SecurityHeadersMiddleware, register_error_handlers
 from app.routers import (
     account,
     blocks,
@@ -63,7 +63,13 @@ def create_app(
             app.state.database = None
             owned.close()
 
-    app = FastAPI(title="StudyFlow API", lifespan=lifespan)
+    app = FastAPI(
+        title="StudyFlow API",
+        lifespan=lifespan,
+        docs_url="/docs" if settings.api_docs else None,
+        redoc_url="/redoc" if settings.api_docs else None,
+        openapi_url="/openapi.json" if settings.api_docs else None,
+    )
     app.state.settings = settings
     app.state.token_verifier = TokenVerifier(keys, issuer=settings.jwt_issuer)
     app.state.database = database
@@ -78,6 +84,9 @@ def create_app(
         allow_headers=["Authorization", "Content-Type"],
         max_age=600,
     )
+    # Added last, so it is outermost: it wraps CORSMiddleware (preflight answers) and, through it,
+    # CatchAllMiddleware (the 500 problem), so every response gets the security headers.
+    app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(health.router)
     app.include_router(me.router)
     app.include_router(exams.router)

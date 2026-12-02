@@ -43,6 +43,11 @@ class Database:
     def close(self) -> None:
         self._pool.close()
 
+    def ping(self, timeout: float = 2.0) -> None:
+        """Run `SELECT 1` on a pooled connection; raise if none answers within `timeout`."""
+        with self._pool.connection(timeout=timeout) as conn:
+            conn.execute("SELECT 1")
+
     @contextmanager
     def transaction(self, user: CurrentUser) -> Iterator[psycopg.Connection[DictRow]]:
         """One transaction as `user`: commit on normal exit, roll back on an exception.
