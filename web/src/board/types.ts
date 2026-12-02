@@ -13,6 +13,15 @@ export type TaskKind =
   | 'recall'
   | 'final_review'
 
+// Why the planner put a block on its day (api why codes, S47). `code` is open: a screen that does not
+// know a code shows nothing (whyText), so a newer API cannot break an older screen.
+export interface BlockWhy {
+  code: string
+  round?: number | null
+  days?: number | null
+  layer?: number | null
+}
+
 export type BlockStatus = 'planned' | 'done' | 'missed' | 'skipped'
 
 // Derived on the server from `status` and `now`: a planned block is upcoming, in_progress or overdue.
@@ -35,6 +44,9 @@ export interface Block {
   pinned: boolean
   status: BlockStatus
   state: BlockState
+  // S47: absent from an API older than the rounds, read as null / false.
+  why?: BlockWhy | null
+  task_optional?: boolean
 }
 
 // GET /today
@@ -73,6 +85,8 @@ export interface Plan {
   to: string
   blocks: Block[]
   unplaced: Unplaced[]
+  // S47: extra tasks that did not fit. Never a shortage; the report only mentions them beside a real one.
+  unplaced_optional?: number
   undo: UndoInfo | null
   // S35: commitment occurrences and busy events over the waking hours of the range (see Today).
   busy: BusyItem[]

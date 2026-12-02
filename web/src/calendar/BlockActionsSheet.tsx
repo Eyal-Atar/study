@@ -22,6 +22,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { CircleSlash, Lock, LockOpen, MoveVertical, type IconType } from '../ui/icons'
 import { cx, FOCUS_RING, ICON_STROKE } from '../ui/styles'
+import { whyText } from '../i18n/codes'
 import { BlockCard } from './BlockCard'
 
 export interface BlockActionsSheetProps {
@@ -278,6 +279,7 @@ export function BlockActionsSheet({ block, tz, today, now, onClose, onDefer }: B
         }}
       >
         <BlockCard block={block} tz={tz} />
+        <BlockNotes block={block} />
         {readOnly ? <p className="text-small text-ink-muted">{en.offline.blockOnly}</p> : null}
         <div className="flex flex-col gap-3">
           {groups.map(([key, group], i) => (
@@ -297,6 +299,29 @@ export function BlockActionsSheet({ block, tz, today, now, onClose, onDefer }: B
         }}
       />
     </>
+  )
+}
+
+// Under the block's card: what Extra means (for an extra task), and why the block is on its day (S47).
+// Each is a small heading and one sentence. No reason, or one this screen does not know, draws no
+// heading: whyText gives null.
+function BlockNotes({ block }: { block: Block }) {
+  const why = whyText(block.why)
+  if (block.task_optional !== true && why === null) return null
+  return (
+    <div className="flex flex-col gap-3 text-small">
+      {block.task_optional === true ? <NoteBlock title={en.board.extra}>{en.board.extraHint}</NoteBlock> : null}
+      {why === null ? null : <NoteBlock title={en.board.why.title}>{why}</NoteBlock>}
+    </div>
+  )
+}
+
+function NoteBlock({ title, children }: { title: string; children: string }) {
+  return (
+    <div className="flex flex-col">
+      <p className="font-semibold">{title}</p>
+      <p className="text-ink-muted">{children}</p>
+    </div>
   )
 }
 

@@ -316,40 +316,12 @@ describe('en: no dead key', () => {
     expect(all.length).toBeGreaterThan(500)
   })
 
-  // S47 Task 14 wrote these keys, and Task 15 reads them in the components. Wired in Task 15; Task 15
-  // deletes this list. The test under the next one fails as soon as one of them is read, so the list
-  // cannot outlive its reason.
-  const PENDING_TASK_15: string[] = [
-    'board.extra',
-    'board.withExtra',
-    'board.extraHint',
-    'board.why.title',
-    'board.why.phase_learn',
-    'board.why.phase_practice',
-    'board.why.phase_final',
-    'board.why.recall_round',
-    'board.why.simulation_spread',
-    'board.why.after_simulation',
-    'board.why.catch_up',
-    'board.why.optional_layer',
-    'board.report.extraLeft',
-  ]
-
   it('every key of the dictionary is read somewhere in the product', () => {
     const dead = leaves(en)
       .filter((path) => !isDynamic(path))
       .filter((path) => !isRead(path))
       .map((path) => path.join('.'))
-      .filter((path) => !PENDING_TASK_15.includes(path))
     expect(dead).toEqual([])
-  })
-
-  it('a key that waits for Task 15 is a key of the dictionary that nothing reads yet', () => {
-    const all = leaves(en)
-    const known = all.map((path) => path.join('.'))
-    expect(PENDING_TASK_15.filter((path) => !known.includes(path))).toEqual([])
-    const alreadyRead = all.filter((path) => isRead(path)).map((path) => path.join('.'))
-    expect(PENDING_TASK_15.filter((path) => alreadyRead.includes(path))).toEqual([])
   })
 
   it('the dynamic sections are still read by an index', () => {

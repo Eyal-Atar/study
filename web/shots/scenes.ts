@@ -280,6 +280,10 @@ export const SCENES: readonly Scene[] = [
   }),
   cal('calendar-report-open', 'data', 'The report of a task that did not fit, open.', { data: ['report'], act: 'openReport' }),
   cal('calendar-block-actions', 'data', 'The actions sheet of the next block (12:00).', { act: 'pressBlock:b7', full: false }),
+  cal('calendar-block-actions-recall', 'data', 'The actions sheet of an extra recall (Tue 08:30): the icon, "Extra" and "Why this day".', {
+    act: 'pressBlock:b18',
+    full: false,
+  }),
   cal('calendar-defer-sheet', 'data', 'The defer sheet of the next block (12:00), from Defer in its actions sheet.', {
     act: 'deferBlock:b7',
     full: false,

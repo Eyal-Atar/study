@@ -230,6 +230,25 @@ describe('AnalysisSection with AI tasks', () => {
     expect(await screen.findByText(t.undone)).toBeInTheDocument()
   })
 
+  it('previews a recall that the plan adds, and groups an extra task that did not fit with its own sentence (S47)', async () => {
+    const roundsPreview = applyFixture({
+      added: [{ task_id: 'n5', title: 'שליפה 1', kind: 'recall', minutes: 20, reason: null }],
+      unscheduled: [
+        { task_id: 'n5', minutes: 20, reason: 'optional_no_time', blocked_by: null },
+        { task_id: 'n6', minutes: 20, reason: 'optional_no_time', blocked_by: null },
+      ],
+    })
+    const fake = reanalyzeServer([roundsPreview])
+    const { user } = setup(fake)
+    await openSection(user)
+    await user.click(screen.getByRole('button', { name: t.reanalyze }))
+    const dialog = await screen.findByRole('dialog', { name: t.previewTitle })
+    const added = await within(dialog).findByRole('list', { name: t.addedListLabel })
+    expect(within(added).getByText(t.taskMeta(en.exam.tasks.kinds.recall, en.exam.tasks.minutes(20)))).toBeInTheDocument()
+    expect(within(dialog).getByText(en.replan.unscheduledGroup(2, unscheduledText('optional_no_time')))).toBeInTheDocument()
+    expect(unscheduledText('optional_no_time')).toBe(en.codes.optional_no_time)
+  })
+
   it('a board that changed before the apply gets a fresh preview, which is shown', async () => {
     const second = applyFixture({
       basis: 'b2',

@@ -122,6 +122,8 @@ export interface GenerateResult {
     // Cut to fit the result column; unscheduled_count is the whole count.
     unscheduled: { task_id: string; reason: string }[]
     unscheduled_count: number
+    // S47: extra tasks that did not fit; not part of unscheduled_count. Absent from an older job.
+    unscheduled_optional?: number
     shortfalls: Shortfall[]
     warnings: string[]
   }

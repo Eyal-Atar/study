@@ -632,3 +632,53 @@ describe('AddTask', () => {
     })
   })
 })
+
+describe('TaskList rounds and Extra (S47)', () => {
+  const ROUNDS = [
+    taskFixture({ id: 'r1', title: 'חזרה מסכמת', kind: 'final_review', source: 'plan', topic_id: null, estimated_minutes: 45 }),
+    taskFixture({ id: 'r2', title: 'שליפה 2', kind: 'recall', source: 'plan', topic_id: null, optional: true, gap_days: 5 }),
+  ]
+
+  async function openRounds(fake = examServer({ tasks: ROUNDS, topics: TOPICS })) {
+    openRoute(fake, '/exams/e1')
+    await unfold()
+    await screen.findByText('חזרה מסכמת')
+    return fake
+  }
+
+  it('shows the label of a final review and Extra in the details line of an optional task', async () => {
+    await openRounds()
+    expect(row('חזרה מסכמת')).toHaveTextContent(`${t.kinds.final_review}, ${t.minutes(45)}`)
+    expect(row('חזרה מסכמת')).not.toHaveTextContent(en.board.extra)
+    expect(row('שליפה 2')).toHaveTextContent(`${en.board.withExtra(t.kinds.recall)}, ${t.minutes(60)}`)
+    expect(row('חזרה מסכמת').querySelector('svg.text-ink-muted, svg')).not.toBeNull()
+  })
+
+  it('edits a recall as text and sends no kind', async () => {
+    const user = userEvent.setup()
+    const fake = (await openRounds()).on('PATCH /tasks/r2', written())
+    await choose(user, 'שליפה 2', t.edit)
+    const form = screen.getByRole('form', { name: t.formLabel('שליפה 2') })
+    expect(within(form).getByText(t.kinds.recall)).toBeInTheDocument()
+    expect(within(form).queryByRole('button', { name: new RegExp(` ${t.kind}$`) })).not.toBeInTheDocument()
+    const minutes = within(form).getByRole('textbox', { name: t.minutesLabel })
+    await user.clear(minutes)
+    await user.type(minutes, '25')
+    await user.click(within(form).getByRole('button', { name: en.common.save }))
+    await waitFor(() => {
+      expect(fake.calls('PATCH', '/tasks/r2').map((c) => c.body)).toEqual([{ estimated_minutes: 25 }])
+    })
+  })
+
+  it('offers only the six user kinds when creating a task', async () => {
+    const user = userEvent.setup()
+    await openRounds()
+    await user.click(await screen.findByRole('button', { name: t.add }))
+    const form = await screen.findByRole('form')
+    await user.click(within(form).getByRole('button', { name: new RegExp(` ${t.kind}$`) }))
+    const options = within(screen.getByRole('listbox', { name: t.kind })).getAllByRole('option')
+    expect(options.map((o) => o.textContent)).toEqual(
+      ['learn', 'practice', 'review', 'simulation', 'simulation_review', 'custom'].map((k) => t.kinds[k as keyof typeof t.kinds]),
+    )
+  })
+})

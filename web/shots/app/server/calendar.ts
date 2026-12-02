@@ -69,7 +69,16 @@ const BL: [number, number, number, number, Kind, string, 0 | 1][] = [
   [5, 660, 60, 1, 'review', 'חזרה: הסתברות מותנית', 0],
   [5, 600, 60, 3, 'review', 'חזרה: קבצים', 0],
   [5, 720, 60, 5, 'learn', 'למידה: גבולות ורציפות', 0],
+  // S47: the plan's own rounds, on today. b18 is an extra recall with its reason (Tue 08:30). 40 minutes here, not the real 20: a block of 20 or 30 minutes in the grid fails axe target-size (reported in Task 15), b19 a final review (Tue 21:00).
+  [2, 510, 40, 1, 'recall', 'שליפה: הסתברות מותנית', 0],
+  [2, 1260, 45, 3, 'final_review', 'חזרה מסכמת: שפת C', 0],
 ]
+
+// What the API adds to a block of the rounds: why it is on its day, and whether its task is extra.
+const ROUND_EXTRAS: Record<number, Pick<Block, 'why' | 'task_optional'>> = {
+  18: { why: { code: 'recall_round', round: 2, days: 5 }, task_optional: true },
+  19: { why: { code: 'phase_final' }, task_optional: false },
+}
 
 const REVIEW_INDEX = 4
 
@@ -108,6 +117,7 @@ function buildBlocks(review: boolean): Block[] {
       status,
       // Set from the scene's clock in calendarRoutes.
       state: 'upcoming',
+      ...ROUND_EXTRAS[i],
     }
   })
 }

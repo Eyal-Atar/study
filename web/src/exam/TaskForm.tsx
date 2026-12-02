@@ -88,14 +88,22 @@ export function TaskForm({
           />
         ) : null}
       </div>
-      <Select
-        label={t.kind}
-        value={draft.kind}
-        options={KIND_OPTIONS}
-        onChange={(value) => {
-          set('kind', value as TaskDraft['kind'])
-        }}
-      />
+      {USER_TASK_KINDS.includes(initial.kind) ? (
+        <Select
+          label={t.kind}
+          value={draft.kind}
+          options={KIND_OPTIONS}
+          onChange={(value) => {
+            set('kind', value as TaskDraft['kind'])
+          }}
+        />
+      ) : (
+        // A recall or a final review comes from the plan: its kind is shown, not chosen.
+        <div className="flex flex-col gap-1">
+          <span className="text-small font-semibold">{t.kind}</span>
+          <span>{t.kinds[initial.kind]}</span>
+        </div>
+      )}
       <Select
         label={t.topic}
         value={draft.topicId}

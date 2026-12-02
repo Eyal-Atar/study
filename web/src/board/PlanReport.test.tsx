@@ -195,3 +195,39 @@ describe('PlanReport bare', () => {
     expect(screen.getByRole('button', { name: en.board.report.raise(durationText(300)) })).toBeInTheDocument()
   })
 })
+
+describe('PlanReport extra tasks (S47)', () => {
+  it('is not shown when only extra tasks are missing', async () => {
+    const fake = createFakeApi()
+      .on('GET /me', makeMe())
+      .on({ method: 'GET', path: /^\/plan/ }, makePlan([], { unplaced: [], unplaced_optional: 2 }))
+      .on('GET /exams', exams)
+      .on('POST /plan/replan', makePreview())
+    const { container, queryClient } = renderBoard(<PlanReport />, { api: fake.api })
+    await waitFor(() => {
+      expect(queryClient.getQueryData(planKey(USER_ID))).toBeDefined()
+    })
+    expect(container.querySelector('#report')).toBeNull()
+    expect(screen.queryByText(en.board.report.extraLeft(2))).not.toBeInTheDocument()
+    expect(fake.calls('POST', '/plan/replan')).toHaveLength(0)
+  })
+
+  it('adds the quiet line with the count when core tasks are missing too', async () => {
+    const fake = createFakeApi()
+      .on('GET /me', makeMe())
+      .on({ method: 'GET', path: /^\/plan/ }, makePlan([], { unplaced: UNPLACED, unplaced_optional: 2 }))
+      .on('GET /exams', exams)
+      .on('POST /plan/replan', withReasons)
+    renderBoard(<PlanReport />, { api: fake.api })
+    const r = await report()
+    expect(await r.findByText(en.board.report.extraLeft(2))).toBeInTheDocument()
+  })
+
+  it('has no quiet line when none is left over', async () => {
+    setup({ preview: withReasons })
+    const r = await report()
+    await r.findByText(shortfallText('אלגוריתמים', 270, 300))
+    expect(r.queryByText(en.board.report.extraLeft(0))).not.toBeInTheDocument()
+    expect(r.queryByText(/extra task/)).not.toBeInTheDocument()
+  })
+})

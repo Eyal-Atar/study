@@ -41,7 +41,9 @@ export interface ExamTaskItem {
   focus: number
   depends_on_task_id: string | null
   status: 'todo' | 'done' | 'skipped'
-  source: 'ai' | 'user'
+  source: 'ai' | 'user' | 'plan'
+  optional?: boolean
+  gap_days?: number
   created_at: string
   topic_id: string | null
   material_id: string | null

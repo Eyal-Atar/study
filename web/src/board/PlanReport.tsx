@@ -24,7 +24,9 @@ export function PlanReport({ bare = false }: { bare?: boolean } = {}) {
   const raise = useRaiseDailyMinutes()
   const offerReplan = useOfferReplan()
 
+  // Only extra tasks missing is not a shortage (S47): nothing to report, no card.
   if (!missing) return null
+  const extraLeft = plan.data?.unplaced_optional ?? 0
 
   const examName = (id: string) => exams.data?.find((exam) => exam.id === id)?.name ?? ''
   const shortfalls = report.data?.shortfalls ?? []
@@ -77,6 +79,7 @@ export function PlanReport({ bare = false }: { bare?: boolean } = {}) {
             })}
           </ul>
         </div>
+        {extraLeft > 0 ? <p className="max-w-prose">{en.board.report.extraLeft(extraLeft)}</p> : null}
         {target === null ? null : (
           // Secondary: the one primary button of "today" is "Done" of the next task.
           <Button

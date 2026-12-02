@@ -28,7 +28,10 @@ export interface Task {
   focus: number
   depends_on_task_id: string | null
   status: TaskStatus
-  source: 'ai' | 'user'
+  source: 'ai' | 'user' | 'plan'
+  // S47: absent from an API older than the rounds, read as false / 0.
+  optional?: boolean
+  gap_days?: number
   created_at: string
   topic_id: string | null
   material_id: string | null

@@ -1,3 +1,4 @@
+import type { BlockWhy } from '../board/types'
 import { en } from './en'
 import { LOCALE } from './locale'
 
@@ -66,4 +67,31 @@ export function shortfallText(examName: string, minutes: number, dailyMinutes: n
     en.report.hours(minutes),
     dailyMinutes === null ? null : en.report.hours(dailyMinutes),
   )
+}
+
+// The sentence for why a block is on its day (the sheet of the block), or null when there is nothing
+// to say: no reason, a code this screen does not know, or a code without the number its sentence needs.
+export function whyText(why: BlockWhy | null | undefined): string | null {
+  if (why === null || why === undefined) return null
+  const text = en.board.why
+  switch (why.code) {
+    case 'phase_learn':
+      return text.phase_learn
+    case 'phase_practice':
+      return text.phase_practice
+    case 'phase_final':
+      return text.phase_final
+    case 'recall_round':
+      return typeof why.round === 'number' ? text.recall_round(why.round, why.days ?? null) : null
+    case 'simulation_spread':
+      return text.simulation_spread
+    case 'after_simulation':
+      return text.after_simulation
+    case 'catch_up':
+      return text.catch_up
+    case 'optional_layer':
+      return typeof why.layer === 'number' ? text.optional_layer(why.layer) : null
+    default:
+      return null
+  }
 }

@@ -1,5 +1,9 @@
 import { en } from '../i18n/en'
-import type { Task, TaskKind, TaskPatch } from './types'
+import { USER_TASK_KINDS, type Task, type TaskKind, type TaskPatch } from './types'
+
+function isUserKind(kind: TaskKind): boolean {
+  return USER_TASK_KINDS.includes(kind)
+}
 
 const t = en.exam.tasks
 
@@ -72,7 +76,8 @@ export function taskPatch(task: Task, values: TaskValues): TaskPatch {
   if (values.title !== task.title) patch.title = values.title
   if (values.minutes !== task.estimated_minutes) patch.estimated_minutes = values.minutes
   if (values.focus !== task.focus) patch.focus = values.focus
-  if (values.kind !== task.kind) patch.kind = values.kind
+  // A recall or a final review is the plan's own: the API takes only the six user kinds, and the form does not change it.
+  if (values.kind !== task.kind && isUserKind(values.kind)) patch.kind = values.kind
   if (values.topicId !== task.topic_id) patch.topic_id = values.topicId
   return patch
 }

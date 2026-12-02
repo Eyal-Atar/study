@@ -131,7 +131,7 @@ export function TaskRow({
             {/* A skipped task says so first, in words, where a badge at the end would take the
                 width of the name. */}
             {task.status === 'skipped' ? <span className="font-semibold text-ink">{t.skipped}. </span> : null}
-            {t.details(kindLabel(task.kind), t.minutes(task.estimated_minutes), t.focus(task.focus))}
+            {t.details(task.optional === true ? en.board.withExtra(kindLabel(task.kind)) : kindLabel(task.kind), t.minutes(task.estimated_minutes), t.focus(task.focus))}
           </p>
           {finished ? null : (
             <p className="truncate tabular-nums">
