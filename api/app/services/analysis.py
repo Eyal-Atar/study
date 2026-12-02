@@ -1,6 +1,9 @@
 """Course analysis with Claude: read an exam's materials as the user, ask once (and retry
 once), validate and trim the answer, and save it in one transaction.
 
+The analysis gets analysis_budget of the exam's budget (80%): the code adds the study
+rounds (services/rounds.py) out of the rest when the analysis is applied (S47).
+
 Every analysis leaves a row in app.analyses. A first analysis (analyze_exam) writes it as
 `applied`, with its topics and tasks pointing at it. A reanalysis (draft_analysis) writes it
 as a `draft` and touches no task: the user applies it later, after a preview, from the
@@ -49,7 +52,9 @@ from app.domain.analysis import (
 from app.domain.materials import IMAGE_MIMES, PDF_MIME, IngestStatus, MaterialKind, PageText
 from app.jobs.pdf_text import PdfUnreadable, pdf_subset
 from app.jobs.storage import FileMissing, FileTooLarge, Storage, StorageUnavailable
+from app.domain.rounds import analysis_budget
 from app.services.profiles import Conn, lock_user
+from app.services.rounds import insert_rounds
 
 logger = logging.getLogger(__name__)
 
@@ -499,9 +504,11 @@ def save_analysis(
     exam_id: UUID,
     prepared: _Prepared,
     *,
+    now: dt.datetime,
     job_id: UUID | None = None,
 ) -> tuple[UUID, SavedAnalysis]:
-    """Save a first analysis as applied, with its topics and tasks."""
+    """Save a first analysis as applied, with its topics and tasks and the study rounds
+    the code adds to them."""
     lock_user(conn, user_id)
     if _exam_is_live(conn, user_id, exam_id) is None:
         raise AnalysisFailed("exam_missing")
@@ -513,6 +520,7 @@ def save_analysis(
     saved = insert_analysis_tasks(
         conn, user_id, exam_id, analysis_id, prepared.draft.output, prepared.material_ids
     )
+    insert_rounds(conn, user_id, exam_id, analysis_id, now)
     return analysis_id, saved
 
 
@@ -591,8 +599,11 @@ def _prepare(
     keepalive: Callable[[], None] | None,
     first_analysis: bool,
 ) -> _Prepared:
-    """Load the materials as the user, call Claude, and validate and trim the answer."""
-    budget = min(budget_minutes, settings.max_analysis_minutes)
+    """Load the materials as the user, call Claude, and validate and trim the answer.
+
+    `budget_minutes` is the exam's budget; the analysis gets analysis_budget of it.
+    """
+    budget = min(analysis_budget(budget_minutes), settings.max_analysis_minutes)
     if budget <= 0:
         raise AnalysisFailed("no_study_time")
 
@@ -667,11 +678,16 @@ def analyze_exam(
     exam_id: UUID,
     budget_minutes: int,
     today: dt.date,
+    now: dt.datetime,
     progress: Callable[[str, int], None] | None = None,
     keepalive: Callable[[], None] | None = None,
     job_id: UUID | None = None,
 ) -> AnalysisOutcome:
-    """A first analysis: saved as applied, with its topics and tasks."""
+    """A first analysis: saved as applied, with its topics and tasks and the study rounds.
+
+    `budget_minutes` is the exam's budget (the analysis gets 80% of it); `now` is the time
+    the rounds' window and minutes are counted from.
+    """
     prepared = _prepare(
         transaction=transaction,
         storage=storage,
@@ -692,7 +708,7 @@ def analyze_exam(
     analysis_id, saved = _write(
         transaction,
         draft,
-        lambda conn: save_analysis(conn, user_id, exam_id, prepared, job_id=job_id),
+        lambda conn: save_analysis(conn, user_id, exam_id, prepared, now=now, job_id=job_id),
     )
     return AnalysisOutcome(
         analysis_id=analysis_id,
