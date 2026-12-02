@@ -26,7 +26,7 @@ import { cx, ICON_STROKE } from '../ui/styles'
 import { UserText } from '../ui/UserText'
 import { forgetJob, rememberJob } from './activeJob'
 import { byExamDate, materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from './api'
-import { buildMinutes } from './buildTime'
+import { buildTime } from './buildTime'
 import { clearMarkedCells } from './markedHours'
 import { ACTION_BAR } from './OnboardingLayout'
 import { STEP_PATHS } from './steps'
@@ -46,21 +46,19 @@ function ingesting(materials: Material[] | undefined): boolean {
   return materials?.some((m) => m.ingest_status === 'queued' || m.ingest_status === 'processing') ?? false
 }
 
-// The materials of every exam, read always (they are in the cache after step 2): their count gives the
-// time range. `settled` is true once every material is ready or failed. The worker can wait by itself
+// The materials of every exam, read always (they are in the cache after step 2). `settled` is true once every material is ready or failed. The worker can wait by itself
 // (materials_processing), but its retry waits 30 and 60 seconds, and the web sees the materials every
 // 2 seconds; with a job already running (`polling` false) there is nothing to wait for, so no poll.
 // A list that fails to load does not block: the worker still waits for it.
-// `files` counts every file that did not fail, of the lists that loaded; `loaded` is true once every list
-// answered (success or error), so the range is said once, never a smaller one first.
+// `loaded` is true once every list answered (success or error), so the time is said once the screen is settled.
 function useMaterials(
   exams: Exam[] | undefined,
   examsDone: boolean,
   polling: boolean,
-): { settled: boolean; loaded: boolean; files: number } {
+): { settled: boolean; loaded: boolean } {
   const api = useApi()
   const userId = useUserId()
-  const { settled, loaded, files } = useQueries({
+  const { settled, loaded } = useQueries({
     queries: (exams ?? []).map((exam) => ({
       queryKey: materialsKey(userId, exam.id),
       queryFn: ({ signal }: { signal: AbortSignal }) => api.get<Material[]>(`/exams/${exam.id}/materials`, { signal }),
@@ -71,10 +69,9 @@ function useMaterials(
     combine: (results) => ({
       settled: results.every((r) => r.isError || (r.isSuccess && !ingesting(r.data))),
       loaded: results.every((r) => r.isSuccess || r.isError),
-      files: results.reduce((sum, r) => sum + (r.data?.filter((m) => m.ingest_status !== 'failed').length ?? 0), 0),
     }),
   })
-  return { settled: examsDone && settled, loaded: examsDone && loaded, files }
+  return { settled: examsDone && settled, loaded: examsDone && loaded }
 }
 
 function stageText(job: Job<GenerateResult> | undefined): string {
@@ -92,9 +89,9 @@ export function BuildingStep() {
   const [params, setParams] = useSearchParams()
   const jobId = params.get('job')
   const exams = useExams()
-  // With ?job= the job is already running: nothing to wait for, but the files still give the time range.
-  const { settled, loaded, files } = useMaterials(exams.data, !exams.isPending, jobId === null)
-  const minutes = buildMinutes(files)
+  // With ?job= the job is already running: nothing to wait for.
+  const { settled, loaded } = useMaterials(exams.data, !exams.isPending, jobId === null)
+  const time = buildTime(exams.data?.length ?? 0)
   const generate = useGenerate()
   const job = useJob(jobId)
   const navigate = useNavigate()
@@ -263,7 +260,7 @@ export function BuildingStep() {
   }
 
   return (
-    <Frame title={en.building.title} intro={waiting && loaded ? en.building.intro(minutes.min, minutes.max) : undefined} working={working}>
+    <Frame title={en.building.title} intro={waiting && loaded ? (time.kind === 'underMinute' ? en.building.introUnderMinute : en.building.intro(time.min, time.max)) : undefined} working={working}>
       {body}
       {/* Only while the job runs: not on a failure, and the ready plan has its own screen. */}
       {working ? <RemindersOffer /> : null}

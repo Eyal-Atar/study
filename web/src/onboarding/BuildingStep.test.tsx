@@ -138,7 +138,7 @@ describe('BuildingStep', () => {
     expect(generateCalls(fake)).toHaveLength(0)
   })
 
-  it('with ?job= the time range counts the files of every exam that did not fail, and the lists are read once, without polling', async () => {
+  it('with ?job= the time range follows the number of exams, and the lists are read once, without polling', async () => {
     const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 40 })] })
     fake.on('GET /exams/e1/materials', [material('ready')])
     fake.on('GET /exams/e2/materials', [
@@ -147,8 +147,9 @@ describe('BuildingStep', () => {
     ])
     open(fake, '/onboarding/building?job=j1')
 
-    expect(await screen.findByText(en.building.intro(2, 4))).toBeInTheDocument()
-    expect(screen.getByText(/This usually takes 2–4 minutes\./)).toBeInTheDocument()
+    // Two exams: under a minute (S59).
+    expect(await screen.findByText(en.building.introUnderMinute)).toBeInTheDocument()
+    expect(screen.queryByText(/minutes\./)).not.toBeInTheDocument()
     const reads = fake.calls('GET', /\/materials$/).length
     // A file still processing would poll every 2 seconds without ?job=; with a job running it does not.
     await new Promise((resolve) => setTimeout(resolve, 2500))
@@ -156,7 +157,7 @@ describe('BuildingStep', () => {
     expect(generateCalls(fake)).toHaveLength(0)
   })
 
-  it('the time range waits for every list of files: no sentence while one is pending, then the true range', async () => {
+  it('the time range waits for every list of files: no sentence while one is pending, then the range', async () => {
     const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 40 })] })
     let release: () => void = () => undefined
     const gate = new Promise<void>((resolve) => {
@@ -173,7 +174,15 @@ describe('BuildingStep', () => {
     expect(screen.queryByText(/This usually takes/)).not.toBeInTheDocument()
 
     release()
-    expect(await screen.findByText(en.building.intro(3, 6))).toBeInTheDocument()
+    expect(await screen.findByText(en.building.introUnderMinute)).toBeInTheDocument()
+  })
+
+  it('five exams: 1–2 minutes', async () => {
+    const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 40 })] })
+    fake.on('GET /exams', [1, 2, 3, 4, 5].map((n) => examFixture({ id: `e${String(n)}` })))
+    open(fake, '/onboarding/building?job=j1')
+
+    expect(await screen.findByText(/This usually takes 1–2 minutes\./)).toBeInTheDocument()
   })
 
   it('a list that fails to load still lets the range be said, from the lists that did load', async () => {
@@ -182,7 +191,7 @@ describe('BuildingStep', () => {
     fake.on('GET /exams/e2/materials', [{ ...material('ready'), exam_id: 'e2' }])
     open(fake, '/onboarding/building?job=j1')
 
-    expect(await screen.findByText(en.building.intro(2, 4))).toBeInTheDocument()
+    expect(await screen.findByText(en.building.introUnderMinute)).toBeInTheDocument()
   })
 
   describe('the reminders offer while waiting', () => {
@@ -519,7 +528,7 @@ describe('BuildingStep', () => {
       expect(screen.queryByRole('button', { name: en.common.back })).not.toBeInTheDocument()
       expect(screen.getByAltText(en.archie.alt.wisdom)).toBeInTheDocument()
       // Said once the lists of files answered (S58 follow-up).
-      expect(await screen.findByText(en.building.intro(1, 2))).toBeInTheDocument()
+      expect(await screen.findByText(en.building.introUnderMinute)).toBeInTheDocument()
       const stages = screen.getByRole('list', { name: en.onboardingFlow.build.stagesLabel })
       expect(within(stages).getAllByRole('listitem').map((li) => li.textContent)).toEqual(Object.values(en.building.stages))
       await waitFor(() => {

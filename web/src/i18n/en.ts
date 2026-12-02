@@ -300,7 +300,9 @@ export const en = {
   },
   building: {
     title: 'I’m building your plan',
-    // The range comes from onboarding/buildTime.ts, by the number of files (S58).
+    // The range comes from onboarding/buildTime.ts, by the number of exams (S59).
+    introUnderMinute:
+      'This usually takes under a minute. You can close the page: I’ll keep working, and your plan will be on your calendar when you’re back.',
     intro: (min: number, max: number) =>
       `This usually takes ${String(min)}–${String(max)} minutes. You can close the page: I’ll keep working, and your plan will be on your calendar when you’re back.`,
     // S58: one thing to do while waiting. The button is the settings one (notifications.enable).
