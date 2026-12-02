@@ -5,7 +5,7 @@
 המפה המלאה: `docs/README.md`.
 
 - מסמך התכנון: `docs/spec/2026-10-19-studyflow-v2-design.md`
-- עיצוב: `docs/design/design-language.md`, הקול: `docs/design/archi-voice.md`, ההדמיה המחייבת: `docs/design/prototype/all-screens.html`
+- עיצוב: `docs/design/design-language.md`, הקול: `docs/design/archi-voice.md`, ההדמיה המחייבת: `docs/design/prototype/all-screens.html`, רשימת הבדיקה ל-VoiceOver: `docs/design/voiceover-checklist.md`
 - תוכניות של scopes פעילים: `docs/plans/` (גם כש-skill מציע נתיב אחר). scope שהושלם: התוכנית שלו עוברת ל-`docs/archive/plans/`.
 - `docs/archive/`: היסטוריה. לא קוראים משם אלא אם התבקש.
 - מפת הדרכים והסטטוסים: [artifact](https://claude.ai/code/artifact/29a3c52e-d399-425e-90b6-7c05e9146bfa). הלשונית "מצב עכשיו" קצרה, ורק בה מעדכנים סטטוס.
@@ -77,7 +77,7 @@
 | טיפוסים | `npm run typecheck` |
 | build | `npm run build` |
 | ה-build עם service worker (בדיקת PWA ו-Push) | `npm run build && npm run preview` (פורט 5173) |
-| צילום כל המסכים (בלי חשבון ובלי שרת) | `npm run shots` (`-- --filter <text>` התאמה של מחרוזת בתוך ה-id של ה-scene, `--theme day\|dusk\|both`, `--viewport phone\|desktop\|both`, `--no-build` מדלג על ה-build, `--grey`; `--keys` מעבר Tab על כל scene בערכת day ושני הרוחבים, ל-`keys.md` (עצירות לפי הסדר, ופוקוס שאבד, עצירה מוסתרת, עצירה בלי טבעת, יציאה מדיאלוג פתוח ואלמנט שלא הגיעו אליו); `--zoom` טקסט ב-200% בטלפון (`phone-200`) וחלון 640x400 בקנה מידה 2 (`desktop-200`), ל-`zoom/` ול-`report-zoom.md` (גלילה אופקית וגיליון שיוצא מהחלון), בערכת day אלא אם ניתן `--theme`; `--keys` ו-`--zoom` לא יחד; הפלט והדוח ב-`web/.shots/app/`, מחוץ ל-git; נכשל על שגיאת קונסול; `SHOTS_STRICT=1` גם על גלילה אופקית, יעד קטן מ-44px והפרת axe, עם `--keys` על כל ממצא חוץ מ'לא הגיעו אליו', ועם `--zoom` על גלילה, גיליון בחוץ ו-act שלא רץ (פטור: `allowKeys` ו-`allowZoom` ב-scene); צריך Google Chrome ב-`/Applications`; `npm test` מריץ גם את בדיקות הכלי ב-`web/shots/`) |
+| צילום כל המסכים (בלי חשבון ובלי שרת) | `npm run shots` (`-- --filter <text>` התאמה של מחרוזת בתוך ה-id של ה-scene, `--theme day\|dusk\|both`, `--viewport phone\|desktop\|both`, `--no-build` מדלג על ה-build, `--grey`; axe רץ על כל צילום (העמודה `axe` בדוח); `--keys` מעבר Tab על כל scene בערכת day ושני הרוחבים, ל-`keys.md` (עצירות לפי הסדר, ופוקוס שאבד, עצירה מוסתרת, עצירה בלי טבעת, יציאה מדיאלוג פתוח ואלמנט שלא הגיעו אליו); `--zoom` טקסט ב-200% בטלפון (`phone-200`) וחלון 640x400 בקנה מידה 2 (`desktop-200`), ל-`zoom/` ול-`report-zoom.md` (גלילה אופקית וגיליון שיוצא מהחלון), בערכת day אלא אם ניתן `--theme`; `--keys` ו-`--zoom` לא יחד; הפלט והדוח ב-`web/.shots/app/`, מחוץ ל-git; נכשל על שגיאת קונסול; `SHOTS_STRICT=1` גם על גלילה אופקית, יעד קטן מ-44px והפרת axe, עם `--keys` על כל ממצא חוץ מ'לא הגיעו אליו', ועם `--zoom` על גלילה, גיליון בחוץ ו-act שלא רץ (פטור: `allowKeys` ו-`allowZoom` ב-scene); `SHOTS_PORT=<port>` מחליף את הפורט (ברירת מחדל 4258) ו-`OUT_DIR=<תיקייה>` את היעד; צריך Google Chrome ב-`/Applications`; `npm test` מריץ גם את בדיקות הכלי ב-`web/shots/`) |
 | צילום ההדמיה להשוואה | `npm run shots:prototype` (`web/.shots/prototype/`; טוען Google Fonts מהרשת, בלי רשת חוזר לגופני מערכת) |
 | אייקוני ה-PWA, ה-favicon וה-badge (`web/public/icons/`) | `npm run icons` (מצייר את שבעת הקבצים מ-`src/assets/archie/joy.svg` על רקע `background_color` של ה-manifest; מריצים שוב אחרי שינוי באיור או בצבע ה-`canvas`; צריך Google Chrome ב-`/Applications`) |
 | ציור מחדש של Archi (ה-SVG ב-`src/assets/archie/`) | `npm run archie:art` (המקור ב-`web/scripts/archie-art/`; `-- --preview <תיקייה>` כותב גם דף השוואה מול החיתוכים הישנים) |
