@@ -168,7 +168,12 @@ def test_preview_writes_nothing(
     assert body["basis"]
     assert body["version_id"] is None
     assert body["replaced"] == [{"id": str(board["replace"]), "title": "ישנה בלי התקדמות"}]
-    assert [item["title"] for item in body["added"]] == NEW_TITLES
+    # Claude's tasks, then the study rounds the code adds.
+    assert [item["title"] for item in body["added"][: len(NEW_TITLES)]] == NEW_TITLES
+    assert {item["kind"] for item in body["added"][len(NEW_TITLES) :]} <= {
+        "recall",
+        "final_review",
+    }
     assert body["added_blocks"]
     assert body["removed_blocks"]
 
@@ -192,14 +197,16 @@ def test_apply_replaces_only_untouched_ai_tasks(
     assert body["replaced"] == [{"id": str(board["replace"]), "title": "ישנה בלי התקדמות"}]
     assert body["kept"] == 4
     assert [
-        (item["title"], item["kind"], item["minutes"], item["reason"]) for item in body["added"]
+        (item["title"], item["kind"], item["minutes"], item["reason"])
+        for item in body["added"][: len(NEW_TITLES)]
     ] == [
         (task["title"], task["kind"], task["minutes"], task["reason"])
         for task in valid_output_dict()["tasks"]
     ]
 
     new_tasks = db.execute(
-        "SELECT title, source, deleted_at FROM app.tasks WHERE user_id = %s AND analysis_id = %s",
+        "SELECT title, source, deleted_at FROM app.tasks WHERE user_id = %s AND analysis_id = %s "
+        "AND source <> 'plan'",
         (user.id, analysis),
     ).fetchall()
     assert sorted(row[0] for row in new_tasks) == sorted(NEW_TITLES)
@@ -375,7 +382,8 @@ def test_undo_brings_back_the_old_tasks_and_blocks(
 
     assert scalar(db, "SELECT deleted_at FROM app.tasks WHERE id = %s", board["replace"]) is None
     new = db.execute(
-        "SELECT id, deleted_at FROM app.tasks WHERE analysis_id = %s", (analysis,)
+        "SELECT id, deleted_at FROM app.tasks WHERE analysis_id = %s AND source = 'ai'",
+        (analysis,),
     ).fetchall()
     assert len(new) == len(NEW_TITLES)
     assert {row[1] for row in new} == {NOW}
@@ -500,3 +508,94 @@ def test_undo_deletes_the_topics_of_the_analysis(
         ).fetchall()
     ]
     assert remaining == [older]
+
+
+# --- the study rounds (S47 Task 13) --------------------------------------------------------
+
+
+def _rounds(db: psycopg.Connection, analysis: UUID) -> list[tuple[Any, ...]]:
+    """The analysis's study rounds: (id, title, kind, minutes, deleted_at), by position."""
+    return [
+        tuple(row)
+        for row in db.execute(
+            "SELECT id, title, kind, estimated_minutes, deleted_at FROM app.tasks "
+            "WHERE analysis_id = %s AND source = 'plan' ORDER BY position",
+            (analysis,),
+        ).fetchall()
+    ]
+
+
+@pytest.fixture
+def long_exam(db: psycopg.Connection, user: ApiUser) -> UUID:
+    """14 study days: room for every final review and the recalls."""
+    return insert_exam(db, user.id, name="אלגברה", exam_date="2026-11-30")
+
+
+def test_a_reanalysis_replaces_the_untouched_rounds(
+    api: TestClient, db: psycopg.Connection, user: ApiUser, long_exam: UUID
+) -> None:
+    first = _draft(db, user.id, long_exam)
+    _apply_ok(api, user, first)
+    old = _rounds(db, first)
+    assert {row[2] for row in old} == {"recall", "final_review"}
+    studied = old[0][0]
+    insert_block(db, user.id, studied, Z(2026, 11, 15, 9), Z(2026, 11, 15, 10), status="done")
+
+    second = _draft(db, user.id, long_exam)
+    previewed = _preview_ok(api, user, second)
+    response = _apply(api, user, second, previewed["basis"])
+    assert response.status_code == 200, response.text
+    body = response.json()
+
+    # The rounds of the first analysis with no done block went, like its AI tasks.
+    after = {row[0]: row[4] for row in _rounds(db, first)}
+    assert after[studied] is None
+    assert {after[row[0]] for row in old[1:]} == {NOW}
+    replaced = {UUID(item["id"]) for item in body["replaced"]}
+    assert {row[0] for row in old[1:]} <= replaced
+    assert studied not in replaced
+    # The second analysis's rounds were written, and the response adds them after
+    # Claude's tasks, with no reason.
+    new = _rounds(db, second)
+    assert new
+    assert {row[4] for row in new} == {None}
+    n = len(NEW_TITLES)
+    assert [item["title"] for item in body["added"][:n]] == NEW_TITLES
+    assert [
+        (UUID(item["task_id"]), item["title"], item["kind"], item["minutes"], item["reason"])
+        for item in body["added"][n:]
+    ] == [(row[0], row[1], row[2], row[3], None) for row in new]
+    # The preview showed the same.
+    assert _without_task_ids(previewed["added"]) == _without_task_ids(body["added"])
+    assert previewed["replaced"] == body["replaced"]
+
+
+def test_undo_of_a_reanalysis_brings_back_its_rounds(
+    api: TestClient, db: psycopg.Connection, user: ApiUser, long_exam: UUID
+) -> None:
+    first = _draft(db, user.id, long_exam)
+    _apply_ok(api, user, first)
+    old = _rounds(db, first)
+    second = _draft(db, user.id, long_exam)
+    body = _apply_ok(api, user, second)
+    assert _rounds(db, second)
+
+    response = api.post("/plan/undo", json={"version_id": body["version_id"]}, headers=user.headers)
+    assert response.status_code == 200, response.text
+
+    assert {row[4] for row in _rounds(db, second)} == {NOW}
+    assert _rounds(db, first) == old
+
+
+def test_a_reanalysis_of_moed_b_adds_no_rounds(
+    api: TestClient, db: psycopg.Connection, user: ApiUser, long_exam: UUID
+) -> None:
+    db.execute(
+        "UPDATE app.exams SET sitting = 2, first_exam_date = '2026-11-10' WHERE id = %s",
+        (long_exam,),
+    )
+    analysis = _draft(db, user.id, long_exam)
+    body = _apply_ok(api, user, analysis)
+
+    assert _rounds(db, analysis) == []
+    assert [item["title"] for item in body["added"]] == NEW_TITLES

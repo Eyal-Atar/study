@@ -1,9 +1,10 @@
 """Apply a reanalysis draft to its exam, or preview what applying it would do.
 
-Applying replaces the exam's AI tasks that nothing was done in (`source = 'ai'`, todo, no
-done block): they are soft-deleted with their open blocks, as deleting a task does (a
-started block stays; a pinned one that has not started goes). The draft's tasks and
-topics are written, and the whole board is replanned. All of it is one exam_reanalyzed
+Applying replaces the exam's AI tasks and study rounds that nothing was done in (`source`
+'ai' or 'plan', todo, no done block): they are soft-deleted with their open blocks, as
+deleting a task does (a started block stays; a pinned one that has not started goes). The
+draft's tasks and topics are written, the code adds the study rounds of the new topics
+(services/rounds.py), and the whole board is replanned. All of it is one exam_reanalyzed
 version, whose snapshot is the board before the change, so one undo brings it all back.
 
 The preview runs the same apply in a transaction that is rolled back: what it shows is
@@ -40,6 +41,7 @@ from app.services.plan_writes import (
     write_changes,
 )
 from app.services.profiles import Conn
+from app.services.rounds import insert_rounds
 
 
 @dataclass(frozen=True)
@@ -86,14 +88,15 @@ def _draft(conn: Conn, user_id: UUID, analysis_id: UUID) -> dict[str, Any]:
 def _replaced_tasks(
     conn: Conn, user_id: UUID, exam_id: UUID, sitting: int
 ) -> tuple[ReplacedTask, ...]:
-    """The current sitting's live AI todo tasks without a done block: what the draft replaces."""
+    """The current sitting's live AI and round todo tasks without a done block: what the
+    draft replaces."""
     rows = conn.execute(
         """
         SELECT t.id, t.title FROM app.tasks AS t
         WHERE t.user_id = %(user_id)s
           AND t.exam_id = %(exam_id)s
           AND t.sitting = %(sitting)s
-          AND t.source = 'ai'
+          AND t.source IN ('ai', 'plan')
           AND t.status = 'todo'
           AND t.deleted_at IS NULL
           AND NOT EXISTS (
@@ -182,6 +185,7 @@ def apply_analysis(
     output = AnalysisOutput.model_validate(draft["output"])
     material_ids = {key: UUID(str(value)) for key, value in draft["material_keys"].items()}
     saved = insert_analysis_tasks(conn, user_id, exam_id, analysis_id, output, material_ids)
+    rounds = insert_rounds(conn, user_id, exam_id, analysis_id, now)
     conn.execute(
         "UPDATE app.analyses SET status = 'applied', applied_at = %s, replaced_task_ids = %s "
         "WHERE user_id = %s AND id = %s",
@@ -212,6 +216,16 @@ def apply_analysis(
                 reason=task.reason or None,
             )
             for task in output.tasks
+        )
+        + tuple(
+            AddedTask(
+                task_id=new.task_id,
+                title=new.title,
+                kind=new.kind.value,
+                minutes=new.minutes,
+                reason=None,
+            )
+            for new in rounds
         ),
         added_blocks=diff.added,
         removed_blocks=tuple(removed),
