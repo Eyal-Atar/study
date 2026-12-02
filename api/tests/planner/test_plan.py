@@ -562,8 +562,8 @@ def test_a_plan_spreads_and_drops_the_least_important_core_work() -> None:
 
 
 def test_a_plan_reports_no_core_work_where_the_plain_fill_reports_none() -> None:
-    """The board of the Task 5 review through plan(): exam A's practice falls, and still
-    goes on A's day, before exam B's work."""
+    """Two exams, A's learn and the practice that waits for it with B's learn, through
+    plan(): exam A's practice falls, and still goes on A's day, before exam B's work."""
     profile = make_profile(wake_time=time(8), sleep_time=time(14), daily_study_minutes=300)
     a, b = make_exam(nov(3)), make_exam(nov(5))
     learn = make_task(a, 140)
@@ -626,9 +626,9 @@ def test_a_whole_task_with_no_day_left_is_split_over_the_leftovers() -> None:
 
 
 def test_a_split_by_settling_needs_no_guard() -> None:
-    """The board of the fix round of Task 6, test 2 (one window of 480, four study days),
-    with the thirteen tasks of test 1: the spread fill alone, and the fill without spread,
-    leave a whole task in the report; settling splits it, and the guard has nothing to
+    """Thirteen practice tasks of 85 on four study days with one window of 480 and a
+    budget of 300: the spread fill alone, and the fill without spread, leave a whole
+    task in the report; settling splits it, and the guard has nothing to
     replace (fallback None)."""
     exam = make_exam(NOW.date() + timedelta(days=5))
     profile = make_profile(daily_study_minutes=300)
@@ -688,10 +688,10 @@ def test_core_work_settles_before_optional_work_is_offered() -> None:
 
 
 def test_the_guard_judges_a_settled_plan() -> None:
-    """Step 15a from Task 8, in plan(): the review board of Task 5 with B's practice. The
-    spread plan, settled, still reports A's practice; the fill without spread, settled,
-    reports nothing, so it is the plan and fallback says why. Without spread
-    (_spread=False) there is never a fallback."""
+    """Step 15a in plan(): on two exams, A's learn and the practice that waits for it with
+    B's practice. The spread plan, settled, still reports A's practice; the fill without
+    spread, settled, reports nothing, so it is the plan and fallback says why. Without
+    spread (_spread=False) there is never a fallback."""
     profile = make_profile(wake_time=time(8), sleep_time=time(14), daily_study_minutes=300)
     a, b = make_exam(nov(3)), make_exam(nov(5))
     learn = make_task(a, 140)
@@ -995,10 +995,10 @@ def test_the_rounds_yield_before_the_guard_takes_the_plain_plan() -> None:
 
 
 def test_the_thirteen_practice_tasks_plan_as_without_the_yield() -> None:
-    """Test 4 on the board of Task 8, test 1 (no round work): the spread holds
-    (fallback None), and plan() is the same with the yield's branch switched off. This
-    shows only that the branch leaves this plan alone; that the default assignment
-    offers what it offered before Task 19 is
+    """Thirteen practice tasks of 85 and no round work: the spread holds (fallback None),
+    and plan() is the same with the yield's branch switched off. This shows only that
+    the branch leaves this plan alone; that the assignment without the yield offers what
+    it would with no round work is
     test_without_the_yield_the_assignment_offers_what_it_did (test_phases.py)."""
     exam = make_exam(nov(6))
     profile = _wide(300)

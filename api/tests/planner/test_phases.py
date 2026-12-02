@@ -318,10 +318,9 @@ def test_after_the_first_exam_the_second_takes_whole_days() -> None:
     assert context.lines[(first.id, "L")][:2] == (60, 60)
 
 
-# The fix round of Task 6: what a task whose turn came waits for comes first, and the
-# guard is counted. Each board: one window of 480 a day, now = NOW (November 1), and
-# an exam with d study days on November 1 + d + 1. A chain: each task waits for the one
-# before it.
+# What a task whose turn came waits for comes first, and the guard is counted. Each
+# board: one window of 480 a day, now = NOW (November 1), and an exam with d study days
+# on November 1 + d + 1. A chain: each task waits for the one before it.
 
 
 def _window(days: int) -> tuple[date, ...]:
@@ -437,9 +436,10 @@ def test_the_spread_of_simulations_starts_early_enough_for_their_reviews() -> No
 
 
 def test_assign_days_returns_the_spread_fill_itself() -> None:
-    """Fix 8 of Task 6, since Task 8 (the guard is plan()'s, see test_plan.py): on the
-    review board of Task 5 with B's practice, assign_days with spread is the spread fill,
-    which reports A's practice, and there is no fallback with or without spread."""
+    """The guard is plan()'s (see test_plan.py), not the assignment's: on two exams, A's
+    learn and the practice that waits for it with B's practice, assign_days with spread
+    is the spread fill, which reports A's practice, and there is no fallback with or
+    without spread."""
     profile = make_profile(wake_time=time(8), sleep_time=time(14), daily_study_minutes=300)
     a, b = make_exam(nov(3)), make_exam(nov(5))
     learn = make_task(a, 140)
@@ -461,8 +461,7 @@ FINALS_BACK, OPTIONAL = assign_module._Pass.FINALS_BACK, assign_module._Pass.OPT
 
 @pytest.fixture
 def cap_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The cap on new material is off by default (fix round 1 of Task 7); its tests run
-    with it on."""
+    """The cap on new material is off by default; its tests run with it on."""
     monkeypatch.setattr(assign_module, "NEW_MATERIAL_CAP_ENABLED", True)
 
 
@@ -525,8 +524,8 @@ def _ahead_board() -> tuple[Exam, list[Task], Task]:
 
 
 def test_the_cap_is_off_by_default() -> None:
-    """Fix round 1: NEW_MATERIAL_CAP_ENABLED is False, so test 1's board takes the third
-    learn on November 1, as before Task 7."""
+    """NEW_MATERIAL_CAP_ENABLED is False, so test 1's board takes the third learn on
+    November 1, as it would with no cap."""
     assert assign_module.NEW_MATERIAL_CAP_ENABLED is False
     exam, learns, practice = _ahead_board()
     assert by_day(_paced([exam], [*learns, practice], make_profile()))[nov(1)] == [
@@ -605,9 +604,9 @@ def test_the_cap_follows_the_capacity_not_the_budget() -> None:
 
 @pytest.mark.usefixtures("cap_on")
 def test_a_learn_the_line_is_behind_is_not_capped() -> None:
-    """Fix round 1: a learn the line is already past (done + m <= line) goes in over the
-    cap. One study day in phase 1, so the line is all the learning: four learns of 60
-    (240 > 144) go in the paced pass on November 1."""
+    """A learn the line is already past (done + m <= line) goes in over the cap. One
+    study day in phase 1, so the line is all the learning: four learns of 60 (240 > 144)
+    go in the paced pass on November 1."""
     exam = make_exam(nov(4))  # study days November 1-2: phase 1 is November 1
     learns = [make_task(exam, 60) for _ in range(4)]
     assert _passes([exam], learns, make_profile())[nov(1)] == [
@@ -617,7 +616,7 @@ def test_a_learn_the_line_is_behind_is_not_capped() -> None:
 
 @pytest.mark.usefixtures("cap_on")
 def test_a_review_is_not_new_material() -> None:
-    """The cap counts learn only (controller ruling): after a review of 90, a learn of 90
+    """The cap counts learn only, not review: after a review of 90, a learn of 90
     that is ahead of the line (135) goes in, 90 <= 144; counting the review, 180 would
     be over the cap."""
     exam = make_exam(nov(6))  # study days November 1-4: phase 1 is November 1-2
@@ -633,10 +632,10 @@ def test_a_review_is_not_new_material() -> None:
 
 @pytest.mark.usefixtures("cap_on")
 def test_a_pulled_learn_is_not_capped() -> None:
-    """What a line pulls is exempt from the cap (controller ruling), so the literal
-    test 7 ("all the learning of the paced pass is under the cap") is false: on
-    November 1 the learning line places a learn of 60, then reaches a learn that waits
-    for a learn of 90 and pulls it, 150 > 144. The one waiting goes on November 2."""
+    """What a line pulls is exempt from the cap, so "all the learning of the paced pass
+    is under the cap" does not hold: on November 1 the learning line places a learn of
+    60, then reaches a learn that waits for a learn of 90 and pulls it, 150 > 144. The
+    one waiting goes on November 2."""
     exam = make_exam(nov(6))  # study days November 1-4: phase 1 is November 1-2
     first = make_task(exam, 60)
     head = make_task(exam, 90)
@@ -805,10 +804,10 @@ def test_the_worked_example_of_two_exams() -> None:
 @PROPERTY_SETTINGS
 @given(planner_inputs())
 def test_a_line_keeps_learning_under_the_cap(inputs: PlannerInputs) -> None:
-    """Test 7, as the controller restated it (with the cap on): every learn a pace line
-    placed (progress.lined) that is not its day's first item, and that the line was not
-    behind (done + m > line, done the exam's learning minutes placed before it), leaves
-    the day's learning, up to and including it, at most the day's cap. A pull, a part of
+    """With the cap on: every learn a pace line placed (progress.lined) that is not its
+    day's first item, and that the line was not behind (done + m > line, done the exam's
+    learning minutes placed before it), leaves the day's learning, up to and including
+    it, at most the day's cap. A pull, a part of
     a started task, a learn the line is behind and the later passes are not held
     (test_a_pulled_learn_is_not_capped, test_a_learn_the_line_is_behind_is_not_capped)."""
     profile, exams, tasks, now, busy = inputs
@@ -962,9 +961,8 @@ def test_a_recall_whose_gap_does_not_fit_before_the_exam_is_a_shortfall() -> Non
 
 def test_the_later_rounds_are_the_optional_layer_and_keep_their_gaps() -> None:
     """Forty study days: a topic of weight 3 gets its first recall and the final review
-    as core, the second and third recalls as the optional layer (the second since the
-    manager's ruling of 2.12, Task 19); plan() places all of them, each recall at least
-    its gap after the round before."""
+    as core, the second and third recalls as the optional layer; plan() places all of
+    them, each recall at least its gap after the round before."""
     exam = _exam_in(40)
     topic = RoundTopic(id=uuid4(), weight=3, position=0)
     learn = make_task(exam, 60, topic_id=topic.id, topic_weight=3)
@@ -1093,10 +1091,10 @@ def test_the_rounds_yield_keeps_the_rounds_out_of_the_paced_pass(inputs: Planner
 @PROPERTY_SETTINGS
 @given(planner_inputs())
 def test_without_the_yield_the_assignment_offers_what_it_did(inputs: PlannerInputs) -> None:
-    """Fix round 1 of Task 19 (review minor b): with rounds_yield off, _prepare is the
-    path from before Task 19. The demoted tasks are _demote's on the whole input, no
-    task is round work or held back, the rescue pass offers each exam's kept work and
-    then its demoted work, and the finals-back pass offers the kept final reviews."""
+    """With rounds_yield off, _prepare takes the path that has no round work. The
+    demoted tasks are _demote's on the whole input, no task is round work or held back,
+    the rescue pass offers each exam's kept work and then its demoted work, and the
+    finals-back pass offers the kept final reviews."""
     profile, exams, tasks, now, busy = inputs
     context = _context(exams, tasks, profile, now, busy)
     assert context.round_work == frozenset()
@@ -1126,9 +1124,9 @@ def test_without_the_yield_the_assignment_offers_what_it_did(inputs: PlannerInpu
 
 
 def test_round_work_is_what_no_other_core_task_waits_for() -> None:
-    """Fix round 1 of Task 19: a recall that a learn waits for is not round work (holding
-    it back would let the learn go before it), and neither is the recall it waits for;
-    an optional or done task and a final review nobody waits for are what they were."""
+    """A recall that a learn waits for is not round work (holding it back would let the
+    learn go before it), and neither is the recall it waits for; an optional or done
+    task and a final review nobody waits for are what they were."""
     exam = _exam_in(10)
     free = make_task(exam, 20, TaskKind.RECALL)
     first = make_task(exam, 20, TaskKind.RECALL)
