@@ -96,6 +96,12 @@ afterEach(() => {
 })
 
 describe('SettingsPage preferences', () => {
+  it('the preference rows are 44px buttons (S62)', async () => {
+    open(server({}))
+    await ready()
+    expect(screen.getByRole('button', { name: new RegExp(`^${r.hours}`) })).toHaveClass('min-h-touch')
+  })
+
   it('shows the current values', async () => {
     open(
       server({

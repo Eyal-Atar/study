@@ -203,6 +203,7 @@ export function PreferencesForm({ me }: { me: Me }) {
   function row(id: RowId, title: string, summary: string | undefined, children: ReactNode) {
     return (
       <CollapsibleSection
+        variant="row"
         level={3}
         title={title}
         summary={summary}

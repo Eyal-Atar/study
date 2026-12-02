@@ -165,6 +165,26 @@ describe('CollapsibleSection', () => {
     expect(trigger.querySelector('svg')).toHaveClass('ms-auto', 'shrink-0')
   })
 
+  // S62 Task 5: a preference row of a form card: 44px, the label in normal weight, a line above like `line`.
+  it('row: a 44px button, the title in normal weight and a line above; without it 56px and semibold', () => {
+    const { unmount } = render(
+      <CollapsibleSection title="Hours a day" variant="row" level={3} isExpanded={false} onExpandedChange={vi.fn()}>
+        <p>x</p>
+      </CollapsibleSection>,
+    )
+    const trigger = screen.getByRole('button', { name: /Hours a day/ })
+    expect(trigger).toHaveClass('min-h-touch')
+    expect(trigger).not.toHaveClass('min-h-14')
+    const title = screen.getByText('Hours a day')
+    expect(title).toHaveClass('font-normal')
+    expect(title).not.toHaveClass('font-semibold')
+    expect(trigger.closest('[class*="border-t"]')).toHaveClass('border-t', 'border-line', 'scroll-mt-4')
+    unmount()
+    render(<Demo />)
+    expect(screen.getByRole('button', { name: /Materials/ })).toHaveClass('min-h-14')
+    expect(screen.getByText('Materials')).toHaveClass('font-semibold')
+  })
+
   it('wraps with an action: the action drops under the heading, at the end side', () => {
     render(
       <CollapsibleSection title="Busy time" summary="3 busy times" isExpanded onExpandedChange={vi.fn()} action={<button type="button">Add</button>}>

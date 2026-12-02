@@ -19,7 +19,8 @@ export interface CollapsibleSectionProps {
   id?: string | undefined
   // line (the default): a section of the page, with a line above it. card (S58, the settings): the
   // section is a card of its own, a region named by its title, as the prototype draws the settings.
-  variant?: 'line' | 'card'
+  // row (S62): a preference inside a form card, the .set .r of the prototype: 44px, the label in normal weight.
+  variant?: 'line' | 'card' | 'row'
   // A button of the section that stays in reach while it is closed ("Add"). It sits beside the
   // heading, not inside it: a button inside a button is not allowed.
   action?: ReactNode
@@ -51,17 +52,19 @@ export function CollapsibleSection({
 }: CollapsibleSectionProps) {
   const titleId = useId()
   const card = variant === 'card'
+  const row = variant === 'row'
   const heading = (
     <Heading level={level} className={action === undefined ? undefined : 'min-w-0 flex-1 basis-40'}>
       <Button
         slot="trigger"
         className={cx(
-          'group flex min-h-14 w-full cursor-pointer flex-wrap items-center gap-x-2 rounded-control text-start',
+          'group flex w-full cursor-pointer flex-wrap items-center gap-x-2 rounded-control text-start',
           'motion-safe:transition-colors motion-safe:duration-(--duration-fast) data-[hovered]:bg-surface-muted',
+          row ? 'min-h-touch' : 'min-h-14',
           FOCUS_RING,
         )}
       >
-        <span id={titleId} className="min-w-0 flex-1 basis-24 text-body font-semibold break-words text-ink">
+        <span id={titleId} className={cx('min-w-0 flex-1 basis-24 text-body break-words text-ink', row ? 'font-normal' : 'font-semibold')}>
           {title}
         </span>
         {/* The space is for the accessible name, which joins the two texts: "Materials 3 files". */}
