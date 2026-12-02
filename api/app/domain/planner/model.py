@@ -353,8 +353,6 @@ class DayAssignment:
     days: tuple[DayPlan, ...]
     unscheduled: tuple[Unscheduled, ...]
     warnings: tuple[PlanWarning, ...]
-    # With spread, why the guard returned the fill without spread; None when it did not.
-    fallback: FillFallback | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -428,4 +426,6 @@ class PlanResult:
     unscheduled: tuple[Unscheduled, ...]
     warnings: tuple[PlanWarning, ...]
     shortfalls: tuple[ExamShortfall, ...]
-    fallback: FillFallback | None = None  # the fallback of the plan's assignment
+    # Why plan() returned a fill other than the spread one (the guard of step 15a, or the
+    # rounds-yield fill); None when it returned the spread fill.
+    fallback: FillFallback | None = None

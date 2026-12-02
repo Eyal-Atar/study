@@ -704,7 +704,6 @@ def test_the_guard_judges_a_settled_plan() -> None:
     base = PLAN_MODULE.plan(profile, [a, b], tasks, [], NOW, _spread=False)
     assert base.fallback is None
     assert (base.blocks, base.unscheduled) == (result.blocks, result.unscheduled)
-    assert assign_days(profile, [a, b], tasks, NOW, spread=True).fallback is None
 
     # Both settled plans report B's custom, of a kind that never falls: the spread stays.
     early, late = make_exam(nov(3), difficulty=5), make_exam(nov(3), difficulty=3)

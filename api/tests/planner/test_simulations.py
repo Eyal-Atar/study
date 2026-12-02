@@ -372,4 +372,3 @@ def test_a_reviews_day_is_kept_from_another_exams_simulation() -> None:
         nov(7): [(yr1.id, 60)],
     }
     assert result.unscheduled == ()
-    assert result.fallback is None  # the spread fill itself, not the guard's

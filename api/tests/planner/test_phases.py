@@ -87,7 +87,6 @@ def _paced(exams: Sequence[Exam], tasks: Sequence[Task], profile: Profile) -> Da
     study = study_days(profile, exams, NOW)
     alone = assign_module._fill(_context(exams, tasks, profile), profile, study, limits)
     result = assign_days(profile, exams, tasks, NOW, spread=True)
-    assert result.fallback is None
     assert (result.days, result.unscheduled) == (alone.days, alone.unscheduled)
     return alone
 
@@ -448,8 +447,6 @@ def test_assign_days_returns_the_spread_fill_itself() -> None:
     tasks = [learn, practice, b_practice]
     spread = assign_days(profile, [a, b], tasks, NOW, spread=True)
     assert [item.task_id for item in spread.unscheduled] == [practice.id]
-    assert spread.fallback is None
-    assert assign_days(profile, [a, b], tasks, NOW).fallback is None
 
 
 # Task 7: new material takes at most 60% of a day in the paced pass, and no day of an
@@ -714,7 +711,6 @@ def test_the_worked_example_of_one_exam() -> None:
     profile, exam, tasks, now = _worked_example()
     result = assign_days(profile, [exam], list(tasks.values()), now, spread=True)
     assert result.unscheduled == ()
-    assert result.fallback is None
     table = {
         6: ["rev"],
         7: ["L1"],
@@ -778,7 +774,6 @@ def test_the_worked_example_of_two_exams() -> None:
         )
     result = assign_days(profile, [exam, second], list(tasks.values()), now, spread=True)
     assert result.unscheduled == ()
-    assert result.fallback is None
     table = {
         6: ["rev", "B.rev"],
         7: ["L1"],

@@ -8,7 +8,7 @@ from dataclasses import replace
 from itertools import pairwise
 from uuid import UUID
 
-from hypothesis import given
+from hypothesis import example, given
 
 from app.domain.planner import (
     BREAK_MINUTES,
@@ -38,6 +38,7 @@ from app.domain.planner import (
     study_days,
 )
 from tests.planner.strategies import PROPERTY_SETTINGS, PlanInputs, plan_inputs
+from tests.planner.test_plan import rounds_yield_board
 from tests.planner.test_properties import _core_tasks
 
 BUDGET_STEP = 30
@@ -334,12 +335,33 @@ def test_spreading_reports_no_core_work_the_plain_plan_places(inputs: PlanInputs
     assert spread_fixed <= base_fixed
 
 
+def _rounds_yield_inputs() -> PlanInputs:
+    """The fixed board on which plan() takes the rounds' yield (test_plan.py)."""
+    profile, exams, tasks, now = rounds_yield_board()
+    return PlanInputs(
+        profile=profile,
+        exams=tuple(exams),
+        tasks=tuple(tasks),
+        existing_blocks=(),
+        now=now,
+    )
+
+
+def test_the_fixed_board_reaches_the_rounds_yield() -> None:
+    """The example of the property below only means something if it takes the yield: the
+    strategy itself never produces a board where it does."""
+    assert plan(*_rounds_yield_inputs()).fallback is FillFallback.ROUNDS_YIELD
+
+
 @PROPERTY_SETTINGS
 @given(plan_inputs())
+@example(_rounds_yield_inputs())
 def test_a_rounds_yield_reports_no_core_work_the_plain_plan_places(inputs: PlanInputs) -> None:
     """N5 for the rounds' yield (Task 19, test 5): when plan() takes the spread in which
     the rounds yield, and the settled plan without spread reports no core work, the
-    yield reports none either; and never more minutes of the kinds that never fall."""
+    yield reports none either; and never more minutes of the kinds that never fall.
+    The strategy never reaches the yield, so a fixed board is an @example (and
+    test_the_fixed_board_reaches_the_rounds_yield makes sure it does)."""
     result = plan(*inputs)
     if result.fallback is not FillFallback.ROUNDS_YIELD:
         return

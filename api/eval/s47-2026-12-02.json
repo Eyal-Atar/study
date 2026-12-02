@@ -15,10 +15,10 @@
       "period_errors": 0
     },
     "timing": {
-      "planner_track_seconds": 37.6543,
-      "students_seconds": 601.0726,
-      "plan_p95_seconds": 0.0543,
-      "students_seconds_per_1000": 505.9534
+      "planner_track_seconds": 50.9442,
+      "students_seconds": 759.3908,
+      "plan_p95_seconds": 0.0764,
+      "students_seconds_per_1000": 639.2178
     },
     "planner": {
       "overall": {

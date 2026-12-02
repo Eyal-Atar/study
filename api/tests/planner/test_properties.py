@@ -333,13 +333,3 @@ def test_every_window_belongs_to_its_study_day(inputs: PlannerInputs) -> None:
         for window in windows:
             assert study_date(profile, window.start) == date
             assert study_date(profile, window.end - one_minute) == date
-
-
-@PROPERTY_SETTINGS
-@given(planner_inputs())
-def test_an_assignment_is_the_fill_it_was_asked_for(inputs: PlannerInputs) -> None:
-    """Since S47 Task 8 the guard of step 15a is plan()'s (see test_plan_properties.py,
-    where N5 is now checked): assign_days returns its own fill, with or without spread,
-    and never a fallback."""
-    assert assign_days(*inputs).fallback is None
-    assert assign_days(*inputs, spread=True).fallback is None

@@ -1462,7 +1462,11 @@ def _over_new_cap(context: _Context, day: _Day, task: Task, minutes: int) -> boo
 
 def _is_blocked(context: _Context, progress: _Progress, day: _Day, task: Task) -> bool:
     """Whether the task would be a candidate today but for its prerequisite, which is
-    not finished yet."""
+    not finished yet.
+
+    The conditions of a candidate are written three times: here (minus the prerequisite),
+    in _is_candidate, and inlined in _first_fitting. A change to one of them must be made
+    in all three."""
     task_id = task.id
     prerequisite = context.prerequisite.get(task_id)
     return (
