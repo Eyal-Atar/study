@@ -1,5 +1,6 @@
 import json
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import anthropic
@@ -52,7 +53,9 @@ def _sse(text: str = '{"a":"b"}') -> bytes:
     return "".join(events).encode()
 
 
-def _client(transport: httpx2.MockTransport) -> AnthropicAnalysisClient:
+def _client(
+    transport: httpx2.MockTransport, on_event: Callable[[Any], None] | None = None
+) -> AnthropicAnalysisClient:
     return AnthropicAnalysisClient(
         api_key=KEY,
         model="test-model",
@@ -61,6 +64,7 @@ def _client(transport: httpx2.MockTransport) -> AnthropicAnalysisClient:
         timeout=5.0,
         http_client=anthropic.DefaultHttpxClient(transport=transport),
         max_retries=0,
+        on_event=on_event,
     )
 
 
@@ -381,3 +385,58 @@ def test_malformed_error_body_never_raises_attribute_error() -> None:
     with pytest.raises(AiError) as info:
         _call(_client(transport))
     assert info.value.code == "ai_rejected"
+
+
+def test_on_event_sees_every_stream_event_in_order() -> None:
+    events: list[Any] = []
+    _call(_client(_stream_transport(_sse()), on_event=events.append))
+    # The SDK adds a convenience "text" event right after each text delta. A consumer that counts
+    # content must use only the raw content_block_* events, or it counts every chunk twice.
+    assert [event.type for event in events] == [
+        "message_start",
+        "content_block_start",
+        "content_block_delta",
+        "text",
+        "content_block_stop",
+        "message_delta",
+        "message_stop",
+    ]
+    delta = events[2]
+    assert delta.delta.type == "text_delta"
+    assert delta.delta.text == '{"a":"b"}'
+    assert events[3].text == '{"a":"b"}'
+
+
+def test_on_event_default_none_changes_nothing() -> None:
+    result = _call(_client(_stream_transport(_sse())))
+    assert result.text == '{"a":"b"}'
+    assert result.stop_reason == "end_turn"
+    assert _client(_stream_transport(_sse()))._on_event is None
+
+
+def test_on_event_runs_before_keepalive() -> None:
+    order: list[str] = []
+    client = _client(_stream_transport(_sse()), on_event=lambda event: order.append("e"))
+    client.complete(
+        system="sys",
+        messages=[{"role": "user", "content": "hi"}],
+        schema=SCHEMA,
+        keepalive=lambda: order.append("k"),
+    )
+    assert order[:4] == ["e", "k", "e", "k"]
+    assert len(order) % 2 == 0
+    assert order == ["e", "k"] * (len(order) // 2)
+
+
+def test_on_event_error_surfaces_like_any_error() -> None:
+    def boom(event: Any) -> None:
+        raise RuntimeError("observer bug")
+
+    with pytest.raises(RuntimeError, match="observer bug"):
+        _call(_client(_stream_transport(_sse()), on_event=boom))
+
+
+def test_from_settings_has_no_observer() -> None:
+    settings = _settings(KEY, "test-model").model_copy(update={"ai_model_timetable": "tt-model"})
+    assert AnthropicAnalysisClient.from_settings(settings)._on_event is None
+    assert AnthropicAnalysisClient.for_timetable(settings)._on_event is None

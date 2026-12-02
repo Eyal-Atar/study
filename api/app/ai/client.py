@@ -98,7 +98,10 @@ class AnthropicAnalysisClient:
         timeout: float,
         http_client: httpx2.Client | None = None,
         max_retries: int = 2,
+        # eval only: sees every stream event; production passes none
+        on_event: Callable[[Any], None] | None = None,
     ) -> None:
+        self._on_event = on_event
         self._model = model
         self._effort = effort
         self._max_tokens = max_tokens
@@ -164,7 +167,9 @@ class AnthropicAnalysisClient:
             ) as stream:
                 # The API sends ping events during long thinking, so a live request keeps
                 # calling keepalive.
-                for _event in stream:
+                for event in stream:
+                    if self._on_event is not None:
+                        self._on_event(event)
                     if keepalive is not None:
                         keepalive()
                 message = stream.get_final_message()
