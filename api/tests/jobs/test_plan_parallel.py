@@ -257,14 +257,14 @@ def test_progress_is_monotone() -> None:
     calls, report = _recorder()
     progress = ExamsProgress(report, count=3)
 
-    progress.for_exam(0)("analyzing", 15)  # mean 5 -> 5 + 4
-    assert calls == [("analyzing", 9)]
+    progress.for_exam(0)("analyzing", 15)  # mean 5 -> 5 + 4; 1 and 2 not started yet
+    assert calls == [("reading_materials", 9)]
 
-    progress.for_exam(1)("reading_materials", 5)  # mean 20/3; exam 1 is earlier, but no going back
-    assert calls[-1] == ("analyzing", 10)
+    progress.for_exam(1)("reading_materials", 5)  # mean 20/3
+    assert calls[-1] == ("reading_materials", 10)
 
-    progress.for_exam(2)("saving", 90)  # mean 110/3 -> 34
-    assert calls[-1] == ("analyzing", 34)
+    progress.for_exam(2)("saving", 90)  # mean 110/3 -> 34; exam 1 still reading
+    assert calls[-1] == ("reading_materials", 34)
 
     progress.for_exam(2)("saving", 90)  # nothing changed: no report
     assert len(calls) == 3
@@ -273,7 +273,7 @@ def test_progress_is_monotone() -> None:
     assert len(calls) == 3  # 5 + 80 * 35 / 300 = 14, kept at 34; stage stays: no report
 
     progress.for_exam(1)("validating", 80)  # 15 + 80 + 15 = 110 -> 34, stage: 0 and 2 analyzing
-    assert len(calls) == 3
+    assert calls[-1] == ("analyzing", 34)
 
     progress.done(0)  # 100 + 80 + 15 = 195 -> 57; earliest running: exam 2 analyzing
     assert calls[-1] == ("analyzing", 57)
@@ -291,6 +291,46 @@ def test_progress_is_monotone() -> None:
     assert percents == sorted(percents)
     stages = [STAGE_ORDER.index(stage) for stage, _ in calls]
     assert stages == sorted(stages)
+
+
+def test_progress_counts_exams_not_started_as_reading() -> None:
+    """Three exams one at a time (limit 1): the stage stays reading_materials until the
+    last exam has started, instead of jumping to the first exam's saving."""
+    calls, report = _recorder()
+    progress = ExamsProgress(report, count=3)
+
+    for index in range(2):
+        exam = progress.for_exam(index)
+        for stage, percent in (
+            ("reading_materials", 5),
+            ("analyzing", 15),
+            ("validating", 80),
+            ("saving", 90),
+        ):
+            exam(stage, percent)
+        progress.done(index)
+    assert {stage for stage, _ in calls} == {"reading_materials"}
+
+    progress.for_exam(2)("reading_materials", 5)
+    progress.for_exam(2)("analyzing", 15)
+    assert calls[-1][0] == "analyzing"
+
+
+def test_progress_always_reports_an_exam_reaching_saving() -> None:
+    """The report is the claim's last check before an exam's save (JobLost there writes
+    nothing): an exam entering saving is reported even when neither value changed."""
+    calls, report = _recorder()
+    progress = ExamsProgress(report, count=9)
+    progress.for_exam(1)("reading_materials", 5)
+    progress.for_exam(2)("reading_materials", 5)
+    progress.for_exam(0)("validating", 80)  # 90 -> 5 + 7200 // 900 = 13
+    assert calls[-1] == ("reading_materials", 13)
+
+    progress.for_exam(0)("saving", 90)  # 100 -> 13 again, the stage stays: reported anyway
+
+    assert calls[-2:] == [("reading_materials", 13), ("reading_materials", 13)]
+    progress.for_exam(0)("saving", 90)  # already saving: no report
+    assert len(calls) == 3
 
 
 def test_progress_with_one_exam_matches_today() -> None:

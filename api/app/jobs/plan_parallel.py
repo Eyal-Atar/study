@@ -24,6 +24,7 @@ EXAMS_SPAN: Final = 80
 
 # The stages analyze_exam reports, in the order it reaches them.
 STAGE_ORDER: Final = ("reading_materials", "analyzing", "validating", "saving")
+_SAVING: Final = STAGE_ORDER.index("saving")
 
 logger = logging.getLogger(__name__)
 
@@ -119,8 +120,11 @@ class ExamsProgress:
     Each exam reports its own (stage, 0..100) through `for_exam(index)`, the same callback
     analyze_exam takes. The overall percent is EXAMS_START + EXAMS_SPAN * the exams'
     mean / 100, rounded down; an exam marked `done` counts as 100. The stage is the
-    earliest one among the exams not done (reading_materials before any report). Neither
-    ever goes back, and `report` is called only when one of them changed. Thread-safe.
+    earliest one among the exams not done, an exam not started yet (no report) counting as
+    reading_materials: with more exams than run at once, the stage moves on only once the
+    last one started. Neither ever goes back, and `report` is called only when one of them
+    changed, or when an exam enters saving: that report is the claim's last check before
+    the exam's save (JobLost there leaves the save unwritten). Thread-safe.
     """
 
     def __init__(self, report: Callable[[str, int], None], *, count: int) -> None:
@@ -141,9 +145,10 @@ class ExamsProgress:
         def report(stage: str, percent: int) -> None:
             stage_index = STAGE_ORDER.index(stage)
             with self._lock:
+                entering_saving = stage_index == _SAVING and self._stages[index] != _SAVING
                 self._percents[index] = max(0, min(100, percent))
                 self._stages[index] = stage_index
-                self._publish()
+                self._publish(always=entering_saving)
 
         return report
 
@@ -153,19 +158,19 @@ class ExamsProgress:
             self._done[index] = True
             self._publish()
 
-    def _publish(self) -> None:
+    def _publish(self, *, always: bool = False) -> None:
         # Under self._lock: the report goes out in the same order the values were computed.
         percent = EXAMS_START + EXAMS_SPAN * sum(self._percents) // (100 * self._count)
         running = [
-            stage
+            0 if stage is None else stage
             for stage, done in zip(self._stages, self._done, strict=True)
-            if stage is not None and not done
+            if not done
         ]
         stage = min(running, default=0)
         if self._reported is not None:
             stage = max(stage, self._reported[0])
             percent = max(percent, self._reported[1])
-            if (stage, percent) == self._reported:
+            if (stage, percent) == self._reported and not always:
                 return
         self._report(STAGE_ORDER[stage], percent)
         # Only after the report went out: one that raised is sent again by the next change.

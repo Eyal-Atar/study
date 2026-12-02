@@ -445,6 +445,10 @@ def _analyze_all(
     exams_progress = ExamsProgress(ctx.progress, count=len(pending))
 
     def analyze(index: int, exam: _Pending) -> Outcome[dict[str, Any] | _Stop]:
+        # The claim's last check before an exam's save is analyze_exam's progress("saving"):
+        # its heartbeat raises JobLost when the claim was lost, and nothing is saved. That
+        # gate holds because ExamsProgress always reports an exam entering saving, even
+        # when neither the combined stage nor the percent changed.
         with ctx.worker_connection() as conn:
             value = _analyze_one(ctx, client, conn, exam, today, exams_progress.for_exam(index))
         exams_progress.done(index)

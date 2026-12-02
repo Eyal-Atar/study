@@ -29,6 +29,7 @@ from app.domain.planner import (
     exam_budgets,
 )
 from app.jobs.ingest import HANDLERS, ON_CRASHED
+from app.jobs.plan_parallel import ExamsProgress
 from app.jobs.queue import JobRow
 from app.jobs.worker import JobContext, JobFailed, Worker
 from app.services.gamification import award_first_plan
@@ -250,13 +251,14 @@ def test_progress_moves_forward(
         "saving",
         "planning",
     }
-    # The stage never goes back (S59): the second exam's own stages are reported as
-    # "saving", the first exam's last, with the percent still inside its half.
+    # The stage is the earliest of the exams not done, and an exam not started counts as
+    # reading_materials (S59): the first exam's stages show as reading_materials while
+    # the second waits, so validating is reported once, in the second exam's half.
+    reading = [percent for stage, percent in reported if stage == "reading_materials"]
+    assert any(5 <= percent < 45 for percent in reading[1:])
     validating = [percent for stage, percent in reported if stage == "validating"]
     assert len(validating) == 1
-    assert 5 <= validating[0] < 45
-    saving = [percent for stage, percent in reported if stage == "saving"]
-    assert any(45 <= percent < 85 for percent in saving)
+    assert 45 <= validating[0] < 85
     assert len(seen) == 2 and seen[0] < seen[1] < 88
     assert seen[1] >= 45  # the second exam reports in the second half
     assert job.percent == 100
@@ -1584,19 +1586,21 @@ def test_account_failure_stops_new_exams(
     d = new_exam(dt.date(2027, 2, 10), name="e4")
     first_done = threading.Event()
     analyze = analysis_module.analyze_exam
+    done = ExamsProgress.done
+
+    def mark(self: ExamsProgress, index: int) -> None:
+        done(self, index)
+        if index == 0:  # e1's thread has nothing left to do but return its outcome
+            first_done.set()
 
     def spy(**kwargs: Any) -> Any:
-        if kwargs["exam_id"] == a:
-            try:
-                return analyze(**kwargs)
-            finally:
-                first_done.set()
-        # e2 ends only after e1 has failed: e3 must never start in between.
         outcome = analyze(**kwargs)
-        assert first_done.wait(5)
-        time.sleep(0.2)
+        if kwargs["exam_id"] == b:
+            # e2 ends only after e1 has failed: e3 must never start in between.
+            assert first_done.wait(5)
         return outcome
 
+    monkeypatch.setattr(ExamsProgress, "done", mark)
     monkeypatch.setattr(plan_jobs, "analyze_exam", spy)
     client = KeyedFakeClient(
         {"e1": [AiError("ai_no_credit")], "e2": [valid()], "e3": [valid()], "e4": [valid()]},

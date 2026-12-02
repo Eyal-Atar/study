@@ -84,18 +84,19 @@ def real_now(clock: FrozenClock) -> dt.datetime:
 
 
 @pytest.fixture
-def make_flow_worker(
-    make_worker: MakeWorker, worker_settings: Settings
-) -> Callable[[Sequence[Any]], Worker]:
+def make_flow_worker(make_worker: MakeWorker, worker_settings: Settings) -> Callable[..., Worker]:
     """A worker with the real handlers whose Claude client answers with these replies.
 
-    Serial (ai_parallel_analyses=1): the replies follow the order of the calls across the
-    exams, which only the serial run keeps.
+    `parallel` sets ai_parallel_analyses (the settings' default otherwise). A test whose
+    replies differ across the exams passes parallel=1: they follow the order of the calls,
+    which only the serial run keeps.
     """
-    settings = worker_settings.model_copy(update={"ai_parallel_analyses": 1})
 
-    def make(replies: Sequence[AnalysisReply | AiError]) -> Worker:
+    def make(replies: Sequence[AnalysisReply | AiError], *, parallel: int | None = None) -> Worker:
         client = FakeAnalysisClient(replies)
+        settings = worker_settings
+        if parallel is not None:
+            settings = worker_settings.model_copy(update={"ai_parallel_analyses": parallel})
         return make_worker(
             HANDLERS,
             settings=settings,
@@ -245,7 +246,7 @@ def test_onboarding_through_the_api_ends_in_a_full_plan(
     api: TestClient,
     db: psycopg.Connection,
     storage: MemoryStorage,
-    make_flow_worker: Callable[[Sequence[Any]], Worker],
+    make_flow_worker: Callable[..., Worker],
     make_api_user: MakeApiUser,
     clock: FrozenClock,
     real_now: dt.datetime,
@@ -318,7 +319,7 @@ def test_fourth_ai_request_of_the_day_is_refused(
     api: TestClient,
     db: psycopg.Connection,
     storage: MemoryStorage,
-    make_flow_worker: Callable[[Sequence[Any]], Worker],
+    make_flow_worker: Callable[..., Worker],
     make_api_user: MakeApiUser,
     clock: FrozenClock,
     real_now: dt.datetime,
@@ -361,12 +362,13 @@ def test_no_credit_fails_the_job_visibly(
     api: TestClient,
     db: psycopg.Connection,
     storage: MemoryStorage,
-    make_flow_worker: Callable[[Sequence[Any]], Worker],
+    make_flow_worker: Callable[..., Worker],
     make_api_user: MakeApiUser,
     clock: FrozenClock,
     real_now: dt.datetime,
 ) -> None:
-    worker = make_flow_worker([AiError("ai_no_credit")])
+    # parallel=1: one reply for two exams; serial, the failure stops the second one.
+    worker = make_flow_worker([AiError("ai_no_credit")], parallel=1)
     flow = _onboard(api, db, storage, worker, clock, make_api_user)
 
     job = _generate(api, db, worker, clock, flow.user)
@@ -385,7 +387,7 @@ def test_two_invalid_answers_fail_the_job_and_both_are_recorded(
     api: TestClient,
     db: psycopg.Connection,
     storage: MemoryStorage,
-    make_flow_worker: Callable[[Sequence[Any]], Worker],
+    make_flow_worker: Callable[..., Worker],
     make_api_user: MakeApiUser,
     clock: FrozenClock,
     real_now: dt.datetime,
@@ -411,7 +413,7 @@ def test_reanalysis_is_previewed_applied_and_undone(
     api: TestClient,
     db: psycopg.Connection,
     storage: MemoryStorage,
-    make_flow_worker: Callable[[Sequence[Any]], Worker],
+    make_flow_worker: Callable[..., Worker],
     make_api_user: MakeApiUser,
     clock: FrozenClock,
     real_now: dt.datetime,
