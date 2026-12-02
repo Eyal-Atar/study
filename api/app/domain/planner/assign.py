@@ -352,6 +352,10 @@ class _Context:
     allowed: Mapping[UUID, frozenset[int]] = field(default_factory=dict)
     # dependencies.prerequisite as a plain dict, for the day loop's lookups.
     prerequisite: Mapping[UUID, UUID] = field(default_factory=dict)
+    # The fewest minutes any item can take: a whole todo task, a part (MIN_PART_MINUTES
+    # or more) or the rest of a started one (as much, see _Day.part). A day whose budget
+    # is less takes nothing more, so its fill is skipped (S47 Task 20).
+    smallest_item: int = 0
 
 
 @dataclass(slots=True)
@@ -768,6 +772,7 @@ def _prepare(
             for task in todo
         },
         prerequisite=dict(dependencies.prerequisite),
+        smallest_item=min((task.estimated_minutes for task in todo), default=MIN_PART_MINUTES),
     )
 
 
@@ -1303,7 +1308,10 @@ def _is_multi_day(task: Task, eligible: Sequence[_Day]) -> bool:
 
 def _fill_day(context: _Context, progress: _Progress, day: _Day, pass_: _Pass) -> None:
     """The day's simulation the pass offers first, then the rest by deadline. After each
-    task it places, the search starts over: that task may make others ready."""
+    task it places, the search starts over: that task may make others ready. A day
+    whose budget is under the smallest item takes nothing (context.smallest_item)."""
+    if day.budget < min(context.smallest_item, MIN_PART_MINUTES):
+        return
     _place_simulation(context, progress, day, pass_)
     while (choice := _next_task(context, progress, day, pass_)) is not None:
         task, minutes = choice
@@ -1313,7 +1321,10 @@ def _fill_day(context: _Context, progress: _Progress, day: _Day, pass_: _Pass) -
 def _fill_day_paced(context: _Context, progress: _Progress, day: _Day) -> None:
     """The paced pass on one day (step 10 of S47): the day's kept simulation first, then
     what is due, exam by exam (_next_due), until nothing is; and then, on a day still
-    empty, one task that is ready (_fill_empty_day)."""
+    empty, one task that is ready (_fill_empty_day). A day whose budget is under the
+    smallest item takes nothing (context.smallest_item)."""
+    if day.budget < min(context.smallest_item, MIN_PART_MINUTES):
+        return
     _place_simulation(context, progress, day, _Pass.PACED)
     # The loop ends: every choice is a task with no item on this day yet (_is_candidate
     # wants a task not placed at all, _next_part one the day does not hold) and at least
