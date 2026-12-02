@@ -157,19 +157,26 @@ function EmptyExams({ onAdd }: { onAdd: (() => void) | null }) {
     }
   }, [])
   return (
-    <div className="flex flex-col items-center gap-3 text-center">
-      <div className="w-full border-b border-line">
-        <Archie mood="intentions" size="scene" eager />
+    <div className="flex flex-col items-start">
+      <div className="w-full border-b border-line ps-2">
+        <div className="w-[233px]">
+          <Archie mood="intentions" size="card" eager />
+        </div>
       </div>
       <h1
         tabIndex={-1}
         // no ring: the heading takes the focus after a navigation (tabIndex -1), it is not a control.
-        className="outline-none font-display text-[2.125rem] leading-none font-bold text-balance text-ink"
+        className="mt-4.5 text-display font-bold text-ink outline-none"
       >
         {t.list.empty}
       </h1>
-      <p className="text-body text-ink-muted">{t.list.emptyHint}</p>
-      {onAdd === null ? null : <Button onPress={onAdd}>{t.list.create}</Button>}
+      <p className="mt-1 text-body text-ink-muted">{t.list.emptyHint}</p>
+      {onAdd === null ? null : (
+        <Button className="mt-4.5" onPress={onAdd}>
+          <Plus aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
+          {t.list.newExam}
+        </Button>
+      )}
     </div>
   )
 }
