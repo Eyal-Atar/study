@@ -32,3 +32,7 @@ bc16ac149a8d5f5cd7bc48976dd5d5eb46e6cb0b:.planning/milestones/phases 10-14/11-pu
 # that branch is deleted on origin).
 7079218aeece7c0dec85848f32c1638f8f579d50:web/src/auth/supabase.test.ts:generic-api-key:52
 e5f9ad8a390e208a980d72ef923de861117cabe0:api/tests/test_config.py:generic-api-key:282
+
+# A made-up VAPID public key for the screenshot machine (S58, web/shots/app/main.tsx).
+# Public by design and fake: nothing is ever subscribed with it. Checked in S21 on 2026-12-02.
+0ad7a5e55d011af487f3601835f9d402f1ff51ed:web/shots/app/main.tsx:generic-api-key:19
