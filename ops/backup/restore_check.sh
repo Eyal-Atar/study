@@ -48,8 +48,14 @@ case "$rest" in
   *\?*) query="${rest#*\?}" ;;
   *) query="" ;;
 esac
+# libpq percent-decodes keywords in the query (?%68ost=...), so no '%' is allowed there, and a
+# comma in the authority is a host list that falls through to the next host.
 case "$query" in
+  *%*) die "refusing RESTORE_DATABASE_URL with a percent-encoded query" ;;
   *host*) die "refusing RESTORE_DATABASE_URL with a host parameter" ;;
+esac
+case "$authority" in
+  *,*) die "refusing RESTORE_DATABASE_URL with more than one host" ;;
 esac
 hostport="${authority##*@}"
 if [[ "$hostport" == \[* ]]; then
@@ -69,6 +75,16 @@ target_url="${base%/*}/$TARGET_DB"
 
 psql_admin() { psql "$admin_url" --no-psqlrc --quiet -v ON_ERROR_STOP=1 "$@"; }
 psql_target() { psql "$target_url" --no-psqlrc --quiet -v ON_ERROR_STOP=1 "$@"; }
+
+# Second guard: ask the server itself where we are connected, before anything is dropped.
+server_addr_ok() {
+  case "$1" in
+    socket | 127.0.0.1 | ::1) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+addr="$(psql_admin --tuples-only --no-align -c "SELECT coalesce(host(inet_server_addr()), 'socket')")"
+server_addr_ok "$addr" || die "the server is at $addr, not local: refusing"
 
 # 2. A fresh scratch database.
 psql_admin -c "DROP DATABASE IF EXISTS $TARGET_DB WITH (FORCE)"
@@ -113,6 +129,10 @@ done < "$dir/counts.tsv"
 if [ -n "$gaps" ]; then
   echo "restore check: FAILED, row counts differ:" >&2
   printf '%s' "$gaps" >&2
+  echo "restore check: the scratch database $TARGET_DB was kept for inspection; drop it when done" >&2
   exit 1
 fi
+# The scratch database holds decrypted production data: drop it after a success. After a
+# failure it stays (studyflow_restore_check) for inspection; drop it by hand when done.
+psql_admin -c "DROP DATABASE IF EXISTS $TARGET_DB WITH (FORCE)"
 echo "restore check: OK ($tables tables, $rows rows)"

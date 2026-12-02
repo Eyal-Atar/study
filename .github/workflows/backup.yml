@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Install age
-        run: sudo apt-get install -y age
+        run: sudo apt-get update && sudo apt-get install -y age
 
       # The connection string holds the password. It reaches the container through its
       # environment only, never through the command line, and nothing here echoes it.
