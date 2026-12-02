@@ -72,7 +72,18 @@ def _is_no_credit(error: anthropic.APIStatusError, status: int, error_type: obje
         return True
     if status == 400:
         message = _error_field(error.body, "message")
-        return isinstance(message, str) and "credit balance" in message.lower()
+        if not isinstance(message, str):
+            return False
+        lowered = message.lower()
+        # A spend limit the organization set for itself arrives as a plain 400.
+        return "credit balance" in lowered or lowered.startswith("you have reached your specified")
+    if status == 429:
+        # The tier's spend ceiling is a 429 without retry-after; waiting does not help.
+        details = _error_field(error.body, "details")
+        return (
+            isinstance(details, dict)
+            and details.get("error_code") == "enforced_spend_limit_reached"
+        )
     return False
 
 

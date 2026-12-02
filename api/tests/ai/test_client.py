@@ -272,6 +272,47 @@ def test_spend_limit_and_org_on_hold_are_no_credit(caplog: pytest.LogCaptureFixt
         assert info.value.retry is False
 
 
+@pytest.mark.parametrize("scope", ["API", "workspace API"])
+def test_specified_usage_limit_400_is_no_credit(
+    scope: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    message = (
+        f"You have reached your specified {scope} usage limits. "
+        "You will regain access on 2026-12-01 at 00:00 UTC."
+    )
+    with caplog.at_level(logging.ERROR), pytest.raises(AiError) as info:
+        _call(_message_error(400, "invalid_request_error", message))
+    assert info.value.code == "ai_no_credit"
+    assert info.value.retry is False
+    assert any(
+        r.levelno == logging.ERROR and "claude account has no credit" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_enforced_spend_limit_429_is_no_credit_without_retry() -> None:
+    body = {
+        "type": "error",
+        "error": {
+            "type": "rate_limit_error",
+            "message": "Spend limit reached.",
+            "details": {"error_code": "enforced_spend_limit_reached"},
+        },
+    }
+    client = _client(httpx2.MockTransport(lambda r: httpx2.Response(429, json=body)))
+    with pytest.raises(AiError) as info:
+        _call(client)
+    assert info.value.code == "ai_no_credit"
+    assert info.value.retry is False
+
+
+def test_plain_429_is_still_unavailable_with_retry() -> None:
+    with pytest.raises(AiError) as info:
+        _call(_message_error(429, "rate_limit_error", "Rate limited."))
+    assert info.value.code == "ai_unavailable"
+    assert info.value.retry is True
+
+
 def _stream_transport(content: bytes) -> httpx2.MockTransport:
     return httpx2.MockTransport(
         lambda request: httpx2.Response(
