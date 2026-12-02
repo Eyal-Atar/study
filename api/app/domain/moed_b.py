@@ -253,8 +253,11 @@ def build_moed_b_tasks(
     `tasks` are Moed A's live tasks, any status. Ids in weak_topic_ids that are not one of
     `topics` are ignored (the caller rejects them first). `max_simulation_minutes` (the
     user's daily study minutes) caps the default practice exam, which never splits.
-    `general_kind` is the kind of the general review tasks (and only of them).
+    `general_kind` is the kind of the general review tasks (and only of them): REVIEW or
+    FINAL_REVIEW, anything else is a ValueError.
     """
+    if general_kind not in (TaskKind.REVIEW, TaskKind.FINAL_REVIEW):
+        raise ValueError(f"general_kind must be review or final_review, not {general_kind!r}")
     ordered_topics = sorted(topics, key=lambda t: t.position)
     weak = _weak_topics(ordered_topics, weak_topic_ids, notes)
     weak_ids = {t.id for t in weak}

@@ -2,6 +2,8 @@
 
 from uuid import UUID, uuid4
 
+import pytest
+
 from app.domain.moed_b import (
     DEFAULT_REVIEW_TITLE,
     DEFAULT_SIMULATION_TITLE,
@@ -368,3 +370,20 @@ def test_the_budget_trims_final_reviews_as_it_trims_the_general_review() -> None
     )
     assert [(t.title, t.kind) for t in plan.tasks][4:] == [("B", TaskKind.FINAL_REVIEW)]
     assert plan.trimmed == 2
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [kind for kind in TaskKind if kind not in (TaskKind.REVIEW, TaskKind.FINAL_REVIEW)],
+)
+def test_the_general_kind_is_a_review_or_a_final_review(kind: TaskKind) -> None:
+    a = topic("A", 1)
+    with pytest.raises(ValueError, match="general_kind"):
+        build_moed_b_tasks([a], [], [], None, None, general_kind=kind)
+
+
+@pytest.mark.parametrize("kind", [TaskKind.REVIEW, TaskKind.FINAL_REVIEW])
+def test_a_review_and_a_final_review_are_general_kinds(kind: TaskKind) -> None:
+    a = topic("A", 1)
+    plan = build_moed_b_tasks([a], [], [], None, None, general_kind=kind)
+    assert kind in {t.kind for t in plan.tasks}
