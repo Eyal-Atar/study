@@ -109,6 +109,13 @@ describe('documented exceptions (S58)', () => {
     expect(documentedExceptions([text(13.5)])).toEqual([])
   })
 
+  it('the stepper number (36px) is a documented exception, and 36px without the mark is off the scale', () => {
+    const stepper: TextFact = { ...text(36, 'Rubik', 700), exception: 'stepper' }
+    expect(offScaleText([stepper])).toEqual([])
+    expect(documentedExceptions([stepper])).toEqual([{ size: 36, count: 1, examples: ['p "t36"'], name: 'stepper' }])
+    expect(offScaleText([text(36, 'Rubik', 700)]).map((r) => r.size)).toEqual([36])
+  })
+
   it('a marked element whose size is not the documented one is off-scale, and not documented', () => {
     const wrong: TextFact = { ...text(30, 'Rubik', 600), exception: 'timer' }
     expect(offScaleText([wrong]).map((r) => r.size)).toEqual([30])

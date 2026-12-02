@@ -29,14 +29,14 @@ export interface StepperProps {
   lessLabel?: string | undefined
 }
 
-// The round soft buttons of the mockup's hours question (onboarding step 3): a 44px circle in
-// surface-muted, the icon in ink. Turned off at its end: the icon goes muted (the fill is muted
-// already), and the cursor says it.
+// The round buttons of the mockup's hours question: 46px, a line-strong border on the field white,
+// the icon in ink. Turned off at its end: surface-muted with ink-muted and the line border
+// (design-language 5.3), and the cursor says it.
 const STEP_BUTTON = cx(
-  'inline-flex size-touch shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-muted text-ink transition-colors duration-(--duration-fast)',
+  'inline-flex size-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-field text-ink transition-colors duration-(--duration-fast)',
   FOCUS_RING,
   'data-[hovered]:bg-brand-soft data-[hovered]:text-brand-strong data-[pressed]:bg-brand-soft data-[pressed]:text-brand-strong',
-  'data-[disabled]:cursor-not-allowed data-[disabled]:bg-surface-muted data-[disabled]:text-ink-muted',
+  'data-[disabled]:cursor-not-allowed data-[disabled]:border-line data-[disabled]:bg-surface-muted data-[disabled]:text-ink-muted',
 )
 
 function StepButton({
@@ -54,7 +54,7 @@ function StepButton({
 }) {
   return (
     <AriaButton ref={buttonRef} aria-label={name} isDisabled={isDisabled} onPress={onPress} className={STEP_BUTTON}>
-      <Icon aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
+      <Icon aria-hidden="true" size={20} strokeWidth={ICON_STROKE} />
     </AriaButton>
   )
 }
@@ -114,7 +114,7 @@ export function Stepper({ label, labelHidden = false, value, options, onChange, 
         aria-labelledby={labelId}
         aria-describedby={description === undefined ? undefined : descriptionId}
         onKeyDown={onKeyDown}
-        className="flex items-center justify-center gap-5 py-2"
+        className="flex items-center justify-center gap-[22px] py-2"
       >
         <StepButton
           icon={Minus}
@@ -125,7 +125,7 @@ export function Stepper({ label, labelHidden = false, value, options, onChange, 
         />
         <div className="flex min-w-0 flex-col items-center text-center">
           <output aria-live="polite" className="block">
-            <span className="text-display font-bold text-ink tabular-nums">{current?.label ?? String(value)}</span>
+            <span data-scale-exception="stepper" className="block min-w-32 text-center text-stepper font-bold text-ink tabular-nums">{current?.label ?? String(value)}</span>
           </output>
           {caption === undefined ? null : <span className="text-caption text-ink-muted">{caption}</span>}
         </div>

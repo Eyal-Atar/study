@@ -119,7 +119,7 @@ describe('Stepper', () => {
     const output = within(group).getByRole('status')
     expect(output).toHaveTextContent('2 hours')
     expect(output).toHaveAttribute('aria-live', 'polite')
-    expect(within(group).getByText('2 hours')).toHaveClass('text-display', 'font-bold', 'tabular-nums')
+    expect(within(group).getByText('2 hours')).toHaveClass('tabular-nums')
     expect(within(group).getByText('on a study day')).toBeInTheDocument()
   })
 
@@ -133,6 +133,28 @@ describe('Stepper', () => {
     await user.click(screen.getByRole('button', { name: en.controls.stepper.more }))
     expect(onChange).toHaveBeenLastCalledWith(120)
     expect(screen.getByRole('status')).toHaveTextContent('2 hours')
+  })
+
+  // S62 Task 4: the mockup's outlined 46px circles and a 36px number (a documented exception).
+  it('has outlined 46px round buttons, muted when off, and a 36px number marked as the stepper exception', () => {
+    render(<Demo initial={60} />)
+    const group = screen.getByRole('group', { name: 'How many hours a day can you study?' })
+    expect(group).toHaveClass('gap-[22px]')
+    for (const name of [en.controls.stepper.less, en.controls.stepper.more]) {
+      expect(screen.getByRole('button', { name })).toHaveClass(
+        'size-[46px]',
+        'rounded-full',
+        'border',
+        'border-line-strong',
+        'bg-field',
+        'data-[disabled]:border-line',
+        'data-[disabled]:bg-surface-muted',
+        'data-[disabled]:text-ink-muted',
+      )
+    }
+    const number = within(screen.getByRole('status')).getByText('1 hour')
+    expect(number).toHaveClass('text-stepper', 'font-bold', 'min-w-32', 'text-center')
+    expect(number).toHaveAttribute('data-scale-exception', 'stepper')
   })
 
   it('turns a button off at its end of the list', () => {

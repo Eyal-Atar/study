@@ -230,6 +230,9 @@
   /* The focus timer: a documented exception to the five sizes, design-language 3 and 12. */
   --text-timer: 2.75rem;
   --text-timer--line-height: 1;
+  /* The number of the Stepper (36px, the prototype's hours question): a documented exception, design-language section 3 and 12. */
+  --text-stepper: 2.25rem;
+  --text-stepper--line-height: 1;
 
   /* ---- Space ---- */
   /* The scale itself is Tailwind's (steps of 4px). These have a name because they repeat. */

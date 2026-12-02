@@ -73,7 +73,7 @@ export function smallTargets(
 const SCALE = [12, 14, 16, 20, 26]
 
 // The documented exceptions (design-language section 12): the name an element carries in data-scale-exception, and the one size it may have.
-export const DOCUMENTED: Record<string, number> = { timer: 44 }
+export const DOCUMENTED: Record<string, number> = { timer: 44, stepper: 36 }
 
 // An element marked with a known name at its documented size.
 const documented = (t: TextFact) => t.exception !== null && DOCUMENTED[t.exception] === Math.round(t.size * 10) / 10
