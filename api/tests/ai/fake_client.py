@@ -60,7 +60,9 @@ class KeyedFakeClient:
 
     The exam is found by the line `name: <exam name>` that build_request writes in the
     first text block (through _attr, so tests use plain ASCII names). Thread-safe. With a
-    barrier, every call waits on it before answering, which proves the calls ran together.
+    barrier, every call waits on it before answering, which proves the calls ran together;
+    pass it as Barrier(n, timeout=...), so a run that never reaches n calls breaks the
+    barrier (BrokenBarrierError) instead of hanging the test.
     """
 
     def __init__(

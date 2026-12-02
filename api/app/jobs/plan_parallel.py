@@ -9,6 +9,7 @@ calling thread waits in short steps and calls `tick` after each one (the job's k
 runs there, since the job's own connection belongs to that thread).
 """
 
+import logging
 import threading
 from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -23,6 +24,8 @@ EXAMS_SPAN: Final = 80
 
 # The stages analyze_exam reports, in the order it reaches them.
 STAGE_ORDER: Final = ("reading_materials", "analyzing", "validating", "saving")
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -97,7 +100,16 @@ def run_limited[I, T](
     if not errors:
         call_tick()
     if errors:
-        raise next((error for error in errors if isinstance(error, JobLost)), errors[0])
+        first = next((error for error in errors if isinstance(error, JobLost)), errors[0])
+        others = [error for error in errors if error is not first]
+        if others:
+            # Class names only: a message can quote row data or material text.
+            logger.warning(
+                "run_limited: %d more exceptions not raised: %s",
+                len(others),
+                ", ".join(type(error).__name__ for error in others),
+            )
+        raise first
     return results
 
 
@@ -155,5 +167,6 @@ class ExamsProgress:
             percent = max(percent, self._reported[1])
             if (stage, percent) == self._reported:
                 return
-        self._reported = (stage, percent)
         self._report(STAGE_ORDER[stage], percent)
+        # Only after the report went out: one that raised is sent again by the next change.
+        self._reported = (stage, percent)

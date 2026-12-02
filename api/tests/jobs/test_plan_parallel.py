@@ -1,5 +1,6 @@
 """The parallel runner and the combined exams progress (no database, no Claude)."""
 
+import logging
 import threading
 import time
 from typing import Any
@@ -140,20 +141,36 @@ def test_unexpected_exception_waits_then_raises() -> None:
     assert sorted(finished) == [1, 2]
 
 
-def test_job_lost_comes_before_other_exceptions() -> None:
-    together = threading.Barrier(2, timeout=WAIT)
+def test_job_lost_comes_before_other_exceptions(caplog: pytest.LogCaptureFixture) -> None:
+    release = threading.Event()
     lost = JobLost("job")
 
     def fn(index: int, item: int) -> Outcome[int]:
-        together.wait()
         if index == 0:
             raise RuntimeError("first")
-        time.sleep(0.05)  # finishes after 0
+        # The tick after the wait that saw 0 fail releases 1: the RuntimeError is kept first.
+        assert release.wait(WAIT)
         raise lost
 
-    with pytest.raises(JobLost) as raised:
-        run_limited([0, 1], fn, limit=2)
+    with caplog.at_level(logging.WARNING, logger="app.jobs.plan_parallel"):
+        with pytest.raises(JobLost) as raised:
+            run_limited([0, 1], fn, limit=2, tick=release.set, tick_seconds=WAIT)
+
     assert raised.value is lost
+    assert [record.getMessage() for record in caplog.records] == [
+        "run_limited: 1 more exceptions not raised: RuntimeError"
+    ]
+    assert "first" not in caplog.text
+
+
+def test_one_exception_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    def fn(index: int, item: int) -> Outcome[int]:
+        raise RuntimeError("only")
+
+    with caplog.at_level(logging.WARNING, logger="app.jobs.plan_parallel"):
+        with pytest.raises(RuntimeError):
+            run_limited([0], fn, limit=1)
+    assert caplog.records == []
 
 
 def test_tick_runs_in_the_calling_thread_while_waiting() -> None:
@@ -196,19 +213,17 @@ def test_tick_runs_once_more_after_everything_finished() -> None:
 
 def test_job_lost_from_tick_waits_then_raises() -> None:
     lost = JobLost("job")
+    release = threading.Event()
     started: list[int] = []
     finished: list[int] = []
-    calls = 0
 
     def tick() -> None:
-        nonlocal calls
-        calls += 1
-        if calls == 2:
-            raise lost
+        release.set()  # 0 and 1 can finish only after the tick raised
+        raise lost
 
     def fn(index: int, item: int) -> Outcome[int]:
         started.append(index)
-        time.sleep(0.1)
+        assert release.wait(WAIT)
         finished.append(index)
         return Outcome(item)
 
@@ -294,6 +309,23 @@ def test_progress_with_one_exam_matches_today() -> None:
         ("validating", int(5 + 80 * 80 / 100)),
         ("saving", 77),
     ]
+
+
+def test_progress_reports_again_after_a_report_that_raised() -> None:
+    calls: list[tuple[str, int]] = []
+    failures = [RuntimeError("database")]
+
+    def report(stage: str, percent: int) -> None:
+        if failures:
+            raise failures.pop()
+        calls.append((stage, percent))
+
+    progress = ExamsProgress(report, count=1)
+    with pytest.raises(RuntimeError):
+        progress.for_exam(0)("analyzing", 15)
+    progress.for_exam(0)("analyzing", 15)
+
+    assert calls == [("analyzing", 17)]
 
 
 def test_progress_done_before_any_report_uses_the_first_stage() -> None:
