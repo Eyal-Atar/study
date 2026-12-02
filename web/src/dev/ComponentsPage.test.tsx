@@ -36,7 +36,8 @@ describe('the components page (dev only)', { timeout: 15_000 }, () => {
   // The tests that only read the page share one render (S29 Task 15): a render per test was about 30
   // renders of the whole catalogue, and under load one of them could pass the budget.
   describe('read on one render', () => {
-    let page: Awaited<ReturnType<typeof mountRoute>>
+    // Undefined when beforeAll failed before the render: afterAll then has nothing to unmount.
+    let page: Awaited<ReturnType<typeof mountRoute>> | undefined
 
     beforeAll(async () => {
       page = await mountRoute(PATH, { auth: createFakeAuth(null) })
@@ -44,11 +45,11 @@ describe('the components page (dev only)', { timeout: 15_000 }, () => {
     })
 
     afterAll(async () => {
-      await page.unmount()
+      await page?.unmount()
     })
 
     it('opens signed out, without a redirect to login', () => {
-      expect(page.router.state.location.pathname).toBe(PATH)
+      expect(page?.router.state.location.pathname).toBe(PATH)
       expect(screen.queryByRole('button', { name: en.login.google })).not.toBeInTheDocument()
     })
 

@@ -222,6 +222,25 @@ describe('toast', () => {
     expect(region).toHaveClass(...BOTTOM)
   })
 
+  // F6 is React Aria's key to the toast region (its landmark): with a sheet open, the region sits outside
+  // the sheet's focus trap, and the key still has to reach the Undo of a toast.
+  // KNOWN FAILING (S29 final review, 2.12.2026): F6 does not move the focus here. The keydown reaches the
+  // document unhandled (not prevented, no focusin anywhere), and the same happens with no sheet at all,
+  // from a plain button. Whether the browser behaves the same is not checked yet; it.fails keeps the
+  // finding in the suite, and turns red the day F6 starts to work, so this line goes then.
+  it.fails('F6 moves the focus into the toast region while a sheet is open', async () => {
+    const user = userEvent.setup()
+    const toast = setup(<Sheet />)
+    act(() => {
+      toast.show({ text: 'Marked as done.', action: { label: 'Undo', onAction: vi.fn() } })
+    })
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    const region = screen.getByRole('region', { name: en.common.notifications, hidden: true })
+    await user.keyboard('{F6}')
+    expect(region).toContainElement(document.activeElement as HTMLElement)
+  })
+
   // S29 Task 7 (bug 17): at 200% text the toast at the top was taller than the 15% a full sheet leaves above it, and
   // covered the sheet's title for its 10 seconds. Two things keep it off the title. The toast itself wraps: its text
   // has the first line and Undo and the close button drop to a second, so it is two lines and not one word a line.

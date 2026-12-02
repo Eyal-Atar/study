@@ -6,7 +6,8 @@ import { COMPLETED_AT, meFixture } from '../test/onboardingFixtures'
 import { createFakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
-import { CALENDAR_PATH, EXAMS_PATH } from './routes'
+import { CALENDAR_PATH } from '../calendar/calendarState'
+import { EXAMS_PATH } from './routes'
 
 describe('routes', () => {
   it('the home route sends a signed-out user to login', async () => {

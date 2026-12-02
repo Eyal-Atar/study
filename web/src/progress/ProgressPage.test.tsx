@@ -218,8 +218,7 @@ describe('the progress board', () => {
 
   it('has no axe violation, with the full grid of badges open', async () => {
     setup(makeProgress())
-    const badges = await openAllBadges()
-    await expectNoAxeViolations(badges.closest('main') ?? document.body, { fragment: true })
+    await openAllBadges()
     await expectNoAxeViolations(document.body, { fragment: true })
   })
 

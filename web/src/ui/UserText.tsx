@@ -41,6 +41,9 @@ export function UserText({
   className?: string
   id?: string
 }) {
+  // A cut name is aria-hidden, with the whole name in a sr-only span beside it: `truncate` with `as`
+  // (a heading) or `id` (an aria-labelledby target) would lose that role and that name. No caller
+  // combines them today.
   const Tag: ElementType = as ?? (truncate || clamp || prose ? 'span' : 'bdi')
   const text = typeof children === 'string' ? children : typeof children === 'number' ? String(children) : null
   const ref = useRef<HTMLElement>(null)
