@@ -87,8 +87,11 @@ def _index(conn: psycopg.Connection) -> tuple[object, ...] | None:
 
 def test_one_head() -> None:
     # 0016 follows 0015, 0017 follows 0016 and 0018 follows 0017: one line, no branch.
+    # 0019 and later extend the line (test_planner_phases_schema.py pins the head).
     config = alembic_config(admin_database_url())
-    assert ScriptDirectory.from_config(config).get_heads() == ["0018"]
+    script = ScriptDirectory.from_config(config)
+    assert len(script.get_heads()) == 1
+    assert script.get_revision("0018").down_revision == "0017"
 
 
 def test_head_has_the_kind_column_its_checks_and_the_index(db: psycopg.Connection) -> None:
