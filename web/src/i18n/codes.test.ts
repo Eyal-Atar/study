@@ -17,7 +17,7 @@ const CODES = [
   'slot_busy', 'event_in_past', 'too_many_events', 'not_after_starts_at', 'too_long', 'nothing_to_place',
   'no_free_time', 'too_many_commitments', 'too_short', 'range_too_long', 'already_applied', 'job_not_ready',
   'timetable_unreadable', 'timetable_invalid', 'too_many_pages',
-  'no_split_offer',
+  'no_split_offer', 'rate_limited',
 ]
 
 describe('codeText', () => {
@@ -30,6 +30,10 @@ describe('codeText', () => {
 
   it('no_study_time also names the daily time for yourself, which the planner subtracts too', () => {
     expect(codeText('no_study_time')).toMatch(/me time/)
+  })
+
+  it('rate_limited asks for a few seconds, in the first person (S21)', () => {
+    expect(codeText('rate_limited')).toBe('You’re going a bit fast for me. Give me a few seconds and try again.')
   })
 
   it('no_split_offer speaks in the first person', () => {

@@ -40,6 +40,14 @@ class Settings(BaseSettings):
     # The interactive docs (/docs, /redoc, /openapi.json). Local only: never set in production.
     api_docs: bool = False
     database_url: str | None = None
+    # Rate limits per minute (app/ratelimit.py); 0 turns a layer off. Writes are POST, PATCH
+    # and DELETE, and count towards the user's total too.
+    rate_limit_ip_per_minute: int = Field(default=600, ge=0)
+    rate_limit_user_per_minute: int = Field(default=300, ge=0)
+    rate_limit_user_writes_per_minute: int = Field(default=60, ge=0)
+    # The header the proxy puts the client's address in (Fly-Client-IP in production). Unset:
+    # the TCP peer, which behind a proxy is the proxy itself.
+    client_ip_header: str | None = None
     # The worker's settings. The worker connects as the schema owner; the API never reads these.
     worker_database_url: str | None = None
     supabase_secret_key: SecretStr | None = None
@@ -92,6 +100,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "database_url",
+        "client_ip_header",
         "worker_database_url",
         "supabase_secret_key",
         "anthropic_api_key",

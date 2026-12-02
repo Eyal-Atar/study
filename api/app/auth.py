@@ -14,6 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.config import Settings
 from app.errors import ApiError
+from app.ratelimit import UserLimiter, rate_limited_error
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +124,13 @@ def get_current_user(
     if credentials is None:
         raise ApiError("unauthenticated", headers=_CHALLENGE)
     verifier: TokenVerifier = request.app.state.token_verifier
-    return verifier.verify(credentials.credentials)
+    user = verifier.verify(credentials.credentials)
+    # After the token is verified, so only a real user's own requests count against them.
+    limiter: UserLimiter = request.app.state.user_limiter
+    wait = limiter.check(user.id, request.method)
+    if wait is not None:
+        raise rate_limited_error(wait)
+    return user
 
 
 AuthenticatedUser = Annotated[CurrentUser, Depends(get_current_user)]

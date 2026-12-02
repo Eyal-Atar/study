@@ -1,3 +1,4 @@
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -9,6 +10,7 @@ from app.auth import SigningKeySource, TokenVerifier, jwks_client
 from app.config import Settings
 from app.db.pool import Database
 from app.errors import CatchAllMiddleware, SecurityHeadersMiddleware, register_error_handlers
+from app.ratelimit import Clock, IpRateLimitMiddleware, SlidingWindowLimiter, UserLimiter
 from app.routers import (
     account,
     blocks,
@@ -44,8 +46,12 @@ def create_app(
     signing_keys: SigningKeySource | None = None,
     database: Database | None = None,
     clock: Callable[[], datetime] | None = None,
+    rate_limit_clock: Clock = time.monotonic,
 ) -> FastAPI:
-    """Build the app. A `database` passed in is owned by the caller: never opened or closed here."""
+    """Build the app. A `database` passed in is owned by the caller: never opened or closed here.
+
+    Every app gets its own rate limiters, so apps (and tests) never share counts.
+    """
     settings = settings if settings is not None else Settings()
     keys = signing_keys if signing_keys is not None else jwks_client(settings)
 
@@ -74,9 +80,21 @@ def create_app(
     app.state.token_verifier = TokenVerifier(keys, issuer=settings.jwt_issuer)
     app.state.database = database
     app.state.clock = clock if clock is not None else _utc_now
+    app.state.user_limiter = UserLimiter(
+        total_per_minute=settings.rate_limit_user_per_minute,
+        writes_per_minute=settings.rate_limit_user_writes_per_minute,
+        clock=rate_limit_clock,
+    )
     register_error_handlers(app)
     # Added first, so it sits inside CORSMiddleware and a 500 still gets CORS headers.
     app.add_middleware(CatchAllMiddleware)
+    # Between the two: inside CORSMiddleware, so a 429 gets CORS headers and a preflight never
+    # reaches it; outside CatchAllMiddleware, so a refused request costs no route work.
+    app.add_middleware(
+        IpRateLimitMiddleware,
+        limiter=SlidingWindowLimiter(settings.rate_limit_ip_per_minute, clock=rate_limit_clock),
+        client_ip_header=settings.client_ip_header,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

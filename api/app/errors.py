@@ -89,6 +89,10 @@ PROBLEMS: Mapping[str, Problem] = MappingProxyType(
         "job_not_ready": Problem(409, "I haven't finished reading that yet."),
         "push_endpoint_invalid": Problem(422, "Reminders can't be turned on in this browser."),
         "no_split_offer": Problem(409, "I don't have a split to offer for this task right now."),
+        "rate_limited": Problem(
+            429,
+            "You're going a bit fast for me. Give me a few seconds and try again.",
+        ),
         "internal_error": Problem(500, "Something went wrong on my side. Please try again later."),
     }
 )
@@ -136,6 +140,11 @@ def _problem_response(
         headers=dict(headers) if headers else None,
         media_type=PROBLEM_JSON,
     )
+
+
+def rate_limited_response(retry_after_seconds: int) -> JSONResponse:
+    """The rate_limited problem, for the IP layer (a middleware, outside the exception handlers)."""
+    return _problem_response("rate_limited", headers={"Retry-After": str(retry_after_seconds)})
 
 
 async def _handle_api_error(_: Request, exc: Exception) -> JSONResponse:

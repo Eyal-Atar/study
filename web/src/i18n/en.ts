@@ -182,6 +182,8 @@ export const en = {
     ...enCalendarCodes,
     // Push reminders (S16)
     push_endpoint_invalid: 'This browser gave me a reminder address I can’t use. Try a different browser.',
+    // Rate limiting (S21)
+    rate_limited: 'You’re going a bit fast for me. Give me a few seconds and try again.',
   },
   // "Did not fit" reports, with the exam name (codes.ts).
   report: {
