@@ -129,6 +129,22 @@ def test_a_task_goes_only_after_its_gap() -> None:
     assert result.unscheduled == ()
 
 
+def test_a_gap_after_a_done_prerequisite_counts_only_its_fixed_blocks() -> None:
+    """learn is done: its done block on November 1 is where the gap counts from. Its
+    planned block on November 5 is a candidate that the next replan removes, so it does
+    not hold the recall back (as in replan): the recall goes on November 3, not on
+    November 7 or later."""
+    profile = make_profile()
+    exam = make_exam(nov(12))
+    learn = make_task(exam, 60, status=TaskStatus.DONE)
+    recall = make_task(exam, 20, TaskKind.RECALL, depends_on=learn.id, gap_days=2)
+    done = make_block(learn, Z(2026, 11, 1, 7), Z(2026, 11, 1, 8), status=BlockStatus.DONE)
+    later = make_block(learn, Z(2026, 11, 5, 7), Z(2026, 11, 5, 8))
+    result = place_task(profile, [exam], [learn, recall], [done, later], recall.id, NOW)
+    assert intervals(result, recall) == [(1, 1, at(7, 0, 7, 20, 3))]
+    assert result.unscheduled == ()
+
+
 def test_placing_a_prerequisite_close_to_its_gapped_dependent_succeeds() -> None:
     # Decision 3: the dependent's gap does not fail the placement; it stays where it
     # is, and the next replan moves it.

@@ -930,7 +930,8 @@ def test_placing_one_task_touches_nothing_else(
     # The prerequisite's live blocks all end before the first new block, and the new
     # blocks all end before the first live block of a task that waits for this one.
     # They also keep the task's wait after its prerequisite's last day (N1), and its
-    # gap after a done prerequisite's live blocks.
+    # gap after a done prerequisite's fixed blocks (its candidates leave at the next
+    # replan, as in rule 10 of _check_invariants).
     prerequisites = resolve_dependencies(tasks).prerequisite
     prerequisite = prerequisites.get(task.id)
     first = new[0].interval
@@ -942,7 +943,7 @@ def test_placing_one_task_touches_nothing_else(
                 assert (date_of(first) - date_of(existing.interval)).days >= wait
     done = tasks_by_id.get(task.depends_on) if task.depends_on is not None else None
     if done is not None and done.status is TaskStatus.DONE and task.gap_days:
-        for existing in live:
+        for existing in roles.fixed:
             if existing.task_id == done.id:
                 assert (date_of(first) - date_of(existing.interval)).days >= task.gap_days
     last_end = max(block.interval.end for block in new)

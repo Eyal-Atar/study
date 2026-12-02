@@ -121,10 +121,19 @@ def place_task(
         if not is_complete(prerequisite, minutes, has_live_block=bool(required)):
             return fail(UnscheduledReason.DEPENDENCY_NOT_SCHEDULED, prerequisite.id)
     # The last day of the prerequisite's live blocks, as fixed_state counts it (every
-    # one of them for a simulation pair, else those that end after the start).
+    # one of them for a simulation pair, else those that end after the start). A task
+    # that is not todo holds its dependent back only by its fixed blocks: its candidate
+    # blocks still take their time (busy and used above), but the next replan removes
+    # them, so they do not move the gap after a done prerequisite (as in replan).
+    waiting = [
+        block
+        for block in live
+        if block.task_id in todo or block_role(block, start) is BlockRole.FIXED
+    ]
+    waits = board if len(waiting) == len(live) else fixed_state(profile, tasks, waiting, start)
     after: dict[UUID, dt.date] = {}
-    if task_id in board.after:
-        after[task_id] = board.after[task_id]
+    if task_id in waits.after:
+        after[task_id] = waits.after[task_id]
 
     placed: list[tuple[UUID, Interval, BlockWhy | None]] = []
     warnings: tuple[PlanWarning, ...] = ()
