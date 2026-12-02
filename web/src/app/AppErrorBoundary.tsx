@@ -1,5 +1,5 @@
 import { captureException } from '@sentry/react'
-import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react'
 import { useRouteError } from 'react-router'
 import { en } from '../i18n/en'
 import { StandalonePage } from '../ui/PageContainer'
@@ -59,6 +59,11 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { error
 
 // The router catches an error thrown inside a screen itself, and would show its own English page:
 // the root route's ErrorBoundary shows the same crash screen instead.
+// Such an error never reaches AppErrorBoundary.componentDidCatch, so it goes to Sentry here.
 export function RouteCrash() {
-  return <CrashScreen error={useRouteError()} />
+  const error = useRouteError()
+  useEffect(() => {
+    captureException(error)
+  }, [error])
+  return <CrashScreen error={error} />
 }

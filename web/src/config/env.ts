@@ -161,7 +161,7 @@ function optional(raw: unknown): string | null {
   return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null
 }
 
-// https://<public key>@<host>/<project id>. Only https: the SDK would send the events in clear
+// https://<public key>@<host>/<project id>, the project id required. Only https: the SDK would send the events in clear
 // otherwise. The DSN is public, so the value may be shown in the problem.
 function isSentryDsn(value: string): boolean {
   let url: URL
@@ -170,7 +170,7 @@ function isSentryDsn(value: string): boolean {
   } catch {
     return false
   }
-  return url.protocol === 'https:' && url.username !== '' && url.hostname !== ''
+  return url.protocol === 'https:' && url.username !== '' && url.hostname !== '' && url.pathname.length > 1
 }
 
 function parseHttpUrl(value: string): URL | null {

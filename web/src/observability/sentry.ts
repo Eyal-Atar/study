@@ -53,6 +53,8 @@ function stripUrl(url: string): string {
 
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   const scrubbed: ErrorEvent = { ...event }
+  // GlobalHandlers serializes a rejected plain object into extra.__serialized__, which can hold user data.
+  delete scrubbed.extra
   if (event.request !== undefined) {
     const { url, headers } = event.request
     const request: NonNullable<ErrorEvent['request']> = {}
@@ -89,16 +91,22 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
 // first render, so an error while rendering is already caught.
 export function initSentry(env: WebEnv): boolean {
   if (env.sentryDsn === null) return false
-  init({
-    dsn: env.sentryDsn,
-    environment: env.sentryEnvironment,
-    release: env.release ?? undefined,
-    dataCollection: DATA_COLLECTION,
-    tracesSampleRate: 0,
-    integrations,
-    beforeSend: scrubEvent,
-    beforeBreadcrumb: scrubBreadcrumb,
-  })
+  // A throw here would stop main.tsx before the first render and leave a white page.
+  try {
+    init({
+      dsn: env.sentryDsn,
+      environment: env.sentryEnvironment,
+      release: env.release ?? undefined,
+      dataCollection: DATA_COLLECTION,
+      tracesSampleRate: 0,
+      integrations,
+      beforeSend: scrubEvent,
+      beforeBreadcrumb: scrubBreadcrumb,
+    })
+  } catch (error) {
+    console.error('Sentry did not start', error)
+    return false
+  }
   return true
 }
 

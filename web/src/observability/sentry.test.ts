@@ -62,6 +62,11 @@ describe('scrubEvent', () => {
     expect(scrubbed.user).toEqual({ id: 'u-1' })
   })
 
+  // GlobalHandlers puts a rejected plain object into extra.__serialized__: it can hold user data.
+  it('drops extra', () => {
+    expect(scrubEvent(event({ extra: { __serialized__: { title: 'Linear algebra' } } }))).not.toHaveProperty('extra')
+  })
+
   it('drops a user without an id', () => {
     expect(scrubEvent(event({ user: { email: 'a@example.com' } })).user).toBeUndefined()
   })
@@ -133,6 +138,16 @@ describe('initSentry', () => {
     const defaults = ['InboundFilters', 'Breadcrumbs', 'Console', 'GlobalHandlers', 'Replay'].map((name): Integration => ({ name }))
     expect(integrations(defaults).map((integration) => integration.name)).toEqual(['InboundFilters', 'GlobalHandlers', 'Breadcrumbs'])
     expect(Sentry.breadcrumbsIntegration).toHaveBeenCalledWith({ dom: false })
+  })
+
+  // main.tsx calls it before the first render: a throw here would leave a white page.
+  it('returns false and logs when Sentry.init throws', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.mocked(Sentry.init).mockImplementationOnce(() => {
+      throw new Error('bad options')
+    })
+    expect(initSentry(env)).toBe(false)
+    expect(consoleError).toHaveBeenCalledWith('Sentry did not start', expect.any(Error))
   })
 
   it('passes no release when there is none', () => {

@@ -185,6 +185,7 @@ describe('readEnv', () => {
     ['no key', 'https://o0.ingest.sentry.io/0'],
     ['http', 'http://publickey@o0.ingest.sentry.io/0'],
     ['not a URL', 'publickey'],
+    ['no project id', 'https://publickey@o0.ingest.sentry.io/'],
   ])('refuses a Sentry DSN with %s', (_name, dsn) => {
     const problems = problemsOf({ ...valid, VITE_SENTRY_DSN: dsn })
     expect(problems).toHaveLength(1)
