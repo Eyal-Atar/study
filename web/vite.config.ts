@@ -1,9 +1,12 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 import { findSecretKeys } from './src/config/env.ts'
+import { buildHeaders, originOf } from './src/pwa/headers.ts'
 import { manifest } from './src/pwa/manifest.ts'
 import { fillBootTexts } from './src/pwa/bootTexts.ts'
 import { PRODUCT_NAME } from './src/product.ts'
@@ -23,11 +26,36 @@ function productName(): Plugin {
   }
 }
 
+// Writes dist/_headers for Cloudflare Pages: the CSP (with the hashes of the inline scripts of the
+// built index.html), the security headers and the cache rules (src/pwa/headers.ts). Build only; it runs
+// after the bundle is written, so it reads the final index.html. `vite preview` does not read _headers.
+function securityHeaders(env: Record<string, string>): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'security-headers',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir)
+    },
+    async closeBundle() {
+      const html = await readFile(join(outDir, 'index.html'), 'utf8')
+      const input = { apiUrl: env.VITE_API_URL, supabaseUrl: env.VITE_SUPABASE_URL, sentryDsn: env.VITE_SENTRY_DSN }
+      for (const name of ['VITE_API_URL', 'VITE_SUPABASE_URL'] as const) {
+        if (originOf(env[name]) === null) {
+          this.warn(`${name} is missing or not a URL: dist/_headers lets the page connect to its own origin only`)
+        }
+      }
+      await writeFile(join(outDir, '_headers'), await buildHeaders({ html, ...input }))
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   // Every VITE_ value is bundled into the browser code, so a Supabase secret key stops dev and build
   // before it can get there. loadEnv reads web/.env* and the VITE_ variables of the shell.
-  const secretKeys = findSecretKeys(loadEnv(mode, process.cwd(), 'VITE_'))
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const secretKeys = findSecretKeys(env)
   if (secretKeys.length > 0) {
     throw new Error(
       `${secretKeys.join(', ')}: a Supabase secret key (sb_secret_… or a legacy service_role JWT) must never reach the browser bundle. ` +
@@ -64,6 +92,7 @@ export default defineConfig(({ mode }) => {
         },
         devOptions: { enabled: false },
       }),
+      securityHeaders(env),
     ],
     // Google, Supabase and CORS_ORIGINS allow exactly http://localhost:5173: fail rather than move to another port.
     server: { port: 5173, strictPort: true },
