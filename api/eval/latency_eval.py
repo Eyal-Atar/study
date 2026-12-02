@@ -16,7 +16,9 @@ import argparse
 import dataclasses
 import datetime as dt
 import json
+import math
 import signal
+import statistics
 import sys
 import threading
 import time
@@ -46,6 +48,7 @@ from eval.latency_metrics import (  # noqa: E402
     analyze_results,
     early_stability,
     field_shares,
+    first_days_times,
     summarize,
     time_to_cumulative,
 )
@@ -413,11 +416,50 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
     analyze = sub.add_parser("analyze", help="field shares of saved results")
     analyze.add_argument("--results-dir", default=str(RESULTS_DIR))
+    days = sub.add_parser("first-days", help="when saved streams reach each threshold (no network)")
+    days.add_argument("path", help="a saved *-latency.json")
+    days.add_argument("--minutes", default="240,480,720")
+    days.add_argument("--percent", default="25,50,75,100")
     return parser
+
+
+def print_first_days(path: Path, minutes: list[int], percents: list[int]) -> None:
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    times = first_days_times(saved, minutes, percents)
+    for key, values in times.items():
+        got = [v for v in values if v is not None]
+        missing = len(values) - len(got)
+        span = (
+            f"median={statistics.median(got):.1f} min={min(got):.1f} max={max(got):.1f}"
+            if got
+            else "median=- min=- max=-"
+        )
+        note = ""
+        if key[0] == "m":
+            note = f" not_reached={missing}"
+        elif key[0] == "p":
+            calls = [r for r in saved["results"] if r.get("ok") and not r.get("skipped")]
+            share = int(key[1:])
+            below = sum(
+                time_to_cumulative(
+                    r.get("tasks_stream") or [], math.ceil(r["budget"] * share / 100)
+                )
+                is None
+                for r in calls
+            )
+            note = f" ended_below={below}"
+        print(f"{key} n={len(values)} {span}{note}")
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "first-days":
+        print_first_days(
+            Path(args.path),
+            [int(m) for m in _csv(args.minutes)],
+            [int(p) for p in _csv(args.percent)],
+        )
+        return 0
     if args.command == "analyze":
         print_analysis(analyze_results(Path(args.results_dir)))
         return 0

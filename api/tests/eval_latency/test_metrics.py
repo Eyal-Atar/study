@@ -191,3 +191,65 @@ def test_real_saved_runs_have_sane_field_shares() -> None:
     for row in rows:
         assert 0.03 <= row["reason"] <= 0.25, row
         assert 0.02 <= row["evidence"] <= 0.25, row
+
+
+# --- S59: job timing and first-days thresholds ------------------------------------------
+
+
+def _iso(seconds: float) -> Any:
+    import datetime as dt
+
+    return dt.datetime(2026, 12, 3, 9, 0, 0, tzinfo=dt.UTC) + dt.timedelta(seconds=seconds)
+
+
+def test_job_timing_with_and_without_preview() -> None:
+    from eval.latency_metrics import job_timing
+
+    row = {"created_at": _iso(0), "started_at": _iso(2.1), "finished_at": _iso(36.3)}
+    assert job_timing(row) == pytest.approx({"queue_s": 2.1, "run_s": 34.2, "preview_s": None})
+    assert job_timing(row)["preview_s"] is None
+    with_preview = {**row, "preview": {"v": 1, "written_at": _iso(12.1).isoformat()}}
+    assert job_timing(with_preview)["preview_s"] == pytest.approx(10.0)
+
+
+def test_job_timing_unfinished_job() -> None:
+    from eval.latency_metrics import job_timing
+
+    row = {"created_at": _iso(0), "started_at": None, "finished_at": None}
+    assert job_timing(row) == {"queue_s": None, "run_s": None, "preview_s": None}
+
+
+def _saved() -> dict[str, Any]:
+    def call(budget: int, seconds: float, stream: list[tuple[float, int]], **kw: Any) -> Any:
+        tasks = [{"t": t, "cumulative_minutes": c} for t, c in stream]
+        return {"ok": True, "budget": budget, "seconds": seconds, "tasks_stream": tasks, **kw}
+
+    return {
+        "results": [
+            call(100, 12.0, [(5.0, 40), (10.0, 100)]),
+            call(100, 9.0, [(7.0, 30)]),
+            {"ok": False, "budget": 100, "seconds": 3.0, "tasks_stream": []},
+            {"skipped": True},
+        ]
+    }
+
+
+def test_first_days_times() -> None:
+    from eval.latency_metrics import first_days_times
+
+    out = first_days_times(_saved(), minutes=[60, 240], percents=[25, 50, 100])
+    assert out["m60"] == [10.0, None]  # B never reached 60 minutes
+    assert out["m240"] == [None, None]
+    assert out["p25"] == [5.0, 7.0]
+    assert out["p50"] == [10.0, 9.0]  # B ended below 50%: its end time counts
+    assert out["p100"] == [10.0, 9.0]
+    assert out["end"] == [12.0, 9.0]
+    assert set(out) == {"m60", "m240", "p25", "p50", "p100", "end"}
+
+
+def test_first_days_times_defaults() -> None:
+    from eval.latency_metrics import first_days_times
+
+    assert set(first_days_times(_saved())) == {
+        "m240", "m480", "m720", "p25", "p50", "p75", "p100", "end",
+    }  # fmt: skip

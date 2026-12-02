@@ -661,3 +661,24 @@ def test_cost_has_three_decimals_and_ratio_is_named(
     data = _saved(tmp_path)
     assert "concurrency_ratio" in data["wall_seconds"]["claude-sonnet-5-5:medium"]
     assert "speedup" not in data["wall_seconds"]["claude-sonnet-5-5:medium"]
+
+
+def test_first_days_subcommand_prints_numbers_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def call(seconds: float, stream: list[tuple[float, int]]) -> dict[str, Any]:
+        tasks = [{"t": t, "cumulative_minutes": c, "title": "SECRET"} for t, c in stream]
+        return {"ok": True, "budget": 100, "seconds": seconds, "tasks_stream": tasks}
+
+    saved = {"results": [call(12.0, [(5.0, 40), (10.0, 100)]), call(9.0, [(7.0, 30)])]}
+    path = tmp_path / "x-latency.json"
+    path.write_text(json.dumps(saved))
+    code = latency_eval.main(["first-days", str(path), "--minutes", "60", "--percent", "50,100"])
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert code == 0
+    assert len(lines) == 4  # m60, p50, p100, end
+    assert lines[0].startswith("m60 ")
+    assert "not_reached=1" in lines[0]
+    assert lines[1].startswith("p50 ") and "ended_below=1" in lines[1]
+    assert lines[3].startswith("end ")
+    assert "SECRET" not in "".join(lines)

@@ -5,7 +5,9 @@ streamed tasks are against the final output, and how much of the output each fie
 Only ``analyze_results`` touches the disk; everything else is a pure function.
 """
 
+import datetime as dt
 import json
+import math
 import statistics
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -136,3 +138,54 @@ def analyze_results(results_dir: Path) -> list[dict[str, Any]]:
                 }
             )
     return rows
+
+
+def _gap(start: Any, end: Any) -> float | None:
+    if start is None or end is None:
+        return None
+    return float((end - start).total_seconds())
+
+
+def job_timing(job: Mapping[str, Any]) -> dict[str, float | None]:
+    """Seconds of a job row: ``queue_s`` (created to started), ``run_s`` (started to finished)
+    and ``preview_s`` (started to ``preview.written_at``; None while the row has no preview)."""
+    preview = job.get("preview")
+    written = None
+    if isinstance(preview, Mapping) and preview.get("written_at"):
+        written = dt.datetime.fromisoformat(str(preview["written_at"]))
+    return {
+        "queue_s": _gap(job.get("created_at"), job.get("started_at")),
+        "run_s": _gap(job.get("started_at"), job.get("finished_at")),
+        "preview_s": _gap(job.get("started_at"), written),
+    }
+
+
+def first_days_times(
+    saved: Mapping[str, Any],
+    minutes: Sequence[int] = (240, 480, 720),
+    percents: Sequence[int] = (25, 50, 75, 100),
+) -> dict[str, list[float | None]]:
+    """Per threshold, the stream time of each successful saved call (S59 decision 12).
+
+    ``m<N>``: ``t`` of the first task whose cumulative minutes reach N, None if never.
+    ``p<P>``: the same for ceil(budget x P / 100) of the call's own budget; a call that
+    ended below it gives its ``seconds`` (the worker counts a finished exam as ready).
+    ``end``: ``seconds`` of the call.
+    """
+    calls = [
+        r
+        for r in saved.get("results") or []
+        if isinstance(r, Mapping) and r.get("ok") and not r.get("skipped")
+    ]
+    out: dict[str, list[float | None]] = {f"m{m}": [] for m in minutes}
+    out.update({f"p{p}": [] for p in percents})
+    out["end"] = []
+    for call in calls:
+        stream = call.get("tasks_stream") or []
+        for m in minutes:
+            out[f"m{m}"].append(time_to_cumulative(stream, m))
+        for p in percents:
+            reached = time_to_cumulative(stream, math.ceil(call["budget"] * p / 100))
+            out[f"p{p}"].append(float(call["seconds"]) if reached is None else reached)
+        out["end"].append(float(call["seconds"]))
+    return out

@@ -32,6 +32,7 @@ import importlib
 import json
 import re
 import sys
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -82,6 +83,7 @@ from app.services.generation import request_generation, request_reanalysis  # no
 from app.services.materials import register_material  # noqa: E402
 from app.services.profiles import update_profile  # noqa: E402
 from app.services.replans import preview_replan  # noqa: E402
+from eval.latency_metrics import job_timing  # noqa: E402
 from tests.db.support import (  # noqa: E402
     admin_database_url,
     alembic_config,
@@ -335,6 +337,7 @@ class CappedClient:
         ]
         self.spent = 0.0
         self.refused = 0
+        self._lock = threading.Lock()  # the worker calls complete from several threads
 
     def _estimate(self, messages: Sequence[Mapping[str, Any]]) -> float:
         first = json.dumps(messages[0], ensure_ascii=False) if messages else ""
@@ -352,19 +355,34 @@ class CappedClient:
         keepalive: Callable[[], None] | None = None,
     ) -> AnalysisReply:
         estimate = self._estimate(messages)
-        if self.spent + estimate * CALL_SAFETY > self._max_usd:
-            self.refused += 1
+        reserved = estimate * CALL_SAFETY
+        with self._lock:  # check and reserve are one step: concurrent calls cannot all pass
+            if self.spent + reserved > self._max_usd:
+                self.refused += 1
+                refused_at = self.spent
+            else:
+                refused_at = None
+                self.spent += reserved
+        if refused_at is not None:
             print(
-                f"cap reached: spent={self.spent:.3f} + estimate={estimate:.3f} x{CALL_SAFETY} "
+                f"cap reached: spent={refused_at:.3f} + estimate={estimate:.3f} x{CALL_SAFETY} "
                 f"> max_usd={self._max_usd:.2f}; call refused"
             )
             raise AiError("ai_unavailable", retry=False)
-        reply = self._inner.complete(
-            system=system, messages=messages, schema=schema, keepalive=keepalive
-        )
-        price = self._prices.get(reply.usage.model)
-        if price is not None:
-            self.spent += usage_usd(price, reply.usage)
+        actual = 0.0
+        try:
+            reply = self._inner.complete(
+                system=system, messages=messages, schema=schema, keepalive=keepalive
+            )
+            price = self._prices.get(reply.usage.model)
+            if price is not None:
+                actual = usage_usd(price, reply.usage)
+        except BaseException:
+            with self._lock:
+                self.spent -= reserved  # no reply, no known cost: release the reservation
+            raise
+        with self._lock:
+            self.spent += actual - reserved  # correct the reservation to the real cost
         return reply
 
 
@@ -410,7 +428,7 @@ def as_user(conn: Conn, user_id: UUID) -> Any:
 
 def job_row(owner: Conn, job_id: UUID) -> dict[str, Any]:
     row = owner.execute(
-        "SELECT id, kind, status, error, attempts, result, started_at, finished_at "
+        "SELECT id, kind, status, error, attempts, result, created_at, started_at, finished_at "
         "FROM app.jobs WHERE id = %s",
         (job_id,),
     ).fetchone()
@@ -696,11 +714,16 @@ def run(
                 drain(worker, owner, until=generation.job_id)
             job_seconds = time.perf_counter() - started
             job = job_row(owner, generation.job_id)
+            timing = job_timing(job)
+            times = "".join(f" {k}={v:.1f}" for k, v in timing.items() if v is not None)
             print(
                 f"job: status={code(job['status'])} error={code(job['error'])} "
-                f"attempts={job['attempts']} seconds={job_seconds:.1f}"
+                f"attempts={job['attempts']} seconds={job_seconds:.1f}{times}"
             )
-            report["job"] = {k: v for k, v in job.items() if k not in ("started_at", "finished_at")}
+            report["job"] = {
+                k: v for k, v in job.items() if k not in ("created_at", "started_at", "finished_at")
+            }
+            report["job"]["timing"] = timing
             report["job"]["seconds"] = job_seconds
             report["job"]["id"] = str(job["id"])
             result = job["result"] or {}
