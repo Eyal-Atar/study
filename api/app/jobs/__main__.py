@@ -19,6 +19,7 @@ from app.jobs.notifications import NotificationTicker
 from app.jobs.storage import SupabaseStorage
 from app.jobs.webpush import WebPushSender
 from app.jobs.worker import Worker
+from app.observability import init_sentry
 
 logger = logging.getLogger("app.jobs")
 
@@ -28,6 +29,9 @@ def main() -> None:
     # httpx2 logs every request URL at INFO, and Storage URLs carry the file's path.
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     settings = Settings()
+    # A no-op without SENTRY_DSN. Outgoing HTTP breadcrumbs are dropped: Storage URLs carry
+    # the file's path.
+    init_sentry(settings, component="worker")
     if settings.worker_database_url is None or settings.supabase_secret_key is None:
         raise SystemExit("WORKER_DATABASE_URL and SUPABASE_SECRET_KEY are required")
 

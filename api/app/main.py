@@ -10,6 +10,7 @@ from app.auth import SigningKeySource, TokenVerifier, jwks_client
 from app.config import Settings
 from app.db.pool import Database
 from app.errors import CatchAllMiddleware, SecurityHeadersMiddleware, register_error_handlers
+from app.observability import init_sentry
 from app.ratelimit import Clock, IpRateLimitMiddleware, SlidingWindowLimiter, UserLimiter
 from app.routers import (
     account,
@@ -53,6 +54,8 @@ def create_app(
     Every app gets its own rate limiters, so apps (and tests) never share counts.
     """
     settings = settings if settings is not None else Settings()
+    # A no-op without SENTRY_DSN, which is how every test runs.
+    init_sentry(settings, component="api")
     keys = signing_keys if signing_keys is not None else jwks_client(settings)
 
     @asynccontextmanager

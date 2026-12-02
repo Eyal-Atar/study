@@ -9,6 +9,7 @@ from typing import Annotated, Any, Protocol
 from uuid import UUID
 
 import jwt
+import sentry_sdk
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -125,6 +126,8 @@ def get_current_user(
         raise ApiError("unauthenticated", headers=_CHALLENGE)
     verifier: TokenVerifier = request.app.state.token_verifier
     user = verifier.verify(credentials.credentials)
+    # The id only, never the email or the claims; a no-op while Sentry is off.
+    sentry_sdk.set_user({"id": str(user.id)})
     # After the token is verified, so only a real user's own requests count against them.
     limiter: UserLimiter = request.app.state.user_limiter
     wait = limiter.check(user.id, request.method)
