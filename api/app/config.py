@@ -75,6 +75,8 @@ class Settings(BaseSettings):
     # The SDK's timeout applies to each read from the network, not to the whole request.
     ai_timeout_seconds: float = Field(default=180.0, gt=0)
     ai_max_retries: int = Field(default=2, ge=0, le=5)
+    # How many exams one generate_plan analyses at once (S59). 1 is the serial run.
+    ai_parallel_analyses: int = Field(default=3, ge=1, le=5)
     # Plan generation: attempts per local day, where the day is in ai_quota_timezone.
     ai_daily_generation_limit: int = Field(default=3, ge=0)
     # Timetable parsing: requests per local day (the same day and rule as generations), the

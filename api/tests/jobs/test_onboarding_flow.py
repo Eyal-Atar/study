@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.ai.client import AiError, AnalysisReply
+from app.config import Settings
 from app.jobs.ingest import HANDLERS, ON_CRASHED
 from app.jobs.worker import Worker
 from tests.ai.fake_client import FakeAnalysisClient, reply
@@ -83,13 +84,23 @@ def real_now(clock: FrozenClock) -> dt.datetime:
 
 
 @pytest.fixture
-def make_flow_worker(make_worker: MakeWorker) -> Callable[[Sequence[Any]], Worker]:
-    """A worker with the real handlers whose Claude client answers with these replies."""
+def make_flow_worker(
+    make_worker: MakeWorker, worker_settings: Settings
+) -> Callable[[Sequence[Any]], Worker]:
+    """A worker with the real handlers whose Claude client answers with these replies.
+
+    Serial (ai_parallel_analyses=1): the replies follow the order of the calls across the
+    exams, which only the serial run keeps.
+    """
+    settings = worker_settings.model_copy(update={"ai_parallel_analyses": 1})
 
     def make(replies: Sequence[AnalysisReply | AiError]) -> Worker:
         client = FakeAnalysisClient(replies)
         return make_worker(
-            HANDLERS, on_crashed=ON_CRASHED, ai_client_factory=lambda _settings: client
+            HANDLERS,
+            settings=settings,
+            on_crashed=ON_CRASHED,
+            ai_client_factory=lambda _settings: client,
         )
 
     return make

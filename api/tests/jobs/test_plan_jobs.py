@@ -1,16 +1,18 @@
 """The generate_plan and reanalyze_exam jobs: analyze each new exam, then plan the board."""
 
+import contextlib
 import datetime as dt
 import json
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 from uuid import UUID, uuid4
 
 import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
+from psycopg.pq import TransactionStatus
 from psycopg.rows import DictRow, dict_row
 
 import app.jobs.plan_jobs as plan_jobs
@@ -31,7 +33,7 @@ from app.jobs.queue import JobRow
 from app.jobs.worker import JobContext, JobFailed, Worker
 from app.services.gamification import award_first_plan
 from app.services.profiles import complete_onboarding, ensure_profile, to_planner_profile
-from tests.ai.fake_client import FakeAnalysisClient, reply
+from tests.ai.fake_client import FakeAnalysisClient, KeyedFakeClient, reply
 from tests.ai.samples import valid_output_dict
 from tests.api.factories import NOW, TEST_PROFILE, insert_exam, scalar, set_profile
 from tests.fixtures_db import FrozenClock
@@ -93,8 +95,8 @@ def add_material(db: psycopg.Connection, storage: Any) -> AddMaterial:
 def new_exam(db: psycopg.Connection, user: Any, add_material: AddMaterial) -> Callable[..., UUID]:
     """An exam with a syllabus and a past exam, ready: M1 and M2 of the sample output."""
 
-    def make(exam_date: dt.date = EXAM_A, *, difficulty: int = 3) -> UUID:
-        exam_id = insert_exam(db, user.id, exam_date=exam_date, difficulty=difficulty)
+    def make(exam_date: dt.date = EXAM_A, *, difficulty: int = 3, name: str = "מבחן") -> UUID:
+        exam_id = insert_exam(db, user.id, name=name, exam_date=exam_date, difficulty=difficulty)
         add_material(user, exam_id, kind="past_exam")
         add_material(user, exam_id, kind="syllabus")
         return exam_id
@@ -104,22 +106,36 @@ def new_exam(db: psycopg.Connection, user: Any, add_material: AddMaterial) -> Ca
 
 @pytest.fixture
 def run(
-    make_worker: MakeWorker, make_job: MakeJob, read_job: ReadJob, user: Any
+    make_worker: MakeWorker,
+    make_job: MakeJob,
+    read_job: ReadJob,
+    user: Any,
+    worker_settings: Settings,
 ) -> Callable[..., JobRow]:
-    """Queue a job and run it once with this fake client; the job as it ended."""
+    """Queue a job and run it once with this fake client; the job as it ended.
+
+    `parallel` sets ai_parallel_analyses (the default of the settings otherwise). A test
+    whose FakeAnalysisClient answers in a fixed order across exams passes parallel=1: its
+    replies follow the order of the calls, which only the serial run keeps.
+    """
 
     def go(
-        client: FakeAnalysisClient | None,
+        client: Any,
         payload: Mapping[str, Any],
         *,
         kind: str = JOB_GENERATE_PLAN,
         factory: Callable[[Settings], Any] | None = None,
         job_id: UUID | None = None,
+        parallel: int | None = None,
     ) -> JobRow:
         if job_id is None:
             job_id = make_job(user, kind, payload)
+        settings = worker_settings
+        if parallel is not None:
+            settings = worker_settings.model_copy(update={"ai_parallel_analyses": parallel})
         worker = make_worker(
             HANDLERS,
+            settings=settings,
             on_crashed=ON_CRASHED,
             ai_client_factory=factory if factory is not None else (lambda _settings: client),
         )
@@ -200,6 +216,7 @@ def test_progress_moves_forward(
     owner_db: psycopg.Connection[DictRow],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # parallel=1: the exams run one after the other, so each reports in its own half.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
     reported: list[tuple[str, int]] = []
     original = JobContext.progress
@@ -218,7 +235,7 @@ def test_progress_moves_forward(
         assert row is not None
         seen.append(row["percent"])
 
-    job = run(HookedClient([valid(), valid()], hook), _generate(a, b))
+    job = run(HookedClient([valid(), valid()], hook), _generate(a, b), parallel=1)
 
     assert job.status == "done", job.error
     percents = [percent for _stage, percent in reported]
@@ -233,9 +250,13 @@ def test_progress_moves_forward(
         "saving",
         "planning",
     }
+    # The stage never goes back (S59): the second exam's own stages are reported as
+    # "saving", the first exam's last, with the percent still inside its half.
     validating = [percent for stage, percent in reported if stage == "validating"]
-    assert len(validating) == 2
-    assert 5 <= validating[0] < 45 <= validating[1] < 85
+    assert len(validating) == 1
+    assert 5 <= validating[0] < 45
+    saving = [percent for stage, percent in reported if stage == "saving"]
+    assert any(45 <= percent < 85 for percent in saving)
     assert len(seen) == 2 and seen[0] < seen[1] < 88
     assert seen[1] >= 45  # the second exam reports in the second half
     assert job.percent == 100
@@ -250,17 +271,18 @@ def test_retry_after_a_transient_failure_skips_the_analyzed_exam(
     db: psycopg.Connection,
     clock: FrozenClock,
 ) -> None:
+    # parallel=1: the fake's replies follow the order of the calls across exams.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
     client = FakeAnalysisClient([valid(), AiError("ai_unavailable", retry=True), valid()])
 
-    first = run(client, _generate(a, b))
+    first = run(client, _generate(a, b), parallel=1)
     assert first.status == "queued"
     assert first.error == "ai_unavailable"
     assert _ai_tasks(db, a) == 7
     assert len(client.calls) == 2
 
     _retry(clock)
-    second = run(client, {}, job_id=first.id)
+    second = run(client, {}, job_id=first.id, parallel=1)
 
     assert second.status == "done", second.error
     assert len(client.calls) == 3  # only B was asked again
@@ -280,17 +302,18 @@ def test_permanent_failure_is_not_paid_again(
     db: psycopg.Connection,
     clock: FrozenClock,
 ) -> None:
+    # parallel=1: the fake's replies follow the order of the calls across exams.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
     client = FakeAnalysisClient(
         [invalid(), invalid(), AiError("ai_unavailable", retry=True), valid()]
     )
 
-    first = run(client, _generate(a, b))
+    first = run(client, _generate(a, b), parallel=1)
     assert first.status == "queued"
     assert len(client.calls) == 3
 
     _retry(clock)
-    second = run(client, {}, job_id=first.id)
+    second = run(client, {}, job_id=first.id, parallel=1)
 
     assert second.status == "done", second.error
     assert len(client.calls) == 4  # A was not asked again
@@ -328,11 +351,12 @@ def test_transient_failure_on_the_last_attempt_is_the_exam_failure(
     user: Any,
     db: psycopg.Connection,
 ) -> None:
+    # parallel=1: the fake's replies follow the order of the calls across exams.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
     job_id = make_job(user, JOB_GENERATE_PLAN, _generate(a, b), attempts=2)
     client = FakeAnalysisClient([valid(), AiError("ai_unavailable", retry=True)])
 
-    job = run(client, {}, job_id=job_id)
+    job = run(client, {}, job_id=job_id, parallel=1)
 
     assert job.status == "done", job.error
     assert job.result is not None
@@ -357,10 +381,11 @@ def test_transient_failure_on_the_last_attempt_is_the_exam_failure(
 def test_one_failed_exam_still_plans_the_others(
     run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection
 ) -> None:
+    # parallel=1: the fake's replies follow the order of the calls across exams.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
     client = FakeAnalysisClient([valid(), invalid(), invalid()])
 
-    job = run(client, _generate(a, b))
+    job = run(client, _generate(a, b), parallel=1)
 
     assert job.status == "done", job.error
     assert job.result is not None
@@ -376,10 +401,11 @@ def test_one_failed_exam_still_plans_the_others(
 def test_no_credit_fails_at_once(
     run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection
 ) -> None:
+    # parallel=1: the fake's replies follow the order of the calls across exams.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
     client = FakeAnalysisClient([AiError("ai_no_credit")])
 
-    job = run(client, _generate(a, b))
+    job = run(client, _generate(a, b), parallel=1)
 
     assert job.status == "failed"
     assert job.error == "ai_no_credit"
@@ -468,12 +494,13 @@ def test_deleted_and_past_exams_are_skipped(
 def test_exam_deleted_during_the_call_is_skipped(
     run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection
 ) -> None:
+    # parallel=1: the fake's replies follow the order of the calls across exams.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
 
     def hook(_keepalive: Callable[[], None] | None) -> None:
         db.execute("UPDATE app.exams SET deleted_at = now() WHERE id = %s", (a,))
 
-    job = run(HookedClient([valid(), valid()], hook), _generate(a, b))
+    job = run(HookedClient([valid(), valid()], hook), _generate(a, b), parallel=1)
 
     assert job.status == "done", job.error
     assert job.result is not None
@@ -736,15 +763,16 @@ def test_generate_waits_for_the_second_exams_materials(
     first = run(client, _generate(a, b))
     assert first.status == "queued"
     assert first.error == "materials_processing"
-    assert len(client.calls) == 1  # A only
-    assert _ai_tasks(db, a) == 7
+    # S59: every exam's materials are checked before any call, so A is not asked either.
+    assert client.calls == []
+    assert _ai_tasks(db, a) == 0
 
     db.execute("DELETE FROM app.materials WHERE id = %s", (processing,))
     _retry(clock)
     second = run(client, {}, job_id=first.id)
 
     assert second.status == "done", second.error
-    assert len(client.calls) == 2  # A was not asked again
+    assert len(client.calls) == 2
     assert second.result is not None
     assert [e["status"] for e in second.result["exams"]] == ["analyzed", "analyzed"]
 
@@ -969,9 +997,10 @@ def test_claim_lost_during_a_paid_call_records_the_usage(
 def test_usage_is_one_row_per_call(
     run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection
 ) -> None:
+    # parallel=1: the fake's replies follow the order of the calls across exams.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
 
-    job = run(FakeAnalysisClient([valid(), invalid(), invalid()]), _generate(a, b))
+    job = run(FakeAnalysisClient([valid(), invalid(), invalid()]), _generate(a, b), parallel=1)
 
     assert job.status == "done", job.error
     assert _count(db, "SELECT count(*) FROM app.ai_usage WHERE exam_id = %s", a) == 1
@@ -998,6 +1027,7 @@ def test_failed_row_that_cannot_be_written_does_not_retry(
     db: psycopg.Connection,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # parallel=1: the fake's replies follow the order of the calls across exams.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
 
     def broken(*_args: Any) -> None:
@@ -1005,7 +1035,7 @@ def test_failed_row_that_cannot_be_written_does_not_retry(
 
     monkeypatch.setattr(plan_jobs, "record_failed_analysis", broken)
 
-    job = run(FakeAnalysisClient([invalid(), invalid(), valid()]), _generate(a, b))
+    job = run(FakeAnalysisClient([invalid(), invalid(), valid()]), _generate(a, b), parallel=1)
 
     assert job.status == "done", job.error
     assert job.result is not None
@@ -1084,9 +1114,10 @@ def test_generate_completes_the_onboarding_at_the_planning_time(
 def test_generate_with_one_failed_exam_completes_the_onboarding(
     run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection, user: Any
 ) -> None:
+    # parallel=1: the fake's replies follow the order of the calls across exams.
     a, b = new_exam(EXAM_A), new_exam(EXAM_B)
 
-    job = run(FakeAnalysisClient([valid(), invalid(), invalid()]), _generate(a, b))
+    job = run(FakeAnalysisClient([valid(), invalid(), invalid()]), _generate(a, b), parallel=1)
 
     assert job.status == "done", job.error
     assert job.result is not None
@@ -1380,3 +1411,433 @@ def test_the_plan_result_counts_the_optional_tasks_apart() -> None:
         {"task_id": str(item.task_id), "reason": item.reason.value} for item in core
     ]
     assert plan["unscheduled_optional"] == 3
+
+
+# --- S59: the exams are analyzed side by side ---------------------------------------------
+
+EXAM_C = dt.date(2027, 1, 30)
+STAGES = ("reading_materials", "analyzing", "validating", "saving", "planning")
+
+
+def _three(new_exam: Callable[..., UUID]) -> tuple[UUID, UUID, UUID]:
+    """Three exams named e1, e2, e3 (KeyedFakeClient finds an exam by its name)."""
+    return (
+        new_exam(EXAM_A, name="e1"),
+        new_exam(EXAM_B, name="e2"),
+        new_exam(EXAM_C, name="e3"),
+    )
+
+
+def _barrier(parties: int) -> threading.Barrier:
+    return threading.Barrier(parties, timeout=5)
+
+
+def _exams_called(client: KeyedFakeClient) -> list[str]:
+    return [call["exam"] for call in client.calls]
+
+
+class CountingClient(KeyedFakeClient):
+    """A keyed fake that counts how many calls run at the same time."""
+
+    def __init__(self, replies_by_exam: Mapping[str, Sequence[AnalysisReply | AiError]]) -> None:
+        super().__init__(replies_by_exam)
+        self._count_lock = threading.Lock()
+        self._running = 0
+        self.most = 0
+
+    def complete(self, **kwargs: Any) -> AnalysisReply:
+        with self._count_lock:
+            self._running += 1
+            self.most = max(self.most, self._running)
+        try:
+            time.sleep(0.05)
+            return super().complete(**kwargs)
+        finally:
+            with self._count_lock:
+                self._running -= 1
+
+
+class AfterCallClient(KeyedFakeClient):
+    """A keyed fake that runs `after(exam)` once an exam's answer is ready, before it returns."""
+
+    def __init__(
+        self,
+        replies_by_exam: Mapping[str, Sequence[AnalysisReply | AiError]],
+        after: Callable[[str], None],
+        *,
+        barrier: threading.Barrier | None = None,
+    ) -> None:
+        super().__init__(replies_by_exam, barrier=barrier)
+        self._after = after
+
+    def complete(self, **kwargs: Any) -> AnalysisReply:
+        try:
+            return super().complete(**kwargs)
+        finally:
+            self._after(self._exam_of(kwargs))
+
+    @staticmethod
+    def _exam_of(kwargs: Mapping[str, Any]) -> str:
+        text: str = kwargs["messages"][0]["content"][0]["text"]
+        line = next(line for line in text.splitlines() if line.startswith("name: "))
+        return line.removeprefix("name: ")
+
+
+def test_three_exams_are_analyzed_at_once(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection
+) -> None:
+    a, b, c = _three(new_exam)
+    client = KeyedFakeClient(
+        {"e1": [valid()], "e2": [valid()], "e3": [valid()]}, barrier=_barrier(3)
+    )
+
+    job = run(client, _generate(c, a, b), parallel=3)
+
+    assert job.status == "done", job.error
+    assert job.result is not None
+    assert [e["exam_id"] for e in job.result["exams"]] == [str(c), str(a), str(b)]
+    assert [e["status"] for e in job.result["exams"]] == ["analyzed"] * 3
+    assert [_ai_tasks(db, exam) for exam in (a, b, c)] == [7, 7, 7]
+    assert sorted(_exams_called(client)) == ["e1", "e2", "e3"]
+
+
+def test_parallel_one_is_serial(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection
+) -> None:
+    a, b, c = _three(new_exam)
+    client = CountingClient({"e1": [valid()], "e2": [valid()], "e3": [valid()]})
+
+    job = run(client, _generate(a, b, c), parallel=1)
+
+    assert job.status == "done", job.error
+    assert client.most == 1
+    assert _exams_called(client) == ["e1", "e2", "e3"]
+
+
+def test_one_exam_fails_others_succeed(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection
+) -> None:
+    a, b, c = _three(new_exam)
+    client = KeyedFakeClient({"e1": [valid()], "e2": [invalid(), invalid()], "e3": [valid()]})
+
+    job = run(client, _generate(a, b, c), parallel=3)
+
+    assert job.status == "done", job.error
+    assert job.result is not None
+    exams = job.result["exams"]
+    assert [e["status"] for e in exams] == ["analyzed", "failed", "analyzed"]
+    assert exams[1]["error"] == "analysis_invalid"
+    assert (
+        _count(
+            db,
+            "SELECT count(*) FROM app.analyses WHERE exam_id = %s AND status = 'failed' "
+            "AND error = 'analysis_invalid'",
+            b,
+        )
+        == 1
+    )
+    planned = _count(
+        db,
+        "SELECT count(*) FROM app.blocks bl JOIN app.tasks t ON t.id = bl.task_id "
+        "WHERE t.exam_id = ANY(%s)",
+        [a, c],
+    )
+    assert planned > 0
+    assert _ai_tasks(db, b) == 0
+
+
+def test_retryable_failure_lets_running_exams_finish(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    db: psycopg.Connection,
+    clock: FrozenClock,
+) -> None:
+    a, b, c = _three(new_exam)
+    client = KeyedFakeClient(
+        {"e1": [AiError("ai_unavailable", retry=True)], "e2": [valid()], "e3": [valid()]},
+        barrier=_barrier(3),
+    )
+
+    first = run(client, _generate(a, b, c), parallel=3)
+
+    assert first.status == "queued"
+    assert first.error == "ai_unavailable"
+    assert [_ai_tasks(db, exam) for exam in (a, b, c)] == [0, 7, 7]
+
+    _retry(clock)
+    again = KeyedFakeClient({"e1": [valid()]})
+    second = run(again, {}, job_id=first.id, parallel=3)
+
+    assert second.status == "done", second.error
+    assert _exams_called(again) == ["e1"]
+    assert second.result is not None
+    assert [e["status"] for e in second.result["exams"]] == ["analyzed"] * 3
+
+
+def test_account_failure_stops_new_exams(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    db: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    a, b, c = _three(new_exam)
+    d = new_exam(dt.date(2027, 2, 10), name="e4")
+    first_done = threading.Event()
+    analyze = analysis_module.analyze_exam
+
+    def spy(**kwargs: Any) -> Any:
+        if kwargs["exam_id"] == a:
+            try:
+                return analyze(**kwargs)
+            finally:
+                first_done.set()
+        # e2 ends only after e1 has failed: e3 must never start in between.
+        outcome = analyze(**kwargs)
+        assert first_done.wait(5)
+        time.sleep(0.2)
+        return outcome
+
+    monkeypatch.setattr(plan_jobs, "analyze_exam", spy)
+    client = KeyedFakeClient(
+        {"e1": [AiError("ai_no_credit")], "e2": [valid()], "e3": [valid()], "e4": [valid()]},
+        barrier=_barrier(2),
+    )
+
+    job = run(client, _generate(a, b, c, d), parallel=2)
+
+    assert job.status == "failed"
+    assert job.error == "ai_no_credit"
+    assert sorted(_exams_called(client)) == ["e1", "e2"]
+    assert _ai_tasks(db, b) == 7  # it was running already, and it was saved
+    assert _count(db, "SELECT count(*) FROM app.plan_versions") == 0
+
+
+def test_failed_on_last_attempt_is_recorded(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    make_job: MakeJob,
+    user: Any,
+    db: psycopg.Connection,
+) -> None:
+    a, b, c = _three(new_exam)
+    job_id = make_job(user, JOB_GENERATE_PLAN, _generate(a, b, c), attempts=2)
+    client = KeyedFakeClient(
+        {"e1": [valid()], "e2": [AiError("ai_unavailable", retry=True)], "e3": [valid()]}
+    )
+
+    job = run(client, {}, job_id=job_id, parallel=3)
+
+    assert job.status == "done", job.error
+    assert job.result is not None
+    exams = job.result["exams"]
+    assert [e["status"] for e in exams] == ["analyzed", "failed", "analyzed"]
+    assert exams[1]["error"] == "ai_unavailable"
+    assert (
+        _count(db, "SELECT count(*) FROM app.analyses WHERE exam_id = %s AND status = 'failed'", b)
+        == 1
+    )
+    assert job.result["plan"]["blocks"] > 0
+
+
+def test_materials_checked_before_any_call(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    add_material: AddMaterial,
+    user: Any,
+    db: psycopg.Connection,
+) -> None:
+    a, b, c = _three(new_exam)
+    add_material(user, b, kind="past_exam", status="processing")
+    client = KeyedFakeClient({"e1": [valid()], "e2": [valid()], "e3": [valid()]})
+
+    job = run(client, _generate(a, b, c), parallel=3)
+
+    assert job.status == "queued"
+    assert job.error == "materials_processing"
+    assert client.calls == []
+    assert _usage(db, job.id) == 0
+
+
+def test_usage_rows_carry_their_exam(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection
+) -> None:
+    a, b, c = _three(new_exam)
+    client = KeyedFakeClient(
+        {"e1": [valid()], "e2": [valid()], "e3": [valid()]}, barrier=_barrier(3)
+    )
+
+    job = run(client, _generate(a, b, c), parallel=3)
+
+    assert job.status == "done", job.error
+    rows = db.execute(
+        "SELECT exam_id, count(*) FROM app.ai_usage WHERE job_id = %s GROUP BY exam_id",
+        (job.id,),
+    ).fetchall()
+    assert sorted(rows, key=str) == sorted([(a, 1), (b, 1), (c, 1)], key=str)
+
+
+def test_progress_never_goes_back(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    a, b, c = _three(new_exam)
+    reported: list[tuple[str, int]] = []
+    original = JobContext.progress
+
+    def record(self: JobContext, stage: str, percent: int) -> None:
+        original(self, stage, percent)
+        reported.append((stage, percent))
+
+    monkeypatch.setattr(JobContext, "progress", record)
+    client = KeyedFakeClient({"e1": [valid()], "e2": [invalid(), valid()], "e3": [valid()]})
+
+    job = run(client, _generate(a, b, c), parallel=3)
+
+    assert job.status == "done", job.error
+    percents = [percent for _stage, percent in reported]
+    stages = [STAGES.index(stage) for stage, _percent in reported]
+    assert percents == sorted(percents)
+    assert stages == sorted(stages)
+    assert reported[0] == ("reading_materials", 2)
+    assert reported[-2][1] <= 85
+    assert reported[-1] == ("planning", 88)
+
+
+def test_progress_is_reported_outside_the_threads_transactions(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A report waits on ExamsProgress's lock and on the owner lock: from inside a thread's
+    open transaction (holding the user's row lock) that wait could deadlock unseen."""
+    a, b, c = _three(new_exam)
+    conns: dict[int, psycopg.Connection[DictRow]] = {}
+    seen: list[bool] = []
+    worker_connection = JobContext.worker_connection
+    progress = JobContext.progress
+
+    @contextlib.contextmanager
+    def remembered(self: JobContext) -> Iterator[psycopg.Connection[DictRow]]:
+        with worker_connection(self) as conn:
+            conns[threading.get_ident()] = conn
+            yield conn
+
+    def check(self: JobContext, stage: str, percent: int) -> None:
+        conn = conns.get(threading.get_ident())
+        if conn is not None:
+            # Closed: the report after the thread's work (ExamsProgress.done).
+            seen.append(conn.closed or conn.info.transaction_status == TransactionStatus.IDLE)
+        progress(self, stage, percent)
+
+    monkeypatch.setattr(JobContext, "worker_connection", remembered)
+    monkeypatch.setattr(JobContext, "progress", check)
+    client = KeyedFakeClient(
+        {"e1": [valid()], "e2": [valid()], "e3": [valid()]}, barrier=_barrier(3)
+    )
+
+    job = run(client, _generate(a, b, c), parallel=3)
+
+    assert job.status == "done", job.error
+    assert seen and all(seen)
+
+
+def test_progress_inside_a_transaction_is_refused(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The guard: a report from inside the thread's transaction raises at once, it never
+    waits on a lock (the job retries as internal_error instead of hanging)."""
+    a = new_exam(EXAM_A, name="e1")
+    refused: list[str] = []
+
+    def inside(**kwargs: Any) -> Any:
+        with kwargs["transaction"]():
+            try:
+                kwargs["progress"]("saving", 90)
+            except RuntimeError as error:
+                refused.append(str(error))
+                raise
+        raise AssertionError("not reached")
+
+    monkeypatch.setattr(plan_jobs, "analyze_exam", inside)
+
+    job = run(KeyedFakeClient({"e1": []}), _generate(a), parallel=3)
+
+    assert refused == ["progress reported from inside the thread's transaction"]
+    assert job.status == "queued"
+    assert job.error == "internal_error"
+
+
+def test_job_lost_in_one_thread_writes_nothing_more(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    owner_db: psycopg.Connection[DictRow],
+    db: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    a, b, c = _three(new_exam)
+    monkeypatch.setattr(plan_jobs, "TICK_SECONDS", 0.01)
+    stolen = threading.Event()
+
+    def after(exam: str) -> None:
+        if exam == "e1":
+            # Another worker claims the job while the three calls are out.
+            owner_db.execute(
+                "UPDATE app.jobs SET attempts = attempts + 1 WHERE kind = %s",
+                (JOB_GENERATE_PLAN,),
+            )
+            stolen.set()
+        assert stolen.wait(5)
+        time.sleep(0.2)  # the ticker finds the fence closed
+
+    client = AfterCallClient(
+        {"e1": [valid()], "e2": [valid()], "e3": [valid()]}, after, barrier=_barrier(3)
+    )
+
+    job = run(client, _generate(a, b, c), parallel=3)
+
+    assert job.status == "running"  # left alone for the worker that holds it now
+    assert job.attempts == 2
+    assert _usage(db, job.id) == 3  # the money was spent: every finished call is written
+    assert [_ai_tasks(db, exam) for exam in (a, b, c)] == [0, 0, 0]
+    assert _count(db, "SELECT count(*) FROM app.plan_versions") == 0
+
+
+def test_rounds_for_each_parallel_exam(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    db: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    a, b, c = _three(new_exam)
+    at_save = _barrier(3)
+    nows: list[dt.datetime] = []
+    save = analysis_module.save_analysis
+
+    def together(*args: Any, **kwargs: Any) -> Any:
+        nows.append(kwargs["now"])
+        at_save.wait()  # the three saves arrive at once; the user's lock lines them up
+        return save(*args, **kwargs)
+
+    monkeypatch.setattr(analysis_module, "save_analysis", together)
+    client = KeyedFakeClient(
+        {"e1": [valid()], "e2": [valid()], "e3": [valid()]}, barrier=_barrier(3)
+    )
+
+    job = run(client, _generate(a, b, c), parallel=3)
+
+    assert job.status == "done", job.error
+    assert job.result is not None
+    assert nows == [NOW] * 3
+    by_exam = {UUID(e["exam_id"]): UUID(e["analysis_id"]) for e in job.result["exams"]}
+    for exam in (a, b, c):
+        assert _ai_tasks(db, exam) == 7
+        rounds = db.execute(
+            "SELECT kind, analysis_id FROM app.tasks WHERE exam_id = %s AND source = 'plan' "
+            "AND deleted_at IS NULL",
+            (exam,),
+        ).fetchall()
+        assert any(kind == "final_review" for kind, _ in rounds)
+        assert {analysis for _, analysis in rounds} == {by_exam[exam]}

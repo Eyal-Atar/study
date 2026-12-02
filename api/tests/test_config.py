@@ -220,6 +220,23 @@ def test_quota_settings_defaults() -> None:
         Settings(supabase_url="https://test-ref.supabase.co", ai_max_retries=6, _env_file=None)
 
 
+def test_parallel_analyses_default_and_bounds(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AI_PARALLEL_ANALYSES", raising=False)
+    assert (
+        Settings(supabase_url="https://test-ref.supabase.co", _env_file=None).ai_parallel_analyses
+        == 3
+    )
+    monkeypatch.setenv("AI_PARALLEL_ANALYSES", "1")
+    assert (
+        Settings(supabase_url="https://test-ref.supabase.co", _env_file=None).ai_parallel_analyses
+        == 1
+    )
+    for value in ("0", "6"):
+        monkeypatch.setenv("AI_PARALLEL_ANALYSES", value)
+        with pytest.raises(ValidationError, match="ai_parallel_analyses"):
+            Settings(supabase_url="https://test-ref.supabase.co", _env_file=None)
+
+
 def _vapid_pair() -> tuple[str, str]:
     def b64(raw: bytes) -> str:
         return base64.urlsafe_b64encode(raw).decode().rstrip("=")
