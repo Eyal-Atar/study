@@ -346,6 +346,12 @@ class _Context:
     # history block that was not done, and recall task -> its round (recall_rounds).
     missed: frozenset[UUID] = frozenset()
     rounds: Mapping[UUID, int] = field(default_factory=dict)
+    # Todo task -> the indices of the days it may start on, readiness aside: its exam's
+    # eligible days after its after day and not held, none on a dependency cycle
+    # (S47 Task 20: what _is_candidate tested day by day, worked out once).
+    allowed: Mapping[UUID, frozenset[int]] = field(default_factory=dict)
+    # dependencies.prerequisite as a plain dict, for the day loop's lookups.
+    prerequisite: Mapping[UUID, UUID] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -706,7 +712,9 @@ def _prepare(
     )
     return _Context(
         todo=todo,
-        by_id=MappingProxyType({task.id: task for task in todo}),
+        # Plain dicts here and below: the day loop reads them millions of times, and a
+        # MappingProxyType lookup costs more (S47 Task 20). Nothing writes to them.
+        by_id={task.id: task for task in todo},
         simulations=tuple(
             sorted(
                 ((reserved[task.id], task) for task in simulations if task.id in reserved),
@@ -716,16 +724,16 @@ def _prepare(
         exams=tuple(
             _exam_tasks(exam.id, todo, tier, demoted, spread, held_finals) for exam in ranked
         ),
-        tier=MappingProxyType(tier),
+        tier=tier,
         demoted=demoted,
         rank=rank,
         last_day=last_day,
         eligible=eligible,
         dependencies=dependencies,
         multi_day=multi_day,
-        held=MappingProxyType(held_days),
-        last_usable=MappingProxyType(last_usable),
-        wait=MappingProxyType(_waits(todo, dependencies)),
+        held=held_days,
+        last_usable=last_usable,
+        wait=_waits(todo, dependencies),
         dates=tuple(day.date for day in days),
         no_window=frozenset(
             task.id
@@ -735,7 +743,7 @@ def _prepare(
         over_budget=frozenset(
             task.id for task in simulations if task.estimated_minutes > profile.daily_study_minutes
         ),
-        after=MappingProxyType(after),
+        after=after,
         no_day_after=frozenset(
             task.id
             for task in todo
@@ -747,10 +755,15 @@ def _prepare(
         round_work=frozenset(round_work),
         held_finals=held_finals,
         study=MappingProxyType(positions),
-        lines=MappingProxyType(lines),
-        final_from=MappingProxyType(final_from),
+        lines=lines,
+        final_from=final_from,
         daily=profile.daily_study_minutes,
         new_cap=tuple(minutes * NEW_MATERIAL_DAY_PERCENT // 100 for minutes in capacity),
+        allowed={
+            task.id: frozenset() if task.id in dependencies.in_cycle else frozenset(usable(task))
+            for task in todo
+        },
+        prerequisite=dict(dependencies.prerequisite),
     )
 
 
@@ -863,24 +876,20 @@ def _exam_tasks(
         exam_id=exam_id,
         reviews=reviews,
         others=rest,
-        offered_reviews=MappingProxyType(
-            {
-                pass_: tuple(task for level in _OFFERED[pass_] for task in reviews[level])
-                for pass_ in (_Pass.RESCUE, _Pass.OPTIONAL)
-            }
-        ),
-        offered_others=MappingProxyType(
-            {
-                pass_: tuple(
-                    task
-                    for level in _OFFERED[pass_]
-                    for task in rest[level]
-                    if pass_ is not _Pass.RESCUE or task.id not in held_finals
-                )
-                for pass_ in (_Pass.RESCUE, _Pass.OPTIONAL)
-            }
-        ),
-        by_class=MappingProxyType(by_class),
+        offered_reviews={
+            pass_: tuple(task for level in _OFFERED[pass_] for task in reviews[level])
+            for pass_ in (_Pass.RESCUE, _Pass.OPTIONAL)
+        },
+        offered_others={
+            pass_: tuple(
+                task
+                for level in _OFFERED[pass_]
+                for task in rest[level]
+                if pass_ is not _Pass.RESCUE or task.id not in held_finals
+            )
+            for pass_ in (_Pass.RESCUE, _Pass.OPTIONAL)
+        },
+        by_class=by_class,
         back_finals=(
             tuple(
                 sorted(
@@ -1435,16 +1444,14 @@ def _over_new_cap(context: _Context, day: _Day, task: Task, minutes: int) -> boo
 def _is_blocked(context: _Context, progress: _Progress, day: _Day, task: Task) -> bool:
     """Whether the task would be a candidate today but for its prerequisite, which is
     not finished yet."""
-    prerequisite = context.dependencies.prerequisite.get(task.id)
+    task_id = task.id
+    prerequisite = context.prerequisite.get(task_id)
     return (
         prerequisite is not None
         and prerequisite not in progress.finished
-        and task.id not in progress.placed
-        and task.id not in progress.excluded
-        and task.id not in context.dependencies.in_cycle
-        and _is_eligible(day, context.last_day[task.exam_id])
-        and _is_after(context, task, day)
-        and not _is_held(context, task, day)
+        and task_id not in progress.placed
+        and (not progress.excluded or task_id not in progress.excluded)
+        and day.index in context.allowed[task_id]
     )
 
 
@@ -1569,7 +1576,7 @@ def _next_part(
 
     A later pass meets the days before a task started again, so a part still waits
     for the task's after day and for its prerequisite, as the first part did."""
-    if not _is_eligible(day, context.last_day[exam_id]):
+    if not progress.started or not _is_eligible(day, context.last_day[exam_id]):
         return None
     for task in progress.started.values():
         if (
@@ -1607,14 +1614,14 @@ def _first_fitting(
 def _is_candidate(
     context: _Context, progress: _Progress, day: _Day, task: Task, *, strict: bool = False
 ) -> bool:
-    """Whether the task may start today (strict: see _is_ready)."""
+    """Whether the task may start today (strict: see _is_ready): not placed, not
+    excluded, the day one it may start on (allowed: its exam's eligible days, after its
+    after day, not held, none on a cycle), and ready."""
+    task_id = task.id
     return (
-        task.id not in progress.placed
-        and task.id not in progress.excluded
-        and task.id not in context.dependencies.in_cycle
-        and _is_eligible(day, context.last_day[task.exam_id])
-        and _is_after(context, task, day)
-        and not _is_held(context, task, day)
+        task_id not in progress.placed
+        and (not progress.excluded or task_id not in progress.excluded)
+        and day.index in context.allowed[task_id]
         and _is_ready(context, progress, task, day.index, strict=strict)
     )
 
@@ -1650,7 +1657,7 @@ def _is_ready(
     """Whether the task's prerequisite, if it has one, was completed at least as many
     calendar days before day index as the task waits: by that day for a task that
     waits none, on an earlier day for one that waits one. strict waits at least one."""
-    prerequisite = context.dependencies.prerequisite.get(task.id)
+    prerequisite = context.prerequisite.get(task.id)
     if prerequisite is None:
         return True
     finished = progress.finished.get(prerequisite)
