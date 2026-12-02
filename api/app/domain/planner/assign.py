@@ -74,7 +74,7 @@ from app.domain.planner.availability import (
     last_study_day,
     study_days,
 )
-from app.domain.planner.budget import _share_day
+from app.domain.planner.budget import share_day
 from app.domain.planner.capacity import (
     MIN_PART_MINUTES,
     day_fits,
@@ -1023,7 +1023,7 @@ def _lines(
     of S47), on its study days (positions) and phases (bounds); and the day index each
     final review zone starts on.
 
-    Each day's capacity is shared by difficulty (_share_day, as exam_budgets does) among
+    Each day's capacity is shared by difficulty (share_day, as exam_budgets does) among
     the exams it is a study day of that have core work. Learning follows its share over
     the first phase, practice over the first two. The final review's zone starts at b2
     (or on the last study day when there is no third phase) and grows back day by day
@@ -1047,7 +1047,7 @@ def _lines(
     for index in range(count):
         sharing = [exam for exam in ranked if exam.id in working and index in members[exam.id]]
         if sharing:
-            split = _share_day(capacity[index], [exam.difficulty for exam in sharing])
+            split = share_day(capacity[index], [exam.difficulty for exam in sharing])
             for exam, minutes in zip(sharing, split, strict=True):
                 shares[exam.id][index] = minutes
     lines: dict[tuple[UUID, str], tuple[int, ...]] = {}

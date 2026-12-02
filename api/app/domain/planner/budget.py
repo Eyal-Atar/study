@@ -8,7 +8,7 @@ from app.domain.planner.availability import last_study_day, study_days
 from app.domain.planner.model import Exam, Profile
 
 
-def _share_day(cap: int, weights: Sequence[int]) -> list[int]:
+def share_day(cap: int, weights: Sequence[int]) -> list[int]:
     """Split cap by weight with the largest remainder method; ties go to the earlier index."""
     total = sum(weights)
     parts = [cap * weight // total for weight in weights]
@@ -33,7 +33,7 @@ def exam_budgets(profile: Profile, exams: Sequence[Exam], now: dt.datetime) -> d
         active = [i for i, exam_last in enumerate(last) if day.date <= exam_last]
         if not active or cap == 0:
             continue
-        shares = _share_day(cap, [exams[i].difficulty for i in active])
+        shares = share_day(cap, [exams[i].difficulty for i in active])
         for i, share in zip(active, shares, strict=True):
             budgets[exams[i].id] += share
     return budgets
