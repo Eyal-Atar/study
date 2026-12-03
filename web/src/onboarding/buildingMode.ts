@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { meKey, useUserId } from '../api/me'
+import { meKey, useUserId, type Me } from '../api/me'
 import { boardKey } from '../board/api'
 import { progressKey } from '../progress/api'
 import { clearMoved, forgetJob, movedJob, rememberedJob } from './activeJob'
@@ -46,9 +46,9 @@ export function useJobPreviewState(job: Job<GenerateResult> | undefined): JobPre
 }
 
 // The generate_plan job the gate follows, from the id that BuildingStep remembers. `building` is true
-// while the student may be on the calendar before the plan is final: the job queues or runs and has a
-// draft, or the student already moved to the calendar on this job (the flag outlives a requeue that
-// takes the draft away, and the job's end, until me says the plan is there). A failed job is never
+// while the student may be on the calendar before the plan is final: they moved to the calendar on this
+// job, and only the flag of that move says so (it outlives a requeue that takes the draft away, and the
+// job's end, until me says the plan is there). A draft alone does not make it true. A failed job is never
 // building: the gate then brings the student back to its building screen.
 export function useBuildingJob(): {
   jobId: string | null
@@ -64,9 +64,8 @@ export function useBuildingJob(): {
   const query = useJob(jobId)
   const job = query.data
   const { preview, expected } = useJobPreviewState(job)
-  const active = job?.status === 'queued' || job?.status === 'running'
   const moved = jobId !== null && movedJob(userId) === jobId
-  const building = job !== undefined && job.status !== 'failed' && ((active && preview !== null) || moved)
+  const building = moved && job !== undefined && job.status !== 'failed'
   const waiting = moved && query.isPending
   return { jobId, job, preview, expected, building, waiting }
 }
@@ -100,8 +99,11 @@ export function useFinishWhileBuilding(jobId: string | null, job: Job<GenerateRe
       queryClient.invalidateQueries({ queryKey: boardKey(userId) }),
     ]
     if (xp > 0) invalidations.push(queryClient.invalidateQueries({ queryKey: progressKey(userId) }))
+    // Forgotten only when the refreshed me says the plan is there. A refresh that failed leaves the job
+    // remembered: the gate would otherwise see "no plan and no job" and send the student to step 1.
     void Promise.all(invalidations).then(() => {
-      forgetJob(userId)
+      const me = queryClient.getQueryData<Me>(meKey(userId))
+      if (me !== undefined && me.onboarding_completed_at !== null) forgetJob(userId)
     })
   }, [jobId, moved, status, xp, queryClient, userId])
 }

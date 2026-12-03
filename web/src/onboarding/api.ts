@@ -172,7 +172,11 @@ export function useGenerate() {
 
 // GET /jobs/{id}, polled until the job is done or failed (or the request fails). R is the result's shape
 // for the job's kind; generate_plan's is GenerateResult.
-export function useJob<R = GenerateResult>(jobId: string | null): UseQueryResult<Job<R>, ApiError> {
+// How often a poll that failed asks again, when the caller cannot do without the answer (the calendar of
+// a plan that is being built has no other way to learn that the plan is ready).
+export const JOB_RETRY_POLL_MS = 5000
+
+export function useJob<R = GenerateResult>(jobId: string | null, { pollOnError = false }: { pollOnError?: boolean } = {}): UseQueryResult<Job<R>, ApiError> {
   const api = useApi()
   const userId = useUserId()
   return useQuery<Job<R>, ApiError>({
@@ -180,7 +184,7 @@ export function useJob<R = GenerateResult>(jobId: string | null): UseQueryResult
     queryFn: ({ signal }) => api.get<Job<R>>(`/jobs/${String(jobId)}`, { signal }),
     enabled: userId !== null && jobId !== null,
     refetchInterval: (query) => {
-      if (query.state.status === 'error') return false
+      if (query.state.status === 'error') return pollOnError ? JOB_RETRY_POLL_MS : false
       const status = query.state.data?.status
       return status === 'done' || status === 'failed' ? false : POLL_INTERVAL_MS
     },

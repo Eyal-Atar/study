@@ -4,7 +4,7 @@ import { examColor } from '../ui/examColor'
 import { KIND_ICON } from '../ui/icons'
 import { cx, FOCUS_RING_NATIVE } from '../ui/styles'
 import { UserText } from '../ui/UserText'
-import type { DraftItem } from './buildingState'
+import { draftId, type DraftItem } from './buildingState'
 import type { CalendarView } from './calendarUrl'
 import { CHECK_PX, titleLines } from './geometry'
 
@@ -37,7 +37,7 @@ export function DraftBlock({ draft, tz, view, top, height, onOpen }: DraftBlockP
   // already says when).
   const meta = view === 'day' ? en.calendar.building.draftMeta(range) : en.calendar.building.draftLabel
   return (
-    <div data-draft={block.key} style={{ top, height }} className="absolute inset-x-[3px] z-[1] select-none">
+    <div data-draft={draftId(draft)} style={{ top, height }} className="absolute inset-x-[3px] z-[1] select-none">
       <button
         type="button"
         aria-label={en.calendar.building.draftBlockLabel(block.title, range, draft.examName, en.board.kinds[block.kind])}

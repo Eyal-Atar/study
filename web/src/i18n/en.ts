@@ -107,6 +107,10 @@ export const en = {
         const started = second === undefined ? first : `${first} and ${second}`
         return `I’m still writing your plan. I’ve started with ${started}, and I’m filling in the rest now.`
       },
+      // My row, when I could not reach my work on the plan for about half a minute. I keep trying;
+      // the button asks me again at once.
+      stalled: 'I can’t reach my work on your plan right now. I’m still trying, and you can ask me to try again.',
+      retry: 'Retry',
       // On a day after the draft's days, in the place its blocks will take.
       pendingDay: 'I’m still writing this day.',
       // On a draft block, and the start of its accessible name.

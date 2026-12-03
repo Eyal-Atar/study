@@ -521,7 +521,7 @@ export function CalendarPage() {
           {...(onSwipeDay === undefined ? {} : { onSwipeDay })}
           drafts={drafts}
           onOpenDraft={setOpenDraft}
-          pendingDays={pendingDays(build, days, today)}
+          pendingDays={pendingDays(build, days, today, drafts)}
           revealDays={revealDays(build, days)}
         />
       </div>

@@ -19,6 +19,12 @@ import type { Exam, GenerateResult, JobPreview, JobPreviewBlock } from '../onboa
 // A job that failed is not the calendar's: the gate takes the flag and brings the student back to the
 // building screen, where the failure card is.
 
+// One draft block's identity: the keys (K1, K2...) start again in every exam, and the parts of a split task
+// share one, so the exam and the start tell them apart.
+export function draftId({ block }: DraftItem): string {
+  return `${block.exam_id}:${block.key}:${block.starts_at}`
+}
+
 // A draft block with what the grid needs to draw it: the column of its day and its exam.
 export interface DraftItem {
   block: JobPreviewBlock
@@ -34,6 +40,9 @@ export type CalendarBuild =
       // The draft's study days, or null while no draft is known (a refresh during a requeue).
       days: string[] | null
       blocks: JobPreviewBlock[]
+      // The poll of the job has been failing for about half a minute. It keeps trying; `retry` asks now.
+      stalled: boolean
+      retry: () => void
     }
   | {
       phase: 'ready'
@@ -46,6 +55,9 @@ export type CalendarBuild =
 
 // How long the days after the draft take to come in: six days, 120ms apart, and the fade of the last.
 const REVEAL_MS = 1200
+
+// How long the poll of the job fails before my row says so.
+export const STALL_MS = 30_000
 
 // Whether the final calendar has loaded, for one job. The job's `done` comes a render before the gate asks
 // for the calendar again (useFinishWhileBuilding), so the draft waits for that read to come back:
@@ -99,7 +111,16 @@ export function useCalendarBuild(board: BoardReads): CalendarBuild | null {
   const userId = useUserId()
   const me = useMe()
   const jobId = movedJob(userId)
-  const job = useJob(jobId).data
+  const query = useJob(jobId, { pollOnError: true })
+  const job = query.data
+  // When the poll started failing, until an answer comes. Every failed poll renders this hook again
+  // (errorUpdatedAt), so the half minute is noticed at the poll that follows it.
+  const [failingSince, setFailingSince] = useState<number | null>(null)
+  const failing = query.isError
+  if (failing && failingSince === null) setFailingSince(query.errorUpdatedAt)
+  else if (!failing && failingSince !== null) setFailingSince(null)
+  // errorUpdatedAt is the time of the latest failed poll, so every failed poll renders this hook again.
+  const stalled = failing && failingSince !== null && query.errorUpdatedAt - failingSince >= STALL_MS
   const { preview } = useJobPreviewState(job)
   const planKnown = me.data !== undefined && me.data.onboarding_completed_at !== null
 
@@ -133,7 +154,17 @@ export function useCalendarBuild(board: BoardReads): CalendarBuild | null {
 
   if (jobId === null || job === undefined || job.status === 'failed' || closed) return null
   const final = job.status === 'done' && stage !== 'active' && stage !== 'waiting'
-  if (!final) return { phase: 'writing', days: preview?.days ?? null, blocks: preview?.blocks ?? [] }
+  if (!final) {
+    return {
+      phase: 'writing',
+      days: preview?.days ?? null,
+      blocks: preview?.blocks ?? [],
+      stalled,
+      retry: () => {
+        void query.refetch()
+      },
+    }
+  }
   // A done job with no result has nothing to summarise.
   if (job.result === null) return null
   return {
@@ -151,12 +182,15 @@ function lastDay(preview: JobPreview | null): string | null {
   return preview.days.reduce((last, day) => (day > last ? day : last))
 }
 
-// The days of `days` that are still being written: every day after the draft's last. With no draft known,
-// every day from today on.
-export function pendingDays(build: CalendarBuild | null, days: string[], today: string): Set<string> {
+// The days of `days` that are still being written: every day after the draft's last, and every day of the
+// draft that has no block. With no draft known, every day from today on.
+export function pendingDays(build: CalendarBuild | null, days: string[], today: string, drafts: DraftItem[] = []): Set<string> {
   if (build?.phase !== 'writing') return new Set()
   const last = build.days === null || build.days.length === 0 ? null : build.days.reduce((a, b) => (b > a ? b : a))
-  return new Set(days.filter((day) => (last === null ? day >= today : day > last)))
+  // A study day of the draft that has no block yet is still being written too.
+  const filled = new Set(drafts.map((draft) => draft.date))
+  const empty = new Set((build.days ?? []).filter((day) => !filled.has(day)))
+  return new Set(days.filter((day) => (last === null ? day >= today : day > last || empty.has(day))))
 }
 
 // Up to six days after the draft, each with its place in the line: they come in one after the other.

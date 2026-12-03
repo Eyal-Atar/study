@@ -51,18 +51,26 @@ const WHY: Partial<Record<JobPreviewBlock['kind'], JobPreviewBlock['why']>> = {
   practice: { code: 'phase_practice' },
 }
 
+function nextKey(counts: Map<string, number>, examId: string): string {
+  const n = (counts.get(examId) ?? 0) + 1
+  counts.set(examId, n)
+  return `K${String(n)}`
+}
+
 function draft(): JobPreview {
   const days = [TODAY, addDays(TODAY, 1)]
   const blocks = firstPlanBlocks()
     .filter((b) => days.includes(b.study_date))
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+  const counts = new Map<string, number>()
   return {
     v: 1,
     written_at: '2026-11-24T09:21:00Z',
     days,
-    blocks: blocks.map((b, i) => ({
+    blocks: blocks.map((b) => ({
       exam_id: b.exam_id,
-      key: `K${String(i + 1)}`,
+      // The keys start from K1 in every exam, as the API writes them.
+      key: nextKey(counts, b.exam_id),
       title: b.task_title,
       kind: b.task_kind,
       starts_at: b.starts_at,

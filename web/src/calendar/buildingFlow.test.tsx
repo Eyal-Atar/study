@@ -298,6 +298,107 @@ describe('the calendar while the plan is being built, on a computer', () => {
     expect(router.state.location.pathname).toBe('/calendar')
   })
 
+  it('does not forget the job while the refresh of me fails', async () => {
+    const { finish, world } = openBuilding()
+    await screen.findByRole('button', { name: draftName(FIRST, '09:00–10:00') })
+    const broken = Promise.reject(new Error('offline'))
+    broken.catch(() => undefined)
+    world.meGate = broken
+    finish(done())
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(sessionStorage.getItem(JOB_KEY)).toBe('j1')
+    expect(sessionStorage.getItem(MOVED_KEY)).toBe('j1')
+  })
+
+  it('two exams with the same key on one day, and two parts of one task, are told apart', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const other = draftBlock({ exam_id: 'exam-2', key: 'K1', title: 'Other', starts_at: '2026-11-25T11:00:00Z', ends_at: '2026-11-25T12:00:00Z' })
+    const partOne = draftBlock({ key: 'K2', title: 'Split', starts_at: '2026-11-25T13:00:00Z', ends_at: '2026-11-25T13:30:00Z', part_index: 1, part_count: 2 })
+    const partTwo = draftBlock({ key: 'K2', title: 'Split', starts_at: '2026-11-26T07:00:00Z', ends_at: '2026-11-26T07:30:00Z', part_index: 2, part_count: 2 })
+    const same = draftBlock({ key: 'K2', title: 'Split', starts_at: '2026-11-25T14:00:00Z', ends_at: '2026-11-25T14:30:00Z', part_index: 2, part_count: 2 })
+    openBuilding(jobFixture({ stage: 'analyzing', preview_expected: true, preview: { ...DRAFT, blocks: [FIRST, other, partOne, same, partTwo] } }))
+    await screen.findByRole('button', { name: draftName(FIRST, '09:00–10:00') })
+    const ids = [...document.querySelectorAll('[data-draft]')].map((node) => node.getAttribute('data-draft'))
+    expect(ids).toHaveLength(5)
+    expect(new Set(ids).size).toBe(5)
+    expect(ids).toContain(`exam-2:K1:${other.starts_at}`)
+    expect(errors.mock.calls.some((call) => String(call[0]).includes('same key'))).toBe(false)
+  })
+
+  it('a day of the draft with no block on it is still being written too', async () => {
+    openBuilding(jobFixture({ stage: 'analyzing', preview_expected: true, preview: { ...DRAFT, blocks: [FIRST, SECOND] } }))
+    await screen.findByRole('button', { name: draftName(FIRST, '09:00–10:00') })
+    expect(within(column('2026-11-26') as HTMLElement).getByText(b.pendingDay)).toBeInTheDocument()
+    expect(within(column('2026-11-25') as HTMLElement).queryByText(b.pendingDay)).not.toBeInTheDocument()
+  })
+
+  it('a poll that fails once does not strand the calendar: the next answer brings the ready plan', async () => {
+    const { world, queryClient } = openBuilding()
+    await screen.findByRole('button', { name: draftName(FIRST, '09:00–10:00') })
+    let failed = false
+    const original = world.job
+    Object.defineProperty(world, 'job', {
+      configurable: true,
+      get: () => {
+        if (!failed) {
+          failed = true
+          throw new Error('offline')
+        }
+        return original
+      },
+      set: () => undefined,
+    })
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: jobKey(USER_ID, 'j1') })
+    })
+    expect(failed).toBe(true)
+    // The job ends while the poll is down; the poll that follows (every few seconds) finds it.
+    Object.defineProperty(world, 'job', { configurable: true, writable: true, value: done() })
+    world.onboarded = true
+    await waitFor(
+      () => {
+        expect(row()).toHaveTextContent(b.ready)
+      },
+      { timeout: 9000 },
+    )
+  }, 15000)
+
+  it('a failure that lasts says so, with a Retry that asks again', async () => {
+    const { world, queryClient } = openBuilding()
+    await screen.findByRole('button', { name: draftName(FIRST, '09:00–10:00') })
+    const original = world.job
+    let down = true
+    Object.defineProperty(world, 'job', {
+      configurable: true,
+      get: () => {
+        if (down) throw new Error('offline')
+        return original
+      },
+      set: () => undefined,
+    })
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: jobKey(USER_ID, 'j1') })
+    })
+    // The query's notification reaches the page a moment later.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+    expect(within(row() as HTMLElement).queryByRole('button')).not.toBeInTheDocument()
+    vi.setSystemTime(new Date(new Date(CAL_NOW).getTime() + 31_000))
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: jobKey(USER_ID, 'j1') })
+    })
+    await waitFor(() => {
+      expect(row()).toHaveTextContent(b.stalled)
+    })
+    down = false
+    const user = userEvent.setup()
+    await user.click(within(row() as HTMLElement).getByRole('button', { name: b.retry }))
+    await waitFor(() => {
+      expect(row()).not.toHaveTextContent(b.stalled)
+    })
+  }, 15000)
+
   it('the days after the draft come in one after the other', async () => {
     const { finish } = openBuilding()
     await screen.findByRole('button', { name: draftName(FIRST, '09:00–10:00') })

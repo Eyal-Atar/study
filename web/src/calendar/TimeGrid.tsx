@@ -7,7 +7,7 @@ import { en } from '../i18n/en'
 import { Pencil, StreakLeafIcon, TeaCupIcon } from '../ui/icons'
 import { useReducedMotion } from '../ui/reducedMotion'
 import { cx, FOCUS_RING_NATIVE, ICON_STROKE } from '../ui/styles'
-import type { DraftItem } from './buildingState'
+import { draftId, type DraftItem } from './buildingState'
 import { BusyBlock } from './BusyBlock'
 import './calendar.css'
 import { CalendarBlock, GRID_INSTRUCTIONS_ID } from './CalendarBlock'
@@ -527,7 +527,7 @@ export function TimeGrid({
               .filter(({ draft }) => draft.date === date)
               .map(({ draft, at }) => (
                 <DraftBlock
-                  key={draft.block.key}
+                  key={draftId(draft)}
                   draft={draft}
                   tz={tz}
                   view={view}

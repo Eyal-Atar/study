@@ -75,7 +75,7 @@ export interface MaterialRegisterResponse {
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed'
 
-// One block of the draft a running generate_plan job writes (S59, api/app/jobs/preview.py). Named for the
+// One block of the draft a running generate_plan job writes (S59, api/app/domain/first_days.py). Named for the
 // job and not "PreviewBlock", so it is not taken for the preview of POST /plan/replan (ReplanPreview).
 export interface JobPreviewBlock {
   exam_id: string

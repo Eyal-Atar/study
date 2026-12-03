@@ -261,6 +261,8 @@ describe('OnboardingGate', () => {
       let done = false
       const result = { exams: [], plan: { version_id: 'v1', blocks: 5, unscheduled: [], unscheduled_count: 0, shortfalls: [], warnings: [] }, first_plan_xp: 50 }
       const fake = building(() => (done ? jobFixture({ status: 'done', percent: 100, result }) : withDraft()))
+      // me has the plan once the job is done, like the API after the first plan is written.
+      fake.on('GET /me', () => meFixture({ onboarding_completed_at: done ? COMPLETED_AT : null }))
       const { queryClient } = open(fake, '/calendar')
       expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
       const spy = vi.spyOn(queryClient, 'invalidateQueries')
@@ -276,6 +278,23 @@ describe('OnboardingGate', () => {
       expect(keys).toContain('["board","user-a","progress"]')
       // Kept for the summary of Task 14.
       expect(sessionStorage.getItem(MOVED_KEY)).toBe('j1')
+    })
+
+    it('a job that ends keeps being remembered while me still has no plan (a refresh that did not bring it)', async () => {
+      sessionStorage.setItem(MOVED_KEY, 'j1')
+      let done = false
+      const result = { exams: [], plan: { version_id: 'v1', blocks: 5, unscheduled: [], unscheduled_count: 0, shortfalls: [], warnings: [] } }
+      const fake = building(() => (done ? jobFixture({ status: 'done', percent: 100, result }) : withDraft()))
+      const { queryClient } = open(fake, '/calendar')
+      expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
+      const spy = vi.spyOn(queryClient, 'invalidateQueries')
+      done = true
+      await queryClient.invalidateQueries({ queryKey: ['job', 'user-a', 'j1'] })
+      await waitFor(() => {
+        expect(spy.mock.calls.length).toBeGreaterThan(1)
+      })
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      expect(sessionStorage.getItem(JOB_KEY)).toBe('j1')
     })
 
     it('works when sessionStorage throws: the user stays on the building screen, with no flag', async () => {

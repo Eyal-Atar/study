@@ -164,8 +164,9 @@ export const ACTS: Record<string, Act> = {
     await openDialog(page)
   },
   // S59: a press on a block of the draft, while the plan is still being built, opens its short sheet.
+  // The argument is the block's key; its id is exam:key:start, and the first block with that key is pressed.
   pressDraft: async (page, _viewport, arg) => {
-    const box = await boxOf(page, `[data-draft="${needArg('pressDraft', arg)}"]`)
+    const box = await boxOf(page, `[data-draft*=":${needArg('pressDraft', arg)}:"]`)
     await page.mouse.click(box.x + 28, box.y + Math.min(12, box.height / 2))
     await openDialog(page)
   },
