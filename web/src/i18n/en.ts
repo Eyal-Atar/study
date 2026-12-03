@@ -358,9 +358,9 @@ export const en = {
     gapsTitle: 'Topics with no material',
     unscheduled: (count: number) => (count === 1 ? '1 task didn’t fit.' : `${String(count)} tasks didn’t fit.`),
     toToday: 'Go to my calendar',
-    // S59: said only when the server expects a draft of the first days (Job.preview_expected). Not "two
-    // full days": the final plan adds blocks to them.
-    toCalendarSoon: 'I’ll take you to your calendar as soon as your first two days are under way.',
+    // S59: said only when the server expects a draft of the first days (Job.preview_expected). No count of
+    // days, and not "full days": the draft may hold one day, and the final plan adds blocks to them.
+    toCalendarSoon: 'I’ll take you to your calendar as soon as your first days are under way.',
     failedTitle: 'I couldn’t build your plan',
     scheduleAnalyzed: 'Schedule what’s already analysed',
     replanReason: 'I can place the tasks of the exams I’ve already analysed on your calendar.',
@@ -438,6 +438,9 @@ export const en = {
     // The details of a block's card (calendar/BlockCard), after the time range: ", 1.5 hours.
     // Algorithms, Learning". Commas and full stops, never a middle dot (design language 5.2).
     nextMeta: (duration: string, exam: string, kind: string) => `, ${duration}. ${isolate(exam)}, ${kind}`,
+    // S59: the same line for a block of the draft, whose exam the list may not know.
+    draftMeta: (duration: string, exam: string | null, kind: string) =>
+      `, ${duration}. ${exam === null ? '' : `${isolate(exam)}, `}${kind}`,
     // A split task adds its part to either line: ". Part 1 of 2".
     metaPart: (part: string) => `. ${part}`,
     complete: 'Done',

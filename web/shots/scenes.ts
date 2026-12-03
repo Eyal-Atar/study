@@ -190,8 +190,8 @@ export const SCENES: readonly Scene[] = [
     data: ['job-expected'],
   }),
   // S59: the job has a draft, so the building screen hands the student to the calendar, which the gate lets them keep
-  // while it builds. The calendar shows the draft's blocks on Wednesday and Thursday, says the later days are still
-  // being written, and my row at the top says what is happening. A phone shows today, which the draft has not reached.
+  // while it builds. The calendar shows the draft's blocks on today and tomorrow (the usual case: the plan starts today),
+  // says the later days are still being written, and my row at the top says what is happening.
   scene('onboarding-building-draft', '/onboarding/building', 'data', 'onboarding', 'The calendar of a student whose plan is still being built: the draft blocks, the days still being written, and my row.', {
     path: '/onboarding/building?job=j1',
     data: ['job-draft'],

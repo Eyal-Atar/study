@@ -44,6 +44,16 @@ describe('archiMoment', () => {
     expect(archiMoment({ ...all, reviewCount: 0 })).toBe('report')
     expect(archiMoment({ ...all, reviewCount: 0, unplacedCount: 0 })).toBe('restDay')
   })
+  // S59: while the first plan is still being written, nothing else is said about today.
+  it('building comes before everything else, in the mood of the building screen', () => {
+    const all = { ...base, reviewCount: 1, unplacedCount: 1, todayIsRest: true, building: true }
+    expect(archiMoment(all)).toBe('building')
+    expect(archiMoment({ ...base, building: true })).toBe('building')
+    expect(archiMoment({ ...base, building: false })).toBe('openDay')
+    expect(MOMENT_MOOD.building).toBe('wisdom')
+    expect(archiLine('building', '2026-11-24', { total: 0, done: 0, next: null })).toBe(en.calendar.archi.building)
+    expect(en.calendar.archi.building).toBe('I’m still writing your plan. I’ll tell you about today once it’s ready.')
+  })
   it('dayDone when every counted block is done', () => {
     const done = [block('done', at('08:00'), at('09:00')), block('done', at('10:00'), at('11:00'))]
     expect(archiMoment({ ...base, todayBlocks: done })).toBe('dayDone')
@@ -101,6 +111,7 @@ describe('archiMoment', () => {
 describe('MOMENT_MOOD', () => {
   it('maps each moment', () => {
     expect(MOMENT_MOOD).toEqual({
+      building: 'wisdom',
       review: 'intentions',
       report: 'flow',
       restDay: 'rest',

@@ -40,10 +40,13 @@ export function DraftSheet({ draft, tz, onClose }: { draft: DraftItem | null; tz
           className={cx('mt-1 shrink-0', draft.colorIndex === null ? 'text-busy' : examColor(draft.colorIndex).text)}
         />
         <div className="flex min-w-0 flex-col">
-          <UserText className="font-semibold break-words">{block.title}</UserText>
+          {/* As BlockCard: one line, cut at its end, so a Hebrew title starts beside the icon like any other. */}
+          <UserText truncate className="font-semibold">
+            {block.title}
+          </UserText>
           <span className="text-small text-ink-muted tabular-nums">
             {formatRange(block, tz)}
-            {draft.examName === null ? `, ${durationText(blockMinutes(block))}. ${kind}` : en.board.nextMeta(durationText(blockMinutes(block)), draft.examName, kind)}
+            {en.board.draftMeta(durationText(blockMinutes(block)), draft.examName, kind)}
           </span>
         </div>
       </div>

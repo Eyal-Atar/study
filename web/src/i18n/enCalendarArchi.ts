@@ -25,6 +25,9 @@ export const enCalendarArchi = {
     'Today is open. I have no blocks for you.',
     'I have nothing planned for you today. The day is yours.',
   ],
+  // S59: while the first plan is still being written (the student is on the calendar with a draft). One
+  // wording: it is said for a minute, once. Nothing here says today is open or free: I do not know yet.
+  building: 'I’m still writing your plan. I’ll tell you about today once it’s ready.',
   dayDone: [
     'That’s every block for today. Well done.',
     'That’s today done. The rest of the day is yours.',

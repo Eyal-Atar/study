@@ -164,12 +164,7 @@ export const ACTS: Record<string, Act> = {
     await openDialog(page)
   },
   // S59: a press on a block of the draft, while the plan is still being built, opens its short sheet.
-  // A phone opens on today, which the draft has not reached: the day after it in the strip is the draft's first.
-  pressDraft: async (page, viewport, arg) => {
-    if (viewport === 'phone') {
-      await page.click('button[aria-current="date"] + button')
-      await page.waitForSelector('[data-draft]', { timeout: 5000 })
-    }
+  pressDraft: async (page, _viewport, arg) => {
     const box = await boxOf(page, `[data-draft="${needArg('pressDraft', arg)}"]`)
     await page.mouse.click(box.x + 28, box.y + Math.min(12, box.height / 2))
     await openDialog(page)

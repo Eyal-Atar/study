@@ -64,7 +64,7 @@ export function Sidebar({
   // Only on a day that has no block at all (as the old today screen did): a finished day had blocks. On a
   // rest day and on an open day Archi's own line already says it, so it is not said twice.
   const noBlocksLine =
-    later !== undefined && todayData.blocks.length === 0 && moment !== 'restDay' && moment !== 'openDay'
+    later !== undefined && todayData.blocks.length === 0 && moment !== 'restDay' && moment !== 'openDay' && moment !== 'building'
   // S58, C5: what is still to come, not the rest of the day. A block that started, done or not, is
   // behind the student; the card already holds the next one.
   const laterToday = todayData.blocks.filter(

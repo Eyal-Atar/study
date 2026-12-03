@@ -20,6 +20,9 @@ export interface TasksSheetProps {
   onOpenChange: (open: boolean) => void
   // Without a network (S38): the checks and the two buttons are disabled; the bar still opens the list.
   readOnly?: boolean
+  // A sentence of mine above the list. S59: while the first plan is still being written the list is empty,
+  // and the sheet says why instead of showing a day with nothing in it.
+  note?: string
 }
 
 const counts = (block: Block) => block.state !== 'missed' && block.state !== 'skipped'
@@ -41,6 +44,7 @@ export function TasksSheet({
   open,
   onOpenChange: setOpen,
   readOnly = false,
+  note,
 }: TasksSheetProps) {
   const counted = todayData.blocks.filter(counts)
   const left = counted.filter((block) => block.status === 'planned')
@@ -73,6 +77,7 @@ export function TasksSheet({
       </div>
       <Dialog title={en.today.blocks} isOpen={open} onOpenChange={setOpen}>
         <div className="flex flex-col gap-4">
+          {note === undefined ? null : <p className="text-body">{note}</p>}
           <TodayTasks
             blocks={counted}
             tz={tz}

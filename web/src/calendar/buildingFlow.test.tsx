@@ -160,11 +160,21 @@ describe('the calendar while the plan is being built, on a computer', () => {
     openBuilding()
     await screen.findByRole('button', { name: draftName(FIRST, '09:00–10:00') })
     for (const date of ['2026-11-27', '2026-11-28']) expect(within(column(date) as HTMLElement).getByText(b.pendingDay)).toBeInTheDocument()
+    // My row already names the days I started with, so the note in each column is for the eye only.
+    for (const note of document.querySelectorAll('[data-pending-day]')) expect(note).toHaveAttribute('aria-hidden', 'true')
     for (const date of ['2026-11-22', '2026-11-23', CAL_TODAY, '2026-11-25', '2026-11-26']) {
       expect(within(column(date) as HTMLElement).queryByText(b.pendingDay)).not.toBeInTheDocument()
     }
     // A day with nothing on it yet is not called a free day while I write.
     expect(screen.queryByText(en.calendar.grid.freeDay)).not.toBeInTheDocument()
+  })
+
+  it('the side panel does not call today open or free while I write', async () => {
+    openBuilding()
+    const side = within(await screen.findByRole('complementary', { name: en.today.title }))
+    expect(await side.findByText(en.calendar.archi.building)).toBeInTheDocument()
+    for (const line of [...en.calendar.archi.openDay, ...en.calendar.archi.restDay]) expect(side.queryByText(line)).not.toBeInTheDocument()
+    expect(side.queryByText(en.today.noBlocksToday)).not.toBeInTheDocument()
   })
 
   it('my row says what is happening, in the one live region of the build, and has no button yet', async () => {
@@ -334,6 +344,16 @@ describe('the calendar while the plan is being built, on a phone', () => {
     expect(await screen.findByText(b.writing([shortDate('2026-11-25'), shortDate('2026-11-26')]))).toBeInTheDocument()
     expect(screen.queryByText(en.today.noTasks)).not.toBeInTheDocument()
     expect(column(CAL_TODAY)).not.toBeNull()
+  })
+
+  it('the sheet of today’s blocks says I am still writing, not that the day is empty', async () => {
+    const user = userEvent.setup()
+    openBuilding()
+    await screen.findByText(b.writing([shortDate('2026-11-25'), shortDate('2026-11-26')]))
+    await user.click(screen.getByRole('button', { name: en.today.blocks }))
+    const sheet = within(await screen.findByRole('dialog', { name: en.today.blocks }))
+    expect(sheet.getByText(en.calendar.archi.building)).toBeInTheDocument()
+    expect(sheet.queryByText(en.today.noBlocksToday)).not.toBeInTheDocument()
   })
 
   it('the strip of days counts the draft blocks and shows their dot, so the first days are found from today', async () => {

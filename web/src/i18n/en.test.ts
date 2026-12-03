@@ -171,7 +171,7 @@ describe('en: user content in a sentence', () => {
     const source = readFileSync(new URL('./en.ts', import.meta.url), 'utf8')
     const calls = source.split('\n').filter((line) => line.includes('${isolate(')).length
     // The shortfall (two lines, one function) and the draft block's label (one line, two names) are tested apart.
-    const covered = NAMED.length + 2 /* the two shortfall lines */ + 1 /* calendar.building.draftBlockLabel */
+    const covered = NAMED.length + 2 /* the two shortfall lines */ + 1 /* calendar.building.draftBlockLabel */ + 1 /* board.draftMeta */
     expect(calls).toBe(covered)
   })
 
@@ -181,6 +181,16 @@ describe('en: user content in a sentence', () => {
     expect(label(NAME, '09:00–10:00', 'Algebra', 'Learning')).toBe(`Draft: ${ISOLATED}, 09:00–10:00, ${FSI}Algebra${PDI}, Learning`)
     expect(label('Integrals', '09:00–10:00', NAME, 'Learning')).toBe(`Draft: ${FSI}Integrals${PDI}, 09:00–10:00, ${ISOLATED}, Learning`)
     expect(label(NAME, '09:00–10:00', null, 'Learning')).toBe(`Draft: ${ISOLATED}, 09:00–10:00, Learning`)
+  })
+
+  // The line under a draft block's title in its sheet: as board.nextMeta, and without an exam the list does not know.
+  it('board.draftMeta isolates the exam, and leaves out one it does not know', () => {
+    expect(en.board.draftMeta('1.5 hours', NAME, 'Practice')).toBe(en.board.nextMeta('1.5 hours', NAME, 'Practice'))
+    expect(en.board.draftMeta('1.5 hours', null, 'Practice')).toBe(', 1.5 hours. Practice')
+  })
+
+  it('the building screen promises the calendar without counting the days', () => {
+    expect(en.building.toCalendarSoon).toBe('I’ll take you to your calendar as soon as your first days are under way.')
   })
 
   it('calendar.building.writing names the days it has, and promises nothing when it has none', () => {

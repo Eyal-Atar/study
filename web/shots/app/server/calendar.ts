@@ -105,10 +105,12 @@ function stateAt(b: Block, now: number): Block['state'] {
   return 'upcoming'
 }
 
-// The first plan of the student of the onboarding scenes (S59): the blocks of their two exams from tomorrow on. The
-// draft of a running build job is the part of it on the first two days (server/onboarding.ts).
+// The first plan of the student of the onboarding scenes (S59): the blocks of their two exams that start after now,
+// so the first of them is today (12:00). The draft of a running build job is the part of it on the first two days,
+// today and tomorrow (server/onboarding.ts).
 export function firstPlanBlocks(): Block[] {
-  return buildBlocks(false).filter((b) => (b.exam_id === 'e1' || b.exam_id === 'e2') && b.study_date > TODAY)
+  const now = Date.parse(NOW_ISO)
+  return buildBlocks(false).filter((b) => (b.exam_id === 'e1' || b.exam_id === 'e2') && Date.parse(b.starts_at) > now)
 }
 
 function buildBlocks(review: boolean, adjacent = false): Block[] {

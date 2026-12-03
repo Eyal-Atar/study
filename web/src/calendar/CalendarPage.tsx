@@ -408,6 +408,7 @@ export function CalendarPage() {
     todayIsRest: today !== undefined && rest.has(today),
     todayBlocks,
     hour,
+    building: writing,
   })
   // What the free-time sheet can bring forward: the next blocks from now, not the week on screen.
   // Tomorrow's first planned block, for the celebration of a completed day.
@@ -742,6 +743,7 @@ export function CalendarPage() {
           readOnly={readOnly}
           open={tasksOpen}
           onOpenChange={setTasksOpen}
+          {...(writing ? { note: en.calendar.archi.building } : {})}
         />
       )}
       {body(HOUR_PX.phone, move)}

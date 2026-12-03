@@ -42,16 +42,17 @@ function result(xp: number, ids: string[]): GenerateResult {
   }
 }
 
-// The draft of the first two study days a running job carries (S59): what the first plan has on tomorrow and the day
-// after (server/calendar.ts), so the final calendar keeps the draft's blocks where they were. Each kind of block has
+// The draft of the first two study days a running job carries (S59): what the first plan has on today and tomorrow
+// (server/calendar.ts), so the final calendar keeps the draft's blocks where they were. Each kind of block has
 // the reason the planner gives it; one has none.
 const WHY: Partial<Record<JobPreviewBlock['kind'], JobPreviewBlock['why']>> = {
+  learn: { code: 'phase_learn' },
   simulation: { code: 'simulation_spread' },
   practice: { code: 'phase_practice' },
 }
 
 function draft(): JobPreview {
-  const days = [addDays(TODAY, 1), addDays(TODAY, 2)]
+  const days = [TODAY, addDays(TODAY, 1)]
   const blocks = firstPlanBlocks()
     .filter((b) => days.includes(b.study_date))
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))

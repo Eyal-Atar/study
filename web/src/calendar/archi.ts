@@ -3,7 +3,7 @@ import type { Block } from '../board/types'
 import { en } from '../i18n/en'
 
 // Archi's moments on the calendar: which line and mood he shows, and when he may speak up (S32 Task 6).
-export type ArchiMoment = 'review' | 'report' | 'restDay' | 'openDay' | 'dayDone' | 'deepWork' | 'morning' | 'day'
+export type ArchiMoment = 'building' | 'review' | 'report' | 'restDay' | 'openDay' | 'dayDone' | 'deepWork' | 'morning' | 'day'
 
 const MINUTE = 60_000
 const DEEP_WORK_MINUTES = 60
@@ -21,7 +21,11 @@ export function archiMoment(input: {
   todayIsRest: boolean
   todayBlocks: Block[]
   hour: number
+  // S59: the first plan is still being written (buildingState.ts). Before everything else: what today
+  // holds is not known yet, so it is neither open nor free, and there is nothing to review or report.
+  building?: boolean
 }): ArchiMoment {
+  if (input.building === true) return 'building'
   if (input.reviewCount > 0) return 'review'
   if (input.unplacedCount > 0) return 'report'
   if (input.todayIsRest) return 'restDay'
@@ -37,6 +41,7 @@ export function archiMoment(input: {
 }
 
 export const MOMENT_MOOD: Record<ArchiMoment, ArchieMood> = {
+  building: 'wisdom',
   review: 'intentions',
   report: 'flow',
   restDay: 'rest',
@@ -61,6 +66,7 @@ export function archiLine(
   date: string,
   summary: { total: number; done: number; next: string | null },
 ): string {
+  if (moment === 'building') return en.calendar.archi.building
   const pick = (lines: readonly string[]) => lines[dayOfYear(date) % 3] ?? ''
   if (moment === 'morning' || moment === 'day') {
     // Archi never counts zero blocks, whatever moment the caller worked out.

@@ -422,7 +422,10 @@ export function TimeGrid({
 
             {/* A day I have not reached yet: said where its blocks will be, in the place of "Free day". */}
             {pendingDays?.has(date) === true ? (
+              // For the eye only: my row above the calendar already says which days I started with, and a
+              // screen reader would hear this sentence once for every column.
               <p
+                aria-hidden="true"
                 data-pending-day=""
                 className="pointer-events-none absolute inset-x-1 text-center text-caption text-balance text-ink-muted"
                 style={{ top: Math.min(FREE_DAY_HOURS * hourPx, height / 2) }}
