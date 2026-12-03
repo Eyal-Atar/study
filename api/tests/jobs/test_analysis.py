@@ -19,6 +19,7 @@ import app.services.analysis as analysis_module
 from app.ai.client import AiError, AnalysisReply
 from app.ai.prompts import SYSTEM_PROMPT
 from app.ai.schema import AnalysisOutput
+from app.ai.stream_tasks import TaskStream
 from app.auth import CurrentUser
 from app.config import Settings
 from app.db.session import user_transaction
@@ -44,7 +45,7 @@ from app.services.analysis import (
 )
 from app.services.board import load_board
 from app.services.profiles import lock_user
-from tests.ai.fake_client import FakeAnalysisClient, reply
+from tests.ai.fake_client import FakeAnalysisClient, StreamingFakeClient, reply
 from tests.ai.samples import valid_output_dict
 from tests.api.factories import NOW, insert_exam
 from tests.jobs.conftest import MakeJob
@@ -1364,3 +1365,62 @@ def test_failed_analysis_of_a_hard_deleted_exam_is_not_recorded(
     with transaction() as conn:
         record_failed_analysis(conn, user.id, exam, job, "exam_missing")
         assert failed_exams_of_job(conn, user.id, job) == set()
+
+
+# --- the text of the stream reaches run_analysis (S59) -------------------------------------
+
+
+def test_run_analysis_stream_holds_only_the_last_attempt(
+    analyze: Analyze, materials: dict[str, UUID]
+) -> None:
+    first = reply(_json(with_task("K1", minutes=900)))
+    client = StreamingFakeClient([first, valid()], chunk=16)
+    stream = TaskStream()
+    seen: list[int] = []
+
+    original = stream.new_attempt
+
+    def spy() -> None:
+        seen.append(len(stream.tasks()))
+        original()
+
+    stream.new_attempt = spy  # type: ignore[method-assign]
+
+    analyze(client, stream=stream)
+
+    # new_attempt ran before each of the two calls, the second time with the first attempt's
+    # tasks still in the stream
+    assert len(seen) == 2
+    assert seen[0] == 0
+    assert seen[1] > 0
+    sample = valid_output_dict()
+    assert [task.key for task in stream.tasks()] == [t["key"] for t in sample["tasks"]]
+    assert stream.minutes() == sum(t["minutes"] for t in sample["tasks"])
+
+
+def test_analyze_exam_outcome_output_is_the_trimmed_output(
+    analyze: Analyze, materials: dict[str, UUID]
+) -> None:
+    client = StreamingFakeClient([reply(_json(_over_budget_output()))])
+    stream = TaskStream()
+
+    outcome = analyze(client, budget_minutes=375, stream=stream)  # the analysis gets 300
+
+    assert outcome.dropped == ("K5", "K4")
+    assert isinstance(outcome.output, AnalysisOutput)
+    kept = {task.key for task in outcome.output.tasks}
+    assert kept == {"K1", "K2", "K3", "K6", "K7"}
+    assert set(outcome.task_ids) == kept
+    assert sum(task.minutes for task in outcome.output.tasks) == outcome.total_minutes == 270
+    # the stream saw everything Claude wrote, the outcome only what was kept
+    assert {task.key for task in stream.tasks()} == kept | {"K4", "K5"}
+
+
+def test_analyze_exam_without_stream_gives_the_output_too(
+    analyze: Analyze, materials: dict[str, UUID]
+) -> None:
+    outcome = analyze(FakeAnalysisClient([valid()]))
+    assert [task.key for task in outcome.output.tasks] == [
+        t["key"] for t in valid_output_dict()["tasks"]
+    ]
+    assert set(outcome.task_ids) == {task.key for task in outcome.output.tasks}

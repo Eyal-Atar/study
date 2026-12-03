@@ -40,6 +40,7 @@ class FakeAnalysisClient:
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> AnalysisReply:
         self.calls.append({"system": system, "messages": list(messages), "schema": schema})
         if len(self.calls) > len(self._replies):
@@ -49,6 +50,37 @@ class FakeAnalysisClient:
         item = self._replies[len(self.calls) - 1]
         if isinstance(item, AiError):
             raise item
+        return item
+
+
+def stream_text(reply_: AnalysisReply, on_text: Callable[[str], None] | None, chunk: int) -> None:
+    """Hand a reply's text to on_text in pieces of `chunk` characters, as a stream would."""
+    if on_text is None or reply_.text is None:
+        return
+    for start in range(0, len(reply_.text), chunk):
+        on_text(reply_.text[start : start + chunk])
+
+
+class StreamingFakeClient(FakeAnalysisClient):
+    """FakeAnalysisClient that also streams each reply's text to on_text before returning it."""
+
+    def __init__(self, replies: Sequence[AnalysisReply | AiError], chunk: int = 16) -> None:
+        super().__init__(replies)
+        self._chunk = chunk
+
+    def complete(
+        self,
+        *,
+        system: str,
+        messages: Sequence[Mapping[str, Any]],
+        schema: Mapping[str, Any],
+        keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
+    ) -> AnalysisReply:
+        item = super().complete(
+            system=system, messages=messages, schema=schema, keepalive=keepalive
+        )
+        stream_text(item, on_text, self._chunk)
         return item
 
 
@@ -70,7 +102,9 @@ class KeyedFakeClient:
         replies_by_exam: Mapping[str, Sequence[AnalysisReply | AiError]],
         *,
         barrier: threading.Barrier | None = None,
+        stream_chunk: int | None = None,
     ) -> None:
+        self._stream_chunk = stream_chunk
         self._replies = {name: list(replies) for name, replies in replies_by_exam.items()}
         self._used = dict.fromkeys(self._replies, 0)
         self._barrier = barrier
@@ -84,6 +118,7 @@ class KeyedFakeClient:
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> AnalysisReply:
         found = _EXAM_NAME.search(messages[0]["content"][0]["text"])
         if found is None:
@@ -108,4 +143,6 @@ class KeyedFakeClient:
             keepalive()
         if isinstance(item, AiError):
             raise item
+        if self._stream_chunk is not None:
+            stream_text(item, on_text, self._stream_chunk)
         return item

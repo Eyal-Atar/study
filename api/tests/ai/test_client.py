@@ -440,3 +440,109 @@ def test_from_settings_has_no_observer() -> None:
     settings = _settings(KEY, "test-model").model_copy(update={"ai_model_timetable": "tt-model"})
     assert AnthropicAnalysisClient.from_settings(settings)._on_event is None
     assert AnthropicAnalysisClient.for_timetable(settings)._on_event is None
+
+
+def _sse_chunks(chunks: list[str], *, thinking: str | None = None) -> bytes:
+    """A stream with several text_delta events, after an optional thinking block."""
+    start = _event(
+        "message_start",
+        {
+            "message": {
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "test-model",
+                "content": [],
+                "stop_reason": None,
+                "stop_sequence": None,
+                "usage": {"input_tokens": 120, "output_tokens": 1},
+            }
+        },
+    )
+    events = [start]
+    index = 0
+    if thinking is not None:
+        events += [
+            _event(
+                "content_block_start",
+                {
+                    "index": 0,
+                    "content_block": {"type": "thinking", "thinking": "", "signature": ""},
+                },
+            ),
+            _event(
+                "content_block_delta",
+                {"index": 0, "delta": {"type": "thinking_delta", "thinking": thinking}},
+            ),
+            _event("content_block_stop", {"index": 0}),
+        ]
+        index = 1
+    events.append(
+        _event(
+            "content_block_start", {"index": index, "content_block": {"type": "text", "text": ""}}
+        )
+    )
+    events += [
+        _event(
+            "content_block_delta",
+            {"index": index, "delta": {"type": "text_delta", "text": chunk}},
+        )
+        for chunk in chunks
+    ]
+    events += [
+        _event("content_block_stop", {"index": index}),
+        _event(
+            "message_delta",
+            {
+                "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+                "usage": {"output_tokens": 42},
+            },
+        ),
+        _event("message_stop", {}),
+    ]
+    return "".join(events).encode()
+
+
+def test_on_text_receives_each_text_delta() -> None:
+    chunks: list[str] = []
+    result = _client(_stream_transport(_sse_chunks(['{"a":', '"b"}']))).complete(
+        system="sys",
+        messages=[{"role": "user", "content": "hi"}],
+        schema=SCHEMA,
+        on_text=chunks.append,
+    )
+    assert chunks == ['{"a":', '"b"}']
+    assert result.text == '{"a":"b"}'
+
+
+def test_without_on_text_everything_is_as_before() -> None:
+    result = _call(_client(_stream_transport(_sse_chunks(['{"a":', '"b"}']))))
+    assert result.text == '{"a":"b"}'
+    assert result.stop_reason == "end_turn"
+
+
+def test_on_text_runs_before_keepalive_on_the_same_event() -> None:
+    order: list[str] = []
+    _client(_stream_transport(_sse_chunks(["x"]))).complete(
+        system="sys",
+        messages=[{"role": "user", "content": "hi"}],
+        schema=SCHEMA,
+        keepalive=lambda: order.append("k"),
+        on_text=lambda text: order.append("t"),
+    )
+    # keepalive runs once per event; on_text only on the text delta, and before its keepalive
+    assert order.count("t") == 1
+    at = order.index("t")
+    assert at + 1 < len(order) and order[at + 1] == "k"
+    assert at == 0 or order[at - 1] == "k"
+
+
+def test_thinking_deltas_do_not_reach_on_text() -> None:
+    chunks: list[str] = []
+    _client(_stream_transport(_sse_chunks(['{"a":"b"}'], thinking="hmm"))).complete(
+        system="sys",
+        messages=[{"role": "user", "content": "hi"}],
+        schema=SCHEMA,
+        on_text=chunks.append,
+    )
+    assert chunks == ['{"a":"b"}']

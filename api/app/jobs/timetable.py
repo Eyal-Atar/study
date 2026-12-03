@@ -65,6 +65,7 @@ class _KeptAliveClient:
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> AnalysisReply:
         reply: AnalysisReply | None = None
         try:
@@ -74,6 +75,7 @@ class _KeptAliveClient:
                     messages=messages,
                     schema=schema,
                     keepalive=keepalive if keepalive is not None else self._ctx.keepalive,
+                    on_text=on_text,
                 )
         except JobLost:
             if reply is not None:

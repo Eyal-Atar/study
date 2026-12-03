@@ -35,6 +35,7 @@ from app.ai.prompts import (
     retry_message,
 )
 from app.ai.schema import AnalysisOutput, GapOut, TaskOut, parse_output
+from app.ai.stream_tasks import TaskStream
 from app.config import Settings
 from app.domain.analysis import (
     WARNING_BUDGET_RAISED,
@@ -123,6 +124,8 @@ class AnalysisOutcome:
     total_minutes: int
     budget_minutes: int
     usage: tuple[Usage, ...]
+    # What was saved: the analysis after trim_to_budget (Claude's tasks without the rounds).
+    output: AnalysisOutput
 
 
 @dataclass(frozen=True)
@@ -324,6 +327,17 @@ def _check(
     return trim_to_budget(parsed, budget)
 
 
+def _text_sink(stream: TaskStream | None) -> Callable[[str], None] | None:
+    if stream is None:
+        return None
+    feed = stream.feed
+
+    def sink(text: str) -> None:
+        feed(text)  # the count of accepted tasks is for other callers
+
+    return sink
+
+
 def run_analysis(
     client: AnalysisClient,
     request: AnalysisRequest,
@@ -332,16 +346,20 @@ def run_analysis(
     budget: int,
     progress: Callable[[str, int], None] | None = None,
     keepalive: Callable[[], None] | None = None,
+    stream: TaskStream | None = None,
 ) -> AnalysisDraft:
     usage: list[Usage] = []
     messages: list[dict[str, Any]] = [{"role": "user", "content": list(request.content)}]
     for attempt in range(MAX_ATTEMPTS):
+        if stream is not None:
+            stream.new_attempt()
         try:
             reply = client.complete(
                 system=request.system,
                 messages=messages,
                 schema=request.schema,
                 keepalive=keepalive,
+                on_text=_text_sink(stream),
             )
         except AiError as error:
             raise AnalysisFailed(error.code, retry=error.retry, usage=usage) from None
@@ -598,6 +616,7 @@ def _prepare(
     progress: Callable[[str, int], None] | None,
     keepalive: Callable[[], None] | None,
     first_analysis: bool,
+    stream: TaskStream | None = None,
 ) -> _Prepared:
     """Load the materials as the user, call Claude, and validate and trim the answer.
 
@@ -638,6 +657,7 @@ def _prepare(
         budget=budget,
         progress=progress,
         keepalive=keepalive,
+        stream=stream,
     )
 
     warnings = [WARNING_MATERIALS_NOT_READY] if data.skipped > 0 else []
@@ -682,6 +702,7 @@ def analyze_exam(
     progress: Callable[[str, int], None] | None = None,
     keepalive: Callable[[], None] | None = None,
     job_id: UUID | None = None,
+    stream: TaskStream | None = None,
 ) -> AnalysisOutcome:
     """A first analysis: saved as applied, with its topics and tasks and the study rounds.
 
@@ -700,6 +721,7 @@ def analyze_exam(
         progress=progress,
         keepalive=keepalive,
         first_analysis=True,
+        stream=stream,
     )
     draft = prepared.draft
 
@@ -720,6 +742,7 @@ def analyze_exam(
         total_minutes=draft.total_minutes,
         budget_minutes=prepared.budget_minutes,
         usage=draft.usage,
+        output=draft.output,
     )
 
 

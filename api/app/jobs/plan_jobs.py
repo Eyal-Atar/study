@@ -126,12 +126,17 @@ class _KeptAliveClient:
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> AnalysisReply:
         reply: AnalysisReply | None = None
         try:
             with self._ctx.keeping_alive(interval=TICK_SECONDS):
                 reply = self._client.complete(
-                    system=system, messages=messages, schema=schema, keepalive=keepalive
+                    system=system,
+                    messages=messages,
+                    schema=schema,
+                    keepalive=keepalive,
+                    on_text=on_text,
                 )
         except JobLost:
             if reply is not None:
@@ -164,9 +169,14 @@ class _UsageClient:
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> AnalysisReply:
         reply = self._client.complete(
-            system=system, messages=messages, schema=schema, keepalive=keepalive
+            system=system,
+            messages=messages,
+            schema=schema,
+            keepalive=keepalive,
+            on_text=on_text,
         )
         self._ctx.record_usage([reply.usage], exam_id=self._exam_id)
         return reply

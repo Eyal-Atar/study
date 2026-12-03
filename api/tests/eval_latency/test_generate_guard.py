@@ -37,6 +37,7 @@ class FakeInner:
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Any = None,
+        on_text: Any = None,
     ) -> AnalysisReply:
         with self._lock:
             self.calls += 1

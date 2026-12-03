@@ -268,6 +268,7 @@ class S11Client:
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> AnalysisReply:
         self.calls += 1
         if keepalive is not None:
@@ -353,6 +354,7 @@ class CappedClient:
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> AnalysisReply:
         estimate = self._estimate(messages)
         reserved = estimate * CALL_SAFETY
@@ -372,7 +374,11 @@ class CappedClient:
         actual = 0.0
         try:
             reply = self._inner.complete(
-                system=system, messages=messages, schema=schema, keepalive=keepalive
+                system=system,
+                messages=messages,
+                schema=schema,
+                keepalive=keepalive,
+                on_text=on_text,
             )
             price = self._prices.get(reply.usage.model)
             if price is not None:

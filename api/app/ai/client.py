@@ -46,6 +46,7 @@ class AnalysisClient(Protocol):
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> AnalysisReply: ...
 
 
@@ -150,6 +151,7 @@ class AnthropicAnalysisClient:
         messages: Sequence[Mapping[str, Any]],
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> AnalysisReply:
         try:
             with self._client.messages.stream(
@@ -170,6 +172,10 @@ class AnthropicAnalysisClient:
                 for event in stream:
                     if self._on_event is not None:
                         self._on_event(event)
+                    if on_text is not None and event.type == "content_block_delta":
+                        delta = getattr(event, "delta", None)
+                        if getattr(delta, "type", None) == "text_delta":
+                            on_text(getattr(delta, "text", ""))
                     if keepalive is not None:
                         keepalive()
                 message = stream.get_final_message()
