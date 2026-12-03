@@ -30,6 +30,17 @@ STUDY_WINDOW_HOURS: Final[Mapping[StudyWindow, tuple[dt.time, dt.time]]] = Mappi
 _ONE_DAY: Final = dt.timedelta(days=1)
 
 
+def window_of(profile: Profile, instant: dt.datetime) -> StudyWindow | None:
+    """The study window whose hours hold the local time of the instant, if any."""
+    local = instant.astimezone(profile.timezone).time()
+    for window in StudyWindow:
+        begin, end = STUDY_WINDOW_HOURS[window]
+        inside = begin <= local < end if begin < end else local >= begin or local < end
+        if inside:
+            return window
+    return None
+
+
 def _long_enough(intervals: Sequence[Interval]) -> list[Interval]:
     return [i for i in intervals if i.minutes >= MIN_PART_MINUTES]
 

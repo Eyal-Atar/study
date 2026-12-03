@@ -58,11 +58,19 @@ does, so the lines, the paced pass and the empty-day rule see the list alone and
 spreads as it would without rounds. The rescue pass then offers the round recalls after
 each exam's list, and holds back the round final reviews that the finals-back pass
 takes, now after the rescue (_YIELD_PASSES), each on the latest day that still holds it.
+
+The personal pace (Profile.pace_percent, S48): a day's core budget is the daily budget
+times the pace, less what its fixed blocks take (_Day.core_limit). The core passes
+(_CORE_PASSES) place nothing over it, and the pace lines and study days follow the
+capacity it leaves. With a pace under 100 the over-pace pass (OVER_PACE) comes right
+before the optional pass: it offers every exam's core work that is left up to the whole
+budget, so core work over the pace takes the optional work's room and is never reported
+while a day has room for it. At pace 100 the two budgets are one, and nothing changes.
 """
 
 import datetime as dt
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import InitVar, dataclass, field, replace
 from enum import Enum, IntEnum, StrEnum
 from types import MappingProxyType
 from typing import Final
@@ -147,6 +155,9 @@ class _Pass(Enum):
     PACED = "paced"  # with spread: kept work whose pace line reached it (_fill_day_paced)
     FINALS_BACK = "finals_back"  # with spread: kept final reviews, latest day first
     RESCUE = "rescue"  # each exam's kept work, right after it its work that fell
+    # With a pace under 100 (S48): the core work the passes above left within the pace,
+    # now up to the whole budget, before any optional work (_with_pace).
+    OVER_PACE = "over_pace"
     OPTIONAL = "optional"  # what is left of each exam's core work, then its optional work
 
 
@@ -154,6 +165,18 @@ _SPREAD_PASSES: Final = (_Pass.PACED, _Pass.FINALS_BACK, _Pass.RESCUE, _Pass.OPT
 _PLAIN_PASSES: Final = (_Pass.RESCUE, _Pass.OPTIONAL)
 # With rounds_yield (Task 19): the round final reviews go back only after the rescue.
 _YIELD_PASSES: Final = (_Pass.PACED, _Pass.RESCUE, _Pass.FINALS_BACK, _Pass.OPTIONAL)
+# The core passes (S48): what they place stays within the day's core budget, the daily
+# budget times the pace (_Day.core_budget). The other passes go up to the whole budget.
+_CORE_PASSES: Final = frozenset((_Pass.PACED, _Pass.FINALS_BACK, _Pass.RESCUE))
+
+
+def _with_pace(passes: tuple[_Pass, ...]) -> tuple[_Pass, ...]:
+    """The passes with OVER_PACE right before OPTIONAL: with a pace under 100, the core
+    work over the pace takes the optional work's room (decision of 3.12.2026), every
+    exam's before any optional task, and is reported only when no day has room for it."""
+    end = passes.index(_Pass.OPTIONAL)
+    return (*passes[:end], _Pass.OVER_PACE, *passes[end:])
+
 
 # The round work (S47 Task 19): only the code makes tasks of these kinds (the API refuses
 # them), and the Moed B general review is a final review that lands at the end too, so the
@@ -165,6 +188,7 @@ _OFFERED: Final[Mapping[_Pass, tuple[_Tier, ...]]] = MappingProxyType(
     {
         _Pass.PACED: (_Tier.KEPT,),
         _Pass.RESCUE: (_Tier.KEPT, _Tier.DEMOTED),
+        _Pass.OVER_PACE: (_Tier.KEPT, _Tier.DEMOTED),
         _Pass.OPTIONAL: (_Tier.KEPT, _Tier.DEMOTED, _Tier.OPTIONAL),
     }
 )
@@ -205,19 +229,37 @@ class _Day:
     limit: int
     # Whether the day may take a simulation: not when it holds a fixed one.
     takes_simulation: bool
+    # The day's budget for core work (S48): daily_study_minutes times the pace, less
+    # the used minutes (never under 0); None is limit (pace 100). It sets core_limit.
+    core: InitVar[int | None] = None
     budget: int = field(init=False)  # what is left of limit
+    core_limit: int = field(init=False)
+    # What is left of core_limit: every item takes its minutes from both budgets.
+    core_budget: int = field(init=False)
+    # Whether the pass that runs now is a core pass (_CORE_PASSES): then an item must
+    # fit within the core budget too (_left). _run_days sets it.
+    capped: bool = False
     items: list[DayItem] = field(default_factory=list)
     # The capacity rule takes the simulation apart from the other items.
     simulation: int | None = None  # the minutes of the day's simulation, if it has one
     regular: list[int] = field(default_factory=list)  # the minutes of the other items
     new: int = 0  # the minutes of new material (learn) on the day, parts included
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, core: int | None) -> None:
         self.budget = self.limit
+        self.core_limit = self.limit if core is None else core
+        self.core_budget = self.core_limit
+
+    @property
+    def left(self) -> int:
+        """The minutes an item may still take in the pass that runs now: the budget, and
+        in a core pass no more than the core budget."""
+        return min(self.budget, self.core_budget) if self.capped else self.budget
 
     def add(self, item: DayItem, *, simulation: bool) -> None:
         self.items.append(item)
         self.budget -= item.minutes
+        self.core_budget -= item.minutes
         if simulation:
             self.simulation = item.minutes
         else:
@@ -229,7 +271,7 @@ class _Day:
 
     def fits(self, minutes: int) -> bool:
         """Whether a whole item of these minutes still goes in."""
-        return minutes <= self.budget and day_fits(
+        return minutes <= self.left and day_fits(
             self.windows, [*self.regular, minutes], self.simulation
         )
 
@@ -238,7 +280,7 @@ class _Day:
         return (
             self.takes_simulation
             and self.simulation is None
-            and minutes <= self.budget
+            and minutes <= self.left
             and day_fits(self.windows, self.regular, minutes)
         )
 
@@ -249,7 +291,7 @@ class _Day:
         than a bite and a part is left, or on its last usable day (last), so it
         can still finish; the day's budget and room still bound it.
         """
-        part = min(self.budget, room(self.windows, self.regular, self.simulation))
+        part = min(self.left, room(self.windows, self.regular, self.simulation))
         if bite is not None and not last and remainder >= bite + MIN_PART_MINUTES:
             part = min(part, bite)
         if part >= remainder:
@@ -333,6 +375,8 @@ class _Context:
     # kept final review has none.
     final_from: Mapping[UUID, int]
     daily: int  # daily_study_minutes: a day whose limit is less holds a fixed block
+    # Whether the pace is under 100 (S48): the passes take OVER_PACE (_with_pace).
+    paced: bool
     # Day index -> the most new material (learn) a pace line puts on it once it holds an
     # item: NEW_MATERIAL_DAY_PERCENT of its planning capacity (_over_new_cap).
     new_cap: tuple[int, ...]
@@ -449,6 +493,7 @@ def assign_days(
         daily=profile.daily_study_minutes,
         used=MappingProxyType(dict(used or {})),
         simulation_days=frozenset(simulation_days),
+        pace_percent=profile.pace_percent,
     )
     context = _prepare(
         profile,
@@ -534,6 +579,7 @@ class _Limits:
     daily: int  # daily_study_minutes
     used: Mapping[dt.date, int]  # day -> minutes the fixed blocks already take
     simulation_days: frozenset[dt.date]  # days that hold a fixed simulation
+    pace_percent: int = 100  # Profile.pace_percent: the core budget's share of daily
 
 
 def _new_days(study: Sequence[StudyDay], limits: _Limits) -> list[_Day]:
@@ -544,6 +590,7 @@ def _new_days(study: Sequence[StudyDay], limits: _Limits) -> list[_Day]:
             windows=tuple(window.minutes for window in day.windows),
             limit=max(0, limits.daily - limits.used.get(day.date, 0)),
             takes_simulation=day.date not in limits.simulation_days,
+            core=max(0, limits.daily * limits.pace_percent // 100 - limits.used.get(day.date, 0)),
         )
         for index, day in enumerate(study)
     ]
@@ -557,15 +604,20 @@ def _run_days(
     days = _new_days(study, limits)
     progress = _Progress(excluded=excluded)
     active = [day for day in days if day.windows]
-    passes = (
+    passes: tuple[_Pass, ...] = (
         _YIELD_PASSES
         if context.rounds_yield
         else _SPREAD_PASSES
         if context.spread
         else _PLAIN_PASSES
     )
+    if context.paced:
+        passes = _with_pace(passes)
     for pass_ in passes:
         progress.current = pass_
+        capped = pass_ in _CORE_PASSES
+        for day in active:
+            day.capped = capped
         if pass_ is _Pass.FINALS_BACK:
             _rescue_finals(context, progress, active)
             continue
@@ -615,6 +667,10 @@ def _prepare(
     dependencies = resolve_dependencies(tasks)
     optional = find_optional_layer(tasks) if layer is None else frozenset(layer)
     capacity = [planning_capacity(day.windows, day.limit) for day in days]
+    # The pace lines and the study days follow the core budget (S48): the core work
+    # spreads over the capacity the pace leaves it. What falls (_demote) follows the
+    # whole budget, since the core work over the pace still goes in (OVER_PACE).
+    core_capacity = [planning_capacity(day.windows, day.core_limit) for day in days]
     # With rounds_yield, the round work falls first, in the fall order, and the list falls
     # by the capacity it has alone (round work counts as optional there: no other core
     # task waits for round work, see find_round_work).
@@ -694,7 +750,7 @@ def _prepare(
     )
     simulations = [task for task in todo if task.kind is TaskKind.SIMULATION]
     # An exam's study days, and its phases on them (spread only).
-    positions = _study_positions(eligible, capacity)
+    positions = _study_positions(eligible, core_capacity)
     bounds = {exam_id: phase_bounds(len(own)) for exam_id, own in positions.items()}
     # With spread, an exam's simulations spread from its second phase: from the position
     # among its eligible days of its study day b1.
@@ -715,7 +771,7 @@ def _prepare(
         positions if spread else None,
     )
     lines, final_from = (
-        _lines(ranked, todo, tier, dependencies, capacity, positions, bounds, reserved)
+        _lines(ranked, todo, tier, dependencies, core_capacity, positions, bounds, reserved)
         if spread
         else ({}, {})
     )
@@ -766,7 +822,8 @@ def _prepare(
         lines=lines,
         final_from=final_from,
         daily=profile.daily_study_minutes,
-        new_cap=tuple(minutes * NEW_MATERIAL_DAY_PERCENT // 100 for minutes in capacity),
+        paced=profile.pace_percent < 100,
+        new_cap=tuple(minutes * NEW_MATERIAL_DAY_PERCENT // 100 for minutes in core_capacity),
         allowed={
             task.id: frozenset() if task.id in dependencies.in_cycle else frozenset(usable(task))
             for task in todo
@@ -836,11 +893,14 @@ def exam_study_dates(
     window of the study rounds (`study_rounds`) is the window the planner fills."""
     _check_unique("exam", [exam.id for exam in exams])
     limits = _Limits(
-        daily=profile.daily_study_minutes, used=MappingProxyType({}), simulation_days=frozenset()
+        daily=profile.daily_study_minutes,
+        used=MappingProxyType({}),
+        simulation_days=frozenset(),
+        pace_percent=profile.pace_percent,
     )
     days = _new_days(study_days(profile, exams, now), limits)
     last_day = {exam.id: last_study_day(exam, profile) for exam in exams}
-    capacity = [planning_capacity(day.windows, day.limit) for day in days]
+    capacity = [planning_capacity(day.windows, day.core_limit) for day in days]
     positions = _study_positions(_eligible_days(days, last_day), capacity)
     return {exam_id: tuple(days[index].date for index in own) for exam_id, own in positions.items()}
 
@@ -887,7 +947,7 @@ def _exam_tasks(
         others=rest,
         offered_reviews={
             pass_: tuple(task for level in _OFFERED[pass_] for task in reviews[level])
-            for pass_ in (_Pass.RESCUE, _Pass.OPTIONAL)
+            for pass_ in (_Pass.RESCUE, _Pass.OVER_PACE, _Pass.OPTIONAL)
         },
         offered_others={
             pass_: tuple(
@@ -896,7 +956,7 @@ def _exam_tasks(
                 for task in rest[level]
                 if pass_ is not _Pass.RESCUE or task.id not in held_finals
             )
-            for pass_ in (_Pass.RESCUE, _Pass.OPTIONAL)
+            for pass_ in (_Pass.RESCUE, _Pass.OVER_PACE, _Pass.OPTIONAL)
         },
         by_class=by_class,
         back_finals=(
@@ -1310,7 +1370,7 @@ def _fill_day(context: _Context, progress: _Progress, day: _Day, pass_: _Pass) -
     """The day's simulation the pass offers first, then the rest by deadline. After each
     task it places, the search starts over: that task may make others ready. A day
     whose budget is under the smallest item takes nothing (context.smallest_item)."""
-    if day.budget < min(context.smallest_item, MIN_PART_MINUTES):
+    if day.left < min(context.smallest_item, MIN_PART_MINUTES):
         return
     _place_simulation(context, progress, day, pass_)
     while (choice := _next_task(context, progress, day, pass_)) is not None:
@@ -1323,7 +1383,7 @@ def _fill_day_paced(context: _Context, progress: _Progress, day: _Day) -> None:
     what is due, exam by exam (_next_due), until nothing is; and then, on a day still
     empty, one task that is ready (_fill_empty_day). A day whose budget is under the
     smallest item takes nothing (context.smallest_item)."""
-    if day.budget < min(context.smallest_item, MIN_PART_MINUTES):
+    if day.left < min(context.smallest_item, MIN_PART_MINUTES):
         return
     _place_simulation(context, progress, day, _Pass.PACED)
     # The loop ends: every choice is a task with no item on this day yet (_is_candidate

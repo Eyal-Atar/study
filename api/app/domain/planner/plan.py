@@ -17,7 +17,7 @@ from typing import Final
 from uuid import UUID, uuid5
 
 from app.domain.planner.assign import assign_days, find_round_work
-from app.domain.planner.availability import StudyCalendar, date_finder, start_minute
+from app.domain.planner.availability import StudyCalendar, date_finder, start_minute, window_of
 from app.domain.planner.dependencies import optional_layer, recall_rounds, resolve_dependencies
 from app.domain.planner.fixed import (
     BlockRole,
@@ -39,6 +39,7 @@ from app.domain.planner.model import (
     PlannedBlock,
     PlanResult,
     Profile,
+    StudyDay,
     Task,
     TaskKind,
     TaskStatus,
@@ -236,6 +237,24 @@ def _plan(
                         yielded_core, yielded_fixed, base_core, base_fixed
                     ):
                         result = replace(yielded, fallback=FillFallback.ROUNDS_YIELD)
+    if profile.pace_percent < 100 and any(item.task_id not in layer for item in result.unscheduled):
+        # The guard of the pace (S48): core work over the pace takes the optional work's
+        # room (OVER_PACE in assign_days), but greedy filling is not monotonic, and a
+        # smaller core budget can change which task is reported. The plan at pace 100 is
+        # taken when the paced one reports a core task that it does not.
+        full = _plan(
+            replace(profile, pace_percent=100),
+            exams,
+            tasks,
+            existing_blocks,
+            now,
+            keep_valid=keep_valid,
+            keep_optional=keep_optional,
+            spread=spread,
+            calendar=calendar,
+        )
+        if _core_ids(result, layer) - _core_ids(full[0], layer):
+            return replace(full[0], fallback=FillFallback.FULL_PACE), full[1]
     return result, partial(
         _shortfalls,
         profile,
@@ -311,7 +330,7 @@ def _round(
         rounds_yield=rounds_yield,
         calendar=calendar,
     )
-    placed = pack_assignment(state.tasks, assignment)
+    placed = pack_assignment(state.tasks, assignment, profile)
     result = PlanResult(
         blocks=number_parts(tasks, fixed, placed),
         removed=tuple(
@@ -655,6 +674,11 @@ def _fresh_wins(chosen_core: int, fresh_core: int) -> bool:
     return gain >= FRESH_MIN_GAIN_MINUTES and 100 * gain >= FRESH_MIN_GAIN_PERCENT * chosen_core
 
 
+def _core_ids(result: PlanResult, layer: Collection[UUID]) -> set[UUID]:
+    """The core tasks in the report: every task but the optional layer."""
+    return {item.task_id for item in result.unscheduled if item.task_id not in layer}
+
+
 def _core_minutes(result: PlanResult, layer: Collection[UUID]) -> int:
     """The minutes in the report of the core layer: every task but the optional layer."""
     return sum(item.minutes for item in result.unscheduled if item.task_id not in layer)
@@ -753,12 +777,14 @@ def _minutes(assignment: DayAssignment) -> int:
 
 
 def pack_assignment(
-    tasks: Sequence[Task], assignment: DayAssignment
+    tasks: Sequence[Task], assignment: DayAssignment, profile: Profile | None = None
 ) -> list[tuple[UUID, Interval, BlockWhy | None]]:
     """The assigned days packed into timed intervals, as (task_id, interval, why) in day
     order: each part has the why of its day's item (a task has one item a day).
 
-    tasks are the tasks that were assigned (what the fixed blocks leave of them).
+    tasks are the tasks that were assigned (what the fixed blocks leave of them). With
+    a profile that has a preferred window (S48), each day packs its high-focus items
+    into its first window that starts in it (`pack_day`).
     """
     tasks_by_id = {task.id: task for task in tasks}
     prerequisite = resolve_dependencies(tasks).prerequisite
@@ -770,10 +796,24 @@ def pack_assignment(
         placed.extend(
             (task_id, interval, whys[task_id])
             for task_id, interval in pack_day(
-                day_plan.day, day_plan.items, tasks_by_id, prerequisite
+                day_plan.day,
+                day_plan.items,
+                tasks_by_id,
+                prerequisite,
+                preferred=_preferred(profile, day_plan.day),
             )
         )
     return placed
+
+
+def _preferred(profile: Profile | None, day: StudyDay) -> Interval | None:
+    """The day's first window that starts in the profile's preferred window, if any."""
+    if profile is None or profile.preferred_window is None:
+        return None
+    return next(
+        (w for w in day.windows if window_of(profile, w.start) is profile.preferred_window),
+        None,
+    )
 
 
 def number_parts(

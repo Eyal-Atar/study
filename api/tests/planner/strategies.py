@@ -669,3 +669,26 @@ def replan_scenarios(draw: st.DrawFn) -> ReplanScenario:
     return ReplanScenario(
         profile=profile, exams=exams, tasks=tasks, existing_blocks=tuple(blocks), now=now
     )
+
+
+# The personal pace (S48 Task 2): the paces a profile may carry, and its preferred
+# study window, None (no preference yet) half the time.
+PACE_PERCENTS: Final = (50, 60, 75, 85, 100)
+
+
+@st.composite
+def paced(draw: st.DrawFn, profile: Profile) -> Profile:
+    """The profile with a pace from PACE_PERCENTS and a random preferred window."""
+    return replace(
+        profile,
+        pace_percent=draw(st.sampled_from(PACE_PERCENTS)),
+        preferred_window=draw(st.one_of(st.none(), st.sampled_from(StudyWindow))),
+    )
+
+
+@st.composite
+def paced_plan_inputs(draw: st.DrawFn) -> PlanInputs:
+    """A whole input of plan (plan_inputs) whose profile has a pace and maybe a
+    preferred window (paced)."""
+    inputs = draw(plan_inputs())
+    return inputs._replace(profile=draw(paced(inputs.profile)))

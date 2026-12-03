@@ -8,6 +8,7 @@ pack is a contract bug, so it raises instead of dropping an item.
 from collections import deque
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
+from typing import Final
 from uuid import UUID
 
 from app.domain.planner.capacity import (
@@ -21,14 +22,20 @@ from app.domain.planner.model import DayItem, StudyDay, Task, TaskKind
 
 _MINUTE = timedelta(minutes=1)
 
+# The focus from which an item is high focus: with a preferred study window (S48), the
+# high-focus items go into it (_preferred_order).
+HIGH_FOCUS_MIN: Final = 7
+
 
 def _order(
     items: Sequence[DayItem],
     tasks: Mapping[UUID, Task],
     prerequisite: Mapping[UUID, UUID],
     day: StudyDay,
+    rank: Mapping[UUID, int] | None = None,
 ) -> list[DayItem]:
-    """Highest focus first, never before a prerequisite that is on the same day."""
+    """Highest focus first, never before a prerequisite that is on the same day. With
+    rank (task -> its place), the lowest rank first instead, with the same rule."""
     pending = list(items)
     ordered: list[DayItem] = []
     while pending:
@@ -36,11 +43,60 @@ def _order(
         ready = [item for item in pending if prerequisite.get(item.task_id) not in waiting]
         if not ready:
             raise RuntimeError(f"day {day.date}: the dependencies of its items form a cycle")
-        # max keeps the first of equal focus, which is the earlier one in items.
-        chosen = max(ready, key=lambda item: tasks[item.task_id].focus)
+        if rank is None:
+            # max keeps the first of equal focus, which is the earlier one in items.
+            chosen = max(ready, key=lambda item: tasks[item.task_id].focus)
+        else:
+            chosen = min(ready, key=lambda item: rank[item.task_id])
         pending.remove(chosen)
         ordered.append(chosen)
     return ordered
+
+
+def _preferred_order(
+    items: Sequence[DayItem],
+    tasks: Mapping[UUID, Task],
+    prerequisite: Mapping[UUID, UUID],
+    day: StudyDay,
+    preferred: Interval | None,
+) -> list[DayItem]:
+    """The order of the items with a preferred window (S48): the low-focus items (under
+    HIGH_FOCUS_MIN) first, from the lowest focus, until their minutes reach the minutes
+    of the windows before the preferred one; then the high-focus items from the highest;
+    then the rest from the highest focus. A prerequisite on the same day still goes
+    first (_order). With no preferred window, or one that is the day's first, _order."""
+    if preferred is None or preferred not in day.windows:
+        return _order(items, tasks, prerequisite, day)
+    before = sum(window.minutes for window in day.windows[: day.windows.index(preferred)])
+    if not before:
+        return _order(items, tasks, prerequisite, day)
+    # sorted() is stable, so equal focus keeps the order of items.
+    low = sorted(
+        (item for item in items if tasks[item.task_id].focus < HIGH_FOCUS_MIN),
+        key=lambda item: tasks[item.task_id].focus,
+    )
+    first: list[DayItem] = []
+    filled = 0
+    for item in low:
+        if filled >= before:
+            break
+        first.append(item)
+        filled += item.minutes
+    chosen = {item.task_id for item in first}
+    high = sorted(
+        (item for item in items if tasks[item.task_id].focus >= HIGH_FOCUS_MIN),
+        key=lambda item: -tasks[item.task_id].focus,
+    )
+    rest = sorted(
+        (
+            item
+            for item in items
+            if item.task_id not in chosen and tasks[item.task_id].focus < HIGH_FOCUS_MIN
+        ),
+        key=lambda item: -tasks[item.task_id].focus,
+    )
+    rank = {item.task_id: place for place, item in enumerate((*first, *high, *rest))}
+    return _order(items, tasks, prerequisite, day, rank)
 
 
 class _Walk:
@@ -99,8 +155,12 @@ def pack_day(
     items: Sequence[DayItem],
     tasks: Mapping[UUID, Task],
     prerequisite: Mapping[UUID, UUID],
+    *,
+    preferred: Interval | None = None,
 ) -> tuple[tuple[UUID, Interval], ...]:
-    """The day's blocks as (task_id, interval) in time order."""
+    """The day's blocks as (task_id, interval) in time order. preferred is the day's
+    window that starts in the profile's preferred study window, if any: it changes only
+    the order of the items (_preferred_order)."""
     if not items:
         return ()
     simulations = [i for i in items if tasks[i.task_id].kind is TaskKind.SIMULATION]
@@ -114,7 +174,9 @@ def pack_day(
         if sim_index is None:
             raise RuntimeError(f"day {day.date}: no window holds simulation {simulation.task_id}")
 
-    queue = deque((i.task_id, i.minutes) for i in _order(rest, tasks, prerequisite, day))
+    queue = deque(
+        (i.task_id, i.minutes) for i in _preferred_order(rest, tasks, prerequisite, day, preferred)
+    )
     walk = _Walk(sum(i.minutes for i in items))
     for index, window in enumerate(day.windows):
         walk.start_window()

@@ -9,9 +9,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from app.domain.planner.availability import STUDY_WINDOW_HOURS, study_date
+from app.domain.planner.availability import study_date
+from app.domain.planner.availability import window_of as window_of
 from app.domain.planner.intervals import Interval
 from app.domain.planner.model import BlockStatus, Profile, StudyWindow
+from app.domain.planner.pack import HIGH_FOCUS_MIN as HIGH_FOCUS_MIN
 
 DEFAULT_PACE_PERCENT: Final = 85
 MIN_PACE_PERCENT: Final = 50
@@ -22,7 +24,8 @@ PACE_STEP_PERCENT: Final = 5
 PACE_UPDATE_EVERY: Final = dt.timedelta(days=7)
 PACE_JUMP_PERCENT: Final = 10
 PREFERRED_WINDOW_MIN_DONE: Final = 10
-HIGH_FOCUS_MIN: Final = 7
+# window_of and HIGH_FOCUS_MIN live in the planner (which packs by them) and are
+# exported here too.
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -38,17 +41,6 @@ class PaceMeasure:
     study_days: int  # how many study days were counted (0..PACE_STUDY_DAYS)
     preferred_window: StudyWindow | None  # None below PREFERRED_WINDOW_MIN_DONE done blocks
     done_blocks: int
-
-
-def window_of(profile: Profile, instant: dt.datetime) -> StudyWindow | None:
-    """The study window whose hours hold the local time of the instant, if any."""
-    local = instant.astimezone(profile.timezone).time()
-    for window in StudyWindow:
-        begin, end = STUDY_WINDOW_HOURS[window]
-        inside = begin <= local < end if begin < end else local >= begin or local < end
-        if inside:
-            return window
-    return None
 
 
 def _rounded_percent(done: int, ended: int) -> int:

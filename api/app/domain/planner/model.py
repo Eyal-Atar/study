@@ -76,6 +76,9 @@ class FillFallback(StrEnum):
     BASE_REPORTS_NONE = "base_reports_none"
     BASE_REPORTS_LESS_FIXED = "base_reports_less_fixed"
     ROUNDS_YIELD = "rounds_yield"
+    # S48: the plan at the personal pace reports a core task that the same plan at pace
+    # 100 places, so the plan at pace 100 is taken (its own fallback aside).
+    FULL_PACE = "full_pace"
 
 
 class WhyCode(StrEnum):
@@ -178,6 +181,11 @@ class Profile:
     # Neither is ever study time; see busy.busy_intervals.
     commitments: tuple[Commitment, ...] = ()
     busy: tuple[Interval, ...] = ()
+    # The personal pace (S48): the percent of daily_study_minutes the core work is
+    # planned in (the optional work still goes up to the whole budget), and the study
+    # window the student does most of the work in, which gets the high-focus items.
+    pace_percent: int = 100
+    preferred_window: StudyWindow | None = None
 
     def __post_init__(self) -> None:
         _require(isinstance(self.timezone, ZoneInfo), "timezone must be a ZoneInfo")
@@ -214,6 +222,12 @@ class Profile:
         _require(
             isinstance(self.busy, tuple) and all(isinstance(item, Interval) for item in self.busy),
             "busy must be a tuple of Interval",
+        )
+        _require(_is_int(self.pace_percent), "pace_percent must be an int")
+        _require(50 <= self.pace_percent <= 100, "pace_percent must be 50-100")
+        _require(
+            self.preferred_window is None or isinstance(self.preferred_window, StudyWindow),
+            "preferred_window must be a StudyWindow or None",
         )
 
 

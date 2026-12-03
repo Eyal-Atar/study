@@ -11,6 +11,7 @@ from app.domain.planner.availability import (
     start_minute,
     study_date,
     study_days,
+    window_of,
 )
 from app.domain.planner.budget import exam_budgets
 from app.domain.planner.busy import busy_intervals, commitment_occurrences
@@ -63,7 +64,7 @@ from app.domain.planner.model import (
     WhyCode,
     sunday_weekday,
 )
-from app.domain.planner.pack import pack_day
+from app.domain.planner.pack import HIGH_FOCUS_MIN, pack_day
 from app.domain.planner.place import place_task
 from app.domain.planner.plan import plan, replan
 from app.domain.planner.stability import is_complete, valid_blocks
@@ -79,6 +80,7 @@ from app.domain.planner.versions import (
 
 __all__ = [
     "BREAK_MINUTES",
+    "HIGH_FOCUS_MIN",
     "LONG_BREAK_MINUTES",
     "MAX_FREE_TIME_MINUTES",
     "MIN_COMMITMENT_MINUTES",
@@ -159,4 +161,5 @@ __all__ = [
     "undo",
     "valid_blocks",
     "wait_days",
+    "window_of",
 ]
