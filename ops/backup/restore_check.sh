@@ -29,7 +29,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 shim="$here/../../api/tests/db/supabase_shim.sql"
 [ -f "$shim" ] || die "cannot find $shim"
 
-for tool in psql pg_restore; do
+for tool in psql pg_restore sed; do
   command -v "$tool" > /dev/null || die "$tool is not on PATH (brew install postgresql@17)"
 done
 
@@ -100,16 +100,31 @@ psql_target -c "DROP TABLE auth.users CASCADE"
 psql_target -c "CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions"
 
 # 4. auth.users and auth.identities with their structure and data. pg_dump --table does not
-# carry Supabase-only objects (functions, triggers' targets, types), so warnings are possible
-# here; the row counts in step 6 decide whether the data is all there.
-if ! pg_restore --no-owner --no-privileges --dbname "$target_url" "$dir/auth.dump" 2> "$dir/.auth_restore.log"; then
-  echo "restore check: pg_restore of auth.dump reported errors (the counts decide):" >&2
+# carry Supabase-only objects (functions, triggers' targets, types), so errors are possible
+# here; the row counts in step 6 decide whether the data is all there. That is why this step
+# runs psql without ON_ERROR_STOP, like the pg_restore it replaces ran without --exit-on-error.
+#
+# Both dumps go through plain SQL instead of pg_restore straight into the database: Supabase's
+# server adds `ALTER TABLE ONLY <t> ALTER COLUMN <c> SET (pg_attver=<n>);` for every column, an
+# attribute option that a regular Postgres rejects (and the CREATE TABLE fails with it).
+# strip_pg_attver.sh drops exactly those lines and nothing else.
+filter="$here/strip_pg_attver.sh"
+[ -x "$filter" ] || die "cannot find $filter"
+restore_sql() { # dump file -> SQL without the Supabase-only options
+  pg_restore --no-owner --no-privileges -f - "$1" | "$filter"
+}
+if ! restore_sql "$dir/auth.dump" | psql_target -v ON_ERROR_STOP=0 > /dev/null 2> "$dir/.auth_restore.log"; then
+  echo "restore check: restoring auth.dump failed (the counts decide):" >&2
+fi
+if [ -s "$dir/.auth_restore.log" ]; then
+  echo "restore check: restoring auth.dump reported errors (the counts decide):" >&2
   sed 's/^/  /' "$dir/.auth_restore.log" >&2
 fi
 rm -f "$dir/.auth_restore.log"
 
-# 5. The app schema: this one must restore without a single error.
-pg_restore --no-owner --no-privileges --exit-on-error --dbname "$target_url" "$dir/app.dump"
+# 5. The app schema: this one must restore without a single error (ON_ERROR_STOP, the
+# equivalent of the old --exit-on-error). With pipefail a pg_restore failure fails it too.
+restore_sql "$dir/app.dump" | psql_target -v ON_ERROR_STOP=1 > /dev/null
 
 # 6. Compare every table with counts.tsv.
 tables=0

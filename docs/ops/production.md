@@ -28,7 +28,7 @@
 
 - **אזורים.** ‏Supabase production הוא הפרויקט `studyflow-prod` ב-eu-west-1 (אירלנד; בחינם אין בחירת עיר). ‏Fly: ‏`primary_region = "lhr"` בשתי האפליקציות, כדי לשבת ליד המסד. (התוכנית אמרה פרנקפורט.)
 - **שתי אפליקציות Fly ולא אחת עם שני תהליכים.** ב-Fly הסודות שייכים לאפליקציה כולה. באפליקציה אחת ה-API היה מקבל גם את `SUPABASE_SECRET_KEY` ואת חיבור ה-owner. אותו image, שני קובצי `api/fly.api.toml` ו-`api/fly.worker.toml`, וסודות נפרדים. ה-API וה-worker לא חולקים סודות.
-- **API במכונה אחת בתהליך אחד.** הגבלת הקצב בזיכרון, לכן מכונה נוספת מחייבת להעביר את המונה למסד או ל-Redis.
+- **API במכונה אחת בתהליך אחד.** הגבלת הקצב בזיכרון, לכן מכונה נוספת מחייבת להעביר את המונה למסד או ל-Redis. אם בכל זאת נוצרו שתי מכונות: ‏`fly scale count app=1 -a <FLY_APP_API>`, ו-`fly scale count worker=1 -a <FLY_APP_WORKER>` ל-worker. שם ה-process group חובה: ‏`fly scale count 0` או `1` בלי שם נכשל ב-`unknown process groups [app]` באפליקציית ה-worker.
 - **אין מיגרציה ב-S21.** ה-production הוא מסד ריק שמקבל את כל המיגרציות הקיימות בפריסה הראשונה.
 
 ### החשבונות והשמות (נפתחו ב-1.12.2026)
@@ -70,7 +70,7 @@
 | `ANTHROPIC_API_KEY` | סודי | |
 | `VAPID_PRIVATE_KEY` | סודי | |
 | `VAPID_PUBLIC_KEY` | ציבורי | אותו ערך כמו `VITE_VAPID_PUBLIC_KEY` |
-| `VAPID_SUBJECT` | ציבורי | `mailto:` אמיתי של אייל |
+| `VAPID_SUBJECT` | ציבורי | `mailto:` אמיתי של אייל. ‏`ops/prod/prod-secrets.sh` מקבל אותו ממשתנה הסביבה החובה `VAPID_CONTACT` |
 | `WORKER_HEARTBEAT_URL` | **סודי** | ה-URL עצמו הוא הסוד: מי שמחזיק אותו יכול להעמיד פנים שה-worker חי |
 | `WORKER_HEARTBEAT_SECONDS` | ציבורי, רשות | ברירת מחדל 60 |
 | `AI_MONTHLY_ALERT_USD` | ציבורי, רשות | קו ההתראה בדולרים לחודש (UTC). מגדירים מתחת לקרדיט שנטען |
@@ -141,6 +141,11 @@ gh workflow run deploy.yml -f target=migrate-only
 
 אייל מקליד כל ערך חדש בטרמינל שלו. אחרי כל החלפה בודקים שההתראות בסעיף 7 עדיין ירוקות.
 
+**הסקריפטים שהזינו את הסודות בפריסה הראשונה** נמצאים ב-`ops/prod/`, ורצים **רק בטרמינל של אייל** (סוכן לא מריץ אותם; הם קוראים ערכים בהסתרה ושולחים ישר ל-`fly secrets import --stage` או ל-`gh secret set`, כך שאף ערך לא מגיע למסך, להיסטוריה או לשורת פקודה). אפשר להריץ שוב: תשובה ריקה מדלגת על הפריט ומשאירה את מה שכבר שמור.
+
+- `VAPID_CONTACT="mailto:<כתובת>" ops/prod/prod-secrets.sh`: מסד הנתונים, VAPID, מפתח age, tokens של Fly, והמפתחות מהדפים של Supabase, ‏Anthropic, ‏Sentry ו-Cloudflare. ‏`VAPID_CONTACT` חובה והופך ל-`VAPID_SUBJECT`. הסקריפט בודק את סיסמת ה-owner (`postgres`) מול המסד לפני שהוא שומר אותה, ומגדיר בעצמו סיסמה חדשה ל-`studyflow_api` דרך `ALTER ROLE` בחיבור ה-owner (ובודק שהיא מתחברת). הערכים שבראש הסקריפט (ref של Supabase, ה-pooler, שמות האפליקציות והאתר) הם של הפריסה הראשונה: משנים אותם אם הפרויקט נבנה מחדש. הערה: הסקריפט מציב `--stage`, כלומר הסודות נכנסים בפריסה או בהפעלה הבאה.
+- `ops/prod/heartbeats.sh`: שני ה-heartbeat URLs של Better Stack, של ה-worker ל-Fly (מפעיל מחדש את ה-worker) ושל הגיבוי ל-GitHub.
+
 - **VAPID.** יוצרים זוג חדש (הפקודה ב-`api/.env.example`, רצה בטרמינל של אייל בלבד, כי היא מדפיסה את המפתח הפרטי). מעדכנים `VAPID_PRIVATE_KEY` ו-`VAPID_PUBLIC_KEY` ב-worker, ואת המשתנה `VITE_VAPID_PUBLIC_KEY` ב-GitHub, ופורסים `target=all`. **מנויי ה-Push הקיימים שייכים למפתח הישן ויפסיקו לעבוד**: כל משתמש צריך להפעיל תזכורות מחדש. לכן מחליפים רק כשהמפתח הפרטי דלף.
 - **סיסמת `studyflow_api`.** ‏`ALTER ROLE studyflow_api PASSWORD ...` מהטרמינל של אייל על ה-production, ואז `fly secrets set DATABASE_URL=... --app <FLY_APP_API>` (ה-secrets מפעיל מחדש את המכונה). הסיסמה של `studyflow_api` אינה הסיסמה של `postgres`.
 - **סיסמת ה-owner (`postgres`).** מחליפים בדשבורד של Supabase, ואז מעדכנים בשלושה מקומות: `WORKER_DATABASE_URL` ב-worker, ‏`PROD_MIGRATION_DATABASE_URL` ב-GitHub, ובמנהל הסיסמאות של אייל.
@@ -154,9 +159,9 @@ gh workflow run deploy.yml -f target=migrate-only
 הגיבוי (`backup.yml`) רץ כל יום ב-01:30 UTC ומוצפן ב-`age`. פרטים: `ops/backup/README.md`.
 
 1. המנהל מריץ `gh workflow run backup.yml` ומחכה לריצה ירוקה (וה-heartbeat של הגיבוי ירוק).
-2. אייל מוריד את ה-artifact: ‏`gh run download <run-id> -n backup -D ~/studyflow-manager/backups/`, ומפענח **בטרמינל שלו** בלי להשאיר `backup.tar` לא מוצפן על הדיסק: ‏`age -d -i ~/studyflow-manager/backups/age-key.txt ~/studyflow-manager/backups/backup-<date>.tar.age | tar -xf - -C ~/studyflow-manager/backups/`.
-3. מריצים `ops/backup/restore_check.sh <התיקייה המפוענחת>` מול ה-Postgres המקומי: הוא משחזר למסד `studyflow_restore_check` ומשווה את מספר השורות של כל טבלה ל-`counts.tsv`. הצלחה: `restore check: OK (<n> tables, <rows> rows)`.
-4. מוחקים את `studyflow_restore_check` (הסקריפט עושה זאת בהצלחה; בכישלון ידנית: `dropdb studyflow_restore_check`) ואת הקבצים **הלא מוצפנים** (הנתונים המפוענחים הם נתוני production). הקובץ המוצפן נשאר.
+2. אייל מוריד את ה-artifact: ‏`gh run download <run-id> -n backup -D ~/studyflow-manager/backups/`, ומפענח **בטרמינל שלו**, בלי להשאיר `backup.tar` לא מוצפן, ו**לא לתוך התיקייה של `age-key.txt`** (כך הנתונים המפוענחים לא נשארים ליד המפתח, וניקוי התיקייה לא יימחק אותו או יחמיץ אותם). מפענחים לתיקייה זמנית נפרדת: ‏`d=$(mktemp -d) && chmod 700 "$d" && age -d -i ~/studyflow-manager/backups/age-key.txt ~/studyflow-manager/backups/backup-<date>.tar.age | tar -xf - -C "$d"`.
+3. מריצים `ops/backup/restore_check.sh "$d"` מול ה-Postgres המקומי: הוא משחזר למסד `studyflow_restore_check` (דרך SQL, אחרי הסרת שורות `pg_attver` הייחודיות ל-Supabase; ראו `ops/backup/README.md`) ומשווה את מספר השורות של כל טבלה ל-`counts.tsv`. הצלחה: `restore check: OK (<n> tables, <rows> rows)`.
+4. מוחקים את `studyflow_restore_check` (הסקריפט עושה זאת בהצלחה; בכישלון ידנית: `dropdb studyflow_restore_check`) ומוחקים את התיקייה הזמנית עם הקבצים **הלא מוצפנים**: ‏`rm -rf "$d"` (הנתונים המפוענחים הם נתוני production). הקובץ המוצפן נשאר.
 
 מגבלות שחשוב להכיר:
 
@@ -169,16 +174,19 @@ gh workflow run deploy.yml -f target=migrate-only
 **מתווה לשחזור אמיתי לפרויקט Supabase חדש (לא נבדק; מקור: `restore_check.sh` ומיגרציות 0001 ואילך).** התרגול למעלה משחזר למסד מקומי בלבד. שחזור אמיתי הוא תחילה פרויקט Supabase ריק, ובסדר הזה:
 
 1. הרשאות ותפקידים: להחיל את החלק של `api/migrations/versions/0001_*` שיוצר את `anon`, `authenticated`, `service_role` ו-`studyflow_api` (ב-Supabase הראשונים כבר קיימים) ואת חברויות התפקידים.
-2. `auth`: `pg_restore` של `auth.dump` (‏`auth.users` ו-`auth.identities`) לפני `app`, כי טבלאות `app` מצביעות ב-FK ל-`auth.users`.
-3. `app`: `pg_restore` של `app.dump`.
-4. ה-dump נוצר עם `--no-privileges`: להחיל מחדש את ה-GRANTs של המיגרציות על סכמת `app` ועל הטבלאות והרצפים שבה (בלי זה ה-API לא רואה כלום, כי RLS רץ מעל הרשאות חסרות).
-5. להגדיר סיסמה חדשה ל-`studyflow_api` (`ALTER ROLE ... PASSWORD`, בטרמינל של אייל) ולעדכן `DATABASE_URL` ב-Fly וכן את `WORKER_DATABASE_URL` ו-`PROD_MIGRATION_DATABASE_URL` לפרויקט החדש.
-6. `alembic stamp head` (עם `STUDYFLOW_ENV=production`) כדי שהמיגרציות לא ירוצו שוב על מסד שכבר מכיל את הסכמה.
-7. לוודא עם `counts.tsv` שמספרי השורות תואמים, ולפרוס `target=all`.
+2. **סינון `pg_attver`.** אין לעשות `pg_restore` ישר מה-dump למסד: ממירים כל dump ל-SQL ומסירים את שורות ה-`pg_attver` בדיוק כמו ב-`restore_check.sh`: `pg_restore --no-owner --no-privileges -f - <dump> | ops/backup/strip_pg_attver.sh | psql "$NEW_DB_URL" -v ON_ERROR_STOP=1`. (פרויקט Supabase חדש מקבל גם את האפשרות הזאת, אבל השורות מגיעות מהפרויקט הישן ואין סיבה לסמוך על כך.)
+3. `auth`: ה-SQL של `auth.dump` (‏`auth.users` ו-`auth.identities`) לפני `app`, כי טבלאות `app` מצביעות ב-FK ל-`auth.users`.
+4. `app`: ה-SQL של `app.dump`.
+5. ה-dump נוצר עם `--no-privileges`: להחיל מחדש את ה-GRANTs של המיגרציות על סכמת `app` ועל הטבלאות והרצפים שבה (בלי זה ה-API לא רואה כלום, כי RLS רץ מעל הרשאות חסרות).
+6. **ה-bucket `materials` והמדיניות שלו.** הם לא ב-dump (הם בסכמה `storage`, שלא מגובה). מריצים את מיגרציה 0006 (`api/migrations/versions/0006_materials_bucket.py`) או את ה-SQL שלה על הפרויקט החדש, וכך נוצרים ה-bucket והמדיניות של `storage.objects`. בלעדיו העלאת קבצים נכשלת.
+7. להגדיר סיסמה חדשה ל-`studyflow_api` (`ALTER ROLE ... PASSWORD`, בטרמינל של אייל) ולעדכן `DATABASE_URL` ב-Fly וכן את `WORKER_DATABASE_URL` ו-`PROD_MIGRATION_DATABASE_URL` לפרויקט החדש (אפשר דרך `ops/prod/prod-secrets.sh`, סעיף 5).
+8. לוודא עם `counts.tsv` שמספרי השורות תואמים, ולפרוס `target=all`. טבלת `alembic_version` היא חלק מהסכמה ב-`app.dump`, ולכן לא נדרש `alembic stamp`.
 
 **אזהרה:** הסדר והפקודות לא נבדקו בפועל. בפעם הראשונה עושים זאת קודם על פרויקט Supabase זמני, לא ב-production תחת לחץ, ורושמים כאן מה שנדרש לתקן במתווה.
 
-**שחזור אחרון שנבדק:** טרם בוצע (Task 21 בתוכנית; התאריך והמספרים נרשמים כאן אחרי התרגול).
+**שחזור אחרון שנבדק:** <!-- restore drill result -->
+
+התרגיל הראשון (3.12.2026, ריצה 47078258285, ‏pg_dump 17.11 מול Supabase Postgres 17.12) נכשל: ה-dump כולל `SET (pg_attver=...)` לכל עמודה, ו-Postgres רגיל דוחה אותו. `restore_check.sh` תוקן להמיר ל-SQL ולסנן את השורות האלה (ראו `ops/backup/README.md`); התרגיל החוזר ירשם כאן.
 
 ## 7. מה מתריע ולאן
 
@@ -217,3 +225,12 @@ gh workflow run deploy.yml -f target=migrate-only
 - **CI.** ‏`web.yml` אדום גם ב-`main` מ-S38 (`calendar/offline.test.tsx`): באג קיים, לא של S21 ולא חוסם פריסה (הפריסה ידנית). ה-chunk הראשי של web גדול מ-500kB מלפני S21.
 - **מסך ההסכמה של Google** נשאר ב-Testing עד S22: משתמשי בדיקה בלבד, והוא מציג את `<ref>.supabase.co`.
 - **המסד ב-Free** עלול להיות מושהה בלי פעילות: בדיקת ה-API של Better Stack פונה למסד (`/health/ready`) וכנראה מונעת זאת, אבל לא מובטח.
+
+## 10. מה נלמד בפריסה הראשונה (2–3.12.2026)
+
+- **Supabase.** ה-Data API נמצא עכשיו ב-Integrations ← Data API ← Overview (מתג Enable Data API). הכתובות (Site URL ו-Redirect) ב-Auth ← URL Configuration. ב-Auth: ה-Email provider כבוי, ו-Google פעיל.
+- **ה-pooler של production:** ‏`aws-1-eu-west-1.pooler.supabase.com:5432` (session mode), לשני חיבורי ה-Fly ול-`PROD_MIGRATION_DATABASE_URL`.
+- **GitHub Actions מוגבל ל-"selected".** הריפו מתיר רק actions ברשימה, וההיתר כולל `astral-sh/setup-uv@*`, ‏`superfly/flyctl-actions/setup-flyctl@*` ו-`cloudflare/wrangler-action@*` (חוץ מ-actions של GitHub עצמה). action חדש ב-workflow דורש להוסיף אותו להיתר (Settings ← Actions ← General), אחרת כל ה-workflow נכשל ב-`startup_failure`, גם jobs שלא משתמשים בו.
+- **Better Stack.** ‏monitors ל-`/health/ready` ולאתר (keyword `<div id="root">`), כל 3 דקות (המינימום בחינם). ‏heartbeats: ‏worker (כל 5 דקות + 5 דקות grace) וגיבוי (יום + 6 שעות grace). בדיקת התראה עברה ב-3.12 (`worker=0` ← מייל תוך כ-10 דקות). ‏Better Stack מגביל ל-3 sessions פתוחים בו-זמנית.
+- **Sentry.** כלל "מייל על כל issue חדש" (All Projects), וכלל "every event" ל-`studyflow-api` כשההודעה מכילה `claude account has no credit` או `ai spend alert`, כדי שהתראת קרדיט או הוצאה לא תיבלע כ-issue קיים.
+- **תרגיל השחזור גילה באג** ב-`restore_check.sh` (`pg_attver`): סעיף 6.
