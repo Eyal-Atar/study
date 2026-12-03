@@ -114,7 +114,11 @@ class TaskStream:
         self._minutes = 0
 
     def feed(self, text: str) -> int:
-        """Feed one chunk of the reply; returns how many new tasks were accepted."""
+        """Feed one chunk of the reply; returns how many new tasks were accepted.
+
+        When a topic key appears twice, the last valid one wins here; the full reply's
+        ``validate_analysis`` rejects it (``duplicate_key``).
+        """
         with self._lock:
             added = 0
             for key, obj in self._scanner.feed(text):

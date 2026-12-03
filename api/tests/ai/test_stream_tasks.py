@@ -7,6 +7,7 @@ keeps testing the same class through ``eval.latency_stream``.
 import json
 import logging
 import threading
+import time
 from typing import Any
 
 import pytest
@@ -143,6 +144,17 @@ def test_scanner_drops_an_unparseable_object_silently() -> None:
     assert _feed_all([text]) == [("tasks", TASKS[0])]
 
 
+def test_scanner_escaped_top_level_key_is_decoded() -> None:
+    # "tasks" with the k written as a unicode escape: the key must still be "tasks".
+    text = '{"topics": [], "tas\\u006bs": [' + json.dumps(TASKS[0]) + '], "gaps": []}'
+    expected = [("tasks", TASKS[0])]
+    assert _feed_all([text]) == expected
+    at = text.index("\\u006b")
+    for offset in range(1, 6):
+        assert _feed_all([text[: at + offset], text[at + offset :]]) == expected, offset
+    assert _feed_all(list(text)) == expected
+
+
 # --- TaskStream ------------------------------------------------------------------------
 
 
@@ -207,6 +219,14 @@ def test_task_stream_drops_an_invalid_topic_and_keeps_the_rest() -> None:
     stream.feed(_full(doc))
     assert dict(stream.topic_weights()) == {"T3": 1}
     assert len(stream.tasks()) == 7
+
+
+def test_task_stream_duplicate_topic_key_last_one_wins() -> None:
+    doc = valid_output_dict()
+    doc["topics"].append({"key": "T1", "name": "Again", "weight": 2, "evidence": ""})
+    stream = TaskStream()
+    stream.feed(_full(doc))
+    assert dict(stream.topic_weights()) == {"T1": 2, "T2": 3, "T3": 1}
 
 
 def test_task_stream_ignores_gaps() -> None:
@@ -282,6 +302,7 @@ def test_task_stream_reader_thread_sees_only_prefixes() -> None:
     text = _full(doc)
     stream = TaskStream()
     done = threading.Event()
+    saw_middle = threading.Event()
     snapshots: list[tuple[tuple[TaskOut, ...], dict[str, int]]] = []
     errors: list[BaseException] = []
 
@@ -289,15 +310,28 @@ def test_task_stream_reader_thread_sees_only_prefixes() -> None:
         try:
             while not done.is_set():
                 tasks, weights = stream.snapshot()
-                snapshots.append((tasks, dict(weights)))
+                # Keep one snapshot per length, so the checks below stay fast.
+                if not snapshots or len(snapshots[-1][0]) != len(tasks):
+                    snapshots.append((tasks, dict(weights)))
+                if 0 < len(tasks) < 140:
+                    saw_middle.set()
         except BaseException as exc:  # pragma: no cover - reported below
             errors.append(exc)
 
     reader = threading.Thread(target=read)
     reader.start()
+    chunks = _chunks(text, 3)
+    half = len(chunks) // 2
     try:
-        for chunk in _chunks(text, 3):
+        for chunk in chunks[:half]:
             stream.feed(chunk)
+            time.sleep(0)
+        # Hold the feeder until the reader saw the stream mid-way, so the prefix check
+        # below covers at least one partial snapshot, not only empty and full ones.
+        assert saw_middle.wait(timeout=10)
+        for chunk in chunks[half:]:
+            stream.feed(chunk)
+            time.sleep(0)
     finally:
         done.set()
         reader.join(timeout=10)
@@ -305,7 +339,7 @@ def test_task_stream_reader_thread_sees_only_prefixes() -> None:
     assert errors == []
     final = stream.tasks()
     assert len(final) == 140
-    assert snapshots
+    assert any(0 < len(tasks) < len(final) for tasks, _ in snapshots)
     for tasks, weights in snapshots:
         assert final[: len(tasks)] == tasks
         assert set(weights) <= {"T1", "T2", "T3"}
