@@ -18,23 +18,31 @@ from psycopg.rows import DictRow, dict_row
 import app.jobs.plan_jobs as plan_jobs
 import app.services.analysis as analysis_module
 from app.ai.client import AiError, AnalysisReply
+from app.ai.schema import MAX_TITLE_CHARS, TaskOut
 from app.config import Settings
 from app.db.session import user_transaction
+from app.domain.first_days import MAX_PREVIEW_BLOCKS, PreviewBlock, preview_json
 from app.domain.materials import JOB_GENERATE_PLAN, JOB_REANALYZE_EXAM
 from app.domain.planner import (
+    BlockWhy,
     Exam,
+    Interval,
     PlanResult,
     Unscheduled,
     UnscheduledReason,
+    WhyCode,
     exam_budgets,
+    replan,
 )
+from app.domain.rounds import analysis_budget
 from app.jobs.ingest import HANDLERS, ON_CRASHED
 from app.jobs.plan_parallel import ExamsProgress
-from app.jobs.queue import JobRow
+from app.jobs.queue import JobRow, write_preview
 from app.jobs.worker import JobContext, JobFailed, Worker
 from app.services.gamification import award_first_plan
+from app.services.plan_writes import apply_result
 from app.services.profiles import complete_onboarding, ensure_profile, to_planner_profile
-from tests.ai.fake_client import FakeAnalysisClient, KeyedFakeClient, reply
+from tests.ai.fake_client import FakeAnalysisClient, KeyedFakeClient, StreamingFakeClient, reply
 from tests.ai.samples import valid_output_dict
 from tests.api.factories import NOW, TEST_PROFILE, insert_exam, scalar, set_profile
 from tests.fixtures_db import FrozenClock
@@ -115,7 +123,8 @@ def run(
 ) -> Callable[..., JobRow]:
     """Queue a job and run it once with this fake client; the job as it ended.
 
-    `parallel` sets ai_parallel_analyses (the default of the settings otherwise). A test
+    `parallel` sets ai_parallel_analyses (the default of the settings otherwise), and
+    `update` any other setting. A test
     whose FakeAnalysisClient answers in a fixed order across exams passes parallel=1: its
     replies follow the order of the calls, which only the serial run keeps.
     """
@@ -128,12 +137,14 @@ def run(
         factory: Callable[[Settings], Any] | None = None,
         job_id: UUID | None = None,
         parallel: int | None = None,
+        update: Mapping[str, Any] | None = None,
     ) -> JobRow:
         if job_id is None:
             job_id = make_job(user, kind, payload)
-        settings = worker_settings
+        changes = dict(update or {})
         if parallel is not None:
-            settings = worker_settings.model_copy(update={"ai_parallel_analyses": parallel})
+            changes["ai_parallel_analyses"] = parallel
+        settings = worker_settings.model_copy(update=changes) if changes else worker_settings
         worker = make_worker(
             HANDLERS,
             settings=settings,
@@ -1845,3 +1856,466 @@ def test_rounds_for_each_parallel_exam(
         ).fetchall()
         assert any(kind == "final_review" for kind, _ in rounds)
         assert {analysis for _, analysis in rounds} == {by_exam[exam]}
+
+
+# --- S59 phase B: the draft of the first study days ---------------------------------------
+
+NEAR_7 = NOW.date() + dt.timedelta(days=7)  # too close for a draft
+NEAR_8 = NOW.date() + dt.timedelta(days=8)  # the closest exam that still gets one
+DRAFT_TICK = 0.02
+
+
+def _reply(output: Mapping[str, Any]) -> AnalysisReply:
+    return reply(json.dumps(output, ensure_ascii=False))
+
+
+def _retitled(prefix: str) -> dict[str, Any]:
+    """The sample output with every task's title changed."""
+    output = valid_output_dict()
+    for task in output["tasks"]:
+        task["title"] = f"{prefix} {task['title']}"
+    return output
+
+
+def _unknown_material() -> dict[str, Any]:
+    """Every item passes on its own, but the whole answer does not: K1 names a material
+    the exam does not have (M9), so the analysis asks again."""
+    output = valid_output_dict()
+    output["tasks"][0]["material_key"] = "M9"
+    return output
+
+
+class DraftSpy:
+    """What the job did with its draft: each published preview, the order of the calls,
+    and the existing blocks the final replan got."""
+
+    def __init__(self) -> None:
+        self.previews: list[dict[str, Any]] = []
+        self.events: list[str] = []
+        self.final_existing: list[tuple[Any, ...]] = []
+        self.published = threading.Event()
+
+    def blocks(self) -> list[dict[str, Any]]:
+        assert len(self.previews) == 1, len(self.previews)
+        blocks: list[dict[str, Any]] = self.previews[0]["blocks"]
+        return blocks
+
+
+@pytest.fixture
+def spy(monkeypatch: pytest.MonkeyPatch) -> DraftSpy:
+    found = DraftSpy()
+    monkeypatch.setattr(plan_jobs, "PREVIEW_TICK_SECONDS", DRAFT_TICK)
+    publish = JobContext.publish_preview
+    expected = JobContext.set_preview_expected
+    progress = JobContext.progress
+
+    def published(self: JobContext, preview: Mapping[str, Any]) -> None:
+        found.events.append("publish_preview")
+        found.previews.append(json.loads(json.dumps(preview)))
+        publish(self, preview)
+        found.published.set()
+
+    def expecting(self: JobContext, value: bool) -> None:
+        found.events.append(f"preview_expected={value}")
+        expected(self, value)
+
+    def reported(self: JobContext, stage: str, percent: int) -> None:
+        found.events.append("progress")
+        progress(self, stage, percent)
+
+    monkeypatch.setattr(JobContext, "publish_preview", published)
+    monkeypatch.setattr(JobContext, "set_preview_expected", expecting)
+    monkeypatch.setattr(JobContext, "progress", reported)
+    apply = apply_result
+
+    def applied(*args: Any, **kwargs: Any) -> Any:
+        found.events.append("apply_result")
+        return apply(*args, **kwargs)
+
+    monkeypatch.setattr(plan_jobs, "apply_result", applied)
+    final_replan = replan
+
+    def planned(profile: Any, exams: Any, tasks: Any, existing: Any, now: Any) -> PlanResult:
+        found.final_existing.append(tuple(existing))
+        return final_replan(profile, exams, tasks, existing, now)
+
+    monkeypatch.setattr(plan_jobs, "replan", planned)
+    return found
+
+
+class WaitingClient(StreamingFakeClient):
+    """Streams each reply, then holds the call open until a draft is published or `wait`
+    seconds pass. `during` says, per call, whether a draft came while it was open."""
+
+    def __init__(
+        self, replies: Sequence[AnalysisReply | AiError], published: threading.Event, wait: float
+    ) -> None:
+        super().__init__(replies)
+        self._published = published
+        self._wait = wait
+        self.during: list[bool] = []
+
+    def complete(self, **kwargs: Any) -> AnalysisReply:
+        item = super().complete(**kwargs)
+        self.during.append(self._published.wait(self._wait))
+        return item
+
+
+def _board(db: psycopg.Connection) -> dict[tuple[dt.datetime, dt.datetime], tuple[Any, str]]:
+    """Every block in the board: (start, end) -> (why, the task's title)."""
+    rows = db.execute(
+        "SELECT b.starts_at, b.ends_at, b.why, t.title FROM app.blocks b "
+        "JOIN app.tasks t ON t.id = b.task_id"
+    ).fetchall()
+    return {(start, end): (why, title) for start, end, why, title in rows}
+
+
+def _interval(block: Mapping[str, Any]) -> tuple[dt.datetime, dt.datetime]:
+    return (
+        dt.datetime.fromisoformat(block["starts_at"]),
+        dt.datetime.fromisoformat(block["ends_at"]),
+    )
+
+
+def test_the_draft_is_kept_in_the_final_board(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection, spy: DraftSpy
+) -> None:
+    a = new_exam(EXAM_A)
+
+    job = run(StreamingFakeClient([valid()]), _generate(a))
+
+    assert job.status == "done", job.error
+    assert job.result is not None
+    draft = spy.blocks()
+    assert len(draft) > 0
+    assert job.result["plan"]["preview"] == {"blocks": len(draft), "kept": len(draft)}
+    board = _board(db)
+    for block in draft:
+        assert board[_interval(block)] == (block["why"], block["title"])
+    assert {block["exam_id"] for block in draft} == {str(a)}
+    assert job.preview is None  # finish clears it: the board is the plan now
+    assert job.preview_expected is True
+
+
+def test_the_draft_is_written_before_the_plan(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], spy: DraftSpy
+) -> None:
+    a = new_exam(EXAM_A)
+
+    job = run(StreamingFakeClient([valid()]), _generate(a))
+
+    assert job.status == "done", job.error
+    assert spy.events.index("publish_preview") < spy.events.index("apply_result")
+    assert spy.events.count("publish_preview") == 1
+
+
+def test_the_server_says_a_draft_will_come_before_any_progress(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], spy: DraftSpy
+) -> None:
+    a = new_exam(EXAM_A)
+
+    job = run(StreamingFakeClient([valid()]), _generate(a))
+
+    assert job.status == "done", job.error
+    assert spy.events[:2] == ["preview_expected=True", "progress"]
+
+
+def test_the_draft_comes_from_the_stream_while_the_call_is_out(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], spy: DraftSpy
+) -> None:
+    # An analysis budget of 500: the threshold is 375 minutes, which the sample's 420
+    # reach once K6 closes.
+    a = new_exam(EXAM_A)
+    client = WaitingClient([valid()], spy.published, wait=5)
+
+    job = run(client, _generate(a), update={"max_analysis_minutes": 500})
+
+    assert job.status == "done", job.error
+    assert client.during == [True]
+    assert len(spy.blocks()) > 0
+    assert job.result is not None
+    preview = job.result["plan"]["preview"]
+    assert preview == {"blocks": len(spy.blocks()), "kept": len(spy.blocks())}
+
+
+def test_the_draft_waits_for_the_end_below_the_threshold(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    spy: DraftSpy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The threshold is the whole analysis budget (500), which the stream (420) never
+    # reaches: the draft waits until the exam ended, and then comes from its saved answer.
+    monkeypatch.setattr(
+        plan_jobs,
+        "ready_minutes",
+        lambda budget, most, percent=100: min(analysis_budget(budget), most),
+    )
+    saved = analysis_module.save_analysis
+
+    def save(*args: Any, **kwargs: Any) -> Any:
+        spy.events.append("save_analysis")
+        return saved(*args, **kwargs)
+
+    monkeypatch.setattr(analysis_module, "save_analysis", save)
+    a = new_exam(EXAM_A)
+    client = WaitingClient([valid()], spy.published, wait=10 * DRAFT_TICK)
+
+    job = run(client, _generate(a), update={"max_analysis_minutes": 500})
+
+    assert job.status == "done", job.error
+    assert client.during == [False]
+    assert spy.events.index("save_analysis") < spy.events.index("publish_preview")
+    assert len(spy.blocks()) > 0
+
+
+def test_a_second_attempt_with_other_titles_keeps_nothing(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], spy: DraftSpy
+) -> None:
+    # The draft comes from the first answer's stream; that answer fails the check and the
+    # second one has other titles, so no draft block holds.
+    a = new_exam(EXAM_A)
+    client = WaitingClient(
+        [_reply(_unknown_material()), _reply(_retitled("x"))], spy.published, wait=5
+    )
+
+    job = run(client, _generate(a), update={"max_analysis_minutes": 500})
+
+    assert job.status == "done", job.error
+    assert client.during == [True, True]
+    assert len(client.calls) == 2
+    draft = spy.blocks()
+    assert len(draft) > 0
+    assert job.result is not None
+    assert job.result["plan"]["preview"] == {"blocks": len(draft), "kept": 0}
+    # The final replan got the board alone, without a pin: what replan gives with none.
+    assert spy.final_existing == [()]
+
+
+def test_a_task_trimmed_from_the_answer_is_not_pinned(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], spy: DraftSpy
+) -> None:
+    # An analysis budget of 360 (threshold 270, at most 396): the stream's 420 minutes are
+    # trimmed by dropping the lightest practice task, K5 (topic T3, weight 1), which the
+    # draft placed first.
+    output = valid_output_dict()
+    k5 = output["tasks"].pop(4)
+    output["tasks"].insert(0, k5)
+    a = new_exam(EXAM_A)
+    client = WaitingClient([_reply(output)], spy.published, wait=5)
+
+    job = run(client, _generate(a), update={"max_analysis_minutes": 360})
+
+    assert job.status == "done", job.error
+    assert client.during == [True]
+    assert job.result is not None
+    assert job.result["exams"][0]["dropped"] == ["K5"]
+    draft = spy.blocks()
+    trimmed = [block for block in draft if block["key"] == "K5"]
+    assert trimmed
+    kept = len(draft) - len(trimmed)
+    assert kept > 0
+    assert job.result["plan"]["preview"] == {"blocks": len(draft), "kept": kept}
+
+
+def test_a_failed_exam_gives_the_draft_nothing(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    db: psycopg.Connection,
+    spy: DraftSpy,
+) -> None:
+    # e2's two answers stream items that pass one by one, and both fail the check: its
+    # stream still holds the second one when it fails, and the draft must not read it.
+    a, b = new_exam(EXAM_A, name="e1"), new_exam(EXAM_B, name="e2")
+    bad = _reply(_unknown_material())
+    client = KeyedFakeClient({"e1": [valid()], "e2": [bad, bad]}, stream_chunk=16)
+
+    job = run(client, _generate(a, b), parallel=2)
+
+    assert job.status == "done", job.error
+    assert job.result is not None
+    assert [e["status"] for e in job.result["exams"]] == ["analyzed", "failed"]
+    draft = spy.blocks()
+    assert {block["exam_id"] for block in draft} == {str(a)}
+    assert _ai_tasks(db, b) == 0
+    assert job.result["plan"]["preview"] == {"blocks": len(draft), "kept": len(draft)}
+
+
+def test_no_study_days_no_draft(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    spy: DraftSpy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(plan_jobs, "first_study_days", lambda *_args, **_kwargs: ())
+    a = new_exam(EXAM_A)
+
+    job = run(StreamingFakeClient([valid()]), _generate(a))
+
+    assert job.status == "done", job.error
+    assert spy.previews == []
+    assert job.result is not None
+    assert job.result["plan"]["preview"] == {"blocks": 0, "kept": 0}
+    assert job.preview_expected is False
+    assert spy.final_existing == [()]
+
+
+@pytest.mark.parametrize("dates", [(NEAR_7,), (EXAM_A, NEAR_7)])
+def test_a_near_exam_gets_no_draft(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    spy: DraftSpy,
+    dates: tuple[dt.date, ...],
+) -> None:
+    exams = [new_exam(date, name=f"e{i}") for i, date in enumerate(dates, start=1)]
+    client = KeyedFakeClient(
+        {f"e{i}": [valid()] for i in range(1, len(dates) + 1)}, stream_chunk=16
+    )
+
+    job = run(client, _generate(*exams))
+
+    assert job.status == "done", job.error
+    assert spy.previews == []
+    assert "publish_preview" not in spy.events
+    assert job.result is not None
+    assert job.result["plan"]["preview"] == {"blocks": 0, "kept": 0}
+    assert job.preview_expected is False
+    assert spy.final_existing == [()]
+
+
+def test_an_exam_eight_days_away_gets_a_draft(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], spy: DraftSpy
+) -> None:
+    a = new_exam(NEAR_8)
+
+    job = run(StreamingFakeClient([valid()]), _generate(a))
+
+    assert job.status == "done", job.error
+    assert len(spy.blocks()) > 0
+    assert job.preview_expected is True
+
+
+def test_claim_lost_when_the_draft_is_published(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    owner_db: psycopg.Connection[DictRow],
+    db: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(plan_jobs, "PREVIEW_TICK_SECONDS", DRAFT_TICK)
+    publish = JobContext.publish_preview
+
+    def stolen(self: JobContext, preview: Mapping[str, Any]) -> None:
+        # Another worker claims the job just before the draft is written.
+        owner_db.execute(
+            "UPDATE app.jobs SET attempts = attempts + 1 WHERE id = %s", (self.job.id,)
+        )
+        publish(self, preview)
+
+    monkeypatch.setattr(JobContext, "publish_preview", stolen)
+    a = new_exam(EXAM_A)
+
+    job = run(StreamingFakeClient([valid()]), _generate(a))
+
+    assert job.status == "running"  # left to the worker that holds it now
+    assert job.attempts == 2
+    assert job.preview is None
+    assert _count(db, "SELECT count(*) FROM app.plan_versions") == 0
+    assert _count(db, "SELECT count(*) FROM app.blocks") == 0
+
+
+def test_the_draft_has_no_study_rounds(
+    run: Callable[..., JobRow], new_exam: Callable[..., UUID], db: psycopg.Connection, spy: DraftSpy
+) -> None:
+    # TEST_PROFILE has no rest days before the exam.
+    a = new_exam(EXAM_A)
+
+    job = run(StreamingFakeClient([valid()]), _generate(a))
+
+    assert job.status == "done", job.error
+    preview = spy.previews[0]
+    assert preview["blocks"]
+    assert {block["kind"] for block in preview["blocks"]}.isdisjoint({"recall", "final_review"})
+    rounds = db.execute(
+        "SELECT b.starts_at FROM app.blocks b JOIN app.tasks t ON t.id = b.task_id "
+        "WHERE t.exam_id = %s AND t.source = 'plan'",
+        (a,),
+    ).fetchall()
+    assert rounds  # the exam has its rounds in the board
+    days = set(preview["days"])
+    assert len(days) == 2
+    assert not [start for (start,) in rounds if start.astimezone(dt.UTC).date().isoformat() in days]
+
+
+def test_a_retry_starts_without_a_draft_and_writes_a_new_one(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    clock: FrozenClock,
+    read_job: ReadJob,
+    spy: DraftSpy,
+) -> None:
+    # e2 fails for now (ai_unavailable, retried): the first attempt still drafts e1 once
+    # both ended, and the job is retried; the retry drafts again from what it analyzes.
+    a, b = new_exam(EXAM_A, name="e1"), new_exam(EXAM_B, name="e2")
+    unavailable = AiError("ai_unavailable", retry=True)
+    client = KeyedFakeClient({"e1": [valid()], "e2": [unavailable, valid()]}, stream_chunk=16)
+
+    first = run(client, _generate(a, b), parallel=2)
+
+    assert first.status == "queued"
+    assert first.preview is None  # requeue clears the draft
+    assert first.preview_expected is None
+    assert len(spy.previews) == 1
+    _retry(clock)
+    second = run(client, {}, job_id=first.id, parallel=2)
+
+    assert second.status == "done", second.error
+    assert len(spy.previews) == 2
+    assert {block["exam_id"] for block in spy.previews[1]["blocks"]} == {str(b)}
+    assert second.preview_expected is True
+
+
+def test_forty_hebrew_blocks_fit_the_column(
+    owner_db: psycopg.Connection[DictRow], make_job: MakeJob, user: Any
+) -> None:
+    title = "א" * MAX_TITLE_CHARS
+    blocks = [
+        PreviewBlock(
+            exam_id=uuid4(),
+            key=f"K{index + 1}",
+            task=TaskOut.model_validate(
+                {
+                    "key": f"K{index + 1}",
+                    "title": title,
+                    "kind": "simulation_review",
+                    "topic_key": "T1",
+                    "minutes": 60,
+                    "focus": 5,
+                    "depends_on": None,
+                    "material_key": None,
+                    "reason": "",
+                }
+            ),
+            interval=Interval(
+                NOW + dt.timedelta(hours=index), NOW + dt.timedelta(hours=index, minutes=45)
+            ),
+            part_index=10,
+            part_count=10,
+            why=BlockWhy(code=WhyCode.RECALL_ROUND, round=3, days=14, layer=2),
+        )
+        for index in range(MAX_PREVIEW_BLOCKS)
+    ]
+    preview = preview_json(NOW, [NOW.date(), NOW.date()], blocks, plan_jobs.MAX_PREVIEW_BYTES)
+    size = len(json.dumps(preview, separators=(",", ":"), ensure_ascii=False).encode())
+    assert size <= plan_jobs.MAX_PREVIEW_BYTES
+    assert len(preview["blocks"]) == MAX_PREVIEW_BLOCKS
+    job_id = make_job(user, JOB_GENERATE_PLAN, {}, status="running", attempts=1)
+
+    assert write_preview(owner_db, job_id, 1, preview)
+
+    row = owner_db.execute(
+        "SELECT preview, pg_column_size(preview) AS size FROM app.jobs WHERE id = %s", (job_id,)
+    ).fetchone()
+    assert row is not None
+    assert row["preview"] == preview
+    assert row["size"] <= 32768

@@ -36,6 +36,18 @@ the user's lock, so the saves go one after the other while the Claude calls over
 progress is the exams' combined one (`ExamsProgress`), never reported from inside a
 thread's open transaction (a guard raises instead of waiting on a lock).
 
+The draft (S59 phase B): when the board's nearest exam is far enough (`preview_allowed`)
+and there are study days to show, the job says so (`preview_expected`, before its first
+progress report) and each analyzed exam feeds a TaskStream. The job's thread checks every
+PREVIEW_TICK_SECONDS; once each exam's closed tasks reach PREVIEW_READY_PERCENT of its
+analysis budget, or the exam ended, it plans the board as it was before this attempt with
+those tasks (a saved answer for an exam that ended, nothing for one that failed) and writes
+the blocks of the first study days to `app.jobs.preview`, once per attempt. The final
+replan gets the draft blocks whose task came back the same as candidates, so they stay
+where the student saw them while they are valid; the result counts them
+(`plan.preview`). The draft never fails the job: a failure to compute or write it is
+logged and the job goes on without one (JobLost still reaches the runner).
+
 Every paid call is written to app.ai_usage as soon as it returns (by the client wrapper),
 before anything else is written, so a crash later, or a claim lost during the call, does
 not lose the record of money already spent.
@@ -55,6 +67,7 @@ Nothing here logs material text, titles, the prompt or the answer: ids, codes an
 import datetime as dt
 import json
 import logging
+import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
@@ -66,9 +79,31 @@ import psycopg
 from psycopg.pq import TransactionStatus
 
 from app.ai.client import AiError, AnalysisClient, AnalysisReply
-from app.ai.schema import GapOut
+from app.ai.schema import AnalysisOutput, GapOut, TaskOut
+from app.ai.stream_tasks import TaskStream
+from app.domain.first_days import (
+    Pin,
+    PreviewBlock,
+    first_study_days,
+    pin_blocks,
+    pins_for,
+    preview_allowed,
+    preview_blocks,
+    preview_json,
+    preview_task_id,
+    preview_tasks,
+    ready_minutes,
+    release_pins,
+)
 from app.domain.materials import IngestStatus
-from app.domain.planner import PlanResult, UnscheduledReason, exam_budgets, replan
+from app.domain.planner import (
+    Exam,
+    PlanResult,
+    Task,
+    UnscheduledReason,
+    exam_budgets,
+    replan,
+)
 from app.domain.time import local_date
 from app.jobs.plan_parallel import ExamsProgress, NotStarted, Outcome, run_limited
 from app.jobs.worker import KEEPALIVE_SECONDS, JobContext, JobFailed, JobLost
@@ -81,7 +116,7 @@ from app.services.analysis import (
     has_ai_tasks,
     record_failed_analysis,
 )
-from app.services.board import load_board
+from app.services.board import Board, load_board
 from app.services.gamification import award_first_plan
 from app.services.plan_writes import VersionReason, apply_result
 from app.services.profiles import Conn, complete_onboarding
@@ -102,6 +137,13 @@ TICK_SECONDS: float = KEEPALIVE_SECONDS
 # measure of the jsonb size, and the margin covers the difference.
 MAX_RESULT_BYTES: Final = 56_000
 MAX_UNSCHEDULED: Final = 200
+
+# app.jobs.preview is CHECK (pg_column_size(preview) <= 32768); the draft is cut to this
+# many bytes of compact UTF-8 JSON, which leaves room for jsonb's own overhead.
+MAX_PREVIEW_BYTES: Final = 28_000
+# How often the side-by-side phase checks whether every exam is ready for the draft (a
+# module value, for tests).
+PREVIEW_TICK_SECONDS: float = 0.5
 
 
 class _KeptAliveClient:
@@ -339,7 +381,14 @@ def fit_result(result: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _plan_result(version_id: UUID | None, result: PlanResult) -> dict[str, Any]:
+_NO_PREVIEW: Final[Mapping[str, int]] = {"blocks": 0, "kept": 0}
+
+
+def _plan_result(
+    version_id: UUID | None, result: PlanResult, preview: Mapping[str, int] = _NO_PREVIEW
+) -> dict[str, Any]:
+    """The plan part of the job's result. `preview` counts the draft's blocks and how many
+    of them the final board kept where the draft showed them."""
     # An optional task that did not fit (optional_no_time) is no reason for a warning: the
     # unscheduled list and count are the core's, and the optional ones are only counted.
     core = [i for i in result.unscheduled if i.reason is not UnscheduledReason.OPTIONAL_NO_TIME]
@@ -357,7 +406,175 @@ def _plan_result(version_id: UUID | None, result: PlanResult) -> dict[str, Any]:
             for s in result.shortfalls
         ],
         "warnings": [warning.code.value for warning in result.warnings],
+        "preview": dict(preview),
     }
+
+
+class _DraftSource:
+    """One analyzed exam's part of the draft, safe across threads.
+
+    While the exam runs: the tasks its stream closed, ready once they add up to `ready`
+    minutes. Once it ended: the answer it saved (after trim_to_budget), or nothing when it
+    failed or was skipped. A failed exam's stream still holds text of an answer that was
+    never saved, so it is not read again.
+    """
+
+    def __init__(self, exam: Exam, ready: int) -> None:
+        self.exam = exam
+        self.ready = ready
+        self.stream = TaskStream()
+        self._lock = threading.Lock()
+        self._ended = False
+        self._output: AnalysisOutput | None = None
+
+    def end(self, output: AnalysisOutput | None) -> None:
+        with self._lock:
+            self._ended = True
+            self._output = output
+
+    def read(self) -> tuple[bool, Sequence[TaskOut], Mapping[str, int]]:
+        """(ready, the tasks, their topics' weights), all from one moment."""
+        # The stream is read under this lock: an exam that fails meanwhile is not read.
+        with self._lock:
+            if self._ended:
+                if self._output is None:
+                    return True, (), {}
+                saved = {topic.key: topic.weight for topic in self._output.topics}
+                return True, tuple(self._output.tasks), saved
+            tasks, weights = self.stream.snapshot()
+        return sum(task.minutes for task in tasks) >= self.ready, tasks, weights
+
+
+class _Draft:
+    """The draft of the first study days, written at most once per attempt of the job.
+
+    `tick` runs in the job's own thread (run_limited's tick): once every analyzed exam is
+    ready, it plans the snapshot's tasks with each exam's tasks and publishes the blocks
+    of `days`. A draft with no block is not written, and not tried again. A failure to
+    compute or write it is logged and leaves the job without a draft (it never fails the
+    job); JobLost goes on to the runner.
+    """
+
+    def __init__(
+        self,
+        ctx: JobContext,
+        snapshot: Board,
+        days: Sequence[dt.date],
+        sources: Sequence[_DraftSource],
+    ) -> None:
+        self._ctx = ctx
+        self._snapshot = snapshot
+        self._days = tuple(days)
+        self.sources = {source.exam.id: source for source in sources}
+        self._tried = False
+        self.blocks: tuple[PreviewBlock, ...] = ()
+
+    def tick(self) -> None:
+        if self._tried:
+            return
+        reads = [(source, source.read()) for source in self.sources.values()]
+        if not all(ready for _source, (ready, _tasks, _weights) in reads):
+            return
+        self._tried = True
+        ctx = self._ctx
+        try:
+            at = ctx.clock()
+            blocks = self._compute(at, [(s, tasks, weights) for s, (_, tasks, weights) in reads])
+            if not blocks:
+                return
+            data = preview_json(at, self._days, blocks, MAX_PREVIEW_BYTES)
+            ctx.publish_preview(data)
+        except Exception as error:
+            # Class name only: a message can quote a title.
+            logger.warning("job %s preview failed: %s", ctx.job.id, type(error).__name__)
+            return
+        self.blocks = blocks[: len(data["blocks"])]
+        logger.info(
+            "job %s preview after %d ms blocks=%d",
+            ctx.job.id,
+            (at - ctx.now).total_seconds() * 1000,
+            len(self.blocks),
+        )
+
+    def _compute(
+        self,
+        at: dt.datetime,
+        reads: Sequence[tuple[_DraftSource, Sequence[TaskOut], Mapping[str, int]]],
+    ) -> tuple[PreviewBlock, ...]:
+        job_id = self._ctx.job.id
+        snapshot = self._snapshot
+        tasks: list[Task] = list(snapshot.tasks)
+        made_from: dict[UUID, tuple[UUID, TaskOut]] = {}
+        for source, items, weights in reads:
+            exam_id = source.exam.id
+            by_id: dict[UUID, TaskOut] = {}
+            for item in items:  # the first of a repeated key, as preview_tasks keeps it
+                by_id.setdefault(preview_task_id(job_id, exam_id, item.key), item)
+            for task in preview_tasks(job_id, source.exam, items, weights):
+                made_from[task.id] = (exam_id, by_id[task.id])
+                tasks.append(task)
+        planned = preview_blocks(
+            snapshot.profile,
+            snapshot.exams,
+            tasks,
+            snapshot.existing,
+            now=at,
+            days=self._days,
+            preview_ids=made_from.keys(),
+        )
+        result: list[PreviewBlock] = []
+        for block in planned:
+            exam_id, item = made_from[block.task_id]
+            result.append(
+                PreviewBlock(
+                    exam_id=exam_id,
+                    key=item.key,
+                    task=item,
+                    interval=block.interval,
+                    part_index=block.part_index,
+                    part_count=block.part_count,
+                    why=block.why,
+                )
+            )
+        return tuple(result)
+
+
+def _final_plan(
+    board: Board,
+    preview: Sequence[PreviewBlock],
+    outcomes: Mapping[UUID, AnalysisOutcome],
+    now: dt.datetime,
+) -> tuple[PlanResult, dict[str, int]]:
+    """The final replan, with the draft blocks that still hold handed to it as candidates;
+    the result, and the preview's counts for the job's result.
+
+    A draft block holds when its task came back the same in the saved answer of an exam
+    analyzed in this attempt (pins_for). Kept: the result's blocks at a pin's interval,
+    for the pin's task.
+    """
+    if not preview:
+        return replan(board.profile, board.exams, board.tasks, board.existing, board.now), dict(
+            _NO_PREVIEW
+        )
+    final_tasks = {
+        (exam_id, task.key): (outcome.task_ids[task.key], task)
+        for exam_id, outcome in outcomes.items()
+        for task in outcome.output.tasks
+    }
+    pins: tuple[Pin, ...] = pins_for(preview, final_tasks, now)
+    result = release_pins(
+        replan(
+            board.profile,
+            board.exams,
+            board.tasks,
+            [*board.existing, *pin_blocks(pins)],
+            board.now,
+        ),
+        pins,
+    )
+    held = {(pin.task_id, pin.interval) for pin in pins}
+    kept = sum(1 for block in result.blocks if (block.task_id, block.interval) in held)
+    return result, {"blocks": len(preview), "kept": kept}
 
 
 @dataclass(frozen=True)
@@ -388,8 +605,10 @@ def _analyze_one(
     exam: _Pending,
     today: dt.date,
     progress: Callable[[str, int], None],
-) -> dict[str, Any] | _Stop:
-    """Analyze one exam in its thread, on `conn`: its result entry, or why the job stops."""
+    stream: TaskStream | None = None,
+) -> tuple[dict[str, Any] | _Stop, AnalysisOutcome | None]:
+    """Analyze one exam in its thread, on `conn`: its result entry, or why the job stops;
+    and what was saved, when the exam was analyzed."""
     exam_id, budget = exam.exam_id, exam.budget
 
     def transaction() -> AbstractContextManager[psycopg.Connection[Any]]:
@@ -409,19 +628,20 @@ def _analyze_one(
             progress=_outside_transaction(conn, progress),
             keepalive=ctx.keepalive,
             job_id=ctx.job.id,
+            stream=stream,
         )
     except AnalysisFailed as failed:
         code = failed.code
         logger.info("job %s exam %s analysis failed: %s", ctx.job.id, exam_id, code)
         if code in ACCOUNT_CODES:
-            return _Stop(code, account=True)
+            return _Stop(code, account=True), None
         if code in SKIP_CODES:
-            return _empty(exam_id, "skipped", budget)
+            return _empty(exam_id, "skipped", budget), None
         if failed.retry and not ctx.last_attempt:
-            return _Stop(code, account=False)
+            return _Stop(code, account=False), None
         _record_failed(ctx, transaction, exam_id, code)
-        return _empty(exam_id, "failed", budget, code)
-    return _analyzed(exam_id, outcome)
+        return _empty(exam_id, "failed", budget, code), None
+    return _analyzed(exam_id, outcome), outcome
 
 
 def _record_failed(ctx: JobContext, transaction: _Transaction, exam_id: UUID, code: str) -> None:
@@ -445,29 +665,69 @@ def _record_failed(ctx: JobContext, transaction: _Transaction, exam_id: UUID, co
 
 
 def _analyze_all(
-    ctx: JobContext, pending: Sequence[_Pending], today: dt.date
-) -> list[dict[str, Any]]:
-    """Analyze the pending exams side by side; their entries in the same order.
+    ctx: JobContext,
+    pending: Sequence[_Pending],
+    today: dt.date,
+    draft: _Draft | None = None,
+) -> tuple[list[dict[str, Any]], dict[UUID, AnalysisOutcome]]:
+    """Analyze the pending exams side by side: their entries in the same order, and what
+    was saved for each exam analyzed.
 
-    JobFailed once every running exam has ended, when one of them stops the job.
+    With a draft, each exam's stream feeds it, and the job's thread checks every
+    PREVIEW_TICK_SECONDS whether to write it. JobFailed once every running exam has
+    ended, when one of them stops the job.
     """
     client = _ai_client(ctx)
     exams_progress = ExamsProgress(ctx.progress, count=len(pending))
+    saved: dict[UUID, AnalysisOutcome] = {}
+    saved_lock = threading.Lock()
 
     def analyze(index: int, exam: _Pending) -> Outcome[dict[str, Any] | _Stop]:
+        source = None if draft is None else draft.sources[exam.exam_id]
         # The claim's last check before an exam's save is analyze_exam's progress("saving"):
         # its heartbeat raises JobLost when the claim was lost, and nothing is saved. That
         # gate holds because ExamsProgress always reports an exam entering saving, even
         # when neither the combined stage nor the percent changed.
-        with ctx.worker_connection() as conn:
-            value = _analyze_one(ctx, client, conn, exam, today, exams_progress.for_exam(index))
+        outcome: AnalysisOutcome | None = None
+        try:
+            with ctx.worker_connection() as conn:
+                value, outcome = _analyze_one(
+                    ctx,
+                    client,
+                    conn,
+                    exam,
+                    today,
+                    exams_progress.for_exam(index),
+                    None if source is None else source.stream,
+                )
+        finally:
+            # Ended, whatever happened: only a saved answer feeds the draft from now on.
+            if source is not None:
+                source.end(None if outcome is None else outcome.output)
+        if outcome is not None:
+            with saved_lock:
+                saved[exam.exam_id] = outcome
         exams_progress.done(index)
         return Outcome(value, stop=isinstance(value, _Stop))
 
+    def tick() -> None:
+        ctx.keepalive()
+        if draft is not None:
+            draft.tick()
+
     with ctx.keeping_alive(interval=TICK_SECONDS):
-        outcomes = run_limited(
-            pending, analyze, limit=ctx.settings.ai_parallel_analyses, tick=ctx.keepalive
-        )
+        if draft is None:
+            outcomes = run_limited(
+                pending, analyze, limit=ctx.settings.ai_parallel_analyses, tick=ctx.keepalive
+            )
+        else:
+            outcomes = run_limited(
+                pending,
+                analyze,
+                limit=ctx.settings.ai_parallel_analyses,
+                tick=tick,
+                tick_seconds=PREVIEW_TICK_SECONDS,
+            )
 
     stops = [o.value for o in outcomes if isinstance(o, Outcome) and isinstance(o.value, _Stop)]
     account = next((stop for stop in stops if stop.account), None)
@@ -481,16 +741,28 @@ def _analyze_all(
         if isinstance(outcome, NotStarted) or isinstance(outcome.value, _Stop):
             raise RuntimeError("an exam was not analyzed although nothing stopped the job")
         entries.append(outcome.value)
-    return entries
+    return entries, saved
 
 
 def generate_plan(ctx: JobContext) -> dict[str, Any]:
     exam_ids = _exam_ids(ctx.job.payload)
     user_id = ctx.job.user_id
-    ctx.progress("reading_materials", 2)
     with ctx.user_transaction() as conn:
-        budgets, today = _budgets(conn, user_id, ctx.now)
+        # The board before any analysis of this attempt: what the draft is planned on.
+        snapshot = load_board(conn, user_id, ctx.now)
         failed_before = failed_exams_of_job(conn, user_id, ctx.job.id)
+    # Every live upcoming exam's budget (analyzed ones too: they share the same days).
+    budgets = exam_budgets(snapshot.profile, snapshot.exams, ctx.now)
+    today = local_date(ctx.now, snapshot.profile.timezone)
+    # A draft only when the nearest exam of the board is far enough and there are study
+    # days to show. The server decides, and says so before the first progress report.
+    days = (
+        first_study_days(snapshot.profile, snapshot.exams, ctx.now)
+        if preview_allowed(snapshot.profile, snapshot.exams, ctx.now)
+        else ()
+    )
+    ctx.set_preview_expected(bool(days))
+    ctx.progress("reading_materials", 2)
 
     # The first pass, on the worker's connection and without a call: what each exam needs.
     exams: list[dict[str, Any] | None] = [None] * len(exam_ids)
@@ -518,9 +790,23 @@ def generate_plan(ctx: JobContext) -> dict[str, Any]:
 
     # The client is built only when an exam needs a call: a retry with only planning left
     # must not fail on a client it does not use.
+    draft: _Draft | None = None
+    outcomes: dict[UUID, AnalysisOutcome] = {}
     if pending:
-        for exam, entry in zip(pending, _analyze_all(ctx, pending, today), strict=True):
+        if days:
+            exams_by_id = {exam.id: exam for exam in snapshot.exams}
+            sources = [
+                _DraftSource(
+                    exams_by_id[exam.exam_id],
+                    ready_minutes(exam.budget, ctx.settings.max_analysis_minutes),
+                )
+                for exam in pending
+            ]
+            draft = _Draft(ctx, snapshot, days, sources)
+        entries, outcomes = _analyze_all(ctx, pending, today, draft)
+        for exam, entry in zip(pending, entries, strict=True):
             exams[exam.index] = entry
+    preview = () if draft is None else draft.blocks
     exams_done = [entry for entry in exams if entry is not None]
 
     if not any(exam["status"] in ("analyzed", "skipped") for exam in exams_done):
@@ -535,8 +821,15 @@ def generate_plan(ctx: JobContext) -> dict[str, Any]:
     with ctx.user_transaction() as conn:
         board = load_board(conn, user_id, now, lock=True)
         started = time.perf_counter()
-        result = replan(board.profile, board.exams, board.tasks, board.existing, board.now)
+        result, preview_counts = _final_plan(board, preview, outcomes, now)
         logger.info("job %s plan took %d ms", ctx.job.id, (time.perf_counter() - started) * 1000)
+        logger.info(
+            "job %s plan after %d ms preview_kept=%d/%d",
+            ctx.job.id,
+            (now - ctx.now).total_seconds() * 1000,
+            preview_counts["kept"],
+            preview_counts["blocks"],
+        )
         version_id = apply_result(conn, user_id, board, result, VersionReason.PLAN_GENERATED)
         # Only a board with a task ends the onboarding: a job whose exams were all deleted
         # or past (all skipped) plans nothing. The plan that ends it earns the first plan's
@@ -547,7 +840,7 @@ def generate_plan(ctx: JobContext) -> dict[str, Any]:
     return fit_result(
         {
             "exams": exams_done,
-            "plan": _plan_result(version_id, result),
+            "plan": _plan_result(version_id, result, preview_counts),
             "first_plan_xp": first_plan_xp,
         }
     )
