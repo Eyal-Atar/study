@@ -236,6 +236,13 @@ def test_a_repeated_key_is_dropped_and_the_first_stays() -> None:
     assert tasks[0].estimated_minutes == 30
 
 
+def test_a_repeated_key_whose_first_was_dropped_stays_dropped() -> None:
+    exam = make_exam(NOW.date() + 20 * ONE_DAY)
+    answer = [out("K1", topic="T9"), out("K1"), out("K2", depends="K1")]
+
+    assert preview_tasks(JOB, exam, answer, {"T1": 2}) == ()
+
+
 def test_a_self_dependency_drops_the_task_and_its_dependents() -> None:
     exam = make_exam(NOW.date() + 20 * ONE_DAY)
     answer = [out("K1"), out("K2", depends="K2"), out("K3", depends="K2")]
@@ -734,15 +741,26 @@ def test_released_pins_leave_no_pin_id_and_no_overlap(inputs: Any, share: int) -
     prefix = drop_dangling(tasks[: len(tasks) * share // 100])
     days = first_study_days(profile, exams, now)
     preview = preview_blocks(profile, exams, prefix, (), now, days, {t.id for t in prefix})
-    pins = tuple(
-        Pin(
-            block_id=uuid5(first_days.PREVIEW_NAMESPACE, f"pin:{b.task_id}:{b.interval.start}"),
-            task_id=b.task_id,
+    # pins_for compares the draft's TaskOut with the final one: the same placeholder
+    # stands for both, since every task of the strategy comes back unchanged.
+    keys = {task.id: f"K{index + 1}" for index, task in enumerate(tasks)}
+    exam_of = {task.id: task.exam_id for task in tasks}
+    answer = {task.id: out(keys[task.id]) for task in tasks}
+    draft = [
+        PreviewBlock(
+            exam_id=exam_of[b.task_id],
+            key=keys[b.task_id],
+            task=answer[b.task_id],
             interval=b.interval,
+            part_index=b.part_index,
+            part_count=b.part_count,
             why=b.why,
         )
         for b in preview
-    )
+    ]
+    final = {(task.exam_id, keys[task.id]): (task.id, answer[task.id]) for task in tasks}
+    pins = pins_for(draft, final, now)
+    assert len(pins) == len(draft)
     event("with pins" if pins else "without pins")
 
     result = release_pins(replan(profile, exams, tasks, pin_blocks(pins), now), pins)

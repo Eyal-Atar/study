@@ -230,7 +230,12 @@ def preview_json(
     max_bytes: int,
 ) -> dict[str, Any]:
     """The app.jobs.preview object, cut from the end while its compact JSON is over
-    max_bytes. The blocks go in the order given (preview_blocks sorts them by start)."""
+    max_bytes. The blocks go in the order given (preview_blocks sorts them by start).
+
+    The cut stops at no blocks: with a max_bytes so small that even the object without
+    blocks is over it, that object comes back over the limit. The job's limit (28,000) is far
+    above that size, so only a tiny max_bytes reaches it.
+    """
     items = [_block_json(block) for block in blocks]
     data: dict[str, Any] = {
         "v": PREVIEW_VERSION,
