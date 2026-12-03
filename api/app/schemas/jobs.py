@@ -19,4 +19,4 @@ class JobOut(BaseModel):
     started_at: dt.datetime | None
     finished_at: dt.datetime | None
     preview: dict[str, Any] | None
-    preview_expected: bool
+    preview_expected: bool | None

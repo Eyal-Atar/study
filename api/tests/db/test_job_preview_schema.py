@@ -52,7 +52,7 @@ def test_the_columns_exist_and_default_to_nothing(
     assert _columns(db) == NEW_COLUMNS
     assert db.execute(
         "SELECT preview, preview_expected FROM app.jobs WHERE id = %s", (job,)
-    ).fetchone() == (None, False)
+    ).fetchone() == (None, None)
 
 
 def test_a_small_object_is_accepted(db: psycopg.Connection, make_user: MakeUser) -> None:
@@ -102,7 +102,7 @@ def test_the_user_cannot_write_the_columns_but_can_read_them(
     with user_transaction(api_db, user) as conn:
         assert conn.execute(
             "SELECT preview, preview_expected FROM app.jobs WHERE id = %s", (job,)
-        ).fetchone() == (None, False)
+        ).fetchone() == (None, None)
 
 
 def test_downgrade_drops_the_columns_and_upgrade_returns() -> None:

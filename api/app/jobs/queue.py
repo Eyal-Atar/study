@@ -69,7 +69,7 @@ class JobRow:
     started_at: datetime | None
     finished_at: datetime | None
     preview: Mapping[str, Any] | None
-    preview_expected: bool
+    preview_expected: bool | None
 
 
 def row_to_job(row: Mapping[str, Any]) -> JobRow:
@@ -105,7 +105,7 @@ _CLAIM: Final = sql.SQL("""
         stage = NULL,
         percent = NULL,
         preview = NULL,
-        preview_expected = false
+        preview_expected = NULL
     WHERE id = (
         SELECT id FROM app.jobs
         WHERE (status = 'queued' AND run_at <= %(now)s)
@@ -180,7 +180,7 @@ def finish(
     cursor = conn.execute(
         sql.SQL(
             "UPDATE app.jobs SET status = 'done', finished_at = %s, locked_at = NULL, "
-            "error = NULL, percent = 100, result = %s, preview = NULL, preview_expected = false"
+            "error = NULL, percent = 100, result = %s, preview = NULL"
         )
         + _FENCE,
         (now, None if result is None else Jsonb(dict(result)), job_id, attempts),
@@ -193,7 +193,7 @@ def requeue(conn: Conn, job_id: UUID, attempts: int, *, run_at: datetime, error:
     cursor = conn.execute(
         sql.SQL(
             "UPDATE app.jobs SET status = 'queued', locked_at = NULL, run_at = %s, error = %s, "
-            "preview = NULL, preview_expected = false"
+            "preview = NULL, preview_expected = NULL"
         )
         + _FENCE,
         (run_at, error, job_id, attempts),
@@ -205,7 +205,7 @@ def fail(conn: Conn, job_id: UUID, attempts: int, now: datetime, error: str) -> 
     cursor = conn.execute(
         sql.SQL(
             "UPDATE app.jobs SET status = 'failed', finished_at = %s, locked_at = NULL, "
-            "error = %s, preview = NULL, preview_expected = false"
+            "error = %s, preview = NULL"
         )
         + _FENCE,
         (now, error, job_id, attempts),

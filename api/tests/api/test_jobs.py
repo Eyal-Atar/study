@@ -49,7 +49,7 @@ def test_get_job_shows_status_and_hides_internals(
     for hidden in ("payload", "attempts", "locked_at", "max_attempts", "run_at", "user_id"):
         assert hidden not in body
     assert body["preview"] is None
-    assert body["preview_expected"] is False
+    assert body["preview_expected"] is None
 
 
 def test_get_job_returns_the_preview_and_whether_one_is_expected(

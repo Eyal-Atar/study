@@ -11,11 +11,11 @@ owner and the browser already reads every two seconds.
   without limit. The shape inside (`v`, `days`, `blocks`) is the worker's job, not the
   database's. It holds task titles, which are user content; RLS on app.jobs already limits
   the row to its owner.
-- `jobs.preview_expected boolean NOT NULL DEFAULT false`: the server decides whether a
-  draft will come at all (the exam is far enough away), and the browser reads the answer
-  instead of repeating the rule. A constant default fills the existing rows without an
-  UPDATE (a metadata-only change in Postgres 11 and later); `preview` is nullable with no
-  default, also metadata only.
+- `jobs.preview_expected boolean`, nullable, no default: the server decides whether a draft
+  will come at all (the exam is far enough away), and the browser reads the answer instead
+  of repeating the rule. NULL means not decided yet, true means a draft will come, false
+  means none will. Both columns are nullable with no default, so adding them is a
+  metadata-only change.
 
 No GRANT: `authenticated` has SELECT on all of app.jobs and INSERT only on
 (user_id, kind, payload) (0005), so it reads both columns and cannot write either. No new
@@ -35,7 +35,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("ALTER TABLE app.jobs ADD COLUMN preview jsonb")
-    op.execute("ALTER TABLE app.jobs ADD COLUMN preview_expected boolean NOT NULL DEFAULT false")
+    op.execute("ALTER TABLE app.jobs ADD COLUMN preview_expected boolean")
     op.execute(
         "ALTER TABLE app.jobs ADD CONSTRAINT jobs_preview_size CHECK ("
         "preview IS NULL OR (jsonb_typeof(preview) = 'object' "

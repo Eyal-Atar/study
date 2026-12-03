@@ -314,7 +314,7 @@ def test_claim_requeue_fail_and_finish_reset_the_preview(
     assert claim(owner_db, clock.now, lock_timeout=LOCK) is not None
     _draft(owner_db, job_id)
     assert requeue(owner_db, job_id, 1, run_at=clock.now, error="storage_unavailable") is True
-    assert (read_job(job_id).preview, read_job(job_id).preview_expected) == (None, False)
+    assert (read_job(job_id).preview, read_job(job_id).preview_expected) == (None, None)
 
     # A claim after a crash does not inherit the earlier attempt's draft.
     reclaimed = claim(owner_db, clock.now, lock_timeout=LOCK)
@@ -324,14 +324,15 @@ def test_claim_requeue_fail_and_finish_reset_the_preview(
     taken = claim(owner_db, clock.now, lock_timeout=LOCK)
     assert taken is not None
     assert taken.attempts == 3
-    assert (taken.preview, taken.preview_expected) == (None, False)
+    assert (taken.preview, taken.preview_expected) == (None, None)
 
     _draft(owner_db, job_id, 3)
     assert fail(owner_db, job_id, 3, clock.now, "file_missing") is True
-    assert (read_job(job_id).preview, read_job(job_id).preview_expected) == (None, False)
+    # fail keeps the decision, only the draft goes.
+    assert (read_job(job_id).preview, read_job(job_id).preview_expected) == (None, True)
 
     other = make_job(user)
     assert claim(owner_db, clock.now, lock_timeout=LOCK) is not None
     _draft(owner_db, other)
     assert finish(owner_db, other, 1, clock.now, {"a": 1}) is True
-    assert (read_job(other).preview, read_job(other).preview_expected) == (None, False)
+    assert (read_job(other).preview, read_job(other).preview_expected) == (None, True)
