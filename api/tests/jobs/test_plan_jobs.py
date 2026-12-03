@@ -2319,3 +2319,62 @@ def test_forty_hebrew_blocks_fit_the_column(
     assert row is not None
     assert row["preview"] == preview
     assert row["size"] <= 32768
+
+
+def test_no_exam_left_to_analyze_takes_the_draft_back(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    db: psycopg.Connection,
+    user: Any,
+    spy: DraftSpy,
+) -> None:
+    # The exam was analyzed meanwhile: nothing is analyzed in this job, so no draft comes.
+    a = new_exam(EXAM_A)
+    _insert_ai_task(db, user, a)
+
+    job = run(FakeAnalysisClient([]), _generate(a))
+
+    assert job.status == "done", job.error
+    assert spy.previews == []
+    assert job.preview_expected is False
+    assert spy.events[:2] == ["preview_expected=True", "progress"]
+    assert "preview_expected=False" in spy.events
+
+
+def test_a_draft_with_no_block_takes_the_draft_back(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    spy: DraftSpy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(plan_jobs, "preview_blocks", lambda *_args, **_kwargs: ())
+    a = new_exam(EXAM_A)
+
+    job = run(StreamingFakeClient([valid()]), _generate(a))
+
+    assert job.status == "done", job.error
+    assert spy.previews == []
+    assert job.preview_expected is False
+    assert job.result is not None
+    assert job.result["plan"]["preview"] == {"blocks": 0, "kept": 0}
+
+
+def test_a_draft_that_fails_takes_the_draft_back(
+    run: Callable[..., JobRow],
+    new_exam: Callable[..., UUID],
+    spy: DraftSpy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise ValueError("draft")
+
+    monkeypatch.setattr(plan_jobs, "preview_json", broken)
+    a = new_exam(EXAM_A)
+
+    job = run(StreamingFakeClient([valid()]), _generate(a))
+
+    assert job.status == "done", job.error  # the draft never fails the job
+    assert spy.previews == []
+    assert job.preview_expected is False
+    assert job.result is not None
+    assert job.result["plan"]["preview"] == {"blocks": 0, "kept": 0}

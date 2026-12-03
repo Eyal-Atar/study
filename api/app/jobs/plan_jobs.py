@@ -410,6 +410,18 @@ def _plan_result(
     }
 
 
+def _no_draft(ctx: JobContext) -> None:
+    """Tell the browser no draft will come after all (preview_expected false).
+
+    A failure to write it is logged and passed over, like the draft's own; JobLost goes
+    on to the runner.
+    """
+    try:
+        ctx.set_preview_expected(False)
+    except Exception as error:
+        logger.warning("job %s preview_expected not written: %s", ctx.job.id, type(error).__name__)
+
+
 class _DraftSource:
     """One analyzed exam's part of the draft, safe across threads.
 
@@ -452,7 +464,7 @@ class _Draft:
     ready, it plans the snapshot's tasks with each exam's tasks and publishes the blocks
     of `days`. A draft with no block is not written, and not tried again. A failure to
     compute or write it is logged and leaves the job without a draft (it never fails the
-    job); JobLost goes on to the runner.
+    job); JobLost goes on to the runner. Either way preview_expected turns false.
     """
 
     def __init__(
@@ -480,13 +492,15 @@ class _Draft:
         try:
             at = ctx.clock()
             blocks = self._compute(at, [(s, tasks, weights) for s, (_, tasks, weights) in reads])
-            if not blocks:
-                return
-            data = preview_json(at, self._days, blocks, MAX_PREVIEW_BYTES)
-            ctx.publish_preview(data)
+            if blocks:
+                data = preview_json(at, self._days, blocks, MAX_PREVIEW_BYTES)
+                ctx.publish_preview(data)
         except Exception as error:
             # Class name only: a message can quote a title.
             logger.warning("job %s preview failed: %s", ctx.job.id, type(error).__name__)
+            blocks = ()
+        if not blocks:
+            _no_draft(ctx)
             return
         self.blocks = blocks[: len(data["blocks"])]
         logger.info(
@@ -605,7 +619,7 @@ def _analyze_one(
     exam: _Pending,
     today: dt.date,
     progress: Callable[[str, int], None],
-    stream: TaskStream | None = None,
+    source: _DraftSource | None = None,
 ) -> tuple[dict[str, Any] | _Stop, AnalysisOutcome | None]:
     """Analyze one exam in its thread, on `conn`: its result entry, or why the job stops;
     and what was saved, when the exam was analyzed."""
@@ -628,9 +642,12 @@ def _analyze_one(
             progress=_outside_transaction(conn, progress),
             keepalive=ctx.keepalive,
             job_id=ctx.job.id,
-            stream=stream,
+            stream=None if source is None else source.stream,
         )
     except AnalysisFailed as failed:
+        # Ended at once: the draft must not read the stream of an answer that failed.
+        if source is not None:
+            source.end(None)
         code = failed.code
         logger.info("job %s exam %s analysis failed: %s", ctx.job.id, exam_id, code)
         if code in ACCOUNT_CODES:
@@ -698,7 +715,7 @@ def _analyze_all(
                     exam,
                     today,
                     exams_progress.for_exam(index),
-                    None if source is None else source.stream,
+                    source,
                 )
         finally:
             # Ended, whatever happened: only a saved answer feeds the draft from now on.
@@ -716,18 +733,13 @@ def _analyze_all(
             draft.tick()
 
     with ctx.keeping_alive(interval=TICK_SECONDS):
-        if draft is None:
-            outcomes = run_limited(
-                pending, analyze, limit=ctx.settings.ai_parallel_analyses, tick=ctx.keepalive
-            )
-        else:
-            outcomes = run_limited(
-                pending,
-                analyze,
-                limit=ctx.settings.ai_parallel_analyses,
-                tick=tick,
-                tick_seconds=PREVIEW_TICK_SECONDS,
-            )
+        outcomes = run_limited(
+            pending,
+            analyze,
+            limit=ctx.settings.ai_parallel_analyses,
+            tick=tick,
+            tick_seconds=PREVIEW_TICK_SECONDS,
+        )
 
     stops = [o.value for o in outcomes if isinstance(o, Outcome) and isinstance(o.value, _Stop)]
     account = next((stop for stop in stops if stop.account), None)
@@ -806,6 +818,9 @@ def generate_plan(ctx: JobContext) -> dict[str, Any]:
         entries, outcomes = _analyze_all(ctx, pending, today, draft)
         for exam, entry in zip(pending, entries, strict=True):
             exams[exam.index] = entry
+    elif days:
+        # Nothing left to analyze in this attempt (a retry, or analyzed meanwhile).
+        _no_draft(ctx)
     preview = () if draft is None else draft.blocks
     exams_done = [entry for entry in exams if entry is not None]
 
