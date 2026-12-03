@@ -56,6 +56,8 @@ export function useBuildingJob(): {
   preview: JobPreview | null
   expected: boolean
   building: boolean
+  // The student moved to the calendar on this job and its first read has not answered yet (a refresh).
+  waiting: boolean
 } {
   const userId = useUserId()
   const jobId = rememberedJob(userId)
@@ -65,7 +67,8 @@ export function useBuildingJob(): {
   const active = job?.status === 'queued' || job?.status === 'running'
   const moved = jobId !== null && movedJob(userId) === jobId
   const building = job !== undefined && job.status !== 'failed' && ((active && preview !== null) || moved)
-  return { jobId, job, preview, expected, building }
+  const waiting = moved && query.isPending
+  return { jobId, job, preview, expected, building, waiting }
 }
 
 // Runs in the gate, which stays mounted while the student is on the calendar and BuildingStep is not.

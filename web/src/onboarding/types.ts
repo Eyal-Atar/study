@@ -111,7 +111,7 @@ export interface Job<R = Record<string, unknown>> {
   // S59: the draft of the first days, while the job runs. Optional: an API from before it reads as null.
   preview?: JobPreview | null
   // S59: the server decides whether a draft will come. null = not decided yet (a claim or a requeue),
-  // true = it will, false = it will not. Absent from an older API, read as null. Use jobPreviewState().
+  // true = it will, false = it will not. Absent from an older API, read as null. Use useJobPreviewState() (buildingMode.ts).
   preview_expected?: boolean | null
 }
 

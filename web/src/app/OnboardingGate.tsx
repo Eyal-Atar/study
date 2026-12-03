@@ -27,7 +27,7 @@ export function OnboardingGate() {
   const me = useMe()
   const userId = useUserId()
   const { pathname, search } = useLocation()
-  const { jobId: followedJob, job, building } = useBuildingJob()
+  const { jobId: followedJob, job, building, waiting } = useBuildingJob()
   useFinishWhileBuilding(followedJob, job)
 
   // The gate is part of the shell: every screen waits behind it, in the shape of a screen. While it
@@ -56,6 +56,16 @@ export function OnboardingGate() {
   }
 
   const inOnboarding = underOnboarding(pathname)
+  // A refresh on the calendar mid-build: me can answer before the job does. Without the job the gate
+  // cannot tell a building student from one who has no plan, so it waits and does not navigate.
+  if (me.data.onboarding_completed_at === null && waiting && !inOnboarding) {
+    return (
+      <>
+        <h1 className="sr-only">{en.appName}</h1>
+        <LoadingState shape="card" />
+      </>
+    )
+  }
   if (me.data.onboarding_completed_at === null) {
     if (building && !inOnboarding) {
       if (pathname !== CALENDAR_PATH) return <Navigate to={CALENDAR_PATH} replace />

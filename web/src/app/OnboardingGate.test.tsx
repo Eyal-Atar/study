@@ -205,6 +205,32 @@ describe('OnboardingGate', () => {
       expect(router.state.location.pathname).toBe('/calendar')
     })
 
+    it.each([
+      ['no draft after a requeue', () => jobFixture({ status: 'queued', preview: null, preview_expected: null })],
+      ['a draft', () => withDraft()],
+    ])('on a refresh of the calendar, with /jobs/j1 slower than /me and the flag set (%s), the user stays on /calendar', async (_name, make) => {
+      sessionStorage.setItem(MOVED_KEY, 'j1')
+      const fake = building(make)
+      let release: () => void = () => undefined
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      fake.on({ method: 'GET', path: /^\/jobs\// }, async () => {
+        await gate
+        return make()
+      })
+      const { router } = open(fake, '/calendar')
+      // /me has answered, the job has not: the gate waits and does not navigate.
+      await waitFor(() => {
+        expect(fake.calls('GET', '/me').length).toBeGreaterThan(0)
+      })
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(router.state.location.pathname).toBe('/calendar')
+      release()
+      expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/calendar')
+    })
+
     it('a flag for another job does not hold the user on the calendar', async () => {
       sessionStorage.setItem(MOVED_KEY, 'j-old')
       const { router } = open(building(jobFixture({ preview: null })), '/calendar')
