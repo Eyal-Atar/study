@@ -1,6 +1,6 @@
 # ייצור: ה-runbook של StudyFlow
 
-מה רץ בענן, איפה כל סוד יושב, איך פורסים, מה מתריע ואיך משחזרים. המסמך מתאר את מה שנבנה ב-S21 (תוכנית: `docs/plans/2026-12-01-s21-production.md`). **במסמך אין אף ערך סודי, ואסור שיהיה: רק שמות.** כל הקלדה של סוד, סיסמה או token היא של אייל, בטרמינל שלו או בדף של השירות. סוכן לא מקליד סוד.
+מה רץ בענן, איפה כל סוד יושב, איך פורסים, מה מתריע ואיך משחזרים. המסמך מתאר את מה שנבנה ב-S21 (תוכנית: `docs/archive/plans/2026-12-01-s21-production.md`). **במסמך אין אף ערך סודי, ואסור שיהיה: רק שמות.** כל הקלדה של סוד, סיסמה או token היא של אייל, בטרמינל שלו או בדף של השירות. סוכן לא מקליד סוד.
 
 ## 1. איך החלקים מתחברים
 
@@ -174,7 +174,7 @@ gh workflow run deploy.yml -f target=migrate-only
 **מתווה לשחזור אמיתי לפרויקט Supabase חדש (לא נבדק; מקור: `restore_check.sh` ומיגרציות 0001 ואילך).** התרגול למעלה משחזר למסד מקומי בלבד. שחזור אמיתי הוא תחילה פרויקט Supabase ריק, ובסדר הזה:
 
 1. הרשאות ותפקידים: להחיל את החלק של `api/migrations/versions/0001_*` שיוצר את `anon`, `authenticated`, `service_role` ו-`studyflow_api` (ב-Supabase הראשונים כבר קיימים) ואת חברויות התפקידים.
-2. **סינון `pg_attver`.** אין לעשות `pg_restore` ישר מה-dump למסד: ממירים כל dump ל-SQL ומסירים את שורות ה-`pg_attver` בדיוק כמו ב-`restore_check.sh`: `pg_restore --no-owner --no-privileges -f - <dump> | ops/backup/strip_pg_attver.sh | PGPASSWORD=<הסיסמה> psql "<כתובת בלי סיסמה>" -v ON_ERROR_STOP=1` (הסיסמה מוקלדת בטרמינל של אייל ולא בכתובת, כדי שלא תופיע ברשימת התהליכים). את `auth.dump` מריצים עם `-v ON_ERROR_STOP=0`, כמו ב-`restore_check.sh`: ל-`auth.users` ו-`auth.identities` יש תלויות באובייקטים של Supabase, השגיאות מודפסות ומספרי השורות (`counts.tsv`) קובעים; את `app.dump` מריצים עם `ON_ERROR_STOP=1`. (פרויקט Supabase חדש מקבל גם את האפשרות הזאת, אבל השורות מגיעות מהפרויקט הישן ואין סיבה לסמוך על כך.)
+2. **סינון `pg_attver`.** אין לעשות `pg_restore` ישר מה-dump למסד: ממירים כל dump ל-SQL ומסירים את שורות ה-`pg_attver` בדיוק כמו ב-`restore_check.sh`: `pg_restore --no-owner --no-privileges -f - <dump> | ops/backup/strip_pg_attver.sh | psql "<כתובת בלי סיסמה>" -v ON_ERROR_STOP=1`, אחרי `read -rs PGPASSWORD && export PGPASSWORD` ולפני `unset PGPASSWORD` בסוף (הסיסמה מוקלדת בהסתרה בטרמינל של אייל: לא בכתובת, לא ברשימת התהליכים ולא בהיסטוריה של zsh). את `auth.dump` מריצים עם `-v ON_ERROR_STOP=0`, כמו ב-`restore_check.sh`: ל-`auth.users` ו-`auth.identities` יש תלויות באובייקטים של Supabase, השגיאות מודפסות ומספרי השורות (`counts.tsv`) קובעים; את `app.dump` מריצים עם `ON_ERROR_STOP=1`. (פרויקט Supabase חדש מקבל גם את האפשרות הזאת, אבל השורות מגיעות מהפרויקט הישן ואין סיבה לסמוך על כך.)
 3. `auth`: ה-SQL של `auth.dump` (‏`auth.users` ו-`auth.identities`) לפני `app`, כי טבלאות `app` מצביעות ב-FK ל-`auth.users`.
 4. `app`: ה-SQL של `app.dump`.
 5. ה-dump נוצר עם `--no-privileges`: להחיל מחדש את ה-GRANTs של המיגרציות על סכמת `app` ועל הטבלאות והרצפים שבה (בלי זה ה-API לא רואה כלום, כי RLS רץ מעל הרשאות חסרות).
