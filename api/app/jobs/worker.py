@@ -66,6 +66,8 @@ from app.jobs.queue import (
     heartbeat,
     raise_max_attempts,
     requeue,
+    set_preview_expected,
+    write_preview,
 )
 from app.jobs.storage import Storage
 
@@ -213,6 +215,20 @@ class JobContext:
         with self._owner_lock:
             self._require_idle("progress")
             self._beat(stage=stage, percent=percent)
+
+    def publish_preview(self, preview: Mapping[str, Any]) -> None:
+        """Publish the draft plan on the job row. JobLost if the claim was lost."""
+        with self._owner_lock:
+            self._require_idle("publish_preview")
+            if not write_preview(self._conn, self.job.id, self.job.attempts, preview):
+                raise JobLost(str(self.job.id))
+
+    def set_preview_expected(self, expected: bool) -> None:
+        """Tell the browser whether a draft will come. JobLost if the claim was lost."""
+        with self._owner_lock:
+            self._require_idle("set_preview_expected")
+            if not set_preview_expected(self._conn, self.job.id, self.job.attempts, expected):
+                raise JobLost(str(self.job.id))
 
     def keepalive(self) -> None:
         """Renew the lock, at most every KEEPALIVE_SECONDS; JobLost if the claim was lost.

@@ -48,6 +48,22 @@ def test_get_job_shows_status_and_hides_internals(
     assert body["started_at"] is not None
     for hidden in ("payload", "attempts", "locked_at", "max_attempts", "run_at", "user_id"):
         assert hidden not in body
+    assert body["preview"] is None
+    assert body["preview_expected"] is False
+
+
+def test_get_job_returns_the_preview_and_whether_one_is_expected(
+    api: TestClient, db: psycopg.Connection, user: ApiUser
+) -> None:
+    job_id = _job(api, db, user)
+    draft = {"v": 1, "days": ["2026-11-17"], "blocks": []}
+    db.execute(
+        "UPDATE app.jobs SET preview = %s, preview_expected = true WHERE id = %s",
+        (Jsonb(draft), job_id),
+    )
+    body = api.get(f"/jobs/{job_id}", headers=user.headers).json()
+    assert body["preview"] == draft
+    assert body["preview_expected"] is True
 
 
 def test_get_job_of_another_user_is_404(

@@ -17,6 +17,8 @@ from app.jobs.queue import (
     get_job,
     heartbeat,
     requeue,
+    set_preview_expected,
+    write_preview,
 )
 from tests.fixtures_db import FrozenClock
 from tests.jobs.conftest import MakeJob
@@ -270,3 +272,66 @@ def test_get_job_is_scoped_to_the_user(
     assert job is not None
     assert job.id == job_id
     assert job.user_id == a.id
+
+
+PREVIEW = {"v": 1, "days": [], "blocks": []}
+
+
+def _draft(owner_db: Conn, job_id: UUID, attempts: int = 1) -> None:
+    assert write_preview(owner_db, job_id, attempts, PREVIEW) is True
+    assert set_preview_expected(owner_db, job_id, attempts, True) is True
+
+
+def test_write_preview_and_expected_are_fenced_on_the_claim(
+    owner_db: Conn,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    clock: FrozenClock,
+    read_job: Callable[[UUID], JobRow],
+) -> None:
+    job_id = _reclaimed(owner_db, make_user, make_job, clock)
+    before = read_job(job_id)
+
+    assert write_preview(owner_db, job_id, 1, PREVIEW) is False
+    assert set_preview_expected(owner_db, job_id, 1, True) is False
+    assert read_job(job_id) == before
+
+    _draft(owner_db, job_id, 2)
+    now = read_job(job_id)
+    assert now.preview == PREVIEW
+    assert now.preview_expected is True
+
+
+def test_claim_requeue_fail_and_finish_reset_the_preview(
+    owner_db: Conn,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    clock: FrozenClock,
+    read_job: Callable[[UUID], JobRow],
+) -> None:
+    user = make_user()
+    job_id = make_job(user)
+    assert claim(owner_db, clock.now, lock_timeout=LOCK) is not None
+    _draft(owner_db, job_id)
+    assert requeue(owner_db, job_id, 1, run_at=clock.now, error="storage_unavailable") is True
+    assert (read_job(job_id).preview, read_job(job_id).preview_expected) == (None, False)
+
+    # A claim after a crash does not inherit the earlier attempt's draft.
+    reclaimed = claim(owner_db, clock.now, lock_timeout=LOCK)
+    assert reclaimed is not None
+    _draft(owner_db, job_id, 2)
+    clock.advance(minutes=11)
+    taken = claim(owner_db, clock.now, lock_timeout=LOCK)
+    assert taken is not None
+    assert taken.attempts == 3
+    assert (taken.preview, taken.preview_expected) == (None, False)
+
+    _draft(owner_db, job_id, 3)
+    assert fail(owner_db, job_id, 3, clock.now, "file_missing") is True
+    assert (read_job(job_id).preview, read_job(job_id).preview_expected) == (None, False)
+
+    other = make_job(user)
+    assert claim(owner_db, clock.now, lock_timeout=LOCK) is not None
+    _draft(owner_db, other)
+    assert finish(owner_db, other, 1, clock.now, {"a": 1}) is True
+    assert (read_job(other).preview, read_job(other).preview_expected) == (None, False)

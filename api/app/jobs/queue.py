@@ -42,6 +42,8 @@ JOB_COLUMNS: Final = (
     "created_at",
     "started_at",
     "finished_at",
+    "preview",
+    "preview_expected",
 )
 _COLUMNS: Final = sql.SQL(", ").join(sql.Identifier(column) for column in JOB_COLUMNS)
 
@@ -66,6 +68,8 @@ class JobRow:
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    preview: Mapping[str, Any] | None
+    preview_expected: bool
 
 
 def row_to_job(row: Mapping[str, Any]) -> JobRow:
@@ -99,7 +103,9 @@ _CLAIM: Final = sql.SQL("""
         locked_at = %(now)s,
         started_at = coalesce(started_at, %(now)s),
         stage = NULL,
-        percent = NULL
+        percent = NULL,
+        preview = NULL,
+        preview_expected = false
     WHERE id = (
         SELECT id FROM app.jobs
         WHERE (status = 'queued' AND run_at <= %(now)s)
@@ -150,13 +156,31 @@ def heartbeat(
     return cursor.rowcount == 1
 
 
+def write_preview(conn: Conn, job_id: UUID, attempts: int, preview: Mapping[str, Any]) -> bool:
+    """Publish the draft plan on the job row (a JSON object of at most 32 KB, checked by the DB)."""
+    cursor = conn.execute(
+        sql.SQL("UPDATE app.jobs SET preview = %s") + _FENCE,
+        (Jsonb(dict(preview)), job_id, attempts),
+    )
+    return cursor.rowcount == 1
+
+
+def set_preview_expected(conn: Conn, job_id: UUID, attempts: int, expected: bool) -> bool:
+    """Tell the browser whether a draft will come (the server decides, not the web)."""
+    cursor = conn.execute(
+        sql.SQL("UPDATE app.jobs SET preview_expected = %s") + _FENCE,
+        (expected, job_id, attempts),
+    )
+    return cursor.rowcount == 1
+
+
 def finish(
     conn: Conn, job_id: UUID, attempts: int, now: datetime, result: Mapping[str, Any] | None
 ) -> bool:
     cursor = conn.execute(
         sql.SQL(
             "UPDATE app.jobs SET status = 'done', finished_at = %s, locked_at = NULL, "
-            "error = NULL, percent = 100, result = %s"
+            "error = NULL, percent = 100, result = %s, preview = NULL, preview_expected = false"
         )
         + _FENCE,
         (now, None if result is None else Jsonb(dict(result)), job_id, attempts),
@@ -167,7 +191,10 @@ def finish(
 def requeue(conn: Conn, job_id: UUID, attempts: int, *, run_at: datetime, error: str) -> bool:
     """Put the job back for a later attempt; the last failure's code stays visible."""
     cursor = conn.execute(
-        sql.SQL("UPDATE app.jobs SET status = 'queued', locked_at = NULL, run_at = %s, error = %s")
+        sql.SQL(
+            "UPDATE app.jobs SET status = 'queued', locked_at = NULL, run_at = %s, error = %s, "
+            "preview = NULL, preview_expected = false"
+        )
         + _FENCE,
         (run_at, error, job_id, attempts),
     )
@@ -177,7 +204,8 @@ def requeue(conn: Conn, job_id: UUID, attempts: int, *, run_at: datetime, error:
 def fail(conn: Conn, job_id: UUID, attempts: int, now: datetime, error: str) -> bool:
     cursor = conn.execute(
         sql.SQL(
-            "UPDATE app.jobs SET status = 'failed', finished_at = %s, locked_at = NULL, error = %s"
+            "UPDATE app.jobs SET status = 'failed', finished_at = %s, locked_at = NULL, "
+            "error = %s, preview = NULL, preview_expected = false"
         )
         + _FENCE,
         (now, error, job_id, attempts),

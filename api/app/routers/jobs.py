@@ -25,4 +25,6 @@ def get_job(job_id: UUID, user: AuthenticatedUser, database: DatabaseDep) -> Job
         created_at=job.created_at,
         started_at=job.started_at,
         finished_at=job.finished_at,
+        preview=None if job.preview is None else dict(job.preview),
+        preview_expected=job.preview_expected,
     )

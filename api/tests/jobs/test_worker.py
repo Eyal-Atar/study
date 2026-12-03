@@ -1316,3 +1316,83 @@ def test_user_transaction_on_the_main_connection_is_refused_inside_keeping_alive
     assert make_worker({"k": handler}).run_once() is True
     assert read_job(job_id).status == "done", read_job(job_id).error
     assert states == [TransactionStatus.IDLE]
+
+
+def test_publish_preview_and_expected_write_through_the_fence(
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+) -> None:
+    job_id = make_job(make_user())
+    seen: list[JobRow] = []
+
+    def handler(ctx: JobContext) -> None:
+        ctx.set_preview_expected(True)
+        ctx.publish_preview({"v": 1, "blocks": []})
+        seen.append(read_job(job_id))
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert seen[0].preview == {"v": 1, "blocks": []}
+    assert seen[0].preview_expected is True
+    # The job finished: the draft is gone.
+    assert read_job(job_id).preview is None
+
+
+@pytest.mark.parametrize("call", ["publish_preview", "set_preview_expected"])
+def test_preview_writes_raise_job_lost_when_the_claim_is_gone(
+    call: str,
+    owner_db: Conn,
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+    clock: FrozenClock,
+) -> None:
+    job_id = make_job(make_user())
+    raised: list[BaseException] = []
+    after_reclaim: list[JobRow] = []
+
+    def handler(ctx: JobContext) -> Mapping[str, Any]:
+        clock.advance(seconds=31)
+        _reclaim(owner_db, job_id, clock)
+        after_reclaim.append(read_job(job_id))
+        try:
+            if call == "publish_preview":
+                ctx.publish_preview({"v": 1})
+            else:
+                ctx.set_preview_expected(True)
+        except JobLost as exc:
+            raised.append(exc)
+            raise
+        return {}
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert len(raised) == 1
+    assert read_job(job_id) == after_reclaim[0]
+
+
+@pytest.mark.parametrize("call", ["publish_preview", "set_preview_expected"])
+def test_preview_writes_refuse_inside_a_user_transaction(
+    call: str,
+    make_worker: MakeWorker,
+    make_user: Callable[[], CurrentUser],
+    make_job: MakeJob,
+    read_job: Callable[[UUID], JobRow],
+) -> None:
+    job_id = make_job(make_user())
+    refused: list[bool] = []
+
+    def handler(ctx: JobContext) -> None:
+        claimed = read_job(job_id)
+        with ctx.user_transaction():
+            with pytest.raises(RuntimeError):
+                if call == "publish_preview":
+                    ctx.publish_preview({"v": 1})
+                else:
+                    ctx.set_preview_expected(True)
+        assert read_job(job_id) == claimed
+        refused.append(True)
+
+    assert make_worker({"k": handler}).run_once() is True
+    assert refused == [True]

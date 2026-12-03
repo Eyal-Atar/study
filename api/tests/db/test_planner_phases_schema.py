@@ -74,7 +74,7 @@ def _new_columns(conn: psycopg.Connection) -> list[tuple[str, str]]:
 
 def test_one_head() -> None:
     config = alembic_config(admin_database_url())
-    assert ScriptDirectory.from_config(config).get_heads() == ["0019"]
+    assert len(ScriptDirectory.from_config(config).get_heads()) == 1
 
 
 @pytest.mark.parametrize("kind", ["recall", "final_review"])
@@ -190,7 +190,7 @@ def test_downgrade_drops_the_new_rows_and_columns_and_upgrade_returns() -> None:
         with psycopg.connect(url, autocommit=True) as conn:
             assert len(_new_columns(conn)) == 3
             assert conn.execute("SELECT version_num FROM app.alembic_version").fetchall() == [
-                ("0019",)
+                (ScriptDirectory.from_config(config).get_current_head(),)
             ]
     finally:
         drop_database(admin_url, name)
