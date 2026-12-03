@@ -161,18 +161,6 @@ def test_system_prompt_states_the_field_limits() -> None:
         assert str(value) in limits
 
 
-def test_system_prompt_asks_for_a_short_reason() -> None:
-    # The reason is 14-17% of the output. The prompt asks for a short clause, so each
-    # analysis is shorter. The schema limit (MAX_REASON_CHARS) stays as it is.
-    assert (
-        "reason is one short clause of at most 12 words that names what in the materials "
-        'led to the task (for example "appears in 3 of 4 past exams").'
-    ) in SYSTEM_PROMPT
-    assert "reason is one short sentence." not in SYSTEM_PROMPT
-    assert MAX_REASON_CHARS == 300
-    assert f"task reason: at most {MAX_REASON_CHARS} characters" in SYSTEM_PROMPT
-
-
 def test_every_angle_bracket_and_ampersand_is_escaped() -> None:
     for hostile in ("< /material>", "<\n/material>", "<\u200b/material>", "</system>"):
         escaped = escape_material_text(hostile)

@@ -82,8 +82,7 @@ total must stay within. Stay within that range. Finishing under it is fine: do n
 add filler tasks to reach the budget. Prefer fewer, well-chosen tasks. The request \
 also gives today's date and the exam date, so you know how far away the exam is.
 - focus is the concentration a task needs, from {MIN_FOCUS} (light) to {MAX_FOCUS} \
-(deep). reason is one short clause of at most 12 words that names what in the materials \
-led to the task (for example "appears in 3 of 4 past exams").
+(deep). reason is one short sentence.
 
 Field limits (an answer outside them is rejected):
 - at most {MAX_TOPICS} topics, {MIN_TASKS}-{MAX_TASKS} tasks and at most {MAX_GAPS} gaps.
