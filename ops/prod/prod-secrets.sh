@@ -13,10 +13,14 @@
 #   VAPID_CONTACT="mailto:you@example.com" ops/prod/prod-secrets.sh
 # The REF, POOLER, app names and SITE below are the identifiers of the first deployment (not
 # secrets); change them if the project is rebuilt.
-# S21: puts every production secret in its place (Fly secrets, GitHub secrets/variables).
-# Secrets are read hidden or generated here and piped straight to fly/gh: they never appear
-# on screen, in shell history or in command-line arguments. Safe to run again: an empty answer
-# skips that item and leaves what is already stored.
+#
+# Safe to run again: an empty answer skips that item and leaves what is already stored.
+#
+# Database passwords: psql never gets a password on its command line. The URLs it connects to
+# have no password, and the password goes in PGPASSWORD as a prefix assignment of that one
+# command (not exported). The URLs that are stored in Fly do contain the password; they travel
+# through stdin only. The ALTER ROLE statement carries the new password as text on psql's stdin;
+# Supabase does not log statements by default, and the password is not changed to SCRAM here.
 emulate -L zsh
 setopt pipefail
 [[ "$VAPID_CONTACT" == mailto:?* ]] || { print -u2 "VAPID_CONTACT must be set to a mailto: address (see the header)"; exit 1; }
@@ -35,7 +39,7 @@ bad()  { print -P "%F{red}✗%f $1"; }
 step() { print; print -P "%B== $1 ==%b"; }
 ask()  { local __v; read -rs "__v?$2 (Enter = לדלג): "; print; typeset -g "$1=$__v"; }
 enc()  { python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""), end="")'; }
-dbok() { printf 'select 1;' | $PSQL "$1" -tAq -o /dev/null 2>/dev/null; }
+dbok() { printf 'select 1;' | PGPASSWORD="$2" $PSQL "$1" -tAq -o /dev/null 2>/dev/null; } # url (no password), password
 stage() { fly secrets import --stage -a "$1" >/dev/null && ok "נשמר ב-Fly ($1)" || bad "שמירה ב-Fly נכשלה ($1)"; }
 
 api_lines=()
@@ -45,30 +49,28 @@ worker_lines=()
 step "1. מסד הנתונים"
 ask PW "סיסמת המסד (postgres) של studyflow-prod"
 if [[ -n "$PW" ]]; then
-  OWNER_URL="postgresql://postgres.$REF:$(printf '%s' "$PW" | enc)@$POOLER/postgres"
-  unset PW
-  if dbok "$OWNER_URL"; then
+  OWNER_BARE="postgresql://postgres.$REF@$POOLER/postgres"   # no password: this is what psql gets
+  if dbok "$OWNER_BARE" "$PW"; then
     ok "סיסמת ה-owner עובדת"
-    worker_lines+=("WORKER_DATABASE_URL=\"$OWNER_URL\"")
+    worker_lines+=("WORKER_DATABASE_URL=\"postgresql://postgres.$REF:$(printf '%s' "$PW" | enc)@$POOLER/postgres\"")
     # A fresh password for the API's own role, set straight through the owner connection.
     API_PW=$(openssl rand -base64 48 | tr -d '/+=\n' | cut -c1-32)
-    if printf "ALTER ROLE studyflow_api PASSWORD '%s';" "$API_PW" | $PSQL "$OWNER_URL" -q -v ON_ERROR_STOP=1 >/dev/null 2>&1; then
-      API_URL="postgresql://studyflow_api.$REF:$API_PW@$POOLER/postgres"
-      unset API_PW
+    if printf "ALTER ROLE studyflow_api PASSWORD '%s';" "$API_PW" | PGPASSWORD="$PW" $PSQL "$OWNER_BARE" -q -v ON_ERROR_STOP=1 >/dev/null 2>&1; then
       sleep 3
-      if dbok "$API_URL"; then
+      if dbok "postgresql://studyflow_api.$REF@$POOLER/postgres" "$API_PW"; then
         ok "לתפקיד studyflow_api יש סיסמה חדשה, והיא עובדת"
-        api_lines+=("DATABASE_URL=\"$API_URL\"")
+        api_lines+=("DATABASE_URL=\"postgresql://studyflow_api.$REF:$API_PW@$POOLER/postgres\"")
       else
         bad "studyflow_api לא מצליח להתחבר עם הסיסמה החדשה (אולי ה-pooler עוד לא התעדכן: להריץ שוב)"
       fi
     else
       bad "ALTER ROLE studyflow_api נכשל"
     fi
+    unset API_PW
   else
     bad "הסיסמה לא עובדת. מדלג על המסד"
   fi
-  unset OWNER_URL API_URL
+  unset PW OWNER_BARE
 fi
 
 # ---------- 2. VAPID (reminders) ----------

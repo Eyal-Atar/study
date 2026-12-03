@@ -6,7 +6,6 @@
 # here from ~/studyflow-manager/heartbeats.sh (docs/ops/production.md, section 2). The worker's
 # URL goes to Fly (this restarts the worker), the backup's to GitHub. The URL itself is the
 # secret. The Better Stack team and heartbeat ids below are identifiers, not secrets.
-# Stores the two Better Stack heartbeat URLs: the worker's in Fly (restarts the worker), the backup's in GitHub.
 cd ~/studyflow || exit 1
 ok()  { print -P "%F{green}✓%f $1"; }
 bad() { print -P "%F{red}✗%f $1"; }

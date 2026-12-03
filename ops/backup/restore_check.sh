@@ -124,7 +124,12 @@ rm -f "$dir/.auth_restore.log"
 
 # 5. The app schema: this one must restore without a single error (ON_ERROR_STOP, the
 # equivalent of the old --exit-on-error). With pipefail a pg_restore failure fails it too.
-restore_sql "$dir/app.dump" | psql_target -v ON_ERROR_STOP=1 > /dev/null
+# Exit 1 on failure, like the row-count failure below (psql itself exits 3 on ON_ERROR_STOP).
+if ! restore_sql "$dir/app.dump" | psql_target -v ON_ERROR_STOP=1 > /dev/null; then
+  echo "restore check: FAILED, app.dump did not restore without errors" >&2
+  echo "restore check: the scratch database $TARGET_DB was kept for inspection; drop it when done" >&2
+  exit 1
+fi
 
 # 6. Compare every table with counts.tsv.
 tables=0
