@@ -729,6 +729,7 @@ def test_the_s47_row_fields() -> None:
         "fallback_a",
         "fallback_b",
         "rounds_yield",
+        "full_pace",
     )
 
 

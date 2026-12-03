@@ -187,7 +187,7 @@ def test_quick_run_end_to_end(quick_run: QuickRun) -> None:
     assert list(students["by_behavior"]) == ["ideal", "typical"]
     assert "coverage_p10" in students["by_behavior"]["typical"]
     assert set(students["by_course_type"]) == set(planner["by_course_type"])
-    assert {t["id"] for t in summary["targets"]} >= {"s47_empty_days", "s48_coverage_typical"}
+    assert {t["id"] for t in summary["targets"]} >= {"s47_empty_days", "s48_g1_coverage_typical"}
     # Every aggregate comes with its count: only the six-exam board has a between_ value.
     assert summary["value_counts"]["planner"]["overall"]["rows"] == 2
     assert summary["value_counts"]["planner"]["overall"]["between_util"] == 1
@@ -322,6 +322,8 @@ def _period(board_id: str, behavior: str, coverage: float | None, churn: int) ->
         core_reported_minutes=20,
         review_moves=0,
         review_failures=1,
+        final_pace_percent=85,
+        pace_updates=1,
         seconds=0.1,
     )
 
@@ -398,11 +400,13 @@ def test_summarize_targets_list() -> None:
     assert targets["s47_between_next_share"]["target"] == "higher_than_baseline"
     assert targets["s47_miss_first_core_reported"]["target"] == "lower_than_baseline"
     assert targets["s47_miss_mid_core_reported"]["target"] == "lower_than_baseline"
-    assert targets["s48_coverage_typical"]["scope"] == "behavior:typical"
-    assert targets["s48_coverage_typical"]["target"] == "higher_than_baseline"
-    assert targets["s48_coverage_struggling"]["value"] == 0.3
-    assert targets["s48_churn_per_replan_typical"]["target"] == "not_higher_than_baseline"
-    assert targets["s48_churn_per_replan_struggling"]["value"] == 3.0
+    assert targets["s48_g1_coverage_typical"]["scope"] == "behavior:typical"
+    assert targets["s48_g1_coverage_typical"]["target"] == "ge_0.892"
+    assert targets["s48_g2_coverage_struggling"]["value"] == 0.3
+    assert targets["s48_g2_coverage_struggling"]["target"] == "ge_0.717"
+    assert targets["s48_g4_churn_per_replan_typical"]["target"] == "le_5.28"
+    assert targets["s48_g4_churn_per_replan_struggling"]["value"] == 3.0
+    assert targets["s48_g4_churn_per_replan_struggling"]["target"] == "le_5.0"
     for target in targets.values():
         assert CODE.match(target["target"])
 
@@ -1382,7 +1386,7 @@ def test_the_s47_targets_follow_chapter_seven() -> None:
     assert targets[("s47_k14_fallback_b", "k14_fill:f50")]["value"] == 0.0
     assert goals[("s47_k14_fallback_a", "k14_profile:full_time")][1] == "le_0.01"
     assert goals[("s47_days_filled_share", "load:enough")][2] == "reported"
-    assert goals[("s48_coverage_typical", "behavior:typical")][2] == "reported"
+    assert goals[("s48_g1_coverage_typical", "behavior:typical")][2] == "reported"
 
 
 def test_k8_compares_the_lists_minutes_with_the_baselines_core_minutes() -> None:

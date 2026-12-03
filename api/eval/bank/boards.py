@@ -13,10 +13,11 @@ has no rounds, as the Moed B service adds none.
 import datetime as dt
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 from uuid import UUID
 
+from app.domain.pace import DEFAULT_PACE_PERCENT
 from app.domain.planner import Exam, Profile, Task, exam_budgets, exam_study_dates
 from app.domain.rounds import RoundSource, RoundTopic, analysis_budget, round_tasks, study_rounds
 from eval.bank.cases import Case
@@ -188,7 +189,8 @@ def build_board(base: Case | TaskList, profile: EvalProfile, *, fill: float | No
         course_type=course_type,
         source=source,
         fill=fill,
-        profile=profile.profile,
+        # What a new student gets in the product: the default pace, no preferred window.
+        profile=replace(profile.profile, pace_percent=DEFAULT_PACE_PERCENT, preferred_window=None),
         exams=exams,
         tasks=tuple(tasks),
         now=NOW,

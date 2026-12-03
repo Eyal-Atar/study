@@ -34,16 +34,23 @@ import random
 import time
 from collections import Counter, defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Final, Literal
 from uuid import UUID
 
+from app.domain.pace import (
+    DEFAULT_PACE_PERCENT,
+    PaceBlock,
+    measure_pace,
+    next_pace,
+)
 from app.domain.planner import (
     BlockStatus,
     Exam,
     ExistingBlock,
     PlanResult,
     Profile,
+    StudyWindow,
     Task,
     TaskKind,
     TaskStatus,
@@ -117,6 +124,8 @@ class PeriodResult:
     core_reported_minutes: int
     review_moves: int
     review_failures: int
+    final_pace_percent: int  # the pace the student ended the period with
+    pace_updates: int  # how many times the measured pace replaced the stored one
     seconds: float
 
 
@@ -138,6 +147,12 @@ class _State:
     actual: dict[UUID, int]  # done block -> the minutes actually studied
     last: PlanResult  # the last plan or replan
     counter: int = 0  # for new block ids, over the whole period
+    # The pace as the product stores it: starts at the default, learned each morning.
+    pace_percent: int = DEFAULT_PACE_PERCENT
+    pace_measured_at: dt.datetime | None = None
+    preferred_window: StudyWindow | None = None
+    # One entry per update: (the study day, the size of the change), for the tests.
+    pace_log: list[tuple[dt.date, int]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -245,7 +260,8 @@ def _run(board: Board, behavior: Behavior, *, seed: str, rep: int) -> tuple[Peri
     """The period, and the board's state at its end (for the tests)."""
     started = time.perf_counter()
     rng = random.Random(seed)  # noqa: S311 - a seeded simulation, not cryptography
-    profile = board.profile
+    # A new student gets the default pace and no preferred window, as in the product.
+    profile = replace(board.profile, pace_percent=DEFAULT_PACE_PERCENT, preferred_window=None)
     tasks = planner_tasks(board)
     first_plan = plan(profile, board.exams, tasks, (), board.now)
     state = _State(
@@ -277,6 +293,8 @@ def _run(board: Board, behavior: Behavior, *, seed: str, rep: int) -> tuple[Peri
         for exam in board.exams:
             if exam.exam_date == day:
                 _record(state, exam, exams)
+
+        profile = _learn_pace(state, profile, now, day)
 
         changed = False
         for block in _review_blocks(state, now):
@@ -316,9 +334,41 @@ def _run(board: Board, behavior: Behavior, *, seed: str, rep: int) -> tuple[Peri
         core_reported_minutes=sum(exams.core_reported.values()),
         review_moves=review_moves,
         review_failures=review_failures,
+        final_pace_percent=state.pace_percent,
+        pace_updates=len(state.pace_log),
         seconds=time.perf_counter() - started,
     )
     return result, state
+
+
+def _learn_pace(state: _State, profile: Profile, now: dt.datetime, day: dt.date) -> Profile:
+    """The morning's pace, as the product learns it: measure the core blocks that ended,
+    store the new pace when next_pace says so (with the preferred window, at the same
+    moment), and return the profile of the day.
+
+    A block that ended without a mark is a missed one: the morning review has not run yet.
+    """
+    end = start_minute(now)
+    history = [
+        PaceBlock(
+            interval=block.interval,
+            status=BlockStatus.DONE if block.status is BlockStatus.DONE else BlockStatus.MISSED,
+        )
+        for block in state.blocks.values()
+        if is_core(state.tasks[block.task_id])
+        and block.interval.end <= end
+        and block.status in (BlockStatus.DONE, BlockStatus.MISSED, BlockStatus.PLANNED)
+    ]
+    measured = measure_pace(profile, history, now)
+    percent, updated = next_pace(state.pace_percent, state.pace_measured_at, measured, now)
+    if updated:
+        state.pace_log.append((day, abs(percent - state.pace_percent)))
+        state.pace_percent = percent
+        state.pace_measured_at = now
+        state.preferred_window = measured.preferred_window
+    return replace(
+        profile, pace_percent=state.pace_percent, preferred_window=state.preferred_window
+    )
 
 
 def _yesterday(

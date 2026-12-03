@@ -77,6 +77,8 @@ STUDENT_METRIC_IDS: Final = (
     "core_left_minutes",
     "core_reported_minutes",
     "review_failures",
+    "final_pace_percent",
+    "pace_updates",
 )
 BEHAVIOR_METRIC_IDS: Final = (*STUDENT_METRIC_IDS, "coverage_p10")
 
@@ -112,6 +114,7 @@ DIRECTION: Final[Mapping[str, str]] = {
     "fallback_a": "down",
     "fallback_b": "down",
     "rounds_yield": "info",
+    "full_pace": "info",
     "miss_first_core_reported": "down",
     "miss_mid_core_reported": "down",
     "miss_first_core_added": "down",
@@ -127,6 +130,8 @@ DIRECTION: Final[Mapping[str, str]] = {
     "core_left_minutes": "down",
     "core_reported_minutes": "down",
     "review_failures": "down",
+    "final_pace_percent": "info",
+    "pace_updates": "info",
 }
 ARROWS: Final = {"up": "↑", "down": "↓", "info": "·"}
 
@@ -350,29 +355,22 @@ TARGETS: Final = (
         "higher_than_baseline",
         "reported",
     ),
-    # S48
+    # S48 (G1-G4 of the plan; the baseline is the S47 run, the limits are its numbers)
+    Target("s48_g1_coverage_typical", "coverage", "behavior:typical", "ge_0.892", "reported"),
+    Target("s48_g2_coverage_struggling", "coverage", "behavior:struggling", "ge_0.717", "reported"),
+    Target("s48_g3_coverage_ideal", "coverage", "behavior:ideal", "ge_0.974", "reported"),
     Target(
-        "s48_coverage_typical", "coverage", "behavior:typical", "higher_than_baseline", "reported"
-    ),
-    Target(
-        "s48_coverage_struggling",
-        "coverage",
-        "behavior:struggling",
-        "higher_than_baseline",
-        "reported",
-    ),
-    Target(
-        "s48_churn_per_replan_typical",
+        "s48_g4_churn_per_replan_typical",
         "churn_per_replan",
         "behavior:typical",
-        "not_higher_than_baseline",
+        "le_5.28",
         "reported",
     ),
     Target(
-        "s48_churn_per_replan_struggling",
+        "s48_g4_churn_per_replan_struggling",
         "churn_per_replan",
         "behavior:struggling",
-        "not_higher_than_baseline",
+        "le_5.0",
         "reported",
     ),
 )
@@ -397,6 +395,7 @@ TARGET_METRICS: Final = (
     "days_filled_share",
     "fallback_a",
     "fallback_b",
+    "full_pace",
 )
 
 _CODE: Final = re.compile(r"^[a-z0-9][a-z0-9_:.\-]{0,79}$")
@@ -1384,7 +1383,7 @@ def render_markdown(
     return "\n".join(lines) + "\n"
 
 
-K14_METRICS: Final = ("work_share", "fallback_a", "fallback_b", "rounds_yield")
+K14_METRICS: Final = ("work_share", "fallback_a", "fallback_b", "rounds_yield", "full_pace")
 
 
 def _k14_table_groups(summary: Mapping[str, Any]) -> list[tuple[str, Sequence[str]]]:

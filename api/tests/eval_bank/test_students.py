@@ -12,10 +12,12 @@ import datetime as dt
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from functools import cache
+from itertools import pairwise
 from uuid import UUID
 
 import pytest
 
+from app.domain.pace import DEFAULT_PACE_PERCENT, MIN_PACE_PERCENT
 from app.domain.planner import (
     BlockStatus,
     Exam,
@@ -195,6 +197,21 @@ def long_board() -> Board:
         exam,
         tasks,
         {f"l{i}": (f"t{i % 3}", 1 + i % 3) for i in range(10)},
+    )
+
+
+@cache
+def pace_board() -> Board:
+    """Exam on day 21, one rest day; fourteen learn tasks of 90 at 120 minutes a day."""
+    exam = _exam(21)
+    tasks = [_task(f"p{i}", exam, TaskKind.LEARN, 90) for i in range(14)]
+    windows = frozenset({StudyWindow.MORNING, StudyWindow.AFTERNOON})
+    return _hand_board(
+        "st:pace",
+        _profile(daily=120, windows=windows),
+        exam,
+        tasks,
+        {f"p{i}": (f"t{i % 3}", 1 + i % 3) for i in range(14)},
     )
 
 
@@ -622,3 +639,51 @@ def test_periods_do_not_depend_on_order() -> None:
     backwards = [_no_time(simulate_period(board, b, seed=f"o/{b.id}")) for b in reversed(BEHAVIORS)]
     assert forwards == backwards[::-1]
     assert [r.behavior_id for r in forwards] == [b.id for b in BEHAVIORS]
+
+
+# --- the student lives the pace (S48 Task 3) ------------------------------------------
+
+
+def test_ideal_student_ends_at_full_pace() -> None:
+    result = simulate_period(pace_board(), IDEAL, seed="pace")
+    assert result.final_pace_percent == 100
+    assert result.pace_updates >= 1
+
+
+def test_struggling_student_pace_drops() -> None:
+    struggling = next(b for b in BEHAVIORS if b.id == "struggling")
+    result = simulate_period(pace_board(), struggling, seed="pace")
+    assert 50 <= result.final_pace_percent <= 80
+
+
+def test_pace_updates_at_most_weekly_unless_jump() -> None:
+    fading = _behavior("fading_fast", drift=0.6)
+    _, state = _run(pace_board(), fading, seed="pace", rep=0)
+    log = state.pace_log
+    assert len(log) >= 2
+    early = False
+    for (before, _), (day, diff) in pairwise(log):
+        if (day - before).days < 7:
+            assert diff > 10
+            early = True
+    assert early  # at least one jump update before a week passed
+
+
+def test_boards_start_at_the_default_pace() -> None:
+    for board in (small_board(), marathon_board()):
+        assert board.profile.pace_percent == DEFAULT_PACE_PERCENT
+        assert board.profile.preferred_window is None
+
+
+def test_student_who_does_nothing_drops_to_the_minimum_pace() -> None:
+    result = simulate_period(pace_board(), NEVER, seed="x")
+    assert result.final_pace_percent == MIN_PACE_PERCENT
+
+
+def test_period_is_deterministic() -> None:
+    board = pace_board()
+    typical = TYPICAL
+    first = simulate_period(board, typical, seed="d")
+    again = simulate_period(board, typical, seed="d")
+    assert _no_time(first) == _no_time(again)
+    assert first.final_pace_percent == again.final_pace_percent

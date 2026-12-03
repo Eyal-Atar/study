@@ -93,6 +93,7 @@ S47_METRIC_IDS: Final = (
     "fallback_a",
     "fallback_b",
     "rounds_yield",
+    "full_pace",
 )
 # A day counts as filled when less than this is left of its capacity (the planner's
 # shortest part), or when it is FILLED_PERCENT used.
@@ -254,6 +255,9 @@ def s47_metrics(board: Board, result: PlanResult) -> dict[str, Value]:
     - rounds_yield: 1 when plan() took the spread in which the round work gives way to
       the list (FillFallback.ROUNDS_YIELD, S47 Task 19), else 0; counted apart, since it
       is not the plain fill.
+    - full_pace: 1 when the plan at the board's pace left more core minutes unplaced than
+      the plan at pace 100, so plan() took the latter (FillFallback.FULL_PACE, S48); the
+      share of boards where the pace is not applied.
     """
     tasks = {task.id: task for task in planner_tasks(board)}
     listed = {task.id for task in board.tasks}
@@ -289,6 +293,7 @@ def s47_metrics(board: Board, result: PlanResult) -> dict[str, Value]:
         "fallback_a": int(result.fallback is FillFallback.BASE_REPORTS_NONE),
         "fallback_b": int(result.fallback is FillFallback.BASE_REPORTS_LESS_FIXED),
         "rounds_yield": int(result.fallback is FillFallback.ROUNDS_YIELD),
+        "full_pace": int(result.fallback is FillFallback.FULL_PACE),
     }
     if tuple(metrics) != S47_METRIC_IDS:
         raise RuntimeError("S47 metric keys out of step with S47_METRIC_IDS")
