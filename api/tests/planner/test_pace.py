@@ -224,3 +224,28 @@ def test_the_full_pace_plan_replaces_a_paced_plan_that_reports_more() -> None:
     assert result.fallback is FillFallback.FULL_PACE
     assert (result.blocks, result.unscheduled) == (full.blocks, full.unscheduled)
     assert tasks[2].id not in {item.task_id for item in result.unscheduled}
+
+
+def test_the_pace_guard_raises_the_pace_by_steps() -> None:
+    """Fix round 1: on a crowded board the guard raises the pace by 10 at a time and takes
+    the first pace that places every core task pace 100 places: here 60 reports such a
+    task and 70 does not, so the plan is the one at 70 (which needs no guard of its own),
+    not the one at 100."""
+    profile = make_profile(
+        timezone=ZoneInfo("America/New_York"),
+        wake_time=time(0),
+        sleep_time=time(14),
+        daily_study_minutes=90,
+        study_windows=frozenset({StudyWindow.MORNING, StudyWindow.AFTERNOON, StudyWindow.EVENING}),
+        rest_days_before_exam=0,
+        pace_percent=60,
+    )
+    exam = make_exam(date(2026, 10, 28), difficulty=1)
+    tasks = [make_task(exam, minutes, focus=1) for minutes in (*(30,) * 8, 90, 45)]
+    now = datetime(2026, 10, 24, 12, tzinfo=UTC)
+    result = plan(profile, [exam], tasks, [], now)
+    at_70 = plan(replace(profile, pace_percent=70), [exam], tasks, [], now)
+    assert at_70.fallback is None
+    assert result.fallback is FillFallback.PACE_RAISED
+    assert (result.blocks, result.unscheduled) == (at_70.blocks, at_70.unscheduled)
+    assert replan(profile, [exam], tasks, as_existing(result), now).removed == ()

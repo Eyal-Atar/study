@@ -114,19 +114,60 @@ def plan(
     # The blocks are checked before the calendar is built, so that input that is invalid
     # in two ways reports the blocks first.
     check_blocks(existing_blocks)
-    args = (profile, exams, tasks, existing_blocks, now)
+    layer = optional_layer(tasks)
     calendar = StudyCalendar(profile, exams, now)
-    if not keep_valid and _spread:
-        result, shortfalls = _fresh(*args, optional_layer(tasks), calendar)
-    else:
-        result, shortfalls = _plan(
+
+    def run(paced: Profile) -> _Planned:
+        args = (paced, exams, tasks, existing_blocks, now)
+        if not keep_valid and _spread:
+            return _fresh(*args, layer, calendar)
+        return _plan(
             *args,
             keep_valid=keep_valid,
             keep_optional=keep_optional,
             spread=_spread,
             calendar=calendar,
         )
+
+    result, shortfalls = _pace_guard(profile, layer, run)
     return replace(result, shortfalls=shortfalls())
+
+
+# A plan without its shortfalls, and what works them out (see `_plan`).
+_Planned = tuple[PlanResult, Callable[[], tuple[ExamShortfall, ...]]]
+# The steps the pace guard raises the pace by (S48 Task 2, fix round 1).
+PACE_GUARD_STEP_PERCENT: Final = 10
+
+
+def _pace_guard(
+    profile: Profile, layer: Collection[UUID], run: Callable[[Profile], _Planned]
+) -> _Planned:
+    """The guard of the pace (S48), at the top of plan() and replan() only: run is the
+    whole call at a given profile.
+
+    Core work over the pace takes the optional work's room (OVER_PACE in assign_days),
+    but greedy filling is not monotonic, and a smaller core budget can change which
+    task is reported. When the plan at the profile's pace reports a core task that the
+    plan at pace 100 places, the pace goes up by PACE_GUARD_STEP_PERCENT at a time (60,
+    70, 80, 90, then 100), and the first plan that reports no such task is taken:
+    fallback PACE_RAISED below 100, FULL_PACE at 100. So a crowded board keeps the
+    nearest realistic pace instead of losing it. Measured on the 320 boards of
+    placement_dump (200 plan_eval and 120 bank, fix round 1): the guard takes over on
+    17% of them at pace 85 and 45% at pace 60, hence the steps."""
+    planned = run(profile)
+    if profile.pace_percent >= 100 or not _core_ids(planned[0], layer):
+        return planned
+    full = run(replace(profile, pace_percent=100))
+    allowed = _core_ids(full[0], layer)
+    if not _core_ids(planned[0], layer) - allowed:
+        return planned
+    pace = profile.pace_percent + PACE_GUARD_STEP_PERCENT
+    while pace < 100:
+        raised = run(replace(profile, pace_percent=pace))
+        if not _core_ids(raised[0], layer) - allowed:
+            return replace(raised[0], fallback=FillFallback.PACE_RAISED), raised[1]
+        pace += PACE_GUARD_STEP_PERCENT
+    return replace(full[0], fallback=FillFallback.FULL_PACE), full[1]
 
 
 def _fresh(
@@ -237,24 +278,6 @@ def _plan(
                         yielded_core, yielded_fixed, base_core, base_fixed
                     ):
                         result = replace(yielded, fallback=FillFallback.ROUNDS_YIELD)
-    if profile.pace_percent < 100 and any(item.task_id not in layer for item in result.unscheduled):
-        # The guard of the pace (S48): core work over the pace takes the optional work's
-        # room (OVER_PACE in assign_days), but greedy filling is not monotonic, and a
-        # smaller core budget can change which task is reported. The plan at pace 100 is
-        # taken when the paced one reports a core task that it does not.
-        full = _plan(
-            replace(profile, pace_percent=100),
-            exams,
-            tasks,
-            existing_blocks,
-            now,
-            keep_valid=keep_valid,
-            keep_optional=keep_optional,
-            spread=spread,
-            calendar=calendar,
-        )
-        if _core_ids(result, layer) - _core_ids(full[0], layer):
-            return replace(full[0], fallback=FillFallback.FULL_PACE), full[1]
     return result, partial(
         _shortfalls,
         profile,
@@ -542,22 +565,27 @@ def replan(
     """
     check_blocks(existing_blocks)
     layer = optional_layer(tasks)
-    args = (profile, exams, tasks, existing_blocks, now)
-    # One calendar for every plan of the call: they share profile, exams and now.
+    # One calendar for every plan of the call: they share the hours, exams and now.
     calendar = StudyCalendar(profile, exams, now)
-    chosen, shortfalls = _release_optional(
-        *args,
-        _plan(*args, keep_valid=True, keep_optional=True, spread=True, calendar=calendar),
-        layer,
-        calendar,
-    )
-    chosen_core = _core_minutes(chosen, layer)
-    # When not even a fresh plan that reports nothing would win, it is not made (it costs
-    # a settled plan and its release, and could not change the result).
-    if chosen_core and _fresh_wins(chosen_core, 0):
-        fresh = _fresh(*args, layer, calendar)
-        if _fresh_wins(chosen_core, _core_minutes(fresh[0], layer)):
-            chosen, shortfalls = fresh
+
+    def run(paced: Profile) -> _Planned:
+        args = (paced, exams, tasks, existing_blocks, now)
+        chosen, shortfalls = _release_optional(
+            *args,
+            _plan(*args, keep_valid=True, keep_optional=True, spread=True, calendar=calendar),
+            layer,
+            calendar,
+        )
+        chosen_core = _core_minutes(chosen, layer)
+        # When not even a fresh plan that reports nothing would win, it is not made (it
+        # costs a settled plan and its release, and could not change the result).
+        if chosen_core and _fresh_wins(chosen_core, 0):
+            fresh = _fresh(*args, layer, calendar)
+            if _fresh_wins(chosen_core, _core_minutes(fresh[0], layer)):
+                chosen, shortfalls = fresh
+        return chosen, shortfalls
+
+    chosen, shortfalls = _pace_guard(profile, layer, run)
     # Only the plan returned has its shortfalls worked out (S47 Task 20, see _plan).
     return replace(chosen, shortfalls=shortfalls())
 

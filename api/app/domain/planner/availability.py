@@ -219,13 +219,16 @@ def _study_days(
     return tuple(days)
 
 
+# The fields of a profile that study days and study dates do not depend on: the daily
+# budget, and the personal pace (S48), which the pace guard of plan() changes.
+_NOT_HOURS: Final = frozenset(("daily_study_minutes", "pace_percent", "preferred_window"))
+
+
 def _hours(profile: Profile) -> tuple[object, ...]:
-    """Every field of the profile but the daily budget: all that study days and study
-    dates depend on."""
+    """Every field of the profile but the budget and the pace (_NOT_HOURS): all that
+    study days and study dates depend on."""
     return tuple(
-        getattr(profile, item.name)
-        for item in fields(profile)
-        if item.name != "daily_study_minutes"
+        getattr(profile, item.name) for item in fields(profile) if item.name not in _NOT_HOURS
     )
 
 
@@ -254,7 +257,7 @@ class StudyCalendar:
         self._dates: dict[dt.datetime, dt.date] = {}
 
     def serves_hours(self, profile: Profile) -> bool:
-        """Whether the profile has this calendar's hours (any daily budget)."""
+        """Whether the profile has this calendar's hours (any daily budget or pace)."""
         return profile is self._profile or _hours(profile) == self._hours
 
     def serves(self, profile: Profile, exams: Sequence[Exam], now: dt.datetime) -> bool:

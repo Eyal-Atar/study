@@ -76,8 +76,11 @@ class FillFallback(StrEnum):
     BASE_REPORTS_NONE = "base_reports_none"
     BASE_REPORTS_LESS_FIXED = "base_reports_less_fixed"
     ROUNDS_YIELD = "rounds_yield"
-    # S48: the plan at the personal pace reports a core task that the same plan at pace
-    # 100 places, so the plan at pace 100 is taken (its own fallback aside).
+    # S48 (plan.py, _pace_guard): the plan at the personal pace reports a core task that
+    # the same plan at pace 100 places, so the pace is raised by steps of 10: PACE_RAISED
+    # when a pace under 100 already places those tasks, FULL_PACE when only 100 does
+    # (each replaces the plan's own fallback).
+    PACE_RAISED = "pace_raised"
     FULL_PACE = "full_pace"
 
 
