@@ -135,8 +135,6 @@ def plan(
 
 # A plan without its shortfalls, and what works them out (see `_plan`).
 _Planned = tuple[PlanResult, Callable[[], tuple[ExamShortfall, ...]]]
-# The steps the pace guard raises the pace by (S48 Task 2, fix round 1).
-PACE_GUARD_STEP_PERCENT: Final = 10
 
 
 def _pace_guard(
@@ -145,29 +143,23 @@ def _pace_guard(
     """The guard of the pace (S48), at the top of plan() and replan() only: run is the
     whole call at a given profile.
 
-    Core work over the pace takes the optional work's room (OVER_PACE in assign_days),
-    but greedy filling is not monotonic, and a smaller core budget can change which
-    task is reported. When the plan at the profile's pace reports a core task that the
-    plan at pace 100 places, the pace goes up by PACE_GUARD_STEP_PERCENT at a time (60,
-    70, 80, 90, then 100), and the first plan that reports no such task is taken:
-    fallback PACE_RAISED below 100, FULL_PACE at 100. So a crowded board keeps the
-    nearest realistic pace instead of losing it. Measured on the 320 boards of
-    placement_dump (200 plan_eval and 120 bank, fix round 1): the guard takes over on
-    17% of them at pace 85 and 45% at pace 60, hence the steps."""
+    The promise is that the pace never costs core study minutes. Core work over the
+    pace takes the optional work's room (OVER_PACE in assign_days), but greedy filling
+    is not monotonic, and a smaller core budget can leave more core minutes out. When
+    the plan at the profile's pace reports more core minutes than the plan at pace 100,
+    the plan at pace 100 is taken (fallback FULL_PACE). Another core task reported for
+    the same minutes is not a loss, and the paced plan stays. The plan at pace 100 is
+    made only when the paced plan reports core work."""
     planned = run(profile)
-    if profile.pace_percent >= 100 or not _core_ids(planned[0], layer):
+    if profile.pace_percent >= 100:
+        return planned
+    core = _core_minutes(planned[0], layer)
+    if not core:
         return planned
     full = run(replace(profile, pace_percent=100))
-    allowed = _core_ids(full[0], layer)
-    if not _core_ids(planned[0], layer) - allowed:
-        return planned
-    pace = profile.pace_percent + PACE_GUARD_STEP_PERCENT
-    while pace < 100:
-        raised = run(replace(profile, pace_percent=pace))
-        if not _core_ids(raised[0], layer) - allowed:
-            return replace(raised[0], fallback=FillFallback.PACE_RAISED), raised[1]
-        pace += PACE_GUARD_STEP_PERCENT
-    return replace(full[0], fallback=FillFallback.FULL_PACE), full[1]
+    if core > _core_minutes(full[0], layer):
+        return replace(full[0], fallback=FillFallback.FULL_PACE), full[1]
+    return planned
 
 
 def _fresh(
@@ -700,11 +692,6 @@ def _fresh_wins(chosen_core: int, fresh_core: int) -> bool:
     repack that saves a few tens of minutes would move the whole board."""
     gain = chosen_core - fresh_core
     return gain >= FRESH_MIN_GAIN_MINUTES and 100 * gain >= FRESH_MIN_GAIN_PERCENT * chosen_core
-
-
-def _core_ids(result: PlanResult, layer: Collection[UUID]) -> set[UUID]:
-    """The core tasks in the report: every task but the optional layer."""
-    return {item.task_id for item in result.unscheduled if item.task_id not in layer}
 
 
 def _core_minutes(result: PlanResult, layer: Collection[UUID]) -> int:

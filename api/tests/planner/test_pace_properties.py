@@ -7,7 +7,7 @@ from dataclasses import replace
 from hypothesis import given
 from hypothesis.strategies import SearchStrategy
 
-from app.domain.planner import plan, replan
+from app.domain.planner import PlanResult, plan, replan
 from app.domain.planner.dependencies import optional_layer
 from tests.planner.strategies import (
     PROPERTY_SETTINGS,
@@ -43,15 +43,18 @@ def test_a_paced_plan_keeps_the_invariants(inputs: PlanInputs) -> None:
 
 @PROPERTY_SETTINGS
 @given(paced_plan_inputs())
-def test_the_pace_reports_no_core_work_the_full_pace_places(inputs: PlanInputs) -> None:
-    """(b) Core work over the pace takes the optional room (decision of 3.12.2026): no
-    core task is reported that the same board at pace 100 does not report."""
+def test_the_pace_costs_no_core_minutes(inputs: PlanInputs) -> None:
+    """(b) Core work over the pace takes the optional room (decision of 3.12.2026), and
+    the pace never costs core study minutes (fix round 2): the core minutes in the report
+    at the profile's pace are no more than at pace 100 on the same board."""
     layer = optional_layer(inputs.tasks)
     paced_result = plan(*inputs)
     full = plan(replace(inputs.profile, pace_percent=100), *inputs[1:])
-    reported = {item.task_id for item in paced_result.unscheduled if item.task_id not in layer}
-    reported_full = {item.task_id for item in full.unscheduled if item.task_id not in layer}
-    assert reported <= reported_full
+
+    def core(result: PlanResult) -> int:
+        return sum(item.minutes for item in result.unscheduled if item.task_id not in layer)
+
+    assert core(paced_result) <= core(full)
 
 
 @PROPERTY_SETTINGS

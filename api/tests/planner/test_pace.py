@@ -204,48 +204,68 @@ def test_plan_packs_high_focus_into_the_preferred_window() -> None:
     assert start[light.id].hour == 11
 
 
-def test_the_full_pace_plan_replaces_a_paced_plan_that_reports_more() -> None:
-    """The guard of the pace in plan(), on the board hypothesis found: at pace 50 each
-    day takes one half hour in the core passes and another in OVER_PACE, so the 45-minute
-    task never goes in; at pace 100 it does. The plan at pace 100 is taken, and says so."""
+def _crowded(
+    daily: int, windows: set[StudyWindow], exam_day: int, minutes: tuple[int, ...], pace: int
+) -> tuple[Profile, Exam, list[Task], datetime]:
+    """A crowded one-exam board of learn tasks, as hypothesis found them: awake from
+    00:00 to 14:00 in Israel, no rest day, now noon UTC on October 24."""
     profile = make_profile(
         wake_time=time(0),
         sleep_time=time(14),
-        daily_study_minutes=60,
-        study_windows=frozenset({StudyWindow.MORNING}),
+        daily_study_minutes=daily,
+        study_windows=frozenset(windows),
         rest_days_before_exam=0,
-        pace_percent=50,
+        pace_percent=pace,
     )
-    exam = make_exam(date(2026, 10, 27), difficulty=1)
-    tasks = [make_task(exam, minutes, focus=1) for minutes in (30, 30, 45, *(30,) * 7)]
-    now = datetime(2026, 10, 24, 12, tzinfo=UTC)
+    exam = make_exam(date(2026, 10, exam_day), difficulty=1)
+    tasks = [make_task(exam, length, focus=1) for length in minutes]
+    return profile, exam, tasks, datetime(2026, 10, 24, 12, tzinfo=UTC)
+
+
+def _core_report(result: PlanResult) -> dict[UUID, int]:
+    """Core task -> its minutes in the report (these boards have no optional work)."""
+    return {item.task_id: item.minutes for item in result.unscheduled}
+
+
+def test_the_full_pace_plan_replaces_a_paced_plan_that_loses_core_minutes() -> None:
+    """The guard of the pace (fix round 2): at pace 60 the plan reports more core minutes
+    than at pace 100, so the plan at pace 100 is taken, and says so."""
+    profile, exam, tasks, now = _crowded(
+        90, {StudyWindow.MORNING}, 30, (*(30,) * 11, 45, 120), pace=60
+    )
     result = plan(profile, [exam], tasks, [], now)
     full = plan(replace(profile, pace_percent=100), [exam], tasks, [], now)
     assert result.fallback is FillFallback.FULL_PACE
     assert (result.blocks, result.unscheduled) == (full.blocks, full.unscheduled)
-    assert tasks[2].id not in {item.task_id for item in result.unscheduled}
 
 
-def test_the_pace_guard_raises_the_pace_by_steps() -> None:
-    """Fix round 1: on a crowded board the guard raises the pace by 10 at a time and takes
-    the first pace that places every core task pace 100 places: here 60 reports such a
-    task and 70 does not, so the plan is the one at 70 (which needs no guard of its own),
-    not the one at 100."""
-    profile = make_profile(
-        timezone=ZoneInfo("America/New_York"),
-        wake_time=time(0),
-        sleep_time=time(14),
-        daily_study_minutes=90,
-        study_windows=frozenset({StudyWindow.MORNING, StudyWindow.AFTERNOON, StudyWindow.EVENING}),
-        rest_days_before_exam=0,
-        pace_percent=60,
+def test_a_paced_plan_that_reports_fewer_core_minutes_stays() -> None:
+    """The board where the guard of round 0 fired: at pace 50 the 45-minute task is
+    reported, which pace 100 places, but pace 100 reports more core minutes (210) than
+    pace 50 (195). Minutes are the promise, so the paced plan stays."""
+    profile, exam, tasks, now = _crowded(
+        60, {StudyWindow.MORNING}, 27, (30, 30, 45, *(30,) * 7), pace=50
     )
-    exam = make_exam(date(2026, 10, 28), difficulty=1)
-    tasks = [make_task(exam, minutes, focus=1) for minutes in (*(30,) * 8, 90, 45)]
-    now = datetime(2026, 10, 24, 12, tzinfo=UTC)
     result = plan(profile, [exam], tasks, [], now)
-    at_70 = plan(replace(profile, pace_percent=70), [exam], tasks, [], now)
-    assert at_70.fallback is None
-    assert result.fallback is FillFallback.PACE_RAISED
-    assert (result.blocks, result.unscheduled) == (at_70.blocks, at_70.unscheduled)
-    assert replan(profile, [exam], tasks, as_existing(result), now).removed == ()
+    full = plan(replace(profile, pace_percent=100), [exam], tasks, [], now)
+    assert result.fallback is None
+    assert tasks[2].id in _core_report(result)
+    assert tasks[2].id not in _core_report(full)
+    assert sum(_core_report(result).values()) < sum(_core_report(full).values())
+
+
+def test_another_core_task_for_the_same_minutes_keeps_the_pace() -> None:
+    """At pace 60 another core task is reported than at pace 100, for the same minutes:
+    no core minutes are lost, so the guard does not fire."""
+    profile, exam, tasks, now = _crowded(
+        60,
+        {StudyWindow.MORNING, StudyWindow.AFTERNOON, StudyWindow.EVENING},
+        28,
+        (*(30,) * 4, 60, *(30,) * 5),
+        pace=60,
+    )
+    result = plan(profile, [exam], tasks, [], now)
+    full = plan(replace(profile, pace_percent=100), [exam], tasks, [], now)
+    assert result.fallback is None
+    assert _core_report(result).keys() != _core_report(full).keys()
+    assert sum(_core_report(result).values()) == sum(_core_report(full).values())
