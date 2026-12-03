@@ -28,3 +28,17 @@
     display: none;
   }
 }
+
+/* S59: the final calendar after a draft. The blocks of each day that was still being written fade in, a
+   day after the day before it (--reveal-index, set on the column by TimeGrid for a moment). Only for
+   whoever did not ask for less motion; TimeGrid sets no data-reveal otherwise. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal] [data-block-frame] {
+    transition: opacity var(--duration-slow) var(--ease-standard);
+    transition-delay: calc(var(--reveal-index) * var(--duration-fast));
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}

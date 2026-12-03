@@ -105,6 +105,12 @@ function stateAt(b: Block, now: number): Block['state'] {
   return 'upcoming'
 }
 
+// The first plan of the student of the onboarding scenes (S59): the blocks of their two exams from tomorrow on. The
+// draft of a running build job is the part of it on the first two days (server/onboarding.ts).
+export function firstPlanBlocks(): Block[] {
+  return buildBlocks(false).filter((b) => (b.exam_id === 'e1' || b.exam_id === 'e2') && b.study_date > TODAY)
+}
+
 function buildBlocks(review: boolean, adjacent = false): Block[] {
   return (adjacent ? [...BL, ...ADJACENT] : BL).map(([day, start, length, examNo, kind, title, done], i) => {
     const e = examNo === 5 ? E5 : EXAMS[examNo - 1]
@@ -167,7 +173,11 @@ export function calendarRoutes(ctx: ShotContext): void {
   // 'job-draft' (S59): an onboarding scene that ends on the calendar.
   if (scene.route !== '/calendar' && scene.route !== '/focus/:blockId' && !has('job-draft')) return
   const empty = has('empty') || scene.state === 'empty'
-  let blocks = empty ? [] : buildBlocks(has('review'), has('adjacent'))
+  // S59: the calendar of a plan that is still being built has no block, and gets the first plan once the job is done
+  // (ctx.state.planBuilt, set by server/onboarding.ts).
+  const building = has('job-draft')
+  const built = () => !building || ctx.state.planBuilt
+  let blocks = empty ? [] : building ? firstPlanBlocks() : buildBlocks(has('review'), has('adjacent'))
   // An exam that was sat today or waits for its retake has no study blocks after today; e5 is another course in the
   // closure world (server/closure.ts), so its block goes too.
   if (has('closure')) blocks = blocks.filter((b) => !(['e1', 'e3', 'e5'].includes(b.exam_id) && b.study_date > TODAY))
@@ -182,7 +192,7 @@ export function calendarRoutes(ctx: ShotContext): void {
   let doneToday = false
 
   function today(): Today {
-    const mine = blocks.filter((b) => b.study_date === TODAY)
+    const mine = built() ? blocks.filter((b) => b.study_date === TODAY) : []
     return {
       date: TODAY,
       blocks: mine,
@@ -200,17 +210,19 @@ export function calendarRoutes(ctx: ShotContext): void {
     const params = new URLSearchParams(call.path.split('?')[1] ?? '')
     const from = params.get('from') ?? TODAY
     const to = params.get('to') ?? addDays(from, 6)
-    return { from, to, blocks: blocks.filter((b) => b.study_date >= from && b.study_date <= to), unplaced, undo: null, busy: busyIn(from, to) }
+    const inRange = built() ? blocks.filter((b) => b.study_date >= from && b.study_date <= to) : []
+    return { from, to, blocks: inRange, unplaced, undo: null, busy: busyIn(from, to) }
   }
 
   const blockOf = (call: { path: string }) => blocks.find((b) => b.id === call.path.split('/')[2])
   const offerBlock = has('split') ? blocks.find((b) => b.id === 'b8') : undefined
   let offers: SplitOffer[] = offerBlock === undefined ? [] : [splitOffer(offerBlock)]
 
-  if (!has('closure')) fake.on('GET /exams', EXAMS)
+  // A build scene keeps the two exams of its onboarding (server/onboarding.ts).
+  if (!has('closure') && !building) fake.on('GET /exams', EXAMS)
   fake
-    // The prototype's grid: waking hours 08:00-23:00.
-    .on('GET /me', { ...meOf('onboarded'), wake_time: '08:00', sleep_time: '23:00' })
+    // The prototype's grid: waking hours 08:00-23:00. While the plan is being built the profile has no plan yet.
+    .on('GET /me', () => ({ ...meOf(built() ? 'onboarded' : 'onboarding'), wake_time: '08:00', sleep_time: '23:00' }))
     .on('GET /today', () => today())
     .on({ method: 'GET', path: /^\/plan(\?.*)?$/ }, plan)
     .on('GET /review', (): Review => ({ blocks: has('review') ? blocks.filter((b) => b.id === `b${String(REVIEW_INDEX)}` && b.status === 'planned') : [] }))

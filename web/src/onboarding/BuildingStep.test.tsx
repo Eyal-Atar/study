@@ -288,6 +288,37 @@ describe('BuildingStep', () => {
       expect(sessionStorage.getItem('studyflow:onboarding-moved:user-a')).toBeNull()
     })
 
+    // S59 Task 14: the server decides whether a draft will come (preview_expected); the sentence that
+    // promises the move to the calendar is said only then.
+    it('says I will take the student to the calendar only when the server expects a draft', async () => {
+      const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 20, preview_expected: true })] })
+      open(fake, '/onboarding/building?job=j1')
+      expect(await screen.findByText(en.building.toCalendarSoon)).toBeInTheDocument()
+    })
+
+    it.each([
+      ['not decided yet', null],
+      ['no draft will come (the nearest exam is close)', false],
+    ])('does not promise the calendar when %s', async (_name, expected) => {
+      const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 20, preview_expected: expected })] })
+      open(fake, '/onboarding/building?job=j1')
+      expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+      await screen.findByText(en.building.stages.analyzing)
+      expect(screen.queryByText(en.building.toCalendarSoon)).not.toBeInTheDocument()
+    })
+
+    it('takes the promise back when the server says no draft will come after all', async () => {
+      const { fake } = server()
+      let expected = true
+      fake.on({ method: 'GET', path: /^\/jobs\// }, () => jobFixture({ stage: 'analyzing', percent: 20, preview_expected: expected }))
+      open(fake, '/onboarding/building?job=j1')
+      expect(await screen.findByText(en.building.toCalendarSoon)).toBeInTheDocument()
+      expected = false
+      await waitFor(() => {
+        expect(screen.queryByText(en.building.toCalendarSoon)).not.toBeInTheDocument()
+      }, POLL)
+    })
+
     it('a draft that comes with a done job does not take the student away from the ready screen', async () => {
       const { fake } = server({
         jobs: [jobFixture({ status: 'done', percent: 100, preview: jobPreviewFixture(), result: resultFixture({ blocks: 46 }) })],

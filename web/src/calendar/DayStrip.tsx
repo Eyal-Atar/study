@@ -15,7 +15,12 @@ export interface DayStripProps {
   // The days that kept the streak: a past one shows a leaf instead of its dots.
   streakDays: Set<string>
   onSelect: (date: string) => void
+  // S59, while the first plan is still being built: the blocks of the draft, which have a dot and are
+  // counted like any block (the student finds the first days of the plan from the strip).
+  drafts?: { date: string; colorIndex: number | null }[]
 }
+
+const NO_DRAFTS: { date: string; colorIndex: number | null }[] = []
 
 const counts = (block: Block) => block.state !== 'missed' && block.state !== 'skipped'
 
@@ -23,7 +28,7 @@ const counts = (block: Block) => block.state !== 'missed' && block.state !== 'sk
 // the colours of that day's exams, or a leaf for a past day that kept the streak. One tab stop (the
 // selected day); the arrow keys move between days and select them, and past either end of the
 // week select the day beyond it (the strip then shows that day's week, and the focus follows).
-export function DayStrip({ days, selected, today, blocks, streakDays, onSelect }: DayStripProps) {
+export function DayStrip({ days, selected, today, blocks, streakDays, onSelect, drafts = NO_DRAFTS }: DayStripProps) {
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   // The day an arrow key went to across the week's end: its button exists only once the strip
   // shows the next week.
@@ -55,9 +60,11 @@ export function DayStrip({ days, selected, today, blocks, streakDays, onSelect }
     <div role="group" aria-label={en.calendar.side.stripLabel} className="flex gap-[3px] px-3 pb-2.5">
       {days.map((date, index) => {
         const isSelected = date === selected
-        const dots = dayDots(blocks, date)
+        const draftsOfDay = drafts.filter((d) => d.date === date)
+        const draftColors = draftsOfDay.flatMap((d) => (d.colorIndex === null ? [] : [d.colorIndex]))
+        const dots = [...new Set([...dayDots(blocks, date), ...draftColors])].slice(0, 4)
         const leaf = date < today && streakDays.has(date)
-        const count = blocks.filter((b) => b.study_date === date && counts(b)).length
+        const count = blocks.filter((b) => b.study_date === date && counts(b)).length + draftsOfDay.length
         return (
           <button
             key={date}

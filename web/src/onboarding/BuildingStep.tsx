@@ -1,5 +1,5 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query'
-import { CheckMarkIcon, CircleAlert, SproutIcon, XpSparkIcon } from '../ui/icons'
+import { CheckMarkIcon } from '../ui/icons'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Archie } from '../archie/Archie'
@@ -7,40 +7,30 @@ import { useApi } from '../api/ApiContext'
 import { errorMessage, type ApiError } from '../api/client'
 import { CALENDAR_PATH } from '../calendar/calendarState'
 import { meKey, useMe, useUserId } from '../api/me'
-import { daysBetween, todayIn } from '../exam/dates'
-import { codeText, shortfallText } from '../i18n/codes'
+import { codeText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { RemindersOffer } from '../notifications/RemindersOffer'
 import { ReplanOffer } from '../plan/ReplanOffer'
 import { progressKey } from '../progress/api'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
-import { Chip } from '../ui/Chip'
-import { Disclosure } from '../ui/Disclosure'
-import { examColor } from '../ui/examColor'
-import { List, ListRow } from '../ui/List'
-import { Note } from '../ui/Note'
 import { ProgressBar } from '../ui/ProgressBar'
 import { prefersReducedMotion } from '../ui/reducedMotion'
-import { cx, ICON_STROKE } from '../ui/styles'
-import { UserText } from '../ui/UserText'
+import { cx } from '../ui/styles'
 import { forgetJob, markMoved, rememberedJob, rememberJob } from './activeJob'
-import { byExamDate, materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from './api'
+import { materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from './api'
 import { buildTime } from './buildTime'
+import { useJobPreviewState } from './buildingMode'
 import { clearMarkedCells } from './markedHours'
 import { ACTION_BAR } from './OnboardingLayout'
+import { givenXp, planSentence } from './planResult'
+import { PlanChips, PlanSummary } from './PlanSummary'
 import { STEP_PATHS } from './steps'
 import type { Exam, GenerateResult, Job, Material } from './types'
 
 // A failed job of the account (no credit, no key) stops before every exam, but an exam analyzed
 // before it has tasks: they can still go on the board.
 const ACCOUNT_FAILURES = new Set(['ai_no_credit', 'ai_not_configured'])
-
-// The XP the job gave for the first plan, read at run time: the job's result comes from the server
-// as JSON, so anything but a positive finite number (absent, null, 0, a string) gives no XP.
-function givenXp(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
-}
 
 function ingesting(materials: Material[] | undefined): boolean {
   return materials?.some((m) => m.ingest_status === 'queued' || m.ingest_status === 'processing') ?? false
@@ -153,6 +143,9 @@ export function BuildingStep() {
   // the gate keeps them there (the flag). A job that ends before a draft comes shows the summary as
   // before, and so does an API without the field.
   const hasDraft = job.data?.preview != null
+  // The server's word on whether a draft will come, kept steady across the polls (buildingMode.ts). The
+  // rule itself (how far the nearest exam is) is the server's alone.
+  const { expected: draftExpected } = useJobPreviewState(job.data)
   const running = status === 'queued' || status === 'running'
   useEffect(() => {
     if (jobId === null || !hasDraft || !running) return
@@ -277,9 +270,11 @@ export function BuildingStep() {
   const timeIntro =
     time.kind === 'underMinute' ? en.building.introUnderMinute : en.building.intro(time.min, time.max)
   const intro = waiting && loaded ? timeIntro : undefined
+  // The promise of the move to the calendar: only while the job works and the server expects a draft.
+  const soon = working && draftExpected ? en.building.toCalendarSoon : undefined
 
   return (
-    <Frame title={en.building.title} intro={intro} working={working}>
+    <Frame title={en.building.title} intro={intro} soon={soon} working={working}>
       {body}
       {/* Only while the job runs: not on a failure, and the ready plan has its own screen. */}
       {working ? <RemindersOffer /> : null}
@@ -301,7 +296,19 @@ function useDocumentTitle(title: string) {
 // The building screen of the prototype: Archi at his scroll, a line he stands on, then what he says
 // (the time range, only while waiting or working: never over a failure).
 // No steps bar and no "Back": it is not a step.
-function Frame({ title, intro, children, working = false }: { title: string; intro?: string | undefined; children: ReactNode; working?: boolean }) {
+function Frame({
+  title,
+  intro,
+  soon,
+  children,
+  working = false,
+}: {
+  title: string
+  intro?: string | undefined
+  soon?: string | undefined
+  children: ReactNode
+  working?: boolean
+}) {
   useDocumentTitle(title)
   return (
     <div className="flex flex-col gap-3 pt-2">
@@ -313,6 +320,7 @@ function Frame({ title, intro, children, working = false }: { title: string; int
         </div>
         <h1 className="mt-5 font-display text-[2.5rem] leading-none font-bold tracking-[0.01em] text-balance break-words text-ink">{title}</h1>
         {intro === undefined ? null : <p className="mt-2 text-body text-ink-muted">{intro}</p>}
+        {soon === undefined ? null : <p className="mt-2 text-body text-ink-muted">{soon}</p>}
       </div>
       {children}
     </div>
@@ -325,10 +333,7 @@ const HOP =
   'motion-safe:transition-[translate] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-safe:starting:translate-y-3'
 
 
-// Archi sits on the card that holds his news. The gold chip is the XP the server really gave in this
-// job; the green one is always there.
-// The days to the nearest exam count from today in the profile's zone, like the rest of the product;
-// until me has loaded (the gate has it already), the device's zone stands in.
+// Archi sits on the card that holds his news (the sentence, the summary and the chips are PlanSummary.tsx's).
 function Ready({
   result,
   exams,
@@ -342,10 +347,6 @@ function Ready({
 }) {
   useDocumentTitle(en.building.doneTitle)
   const [enters] = useState(() => !prefersReducedMotion())
-  const xp = givenXp(result.first_plan_xp)
-  const today = todayIn(timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
-  const ahead = exams.map((exam) => daysBetween(today, exam.exam_date)).filter((days) => days >= 0)
-  const nearest = ahead.length === 0 ? null : Math.min(...ahead)
   return (
     <div className="flex flex-col gap-3 pt-2">
       <div data-part="hop" data-entering={enters ? '' : undefined} className={cx('flex justify-center', enters && HOP)}>
@@ -355,19 +356,10 @@ function Ready({
       </div>
       <Card>
         <h1 className="font-display text-[3.125rem] leading-[0.95] font-bold text-balance break-words text-ink">{en.building.doneTitle}</h1>
-        <p className="mt-1.5 mb-3 text-body text-ink tabular-nums">{en.onboardingFlow.ready.summary(result.plan.blocks, nearest)}</p>
-        <Summary result={result} exams={exams} />
+        <p className="mt-1.5 mb-3 text-body text-ink tabular-nums">{planSentence(result, exams, timezone)}</p>
+        <PlanSummary result={result} exams={exams} />
       </Card>
-      <div className="flex flex-wrap gap-2">
-        {xp > 0 ? (
-          <Chip tone="gold" icon={XpSparkIcon} label={en.onboardingFlow.ready.xpChipLabel(xp)}>
-            {en.onboardingFlow.ready.xpChip(xp)}
-          </Chip>
-        ) : null}
-        <Chip tone="leaf" icon={SproutIcon}>
-          {en.onboardingFlow.ready.seedChip}
-        </Chip>
-      </div>
+      <PlanChips result={result} />
       <div className={ACTION_BAR}>
         <div className="flex items-center gap-2">
           <Button className="flex-1 md:flex-none" onPress={onContinue}>
@@ -471,97 +463,5 @@ function GenerateFailure({
         </>
       }
     />
-  )
-}
-
-function Summary({ result, exams }: { result: GenerateResult; exams: Exam[] }) {
-  const byId = new Map(exams.map((exam) => [exam.id, exam]))
-  const examName = (id: string) => byId.get(id)?.name ?? en.building.unknownExam
-  const anyFailed = result.exams.some((exam) => exam.status === 'failed')
-  // By exam date, as steps 1 and 2 list them; an exam the list does not know goes last.
-  const ordered = [...result.exams].sort((a, b) => {
-    const left = byId.get(a.exam_id)
-    const right = byId.get(b.exam_id)
-    if (left === undefined || right === undefined) return Number(left === undefined) - Number(right === undefined)
-    return byExamDate(left, right)
-  })
-  const { plan } = result
-  return (
-    <div className="flex flex-col gap-section">
-      {/* A partial failure is not a silent success. */}
-      {anyFailed ? (
-        <Note tone="warning" role="alert">
-          {en.building.someFailed}
-        </Note>
-      ) : null}
-
-      <section className="border-t border-line pt-1">
-        <List aria-label={en.building.examsTitle}>
-          {ordered.map((exam) => (
-            <ListRow
-              key={exam.exam_id}
-              leading={<span aria-hidden="true" className={cx('block size-2.5 rounded-[3px]', examColor(byId.get(exam.exam_id)?.color_index).solid)} />}
-              title={<UserText truncate>{examName(exam.exam_id)}</UserText>}
-              trailing={
-                exam.status === 'analyzed' ? (
-                  <span className="text-small text-ink-muted tabular-nums">{en.building.examTasks(exam.tasks)}</span>
-                ) : undefined
-              }
-              subtitle={
-                <>
-                  {exam.status === 'skipped' ? <p>{en.building.examSkipped}</p> : null}
-                  {exam.status === 'failed' ? (
-                    // The icon and the words "Not analysed" carry the state; the colour only repeats it.
-                    <p className="text-danger">
-                      <CircleAlert aria-hidden="true" size={14} strokeWidth={ICON_STROKE} className="me-1 inline-block align-[-0.125em]" />
-                      {en.building.examFailed} {codeText(exam.error ?? '')}
-                    </p>
-                  ) : null}
-                  {exam.warnings.map((code) => (
-                    <p key={code} className="mt-1">
-                      {codeText(code)}
-                    </p>
-                  ))}
-                  {/* Topics without material are worth knowing and not worth reading now. */}
-                  {exam.gaps.length > 0 ? (
-                    <Disclosure label={en.building.gapsTitle}>
-                      <ul role="list" className="flex flex-col gap-1">
-                        {exam.gaps.map((gap, index) => (
-                          // Gaps have no id, and a topic may repeat with another note.
-                          <li key={index}>
-                            <UserText className="font-medium">{gap.topic}</UserText>
-                            {gap.note === '' ? null : <UserText prose>{gap.note}</UserText>}
-                          </li>
-                        ))}
-                      </ul>
-                    </Disclosure>
-                  ) : null}
-                </>
-              }
-            />
-          ))}
-        </List>
-      </section>
-
-      {plan.unscheduled_count > 0 ? (
-        <Card tone="warning" title={en.building.unscheduled(plan.unscheduled_count)}>
-          {plan.shortfalls.length > 0 ? (
-            <ul role="list" className="flex flex-col gap-1 text-small">
-              {plan.shortfalls.map((s) => (
-                <li key={s.exam_id}>{shortfallText(examName(s.exam_id), s.minutes, s.daily_minutes)}</li>
-              ))}
-            </ul>
-          ) : null}
-        </Card>
-      ) : null}
-
-      {plan.warnings.length > 0 ? (
-        <ul role="list" className="flex max-w-prose flex-col gap-1 text-small text-ink-muted">
-          {plan.warnings.map((code) => (
-            <li key={code}>{codeText(code)}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
   )
 }

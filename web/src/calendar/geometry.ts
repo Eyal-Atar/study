@@ -65,7 +65,8 @@ function clockMinutes(time: string): number {
 
 export function gridSpan(input: {
   days: string[]
-  blocks: Block[]
+  // What a block needs to stretch the span: also given for a block of a draft (S59).
+  blocks: Pick<Block, 'study_date' | 'starts_at' | 'ends_at'>[]
   busy: BusyItem[]
   wake: string | null
   sleep: string | null

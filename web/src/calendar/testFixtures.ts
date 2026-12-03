@@ -9,7 +9,7 @@ import type { Exam } from '../onboarding/types'
 import { makeProgress } from '../progress/testFixtures'
 import { makeCloseResult } from '../test/closureFixtures'
 import { EXAM_ID, makeMe as makeBoardMe, makePlan, makePreview, makeToday, USER_ID } from '../test/boardFixtures'
-import { createFakeApi, problem, type ApiCall } from '../test/fakeApi'
+import { createFakeApi, problem, type ApiCall, type FakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
 import type { SplitOffer } from './splitOffers'
@@ -120,7 +120,8 @@ export interface CalendarServer {
   closures: Closures
 }
 
-export function openCalendar(path: string, init: Partial<CalendarServer> = {}) {
+// `prepare` sets more routes before the first render (the last handler of a route wins).
+export function openCalendar(path: string, init: Partial<CalendarServer> = {}, prepare?: (fake: FakeApi) => void) {
   // jsdom has no Element.scrollTo, which the grid's box scrolls with on a computer.
   if (!('scrollTo' in Element.prototype)) {
     Object.defineProperty(Element.prototype, 'scrollTo', { configurable: true, writable: true, value: () => undefined })
@@ -197,6 +198,7 @@ export function openCalendar(path: string, init: Partial<CalendarServer> = {}) {
       }
       return {}
     })
+  prepare?.(fake)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const rendered = renderRoute(path, { auth: createFakeAuth(fakeSession({ id: USER_ID })), api: fake.api, queryClient })
   return { fake, state, queryClient, ...rendered }

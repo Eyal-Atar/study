@@ -96,6 +96,35 @@ export const en = {
     side: enCalendarSide,
     archi: enCalendarArchi,
     page: enCalendarPage,
+    // S59: the calendar while the first plan is still being built. The student is brought here as soon as
+    // a draft of the first study days exists; the rest of the plan arrives a little later.
+    building: {
+      // My row above the calendar, while I write. `days` are the draft's study days as short dates
+      // ('Wed, 25 Nov'). It does not promise whole days: the final plan adds blocks to them.
+      writing: (days: readonly string[]) => {
+        const [first, second] = days
+        if (first === undefined) return 'I’m still writing your plan. Your first blocks will be here in a moment.'
+        const started = second === undefined ? first : `${first} and ${second}`
+        return `I’m still writing your plan. I’ve started with ${started}, and I’m filling in the rest now.`
+      },
+      // On a day after the draft's days, in the place its blocks will take.
+      pendingDay: 'I’m still writing this day.',
+      // On a draft block, and the start of its accessible name.
+      draftLabel: 'Draft',
+      draftMeta: (range: string) => `Draft, ${range}`,
+      // The task and the exam are user content. An exam the list does not know is left out.
+      draftBlockLabel: (title: string, range: string, exam: string | null, kind: string) =>
+        `Draft: ${isolate(title)}, ${range}${exam === null ? '' : `, ${isolate(exam)}`}, ${kind}`,
+      draftSheetTitle: 'Draft block',
+      draftSheet: 'I’m still checking this block. You can mark it once your plan is ready.',
+      // My row once the final plan is on the calendar, and the button that opens its summary.
+      ready: 'Your plan is ready.',
+      seeSummary: 'See what I built',
+      // Only when the final plan moved or dropped blocks of the draft.
+      changed: (count: number) =>
+        `I changed ${count === 1 ? '1 block' : `${String(count)} blocks`} in your first days after my last check.`,
+      summaryClose: 'Back to my calendar',
+    },
   },
   login: {
     google: 'Continue with Google',
@@ -329,6 +358,9 @@ export const en = {
     gapsTitle: 'Topics with no material',
     unscheduled: (count: number) => (count === 1 ? '1 task didn’t fit.' : `${String(count)} tasks didn’t fit.`),
     toToday: 'Go to my calendar',
+    // S59: said only when the server expects a draft of the first days (Job.preview_expected). Not "two
+    // full days": the final plan adds blocks to them.
+    toCalendarSoon: 'I’ll take you to your calendar as soon as your first two days are under way.',
     failedTitle: 'I couldn’t build your plan',
     scheduleAnalyzed: 'Schedule what’s already analysed',
     replanReason: 'I can place the tasks of the exams I’ve already analysed on your calendar.',

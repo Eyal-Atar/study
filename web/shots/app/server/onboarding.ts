@@ -1,6 +1,7 @@
-import type { GenerateResult, Job, JobPreview } from '../../../src/onboarding/types'
+import type { GenerateResult, Job, JobPreview, JobPreviewBlock } from '../../../src/onboarding/types'
 import { addDays } from '../../../src/exam/dates'
 import { TODAY } from '../../clock.ts'
+import { firstPlanBlocks } from './calendar.ts'
 import { EXAMS, baseWorld, material, registerWorld } from './exams.ts'
 import type { ShotContext } from './index.ts'
 
@@ -41,23 +42,33 @@ function result(xp: number, ids: string[]): GenerateResult {
   }
 }
 
-// The draft of the first two study days a running job carries (S59).
-function draft(ids: string[]): JobPreview {
-  const day = (n: number) => addDays(TODAY, n)
+// The draft of the first two study days a running job carries (S59): what the first plan has on tomorrow and the day
+// after (server/calendar.ts), so the final calendar keeps the draft's blocks where they were. Each kind of block has
+// the reason the planner gives it; one has none.
+const WHY: Partial<Record<JobPreviewBlock['kind'], JobPreviewBlock['why']>> = {
+  simulation: { code: 'simulation_spread' },
+  practice: { code: 'phase_practice' },
+}
+
+function draft(): JobPreview {
+  const days = [addDays(TODAY, 1), addDays(TODAY, 2)]
+  const blocks = firstPlanBlocks()
+    .filter((b) => days.includes(b.study_date))
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
   return {
     v: 1,
     written_at: '2026-11-24T09:21:00Z',
-    days: [day(1), day(2)],
-    blocks: ids.slice(0, 2).map((id, i) => ({
-      exam_id: id,
+    days,
+    blocks: blocks.map((b, i) => ({
+      exam_id: b.exam_id,
       key: `K${String(i + 1)}`,
-      title: i === 0 ? 'Limits and continuity' : 'Sorting algorithms',
-      kind: 'learn' as const,
-      starts_at: `${day(1 + i)}T09:00:00Z`,
-      ends_at: `${day(1 + i)}T10:00:00Z`,
+      title: b.task_title,
+      kind: b.task_kind,
+      starts_at: b.starts_at,
+      ends_at: b.ends_at,
       part_index: 1,
       part_count: 1,
-      why: null,
+      why: WHY[b.task_kind] ?? null,
     })),
   }
 }
@@ -97,6 +108,21 @@ export function onboardingRoutes(ctx: ShotContext): void {
   if (has('job-failed')) ctx.fake.on(`GET /jobs/${JOB}`, job({ status: 'failed', error: 'ai_unavailable' }))
   else if (has('job-done')) ctx.fake.on(`GET /jobs/${JOB}`, job({ status: 'done', stage: 'planning', percent: 100, finished_at: '2026-11-24T09:24:00Z', result: result(50, ids) }))
   else if (has('job-done-xp0')) ctx.fake.on(`GET /jobs/${JOB}`, job({ status: 'done', stage: 'planning', percent: 100, finished_at: '2026-11-24T09:24:00Z', result: result(0, ids) }))
-  else if (has('job-draft')) ctx.fake.on(`GET /jobs/${JOB}`, job({ preview_expected: true, preview: draft(ids) }))
+  // job-expected: the server said a draft will come, and none has yet. job-draft: the draft is there, so the building
+  // screen hands the student to the calendar. With job-built too, the job is done from its third read on (the first
+  // reads show the draft on the calendar): the plan is written, one block of the draft changed, and the 50 XP came.
+  else if (has('job-expected')) ctx.fake.on(`GET /jobs/${JOB}`, job({ preview_expected: true, preview: null }))
+  else if (has('job-draft')) {
+    const preview = draft()
+    let reads = 0
+    ctx.fake.on(`GET /jobs/${JOB}`, () => {
+      reads += 1
+      if (!has('job-built') || reads < 3) return job({ stage: 'planning', percent: 88, preview_expected: true, preview })
+      ctx.state.planBuilt = true
+      const built = result(50, ids)
+      const kept = { blocks: preview.blocks.length, kept: preview.blocks.length - 1 }
+      return job({ status: 'done', stage: 'planning', percent: 100, finished_at: '2026-11-24T09:24:00Z', preview: null, preview_expected: true, result: { ...built, plan: { ...built.plan, preview: kept } } })
+    })
+  }
   else ctx.fake.on(`GET /jobs/${JOB}`, job({}))
 }

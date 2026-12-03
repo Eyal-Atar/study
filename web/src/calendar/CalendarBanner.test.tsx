@@ -221,7 +221,8 @@ describe('CalendarBanner', () => {
   })
 
   it('lists the rows in order', () => {
-    expect([...BANNER_ROWS]).toEqual(['closure', 'review', 'report', 'split'])
+    // S59: the row of a plan that is still being built comes first.
+    expect([...BANNER_ROWS]).toEqual(['building', 'closure', 'review', 'report', 'split'])
   })
 })
 

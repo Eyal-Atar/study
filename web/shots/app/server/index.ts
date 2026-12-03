@@ -14,6 +14,9 @@ export interface ShotContext {
   scene: Scene
   // scene.data as a lookup: has('closure').
   has: (flag: string) => boolean
+  // What changes while a scene runs. planBuilt (S59): the build job of an onboarding scene answered `done`, so the
+  // profile has its plan and the calendar has its blocks.
+  state: { planBuilt: boolean }
 }
 
 // The fake server of a scene, put together from one module per area; later modules override earlier ones. A
@@ -22,7 +25,7 @@ export function createShotServer(scene: Scene): FakeApi {
   const fake = createFakeApi()
   if (scene.user === 'signed-out') return fake
   const flags = new Set(scene.data ?? [])
-  const ctx: ShotContext = { fake, scene, has: (flag) => flags.has(flag) }
+  const ctx: ShotContext = { fake, scene, has: (flag) => flags.has(flag), state: { planBuilt: false } }
   fake.on('GET /me', meOf(scene.user))
   examsRoutes(ctx)
   onboardingRoutes(ctx)

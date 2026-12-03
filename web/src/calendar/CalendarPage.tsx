@@ -33,6 +33,8 @@ import { archiMoment, noteArchiInterrupt } from './archi'
 import { useHiddenBusy } from './busyActions'
 import { instantOf } from './busyTime'
 import { BreakNotice } from './BreakNotice'
+import { DraftSheet, PlanReadySheet } from './BuildingSheets'
+import { draftItems, pendingDays, revealDays, useCalendarBuild, type DraftItem } from './buildingState'
 import { CalendarBanner, type BannerRequest } from './CalendarBanner'
 import { CalendarSheets, type SheetState } from './CalendarSheets'
 import { CalendarToolbar } from './CalendarToolbar'
@@ -112,6 +114,13 @@ function nextHourDraft(date: string, today: string, now: number, tz: string): { 
 //   a row of the banner). His sheet is a Dialog but not one of CalendarSheets, so `sheet` is null
 //   while it is open: `modalOpen` holds the closure and the celebration back while any Dialog is up,
 //   and `intentWaiting` while a request waits (plan decision 11: what the student asked for first).
+// - The first plan, while it is still being built (S59; buildingState.ts): the student is brought here
+//   with a draft of the first study days. The draft's blocks are on the grid as DraftBlocks (a press
+//   opens DraftSheet), the days after them say they are still being written, and the banner's first row
+//   says what is happening. A calendar with only a draft is not "empty", and no day of it is a free day.
+//   When the final plan has loaded, the draft gives way to it in one render, the days after the draft
+//   come in one after the other, and the row offers the summary (PlanReadySheet); closing that ends it.
+//   Both sheets are Dialogs of their own, so `modalOpen` holds the closure and the celebration back.
 export function CalendarPage() {
   useShellFrame({ fullBleed: true, ownPhoneHeader: true })
   const desktop = useIsDesktop()
@@ -119,6 +128,16 @@ export function CalendarPage() {
   const tz = useProfileTimezone()
   const now = useNow()
   const data = useCalendarData(date)
+  const build = useCalendarBuild({
+    fetching: data.plan.isFetching || data.today.isFetching || data.ahead.isFetching,
+    stamp: [data.plan.data, data.plan.dataUpdatedAt, data.today.data, data.today.dataUpdatedAt, data.ahead.data, data.ahead.dataUpdatedAt],
+  })
+  const writing = build?.phase === 'writing'
+  // The draft block whose sheet is open, and whether the summary is.
+  const [openDraft, setOpenDraft] = useState<DraftItem | null>(null)
+  const [summaryOpen, setSummaryOpen] = useState(false)
+  // The draft left the grid (the final plan came): its sheet goes with it. During the render.
+  if (openDraft !== null && !writing) setOpenDraft(null)
   const review = useReview()
   const actions = useBlockActions()
   // The events deleted on screen whose Undo window is still open (busyActions.ts).
@@ -172,6 +191,7 @@ export function CalendarPage() {
     // The closure sheet is about an exam, not the range that was left.
     if (sheet?.kind !== 'closure' && sheet?.kind !== 'celebration') setSheet(null)
     setGhosts([])
+    setOpenDraft(null)
   }
 
   const todayData = data.today.data
@@ -339,6 +359,7 @@ export function CalendarPage() {
   const me = data.me.data
   const rangeText = selected === undefined ? '' : view === 'week' ? weekRangeText(days) : shortDate(selected)
   const unplacedCount = planData?.unplaced.length ?? 0
+  const drafts = draftItems(build, data.exams.data ?? [], tz)
 
   const dayBounds = useCallback(
     (day: string) => {
@@ -358,8 +379,10 @@ export function CalendarPage() {
   const blockAhead = data.ahead.isPending || aheadBlocks.some((block) => block.state === 'upcoming')
   // Nothing at all to show: no block in the range or ahead, nothing that did not fit and nothing to
   // review. A past week with nothing in it is only a past week.
+  // While the plan is being built the calendar is never the empty one: its blocks are on their way.
   const empty =
     ready &&
+    !writing &&
     blocks.length === 0 &&
     !blockAhead &&
     unplacedCount === 0 &&
@@ -375,7 +398,8 @@ export function CalendarPage() {
   // has no block of the new week, and would take the one scroll the new week gets (decision 13).
   useAutoScroll(scroller, gridBox, `${view}|${days[0] ?? ''}`, showGrid && !data.plan.isPlaceholderData)
 
-  const rest = ready ? restDays(week, blocks, today) : NO_DAYS
+  // No free days while I write: a day without blocks is only a day I have not reached.
+  const rest = ready && !writing ? restDays(week, blocks, today) : NO_DAYS
   const streak = streakDays(data.progress.data)
   const hour = today === undefined ? 0 : Math.floor(localMinutes(new Date(now).toISOString(), today, tz) / 60) % 24
   const moment = archiMoment({
@@ -461,7 +485,14 @@ export function CalendarPage() {
           days={days}
           today={today}
           view={view}
-          span={gridSpan({ days, blocks, busy, wake: me?.wake_time ?? null, sleep: me?.sleep_time ?? null, tz })}
+          span={gridSpan({
+            days,
+            blocks: [...blocks, ...drafts.map((d) => ({ study_date: d.date, starts_at: d.block.starts_at, ends_at: d.block.ends_at }))],
+            busy,
+            wake: me?.wake_time ?? null,
+            sleep: me?.sleep_time ?? null,
+            tz,
+          })}
           hourPx={hourPx}
           blocks={blocks}
           busy={busy}
@@ -487,6 +518,10 @@ export function CalendarPage() {
             openSheet({ kind: 'busyNew', draft: range })
           }}
           {...(onSwipeDay === undefined ? {} : { onSwipeDay })}
+          drafts={drafts}
+          onOpenDraft={setOpenDraft}
+          pendingDays={pendingDays(build, days, today)}
+          revealDays={revealDays(build, days)}
         />
       </div>
     )
@@ -526,8 +561,36 @@ export function CalendarPage() {
       now={now}
       today={today}
       focusAfter={planHeading}
+      build={build}
+      onOpenSummary={() => {
+        setSummaryOpen(true)
+      }}
     />
   ) : null
+
+  // The sheets of the build, beside the calendar's own (they read, and never write).
+  const buildSheets = (
+    <>
+      <DraftSheet
+        draft={openDraft}
+        tz={tz}
+        onClose={() => {
+          setOpenDraft(null)
+        }}
+      />
+      {build?.phase === 'ready' ? (
+        <PlanReadySheet
+          result={build.result}
+          exams={data.exams.data ?? []}
+          isOpen={summaryOpen}
+          onClose={() => {
+            setSummaryOpen(false)
+            build.dismiss()
+          }}
+        />
+      ) : null}
+    </>
+  )
 
   const sheets =
     today === undefined ? null : (
@@ -621,6 +684,7 @@ export function CalendarPage() {
           </div>
         )}
         {sheets}
+        {buildSheets}
         <XpBurst />
       </>
     )
@@ -655,6 +719,7 @@ export function CalendarPage() {
             blocks={empty ? [] : blocks}
             streakDays={empty ? NO_DAYS : streak}
             onSelect={setDate}
+            drafts={drafts}
           />
         )}
       </div>
@@ -682,6 +747,7 @@ export function CalendarPage() {
       {body(HOUR_PX.phone, move)}
       {breakNotice}
       {sheets}
+      {buildSheets}
       <XpBurst />
     </div>
   )

@@ -4,14 +4,16 @@ import { blockName } from '../board/blockName'
 import { formatTime } from '../board/time'
 import type { Block } from '../board/types'
 import { en } from '../i18n/en'
-import { StreakLeafIcon, TeaCupIcon } from '../ui/icons'
+import { Pencil, StreakLeafIcon, TeaCupIcon } from '../ui/icons'
 import { useReducedMotion } from '../ui/reducedMotion'
-import { cx, FOCUS_RING_NATIVE } from '../ui/styles'
+import { cx, FOCUS_RING_NATIVE, ICON_STROKE } from '../ui/styles'
+import type { DraftItem } from './buildingState'
 import { BusyBlock } from './BusyBlock'
 import './calendar.css'
 import { CalendarBlock, GRID_INSTRUCTIONS_ID } from './CalendarBlock'
 import type { CalendarView } from './calendarUrl'
 import { weekdayShort } from './days'
+import { DraftBlock } from './DraftBlock'
 import { busyColumns, localMinutes, toPx, type CheckReach, type GridSpan } from './geometry'
 import type { Ghost } from './ghost'
 import { GhostBlock } from './GhostBlock'
@@ -34,6 +36,7 @@ const FREE_DAY_HOURS = 4.5
 const SWIPE_MIN_PX = 44
 // A block on the move slides back to its place, unless the system asked for less motion.
 const SLIDE = 'transform, color, background-color, border-color, box-shadow'
+const NO_DRAFTS: DraftItem[] = []
 
 export interface TimeGridProps {
   days: string[]
@@ -62,6 +65,13 @@ export interface TimeGridProps {
   // Without a network (S38): no move, no swipe and no new busy time. A press on a block still opens
   // it, and a swipe across a day on a phone still goes to the next day (navigation).
   readOnly?: boolean
+  // S59, while the first plan is still being built: the blocks of the draft (each a DraftBlock, with no
+  // gestures), the days that are still being written, and, for a moment after the final calendar came,
+  // the days that come in one after the other with their place in the line.
+  drafts?: DraftItem[]
+  onOpenDraft?: (draft: DraftItem) => void
+  pendingDays?: Set<string>
+  revealDays?: Map<string, number>
 }
 
 interface Placed<T> {
@@ -108,6 +118,10 @@ export function TimeGrid({
   onCreateBusy,
   onSwipeDay,
   readOnly = false,
+  drafts = NO_DRAFTS,
+  onOpenDraft,
+  pendingDays,
+  revealDays,
 }: TimeGridProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const reducedMotion = useReducedMotion()
@@ -193,8 +207,13 @@ export function TimeGrid({
     return { ...(transform === undefined ? {} : { transform }), ...(slides ? { transitionProperty: SLIDE } : {}), ...swiped }
   }
   const visible = blocks.filter((b) => drawn(b) && days.includes(b.study_date))
-  const firstY = visible.reduce<number | null>((first, block) => {
-    const y = toPx(localMinutes(block.starts_at, block.study_date, tz), span, hourPx)
+  const visibleDrafts = drafts.filter((draft) => days.includes(draft.date))
+  // The page scrolls to the first block; while the plan is being built, a draft block is one.
+  const firstY = [
+    ...visible.map((block) => ({ at: block.starts_at, date: block.study_date })),
+    ...visibleDrafts.map((draft) => ({ at: draft.block.starts_at, date: draft.date })),
+  ].reduce<number | null>((first, item) => {
+    const y = toPx(localMinutes(item.at, item.date, tz), span, hourPx)
     return first === null || y < first ? y : first
   }, null)
 
@@ -211,6 +230,12 @@ export function TimeGrid({
     blockSlots.set(block.id, at)
     note(block.study_date, at.top)
   }
+  // A draft block takes part in the same rule (raised, below): a short one never covers the next item.
+  const draftSlots = visibleDrafts.map((draft) => {
+    const at = slot(localMinutes(draft.block.starts_at, draft.date, tz), localMinutes(draft.block.ends_at, draft.date, tz))
+    note(draft.date, at.top)
+    return { draft, at }
+  })
   const busySlots: { item: BusyItem; date: string; top: number; height: number }[] = []
   // Busy time of several days has a piece in each day's column (S29 Task 12); every piece opens the item.
   for (const item of busy) {
@@ -289,6 +314,16 @@ export function TimeGrid({
     }
   }
 
+  // The place of a day in the line of days that come in, or undefined: no day comes in when the system
+  // asked for less motion.
+  function revealIndex(date: string): number | undefined {
+    return reducedMotion ? undefined : revealDays?.get(date)
+  }
+  function revealStyle(date: string): CSSProperties {
+    const index = revealIndex(date)
+    return index === undefined ? {} : ({ '--reveal-index': index } as CSSProperties)
+  }
+
   return (
     <div
       ref={rootRef}
@@ -364,7 +399,10 @@ export function TimeGrid({
             data-date={date}
             // pan-y: the day scrolls under a finger, and a sideways swipe is the grid's (Task 8).
             className={cx('relative touch-pan-y border-s border-line', date === today ? 'bg-canvas' : 'bg-surface')}
-            style={{ height }}
+            style={{ height, ...revealStyle(date) }}
+            // The blocks of a day that was still being written come in after the day before it
+            // (calendar.css); with reduced motion they are simply there.
+            {...(revealIndex(date) === undefined ? {} : { 'data-reveal': revealIndex(date) })}
             {...emptyHandlers(date)}
             onLostPointerCapture={empty.handlers(date).onPointerCancel}
           >
@@ -380,6 +418,18 @@ export function TimeGrid({
                 <TeaCupIcon size={20} />
                 {en.calendar.grid.freeDay}
               </div>
+            ) : null}
+
+            {/* A day I have not reached yet: said where its blocks will be, in the place of "Free day". */}
+            {pendingDays?.has(date) === true ? (
+              <p
+                data-pending-day=""
+                className="pointer-events-none absolute inset-x-1 text-center text-caption text-balance text-ink-muted"
+                style={{ top: Math.min(FREE_DAY_HOURS * hourPx, height / 2) }}
+              >
+                <Pencil aria-hidden="true" size={20} strokeWidth={ICON_STROKE} className="mx-auto mb-1" />
+                {en.calendar.building.pendingDay}
+              </p>
             ) : null}
 
             {/* One piece per item in a column: busyColumns joins the pieces that meet. */}
@@ -469,6 +519,20 @@ export function TimeGrid({
                   </Fragment>
                 )
               })}
+
+            {draftSlots
+              .filter(({ draft }) => draft.date === date)
+              .map(({ draft, at }) => (
+                <DraftBlock
+                  key={draft.block.key}
+                  draft={draft}
+                  tz={tz}
+                  view={view}
+                  top={at.top}
+                  height={raised(date, at)}
+                  onOpen={(item) => onOpenDraft?.(item)}
+                />
+              ))}
 
             {drawnGhosts
               .filter(({ ghost }) => ghost.date === date && ghost.tone !== 'leaving')

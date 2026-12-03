@@ -9,6 +9,8 @@ import { en } from '../i18n/en'
 import type { Exam } from '../onboarding/types'
 import { ReviewCard } from '../today/ReviewCard'
 import { Row, type BannerRow, type RowProps } from './BannerRow'
+import { BuildingRow } from './BuildingRow'
+import type { CalendarBuild } from './buildingState'
 import { ClosureRow } from './ClosureRow'
 import type { Ghost } from './ghost'
 import { useSplitOffers } from './splitOffers'
@@ -26,14 +28,17 @@ import { STICKY_ATTRIBUTE } from './useAutoScroll'
 // `onPreview` is the banner's own list of ghosts on the grid (bannerGhosts of CalendarPage), apart
 // from the one the sheets write: only the split row (S44) calls it, while it is open.
 //
-// The closure row (S45) comes first: an exam waiting for the student's decision is the news of the
+// The building row (S59) comes first, while the first plan is still being built or was just finished:
+// it is what the whole calendar under it is about. It has no panel either (its button opens a sheet).
+//
+// The closure row (S45) comes next: an exam waiting for the student's decision is the news of the
 // evening. It opens the closure sheet (onOpenClosure, one of CalendarPage's sheets), not a panel in
 // place, so it never takes part in `open`.
 // The task fixes this array as an export of this file (a plain constant next to the components).
 // The names are typed in BannerRow.tsx (so the row imports nothing from here); the test of the order
 // also keeps every name in the array.
 // eslint-disable-next-line react-refresh/only-export-components
-export const BANNER_ROWS = ['closure', 'review', 'report', 'split'] as const satisfies readonly BannerRow[]
+export const BANNER_ROWS = ['building', 'closure', 'review', 'report', 'split'] as const satisfies readonly BannerRow[]
 
 function ReviewRow({ expanded, onToggle, count, title }: RowProps & { count: number; title: string }) {
   return (
@@ -108,9 +113,12 @@ export interface CalendarBannerProps {
   today: string
   // Where the focus goes when the split row leaves from under it (the heading above the banner).
   focusAfter: RefObject<HTMLElement | null>
+  // S59: the first plan is being built, or was just finished (buildingState.ts); left out otherwise.
+  build?: CalendarBuild | null
+  onOpenSummary?: () => void
 }
 
-export function CalendarBanner({ unplacedCount, expandTo, request = null, onRequestTaken, onPreview, onOpenClosure, blocks, exams, me, tz, now, today, focusAfter }: CalendarBannerProps) {
+export function CalendarBanner({ unplacedCount, expandTo, request = null, onRequestTaken, onPreview, onOpenClosure, blocks, exams, me, tz, now, today, focusAfter, build = null, onOpenSummary }: CalendarBannerProps) {
   const review = useReview()
   // While the closures load, or if they fail, there is no row and no message (as the split offer).
   const closures = useClosures()
@@ -208,12 +216,13 @@ export function CalendarBanner({ unplacedCount, expandTo, request = null, onRequ
   const showReview = count > 0 || open === 'review'
   const showReport = unplacedCount > 0
   const [firstPending, ...restPending] = pending
-  if (firstPending === undefined && !showReview && !showReport && offer === undefined) return null
+  if (build === null && firstPending === undefined && !showReview && !showReport && offer === undefined) return null
   const toggle = (row: BannerRow) => () => {
     setOpen((current) => (current === row ? null : row))
   }
   return (
     <div ref={root} className="bg-surface">
+      {build === null ? null : <BuildingRow build={build} onOpenSummary={() => onOpenSummary?.()} />}
       {firstPending === undefined ? null : <ClosureRow pending={[firstPending, ...restPending]} onOpen={onOpenClosure} />}
       {showReview ? <ReviewRow expanded={open === 'review'} onToggle={toggle('review')} onPreview={onPreview} count={count} title={reviewTitle(hourIn(tz, new Date(now)))} /> : null}
       {showReport ? (

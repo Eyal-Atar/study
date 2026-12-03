@@ -183,11 +183,39 @@ export const SCENES: readonly Scene[] = [
     path: '/onboarding/building?job=j1',
     data: ['job-failed'],
   }),
-  // S59 Task 13: the job already has a draft, so the building screen hands the student to the calendar, which the gate
-  // lets them keep while it builds. The calendar itself shows no draft yet (Task 14).
-  scene('onboarding-building-draft', '/onboarding/building', 'data', 'onboarding', 'The calendar of a student whose plan is still being built: the job has a draft, so the gate opens the calendar.', {
+  // S59: the server said a draft of the first days will come (preview_expected), so the building screen says the
+  // student will be taken to the calendar.
+  scene('onboarding-building-expected', '/onboarding/building', 'data', 'onboarding', 'The build while the job is running and a draft is expected: I say I will take the student to the calendar.', {
+    path: '/onboarding/building?job=j1',
+    data: ['job-expected'],
+  }),
+  // S59: the job has a draft, so the building screen hands the student to the calendar, which the gate lets them keep
+  // while it builds. The calendar shows the draft's blocks on Wednesday and Thursday, says the later days are still
+  // being written, and my row at the top says what is happening. A phone shows today, which the draft has not reached.
+  scene('onboarding-building-draft', '/onboarding/building', 'data', 'onboarding', 'The calendar of a student whose plan is still being built: the draft blocks, the days still being written, and my row.', {
     path: '/onboarding/building?job=j1',
     data: ['job-draft'],
+    ready: '[data-banner-row="building"]',
+  }),
+  scene('onboarding-building-draft-sheet', '/onboarding/building', 'data', 'onboarding', 'The sheet of a draft block, with why it is on its day.', {
+    path: '/onboarding/building?job=j1',
+    data: ['job-draft'],
+    ready: '[data-banner-row="building"]',
+    act: 'pressDraft:K1',
+    full: false,
+  }),
+  // The job ends while the student is on the calendar: the final plan replaces the draft, and my row offers the summary.
+  scene('onboarding-building-plan-ready', '/onboarding/building', 'data', 'onboarding', 'The calendar right after the plan was finished: the real blocks, and my row saying it is ready and that one block changed.', {
+    path: '/onboarding/building?job=j1',
+    data: ['job-draft', 'job-built'],
+    ready: '[data-banner-row="building"] button',
+  }),
+  scene('onboarding-building-plan-summary', '/onboarding/building', 'data', 'onboarding', 'The summary of the finished plan, in a sheet over the calendar.', {
+    path: '/onboarding/building?job=j1',
+    data: ['job-draft', 'job-built'],
+    ready: '[data-banner-row="building"] button',
+    act: 'openPlanSummary',
+    full: false,
   }),
   scene('onboarding-ready', '/onboarding/building', 'data', 'onboarding', 'The plan is ready, with the 50 XP of the first plan.', {
     path: '/onboarding/building?job=j1',

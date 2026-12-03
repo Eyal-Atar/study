@@ -170,9 +170,31 @@ describe('en: user content in a sentence', () => {
   it('the function table above covers every isolate() call of en.ts', () => {
     const source = readFileSync(new URL('./en.ts', import.meta.url), 'utf8')
     const calls = source.split('\n').filter((line) => line.includes('${isolate(')).length
-    // The shortfall (two lines, one function) are tested apart.
-    const covered = NAMED.length + 2 /* the two shortfall lines */
+    // The shortfall (two lines, one function) and the draft block's label (one line, two names) are tested apart.
+    const covered = NAMED.length + 2 /* the two shortfall lines */ + 1 /* calendar.building.draftBlockLabel */
     expect(calls).toBe(covered)
+  })
+
+  // S59: the label of a draft block holds two pieces of user content, the task and the exam.
+  it('calendar.building.draftBlockLabel isolates the task and the exam, and leaves out an exam it does not know', () => {
+    const label = en.calendar.building.draftBlockLabel
+    expect(label(NAME, '09:00–10:00', 'Algebra', 'Learning')).toBe(`Draft: ${ISOLATED}, 09:00–10:00, ${FSI}Algebra${PDI}, Learning`)
+    expect(label('Integrals', '09:00–10:00', NAME, 'Learning')).toBe(`Draft: ${FSI}Integrals${PDI}, 09:00–10:00, ${ISOLATED}, Learning`)
+    expect(label(NAME, '09:00–10:00', null, 'Learning')).toBe(`Draft: ${ISOLATED}, 09:00–10:00, Learning`)
+  })
+
+  it('calendar.building.writing names the days it has, and promises nothing when it has none', () => {
+    const writing = en.calendar.building.writing
+    expect(writing([])).toBe('I’m still writing your plan. Your first blocks will be here in a moment.')
+    expect(writing(['Wed, 25 Nov'])).toBe('I’m still writing your plan. I’ve started with Wed, 25 Nov, and I’m filling in the rest now.')
+    expect(writing(['Wed, 25 Nov', 'Thu, 26 Nov'])).toBe(
+      'I’m still writing your plan. I’ve started with Wed, 25 Nov and Thu, 26 Nov, and I’m filling in the rest now.',
+    )
+  })
+
+  it('calendar.building.changed counts one block and many', () => {
+    expect(en.calendar.building.changed(1)).toBe('I changed 1 block in your first days after my last check.')
+    expect(en.calendar.building.changed(3)).toBe('I changed 3 blocks in your first days after my last check.')
   })
 })
 
