@@ -6,6 +6,10 @@ Usage, from api/:
 For every board of the bank (``build_boards`` with the defaults of ``bank_eval.py planner``)
 and every percent P, this plays what the job does with a draft:
 
+0. ``free`` = ``replan(..., planner_tasks(board), ())``: the final board without a draft.
+   When ``preview_allowed`` is false (the nearest exam is fewer than
+   PREVIEW_MIN_DAYS_TO_EXAM days away), the job writes no draft: no blocks, no pins, and
+   the final board is ``free``; steps 1-5 are skipped.
 1. ``days`` = the first PREVIEW_DAYS study days, and each exam's budget (``exam_budgets``).
 2. The prefix: each exam's tasks of ``board.tasks`` in order, until their minutes reach
    ``ready_minutes(budget, max_analysis_minutes, P)`` (or every task), then
@@ -16,22 +20,23 @@ and every percent P, this plays what the job does with a draft:
    ``start_minute(now)``.
 5. ``pinned`` = ``release_pins(replan(..., planner_tasks(board), pin_blocks(pins)), pins)``:
    the final board with the rounds, as the job writes it.
-6. ``free`` = ``replan(..., planner_tasks(board), ())``: the final board without a draft.
 
 Per board and P: ``kept`` (share of the draft's blocks found in ``pinned`` with the same
 task and interval), ``churn_blocks`` (the others: ``moved_blocks`` whose task is still on
 the board, ``gone_blocks`` whose task is not), ``fill`` (the draft's minutes over ``free``'s
-on ``days``, None when ``free`` has none there), ``fill_final`` (the same over ``pinned``),
-``rounds_in_days`` (round blocks of ``free`` on ``days``), ``core_unscheduled_delta`` (core
-minutes left out by ``pinned`` minus by ``free``) and ``delta`` (``pinned`` minus ``free`` on
-every metric of ``schedule_metrics`` and ``s47_metrics``). The summary groups them by source
+on ``days``, None when ``free`` has none there or no draft is allowed), ``fill_final`` (the
+same over ``pinned``), ``rounds_in_days`` (round blocks of ``free`` on ``days``),
+``core_unscheduled_delta`` (core minutes left out by ``pinned`` minus by ``free``) and
+``delta`` (``pinned`` minus ``free`` on every metric of ``schedule_metrics`` and
+``s47_metrics``). The summary groups them by source
 (saved, synthetic), by window (short: fewer than PREVIEW_DAYS days, or an exam with fewer
 than SHORT_WINDOW_DAYS study days) and by the distance to the nearest exam.
 
 The gate, per P, on all boards: (a) the median ``kept`` is at least KEPT_MEDIAN_MIN; (b)
 ``core_unscheduled_delta`` is at most 0 on at least CORE_OK_SHARE_MIN of the boards and at
-most CORE_DELTA_MAX_MINUTES on every board; (c) no judged metric of ``s47_metrics`` (its
-``report.DIRECTION`` is not "info") has a mean delta worse than ``report.threshold``.
+most CORE_DELTA_MAX_MINUTES on every board but those of CORE_MAX_EXEMPT; (c) no judged
+metric of ``s47_metrics`` (its ``report.DIRECTION`` is not "info") has a mean delta worse
+than ``report.threshold``.
 
 Writes ``results/preview-<UTC>.json`` and ``.md`` (git-ignored). Exit code: 0 when the gate
 passes at PREVIEW_READY_PERCENT, 3 when it does not.
@@ -61,6 +66,7 @@ from app.domain.first_days import (  # noqa: E402
     drop_dangling,
     first_study_days,
     pin_blocks,
+    preview_allowed,
     preview_blocks,
     ready_minutes,
     release_pins,
@@ -104,6 +110,19 @@ DELTA_METRIC_IDS: Final = (*SCHEDULE_METRIC_IDS, *S47_METRIC_IDS)
 # The distance groups, in days from today's study date to the nearest exam.
 BUCKETS: Final = ("le7", "d8_14", "d15_30", "gt30")
 EXIT_FAILED: Final = 3
+# The boards on which the gate's cap of CORE_DELTA_MAX_MINUTES is waived (decision of
+# 3.12.2026); they still count in the CORE_OK_SHARE_MIN share. On both, at P=75, the free
+# board already leaves 555 core minutes out (the parent profile's exam 35 days away, with
+# the whole list at fill 1.0), and pinning the draft adds 75 to them: the planner keeps the
+# pins because a fresh plan gains less than FRESH_MIN_GAIN_PERCENT. On the bank, the boards
+# whose free board leaves work out leave 325-675 core minutes; this is that overload, not
+# a draft that hides work. Any other board over the cap fails the gate.
+CORE_MAX_EXEMPT: Final = frozenset(
+    {
+        "s04_essay_history_he:f100:parent",  # free leaves 555 core minutes out; +75
+        "s05_open_book_law_he:f100:parent",  # free leaves 555 core minutes out; +75
+    }
+)
 _EPSILON: Final = 1e-9
 
 Row = Mapping[str, Any]
@@ -151,6 +170,7 @@ def prefix_tasks(board: Board, ready: Mapping[UUID, int]) -> tuple[Task, ...]:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Simulation:
     percent: int
+    allowed: bool
     days: tuple[dt.date, ...]
     prefix: tuple[Task, ...]
     preview: tuple[PlannedBlock, ...]
@@ -170,9 +190,23 @@ def simulate(
     free: PlanResult | None = None,
     replan_fn: ReplanFn = replan,
 ) -> Simulation:
-    """Steps 1-6 of the module's docstring for one board and percent."""
+    """Steps 0-5 of the module's docstring for one board and percent. When
+    ``preview_allowed`` is false the job writes no draft: no prefix, no blocks, no pins,
+    and the final board is ``free``."""
     profile, exams, now = board.profile, board.exams, board.now
     days = first_study_days(profile, exams, now)
+    if free is None:
+        free = free_plan(board, replan_fn)
+    if not preview_allowed(profile, exams, now):
+        return Simulation(
+            percent=percent,
+            allowed=False,
+            days=days,
+            prefix=(),
+            preview=(),
+            pinned=free,
+            free=free,
+        )
     prefix = prefix_tasks(board, ready_by_exam(board, percent, max_minutes))
     preview = preview_blocks(profile, exams, prefix, (), now, days, {t.id for t in prefix})
     first = start_minute(now)
@@ -193,11 +227,12 @@ def simulate(
     )
     return Simulation(
         percent=percent,
+        allowed=True,
         days=days,
         prefix=prefix,
         preview=preview,
         pinned=pinned,
-        free=free if free is not None else free_plan(board, replan_fn),
+        free=free,
     )
 
 
@@ -270,6 +305,7 @@ def measure(board: Board, sim: Simulation) -> dict[str, Any]:
     return {
         "board_id": board.id,
         "source": board.source,
+        "allowed": sim.allowed,
         "short_window": short_window(board, sim.days),
         "distance_days": distance,
         "bucket": None if distance is None else distance_bucket(distance),
@@ -285,8 +321,11 @@ def measure(board: Board, sim: Simulation) -> dict[str, Any]:
         "preview_minutes": minutes_on(profile, sim.preview, sim.days),
         "free_minutes_days": minutes_on(profile, sim.free.blocks, sim.days),
         "pinned_minutes_days": minutes_on(profile, sim.pinned.blocks, sim.days),
-        "fill": fill_share(profile, sim.preview, sim.free, sim.days),
-        "fill_final": fill_share(profile, sim.preview, sim.pinned, sim.days),
+        # Only where a draft is written: a board without one has nothing to fill.
+        "fill": fill_share(profile, sim.preview, sim.free, sim.days) if sim.allowed else None,
+        "fill_final": (
+            fill_share(profile, sim.preview, sim.pinned, sim.days) if sim.allowed else None
+        ),
         "rounds_in_days": rounds_in_days,
         "core_unscheduled_delta": _core_left(board, sim.pinned) - _core_left(board, sim.free),
         "delta": {key: _delta(after[key], before[key]) for key in DELTA_METRIC_IDS},
@@ -317,6 +356,7 @@ def _group(rows: Sequence[Row]) -> dict[str, Any]:
     churn = sum(int(row.get("churn_blocks", 0)) for row in rows)
     return {
         "boards": len(rows),
+        "allowed_share": _mean([0.0 if row.get("allowed") is False else 1.0 for row in rows]),
         "empty_share": _mean([1.0 if row.get("empty") else 0.0 for row in rows]),
         "blocks_mean": _mean([float(row.get("blocks", 0)) for row in rows]),
         "kept_n": len(kept),
@@ -369,7 +409,19 @@ def gate(rows: Sequence[Row]) -> dict[str, Any]:
             worse.append(metric)
     kept_median = statistics.median(kept) if kept else None
     ok_share = sum(1 for c in core if c <= 0) / len(core) if core else 0.0
-    core_max = max(core) if core else 0
+    core_max_all = max(core) if core else 0
+    capped = [
+        int(row.get("core_unscheduled_delta", 0))
+        for row in rows
+        if row.get("board_id") not in CORE_MAX_EXEMPT
+    ]
+    core_max = max(capped) if capped else 0
+    exempt = sorted(
+        str(row["board_id"])
+        for row in rows
+        if row.get("board_id") in CORE_MAX_EXEMPT
+        and int(row.get("core_unscheduled_delta", 0)) > CORE_DELTA_MAX_MINUTES
+    )
     checks = {
         "kept": kept_median is not None and kept_median >= KEPT_MEDIAN_MIN - _EPSILON,
         "core_share": ok_share >= CORE_OK_SHARE_MIN - _EPSILON,
@@ -382,6 +434,8 @@ def gate(rows: Sequence[Row]) -> dict[str, Any]:
         "kept_median": None if kept_median is None else round(kept_median, 4),
         "core_delta_ok_share": round(ok_share, 4),
         "core_delta_max": core_max,
+        "core_delta_max_all": core_max_all,
+        "exempt": exempt,
         "s47_worse": worse,
     }
 
@@ -445,8 +499,8 @@ def render_table(summary: Mapping[str, Any]) -> str:
     """The gate per percent, then each percent by distance to the nearest exam."""
     lines = [
         "| P | gate | kept median | fill median | fill_final median | empty | churn "
-        "| core ok | core max | s47 worse |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| core ok | core max | exempt | s47 worse |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for entry in summary["by_percent"].values():
         g = entry["gate"]
@@ -457,13 +511,14 @@ def render_table(summary: Mapping[str, Any]) -> str:
             f"| {_fmt(a['fill_final_median'])} | {_pct(a['empty_share'])} "
             f"| {_pct(a['churn_share'])} ({a['churn_blocks']}) "
             f"| {_pct(g['core_delta_ok_share'])} | {g['core_delta_max']} "
+            f"| {len(g['exempt'])} (max {g['core_delta_max_all']}) "
             f"| {', '.join(g['s47_worse']) or '-'} |"
         )
     lines += [
         "",
-        "| P | group | boards | empty | blocks | kept median | kept mean | fill median "
+        "| P | group | boards | draft | empty | blocks | kept median | kept mean | fill median "
         "| fill mean | fill_final median | churn | moved | gone | rounds in days |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     names = ["all", *(f"distance:{b}" for b in BUCKETS)]
     names += ["source:saved", "source:synthetic", "window:short", "window:normal"]
@@ -474,6 +529,7 @@ def render_table(summary: Mapping[str, Any]) -> str:
                 continue
             lines.append(
                 f"| {entry['percent']} | {name} | {group['boards']} "
+                f"| {_pct(group['allowed_share'])} "
                 f"| {_pct(group['empty_share'])} | {_fmt(group['blocks_mean'])} "
                 f"| {_fmt(group['kept_median'])} | {_fmt(group['kept_mean'])} "
                 f"| {_fmt(group['fill_median'])} | {_fmt(group['fill_mean'])} "

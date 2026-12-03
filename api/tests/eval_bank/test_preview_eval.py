@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.domain.first_days import PREVIEW_READY_PERCENT
+from app.domain.first_days import PREVIEW_READY_PERCENT, preview_allowed
 from app.domain.planner import (
     Exam,
     ExistingBlock,
@@ -181,10 +181,63 @@ def test_the_final_boards_get_the_rounds_and_the_draft_does_not() -> None:
 
     every = {task.id for task in planner_tasks(board)}
     rounds = {task.id for task in board.rounds}
-    # The pinned board (with the pins), then the free one (without).
-    assert calls == [(every, len(sim.preview)), (every, 0)]
+    # The free board (without pins), then the pinned one (with them).
+    assert calls == [(every, 0), (every, len(sim.preview))]
     assert sim.preview
     assert not rounds & {task.id for task in sim.prefix}
+
+
+def test_no_draft_and_no_pins_when_the_exam_is_near() -> None:
+    profiles = load_profiles()
+    near = build_board(_list(4), profile_by_id(profiles, "late_starter_4d"), fill=None)
+    assert not preview_allowed(near.profile, near.exams, near.now)
+    calls: list[int] = []
+
+    def recording(
+        profile: Profile,
+        exams: Sequence[Exam],
+        tasks: Sequence[Task],
+        existing: Sequence[ExistingBlock],
+        now: dt.datetime,
+    ) -> PlanResult:
+        calls.append(len(existing))
+        return replan(profile, exams, tasks, existing, now)
+
+    sim = preview_eval.simulate(near, 75, MAX_MINUTES, replan_fn=recording)
+
+    assert sim.allowed is False
+    assert sim.preview == ()
+    assert sim.prefix == ()
+    assert sim.pinned is sim.free
+    assert calls == [0]
+    row = preview_eval.measure(near, sim)
+    assert row["allowed"] is False
+    assert row["empty"] is True
+    assert row["core_unscheduled_delta"] == 0
+    assert row["fill"] is None
+    assert row["fill_final"] is None
+    assert all(preview_eval.simulate(b, 75, MAX_MINUTES).allowed for b in _boards())
+
+
+@pytest.mark.parametrize("board_id", sorted(preview_eval.CORE_MAX_EXEMPT))
+def test_the_exemption_waives_the_cap_only_for_its_boards(board_id: str) -> None:
+    ok = [{"board_id": f"b{n}", "kept": 1.0, "core_unscheduled_delta": 0} for n in range(40)]
+    listed = {"board_id": board_id, "kept": 1.0, "core_unscheduled_delta": 75}
+    other = {"board_id": board_id + "x", "kept": 1.0, "core_unscheduled_delta": 75}
+
+    passed = preview_eval.gate([*ok, listed])
+    assert passed["passed"] is True
+    assert passed["core_delta_max"] == 0
+    assert passed["core_delta_max_all"] == 75
+    assert passed["exempt"] == [board_id]
+    failed = preview_eval.gate([*ok, other])
+    assert failed["passed"] is False
+    assert failed["checks"]["core_max"] is False
+
+
+def test_the_exempt_boards_are_on_the_bank() -> None:
+    ids = {board.id for board in preview_eval.default_boards()}
+    assert preview_eval.CORE_MAX_EXEMPT <= ids
 
 
 # --- the gate and the run -------------------------------------------------------------
@@ -215,13 +268,14 @@ def test_the_run_passes_and_writes_codes_only(tmp_path: Path) -> None:
     summary = json.loads(written[0].read_text(encoding="utf-8"))
     report.check_codes_only(summary)
     assert summary["ready_percent"] == PREVIEW_READY_PERCENT
-    assert set(summary["by_percent"]) == {"p25", "p50"}
-    assert summary["by_percent"]["p50"]["gate"]["passed"] is True
+    # PREVIEW_READY_PERCENT is always measured, since the exit code follows it.
+    assert set(summary["by_percent"]) == {"p25", "p50", f"p{PREVIEW_READY_PERCENT}"}
+    assert summary["by_percent"][f"p{PREVIEW_READY_PERCENT}"]["gate"]["passed"] is True
 
 
 def test_the_run_fails_when_the_pins_leave_core_work_out(tmp_path: Path) -> None:
     code = preview_eval.main(
-        ["--percent", "50"],
+        ["--percent", str(PREVIEW_READY_PERCENT)],
         boards=_boards(),
         results_dir=tmp_path,
         replan_fn=_leaves_core_out,
@@ -229,7 +283,7 @@ def test_the_run_fails_when_the_pins_leave_core_work_out(tmp_path: Path) -> None
 
     assert code == 3
     summary = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
-    gate = summary["by_percent"]["p50"]["gate"]
+    gate = summary["by_percent"][f"p{PREVIEW_READY_PERCENT}"]["gate"]
     assert gate["passed"] is False
     assert gate["core_delta_max"] == 90
 

@@ -21,6 +21,7 @@ from app.domain import first_days
 from app.domain.first_days import (
     MAX_PREVIEW_BLOCKS,
     PREVIEW_DAYS,
+    PREVIEW_MIN_DAYS_TO_EXAM,
     PREVIEW_READY_PERCENT,
     Pin,
     PreviewBlock,
@@ -28,6 +29,7 @@ from app.domain.first_days import (
     first_study_days,
     pin_blocks,
     pins_for,
+    preview_allowed,
     preview_blocks,
     preview_json,
     preview_task_id,
@@ -128,17 +130,57 @@ def test_no_exams_no_first_days() -> None:
     assert first_study_days(make_profile(), [], NOW) == ()
 
 
+# --- preview_allowed --------------------------------------------------------------
+
+
+def test_no_draft_when_the_exam_is_in_seven_days() -> None:
+    assert PREVIEW_MIN_DAYS_TO_EXAM == 8
+    today = NOW.astimezone(JLM).date()
+
+    assert not preview_allowed(make_profile(), [make_exam(today + 7 * ONE_DAY)], NOW)
+    assert not preview_allowed(make_profile(), [make_exam(today)], NOW)
+
+
+def test_a_draft_when_the_exam_is_in_eight_days() -> None:
+    today = NOW.astimezone(JLM).date()
+
+    assert preview_allowed(make_profile(), [make_exam(today + 8 * ONE_DAY)], NOW)
+
+
+def test_the_nearest_exam_decides() -> None:
+    today = NOW.astimezone(JLM).date()
+    far = make_exam(today + 30 * ONE_DAY)
+
+    assert preview_allowed(make_profile(), [far, make_exam(today + 9 * ONE_DAY)], NOW)
+    assert not preview_allowed(make_profile(), [far, make_exam(today + 5 * ONE_DAY)], NOW)
+
+
+def test_no_exams_no_draft() -> None:
+    assert not preview_allowed(make_profile(), [], NOW)
+
+
+def test_the_days_are_counted_in_the_profiles_time_zone() -> None:
+    # 22:30 UTC on 1.11 is 00:30 on 2.11 in Jerusalem: the exam on 9.11 is 7 days away
+    # there, though 8 by the UTC date.
+    now = dt.datetime(2026, 11, 1, 22, 30, tzinfo=dt.UTC)
+    exam = make_exam(dt.date(2026, 11, 9))
+
+    assert not preview_allowed(make_profile(), [exam], now)
+    # A minute before midnight in Jerusalem (21:59 UTC) it is still 1.11: 8 days.
+    assert preview_allowed(make_profile(), [exam], now - dt.timedelta(minutes=31))
+
+
 # --- ready_minutes ----------------------------------------------------------------
 
 
 def test_ready_minutes_is_a_share_of_the_analysis_budget() -> None:
-    assert PREVIEW_READY_PERCENT == 50
-    # 80% of 3000 is 2400; half of it.
-    assert ready_minutes(3000, 6000) == 1200
+    assert PREVIEW_READY_PERCENT == 75
+    # 80% of 3000 is 2400; three quarters of it.
+    assert ready_minutes(3000, 6000) == 1800
 
 
 def test_ready_minutes_is_capped_by_the_analysis_ceiling() -> None:
-    assert ready_minutes(3000, 1000) == 500
+    assert ready_minutes(3000, 1000) == 750
 
 
 def test_ready_minutes_at_100_percent_is_the_whole_analysis_budget() -> None:
@@ -146,8 +188,8 @@ def test_ready_minutes_at_100_percent_is_the_whole_analysis_budget() -> None:
 
 
 def test_ready_minutes_rounds_up() -> None:
-    # 80% of 101 is 81 (101 - 20); half of 81 is 40.5.
-    assert ready_minutes(101, 6000) == 41
+    # 80% of 101 is 81 (101 - 20); three quarters of 81 is 60.75.
+    assert ready_minutes(101, 6000) == 61
 
 
 def test_ready_minutes_of_no_budget_is_zero() -> None:

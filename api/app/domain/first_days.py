@@ -43,7 +43,12 @@ from app.domain.planner import (
 from app.domain.rounds import analysis_budget
 
 PREVIEW_DAYS: Final = 2
-PREVIEW_READY_PERCENT: Final = 50  # decision 12 of the S59 plan; set after Task 10
+# Decision 12 of the S59 plan, set by Eyal on 3.12.2026 after the bank (Task 10).
+PREVIEW_READY_PERCENT: Final = 75
+# No draft when the nearest exam is closer than this, in calendar days of the profile's
+# time zone (decision of 3.12.2026): on a short window the final board moved a quarter of
+# the draft's blocks and pinning them left core work out.
+PREVIEW_MIN_DAYS_TO_EXAM: Final = 8
 MAX_PREVIEW_BLOCKS: Final = 40
 PREVIEW_VERSION: Final = 1
 
@@ -60,6 +65,16 @@ def first_study_days(
         return ()
     dates = exam_study_dates(profile, exams, now)
     return tuple(sorted(set().union(*dates.values())))[:count]
+
+
+def preview_allowed(profile: Profile, exams: Sequence[Exam], now: dt.datetime) -> bool:
+    """Whether the job may write a draft: there is an exam, and the nearest one is at least
+    PREVIEW_MIN_DAYS_TO_EXAM calendar days after today in the profile's time zone."""
+    if not exams:
+        return False
+    today = now.astimezone(profile.timezone).date()
+    nearest = min(exam.exam_date for exam in exams)
+    return (nearest - today).days >= PREVIEW_MIN_DAYS_TO_EXAM
 
 
 def ready_minutes(
