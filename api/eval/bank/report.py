@@ -355,24 +355,7 @@ TARGETS: Final = (
         "higher_than_baseline",
         "reported",
     ),
-    # S48 (G1-G4 of the plan; the baseline is the S47 run, the limits are its numbers)
-    Target("s48_g1_coverage_typical", "coverage", "behavior:typical", "ge_0.892", "reported"),
-    Target("s48_g2_coverage_struggling", "coverage", "behavior:struggling", "ge_0.717", "reported"),
-    Target("s48_g3_coverage_ideal", "coverage", "behavior:ideal", "ge_0.974", "reported"),
-    Target(
-        "s48_g4_churn_per_replan_typical",
-        "churn_per_replan",
-        "behavior:typical",
-        "le_5.28",
-        "reported",
-    ),
-    Target(
-        "s48_g4_churn_per_replan_struggling",
-        "churn_per_replan",
-        "behavior:struggling",
-        "le_5.0",
-        "reported",
-    ),
+    # S48: the pace gate (G1-G4) failed on 3.12.2026 and the pace is off in the planner; see eval/s48-2026-12-03.md.  # noqa: E501
 )
 # The metrics of the targets, for the short table on the screen.
 TARGET_METRICS: Final = (
@@ -464,6 +447,7 @@ def run_students(
     reps: int,
     periods: int | None,
     errors: Counter[str] | None = None,
+    paced: bool = False,
 ) -> list[PeriodResult]:
     """Every (board, behaviour, rep) period, in the order of ``(board.id, behavior.id, rep)``;
     with ``periods``, only that many, evenly spread over the list.
@@ -488,7 +472,11 @@ def run_students(
         try:
             results.append(
                 simulate_period(
-                    board, behavior, seed=f"{seed}/{board.id}/{behavior.id}/{rep}", rep=rep
+                    board,
+                    behavior,
+                    seed=f"{seed}/{board.id}/{behavior.id}/{rep}",
+                    rep=rep,
+                    paced=paced,
                 )
             )
         except ValueError:
@@ -754,6 +742,7 @@ def summarize(
     timings: Mapping[str, float],
     counts: Mapping[str, int],
     now: dt.datetime | None = None,
+    paced: bool = False,
 ) -> dict[str, Any]:
     """The whole result of a run as numbers and codes (see the module docstring)."""
     stamp = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
@@ -769,7 +758,7 @@ def summarize(
             _round(students_seconds * STUDENTS_LIMIT_PERIODS / len(periods)) if periods else None
         ),
     }
-    return {
+    summary: dict[str, Any] = {
         "schema": SCHEMA,
         "generated_at": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "seed": seed,
@@ -781,6 +770,9 @@ def summarize(
         "targets": _targets(planner, students["by_behavior"]),
         "value_counts": {"planner": planner_n, "students": students_n},
     }
+    if paced:  # the S48 experiment; the key is absent from a run of the product
+        summary["paced"] = True
+    return summary
 
 
 # --- the gate ----------------------------------------------------------------------------
@@ -1269,6 +1261,7 @@ def render_markdown(
         "Counts: "
         + ", ".join(f"{key} {value}" for key, value in summary.get("counts", {}).items())
         + ".",
+        *(["paced: true"] if summary.get("paced") else []),
         "Every mean skips boards (or periods) with no value; where fewer values than rows are "
         "behind it, the count follows as [n=...] (always, for the two between_ means).",
     ]

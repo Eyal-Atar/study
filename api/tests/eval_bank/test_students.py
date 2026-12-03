@@ -13,11 +13,12 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from functools import cache
 from itertools import pairwise
+from typing import Any
 from uuid import UUID
 
 import pytest
 
-from app.domain.pace import DEFAULT_PACE_PERCENT, MIN_PACE_PERCENT
+from app.domain.pace import MIN_PACE_PERCENT
 from app.domain.planner import (
     BlockStatus,
     Exam,
@@ -34,6 +35,7 @@ from app.domain.planner import (
     study_date,
     sunday_weekday,
 )
+from eval.bank import students
 from eval.bank.boards import Board, TopicRef, build_boards, planner_tasks
 from eval.bank.cases import load_cases
 from eval.bank.clock import NOW, TZ, stable_id
@@ -644,6 +646,49 @@ def test_periods_do_not_depend_on_order() -> None:
 # --- the student lives the pace (S48 Task 3) ------------------------------------------
 
 
+def _record_profiles(monkeypatch: pytest.MonkeyPatch) -> list[Profile]:
+    seen: list[Profile] = []
+
+    def spy_plan(profile: Profile, *args: Any, **kwargs: Any) -> PlanResult:
+        seen.append(profile)
+        return plan(profile, *args, **kwargs)
+
+    def spy_replan(profile: Profile, *args: Any, **kwargs: Any) -> PlanResult:
+        seen.append(profile)
+        return replan(profile, *args, **kwargs)
+
+    monkeypatch.setattr(students, "plan", spy_plan)
+    monkeypatch.setattr(students, "replan", spy_replan)
+    return seen
+
+
+def test_students_measure_but_plan_at_full_pace(monkeypatch: pytest.MonkeyPatch) -> None:
+    struggling = next(b for b in BEHAVIORS if b.id == "struggling")
+    seen = _record_profiles(monkeypatch)
+    result = simulate_period(pace_board(), struggling, seed="pace")
+    assert 50 <= result.final_pace_percent <= 80
+    assert result.pace_updates >= 1
+    assert seen
+    assert all(p.pace_percent == 100 and p.preferred_window is None for p in seen)
+
+
+def test_paced_students_plan_at_learned_pace(monkeypatch: pytest.MonkeyPatch) -> None:
+    struggling = next(b for b in BEHAVIORS if b.id == "struggling")
+    seen = _record_profiles(monkeypatch)
+    simulate_period(pace_board(), struggling, seed="pace", paced=True)
+    assert any(p.pace_percent < 100 for p in seen)
+
+
+def test_full_pace_period_matches_s47_logic(monkeypatch: pytest.MonkeyPatch) -> None:
+    struggling = next(b for b in BEHAVIORS if b.id == "struggling")
+    measured = simulate_period(pace_board(), struggling, seed="pace")
+    monkeypatch.setattr(students, "_learn_pace", lambda state, profile, now, day, **kw: profile)
+    silent = simulate_period(pace_board(), struggling, seed="pace")
+    assert measured.coverage == silent.coverage
+    assert measured.churn == silent.churn
+    assert silent.pace_updates == 0
+
+
 def test_ideal_student_ends_at_full_pace() -> None:
     result = simulate_period(pace_board(), IDEAL, seed="pace")
     assert result.final_pace_percent == 100
@@ -669,9 +714,9 @@ def test_pace_updates_at_most_weekly_unless_jump() -> None:
     assert early  # at least one jump update before a week passed
 
 
-def test_boards_start_at_the_default_pace() -> None:
+def test_boards_start_at_full_pace() -> None:
     for board in (small_board(), marathon_board()):
-        assert board.profile.pace_percent == DEFAULT_PACE_PERCENT
+        assert board.profile.pace_percent == 100
         assert board.profile.preferred_window is None
 
 

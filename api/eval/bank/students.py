@@ -187,10 +187,13 @@ def first_study_day(profile: Profile, now: dt.datetime) -> dt.date:
     return day
 
 
-def simulate_period(board: Board, behavior: Behavior, *, seed: str, rep: int = 0) -> PeriodResult:
+def simulate_period(
+    board: Board, behavior: Behavior, *, seed: str, rep: int = 0, paced: bool = False
+) -> PeriodResult:
     """One student with this behaviour living the board's period, from its clock to the
-    last exam. rep is only recorded: the caller puts it in the seed."""
-    result, _ = _run(board, behavior, seed=seed, rep=rep)
+    last exam. rep is only recorded: the caller puts it in the seed. The student measures
+    the pace every morning; only with ``paced`` does the plan follow it."""
+    result, _ = _run(board, behavior, seed=seed, rep=rep, paced=paced)
     return result
 
 
@@ -256,12 +259,14 @@ def _probe_replan(
     return after, _core_minutes(tasks, after)
 
 
-def _run(board: Board, behavior: Behavior, *, seed: str, rep: int) -> tuple[PeriodResult, _State]:
+def _run(
+    board: Board, behavior: Behavior, *, seed: str, rep: int, paced: bool = False
+) -> tuple[PeriodResult, _State]:
     """The period, and the board's state at its end (for the tests)."""
     started = time.perf_counter()
     rng = random.Random(seed)  # noqa: S311 - a seeded simulation, not cryptography
-    # A new student gets the default pace and no preferred window, as in the product.
-    profile = replace(board.profile, pace_percent=DEFAULT_PACE_PERCENT, preferred_window=None)
+    # The board's profile: the full hours, unless the caller paced the board (S48 experiment).
+    profile = board.profile
     tasks = planner_tasks(board)
     first_plan = plan(profile, board.exams, tasks, (), board.now)
     state = _State(
@@ -294,7 +299,7 @@ def _run(board: Board, behavior: Behavior, *, seed: str, rep: int) -> tuple[Peri
             if exam.exam_date == day:
                 _record(state, exam, exams)
 
-        profile = _learn_pace(state, profile, now, day)
+        profile = _learn_pace(state, profile, now, day, paced=paced)
 
         changed = False
         for block in _review_blocks(state, now):
@@ -341,10 +346,13 @@ def _run(board: Board, behavior: Behavior, *, seed: str, rep: int) -> tuple[Peri
     return result, state
 
 
-def _learn_pace(state: _State, profile: Profile, now: dt.datetime, day: dt.date) -> Profile:
+def _learn_pace(
+    state: _State, profile: Profile, now: dt.datetime, day: dt.date, *, paced: bool = False
+) -> Profile:
     """The morning's pace, as the product learns it: measure the core blocks that ended,
     store the new pace when next_pace says so (with the preferred window, at the same
-    moment), and return the profile of the day.
+    moment), and return the profile of the day: with ``paced`` the learned pace and window,
+    else the profile as it came (the pace is measured and reported, the plan does not move).
 
     A block that ended without a mark is a missed one: the morning review has not run yet.
     """
@@ -366,6 +374,8 @@ def _learn_pace(state: _State, profile: Profile, now: dt.datetime, day: dt.date)
         state.pace_percent = percent
         state.pace_measured_at = now
         state.preferred_window = measured.preferred_window
+    if not paced:
+        return profile
     return replace(
         profile, pace_percent=state.pace_percent, preferred_window=state.preferred_window
     )

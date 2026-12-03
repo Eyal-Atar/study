@@ -79,6 +79,16 @@ def _exam_days(profile: EvalProfile, default_days: int) -> list[int]:
     return [default_days]
 
 
+def paced(board: Board) -> Board:
+    """The board as the pace experiment plans it: ``DEFAULT_PACE_PERCENT`` and no preferred
+    window. The product does not do this (the pace gate failed on 3.12.2026, see
+    ``eval/s48-2026-12-03.md``); ``bank_eval.py --paced`` does it to run the experiment again."""
+    return replace(
+        board,
+        profile=replace(board.profile, pace_percent=DEFAULT_PACE_PERCENT, preferred_window=None),
+    )
+
+
 def build_board(base: Case | TaskList, profile: EvalProfile, *, fill: float | None) -> Board:
     """The board of a case (at ``fill``) or of a saved run (``fill=None``) on this profile."""
     if isinstance(base, Case):
@@ -189,8 +199,8 @@ def build_board(base: Case | TaskList, profile: EvalProfile, *, fill: float | No
         course_type=course_type,
         source=source,
         fill=fill,
-        # What a new student gets in the product: the default pace, no preferred window.
-        profile=replace(profile.profile, pace_percent=DEFAULT_PACE_PERCENT, preferred_window=None),
+        # The product plans at the full hours: pace 100, no preferred window (S48, 3.12.2026).
+        profile=profile.profile,
         exams=exams,
         tasks=tuple(tasks),
         now=NOW,

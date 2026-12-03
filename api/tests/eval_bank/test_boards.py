@@ -5,11 +5,12 @@ import re
 
 import pytest
 
+from app.domain.pace import DEFAULT_PACE_PERCENT
 from app.domain.planner import TaskKind, exam_budgets, exam_study_dates, phase_bounds, plan, replan
 from app.domain.planner.dependencies import recall_rounds
 from app.domain.rounds import RECALL_GAPS, analysis_budget
 from eval import bank_eval
-from eval.bank.boards import FILLS, Board, build_board, build_boards, planner_tasks
+from eval.bank.boards import FILLS, Board, build_board, build_boards, paced, planner_tasks
 from eval.bank.cases import load_cases
 from eval.bank.clock import NOW, stable_id
 from eval.bank.paths import SAVED_RUNS_FILE
@@ -369,3 +370,16 @@ def test_a_replan_right_after_a_plan_changes_nothing_on_the_quick_boards() -> No
         assert again.removed == (), board.id
         assert all(block.block_id is not None for block in again.blocks), board.id
         assert len(again.blocks) == len(first.blocks), board.id
+
+
+def test_board_plans_at_full_pace() -> None:
+    boards = _all()
+    assert boards
+    for board in boards:
+        assert board.profile.pace_percent == 100
+        assert board.profile.preferred_window is None
+    experiment = paced(boards[0])
+    assert experiment.profile.pace_percent == DEFAULT_PACE_PERCENT
+    assert experiment.profile.preferred_window is None
+    assert experiment.id == boards[0].id
+    assert boards[0].profile.pace_percent == 100  # a copy, not a change

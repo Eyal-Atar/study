@@ -187,7 +187,7 @@ def test_quick_run_end_to_end(quick_run: QuickRun) -> None:
     assert list(students["by_behavior"]) == ["ideal", "typical"]
     assert "coverage_p10" in students["by_behavior"]["typical"]
     assert set(students["by_course_type"]) == set(planner["by_course_type"])
-    assert {t["id"] for t in summary["targets"]} >= {"s47_empty_days", "s48_g1_coverage_typical"}
+    assert {t["id"] for t in summary["targets"]} >= {"s47_empty_days"}
     # Every aggregate comes with its count: only the six-exam board has a between_ value.
     assert summary["value_counts"]["planner"]["overall"]["rows"] == 2
     assert summary["value_counts"]["planner"]["overall"]["between_util"] == 1
@@ -328,6 +328,42 @@ def _period(board_id: str, behavior: str, coverage: float | None, churn: int) ->
     )
 
 
+def test_pace_gate_targets_are_gone() -> None:
+    assert not [t.id for t in report.TARGETS if t.id.startswith("s48_")]
+
+
+def test_paced_flag_reaches_the_summary_and_the_report() -> None:
+    def make(**kwargs: Any) -> dict[str, Any]:
+        return report.summarize(
+            [_row("a:full_time", "essay")],
+            [_period("a:full_time", "typical", 0.9, 4)],
+            seed=1,
+            timings={"planner_track_seconds": 1.0, "students_seconds": 1.0},
+            counts={"boards": 1, "periods": 1},
+            **kwargs,
+        )
+
+    plain = make()
+    assert "paced" not in plain
+    assert "paced: true" not in report.render_markdown(plain)
+    flagged = make(paced=True)
+    assert flagged["paced"] is True
+    report.check_codes_only(flagged)
+    assert "paced: true" in report.render_markdown(flagged)
+
+
+def test_main_refuses_a_paced_baseline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bank_eval, "EVAL_DIR", tmp_path / "eval")
+    monkeypatch.setattr(bank_eval, "RESULTS_DIR", tmp_path / "results")
+
+    def boom(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the run started")
+
+    monkeypatch.setattr(report, "run_planner_track", boom)
+    assert bank_eval.main(["planner", "--write-baseline", "--paced"]) == 2
+    assert not (tmp_path / "eval").exists()
+
+
 def test_summarize_means_skip_none_and_count_what_is_behind_each() -> None:
     # Three essay boards: between_util is 0.5000 and None and 0.2500, so its mean is
     # 0.375 over 2 values; empty_days is 1, 2, 3 (mean 2.0); everything else is None.
@@ -400,13 +436,6 @@ def test_summarize_targets_list() -> None:
     assert targets["s47_between_next_share"]["target"] == "higher_than_baseline"
     assert targets["s47_miss_first_core_reported"]["target"] == "lower_than_baseline"
     assert targets["s47_miss_mid_core_reported"]["target"] == "lower_than_baseline"
-    assert targets["s48_g1_coverage_typical"]["scope"] == "behavior:typical"
-    assert targets["s48_g1_coverage_typical"]["target"] == "ge_0.892"
-    assert targets["s48_g2_coverage_struggling"]["value"] == 0.3
-    assert targets["s48_g2_coverage_struggling"]["target"] == "ge_0.717"
-    assert targets["s48_g4_churn_per_replan_typical"]["target"] == "le_5.28"
-    assert targets["s48_g4_churn_per_replan_struggling"]["value"] == 3.0
-    assert targets["s48_g4_churn_per_replan_struggling"]["target"] == "le_5.0"
     for target in targets.values():
         assert CODE.match(target["target"])
 
@@ -1386,7 +1415,6 @@ def test_the_s47_targets_follow_chapter_seven() -> None:
     assert targets[("s47_k14_fallback_b", "k14_fill:f50")]["value"] == 0.0
     assert goals[("s47_k14_fallback_a", "k14_profile:full_time")][1] == "le_0.01"
     assert goals[("s47_days_filled_share", "load:enough")][2] == "reported"
-    assert goals[("s48_g1_coverage_typical", "behavior:typical")][2] == "reported"
 
 
 def test_k8_compares_the_lists_minutes_with_the_baselines_core_minutes() -> None:

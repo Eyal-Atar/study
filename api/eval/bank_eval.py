@@ -3,7 +3,7 @@
 Usage, from api/:
     uv run python eval/bank_eval.py check
     uv run python eval/bank_eval.py planner [--seed 1] [--reps 1] [--periods N] [--saved PATH]
-        [--write-baseline] [--compare PATH] [--quick]
+        [--write-baseline] [--compare PATH] [--quick] [--paced]
 
 ``check`` loads the cases, the profiles and the saved analyses, builds the boards and prints the
 counts; it never calls ``plan()``.
@@ -15,8 +15,12 @@ cases at fill 1.0 and of the ``claude-sonnet-5-5`` saved runs, times the six beh
 ``--write-baseline`` it also writes ``eval/baseline-<today>.json`` and ``.md`` and refuses to
 overwrite an existing one. With ``--compare PATH`` (an earlier JSON) every number is shown
 beside its baseline and the regressions are listed. ``--quick`` is a small subset for tests
-and local work. A baseline needs the whole bank: ``--write-baseline`` refuses every sampling
-flag (``--quick``, ``--periods``, ``--saved``, ``--reps``). Beside each JSON summary go the
+and local work. ``--paced`` is the S48 experiment: the boards are planned at
+``DEFAULT_PACE_PERCENT`` and the students plan at the pace they learn (without it the boards
+and the students plan at the full hours, as the product does, and the students only measure
+the pace and report it). A baseline needs the whole bank and the product's settings:
+``--write-baseline`` refuses every sampling flag (``--quick``, ``--periods``, ``--saved``,
+``--reps``) and ``--paced``. Beside each JSON summary go the
 per-board rows of the planner track (``bank-<UTC>-rows.json``, ``baseline-<today>-rows.json``;
 codes and numbers, without ``plan_seconds``); ``--compare`` reads the summary, and for a
 baseline from before S47 (no ``by_fill``) also its rows file when it is there
@@ -42,7 +46,7 @@ API_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(API_DIR))
 
 from eval.bank import report  # noqa: E402
-from eval.bank.boards import FILLS, Board, build_boards  # noqa: E402
+from eval.bank.boards import FILLS, Board, build_boards, paced  # noqa: E402
 from eval.bank.cases import Case, load_cases  # noqa: E402
 from eval.bank.paths import EVAL_DIR, RESULTS_DIR, SAVED_RUNS_FILE  # noqa: E402
 from eval.bank.profiles import EvalProfile, load_profiles  # noqa: E402
@@ -192,6 +196,7 @@ def _planner(args: argparse.Namespace) -> int:
                 ("--periods", args.periods is not None),
                 ("--saved", args.saved is not None),
                 ("--reps", args.reps is not None),
+                ("--paced", args.paced),
             )
             if given
         ]
@@ -218,6 +223,8 @@ def _planner(args: argparse.Namespace) -> int:
         baseline = baseline_with_by_fill(baseline, Path(args.compare))
 
     cases, profiles, saved, boards = _inputs(quick=args.quick, saved_path=saved_path)
+    if args.paced:
+        boards = tuple(paced(board) for board in boards)
     behaviors: list[Behavior] = [b for b in BEHAVIORS if not args.quick or b.id in QUICK_BEHAVIORS]
 
     started = time.perf_counter()
@@ -233,6 +240,7 @@ def _planner(args: argparse.Namespace) -> int:
         reps=args.reps or 1,
         periods=args.periods,
         errors=errors,
+        paced=bool(args.paced),
     )
     students_seconds = time.perf_counter() - started
 
@@ -253,6 +261,7 @@ def _planner(args: argparse.Namespace) -> int:
         timings={"planner_track_seconds": planner_seconds, "students_seconds": students_seconds},
         counts=counts,
         now=now,
+        paced=bool(args.paced),
     )
     # A baseline with a period missing is not written: it would be compared against forever.
     write_baseline = bool(args.write_baseline) and not errors
@@ -301,6 +310,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--write-baseline", action="store_true")
     run.add_argument("--compare", type=Path, default=None, help="an earlier result JSON")
     run.add_argument("--quick", action="store_true", help="a small subset for tests")
+    run.add_argument(
+        "--paced",
+        action="store_true",
+        help="plan the boards at DEFAULT_PACE_PERCENT and the students at their learned pace "
+        "(S48 experiment)",
+    )
     args = parser.parse_args(argv)
     if args.command == "check":
         return _check()
