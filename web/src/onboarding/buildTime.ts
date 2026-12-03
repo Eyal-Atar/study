@@ -5,15 +5,15 @@ export const BUILD_TIME = [
   { fromExams: 7, minMinutes: 2, maxMinutes: 3 },
   { fromExams: 4, minMinutes: 1, maxMinutes: 2 },
   { fromExams: 0, minMinutes: 0, maxMinutes: 1 },
-] as const;
+] as const
 
 export type BuildTime =
-  { kind: "underMinute" } | { kind: "minutes"; min: number; max: number };
+  { kind: 'underMinute' } | { kind: 'minutes'; min: number; max: number }
 
 export function buildTime(exams: number): BuildTime {
   // The last row starts at 0 exams, so only a negative count finds nothing: it reads as no exam.
-  const row = BUILD_TIME.find((r) => exams >= r.fromExams) ?? BUILD_TIME[2];
+  const row = BUILD_TIME.find((r) => exams >= r.fromExams) ?? BUILD_TIME[2]
   return row.maxMinutes === 1
-    ? { kind: "underMinute" }
-    : { kind: "minutes", min: row.minMinutes, max: row.maxMinutes };
+    ? { kind: 'underMinute' }
+    : { kind: 'minutes', min: row.minMinutes, max: row.maxMinutes }
 }

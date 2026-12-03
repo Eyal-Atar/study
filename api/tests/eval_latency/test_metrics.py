@@ -237,7 +237,8 @@ def _saved() -> dict[str, Any]:
 def test_first_days_times() -> None:
     from eval.latency_metrics import first_days_times
 
-    out = first_days_times(_saved(), minutes=[60, 240], percents=[25, 50, 100])
+    out, below = first_days_times(_saved(), minutes=[60, 240], percents=[25, 50, 100])
+    assert below == {"p25": 0, "p50": 1, "p100": 1}  # call B ended under 50% and 100%
     assert out["m60"] == [10.0, None]  # B never reached 60 minutes
     assert out["m240"] == [None, None]
     assert out["p25"] == [5.0, 7.0]
@@ -250,6 +251,6 @@ def test_first_days_times() -> None:
 def test_first_days_times_defaults() -> None:
     from eval.latency_metrics import first_days_times
 
-    assert set(first_days_times(_saved())) == {
+    assert set(first_days_times(_saved())[0]) == {
         "m240", "m480", "m720", "p25", "p50", "p75", "p100", "end",
     }  # fmt: skip

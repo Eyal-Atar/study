@@ -46,11 +46,13 @@ function ingesting(materials: Material[] | undefined): boolean {
   return materials?.some((m) => m.ingest_status === 'queued' || m.ingest_status === 'processing') ?? false
 }
 
-// The materials of every exam, read always (they are in the cache after step 2). `settled` is true once every material is ready or failed. The worker can wait by itself
-// (materials_processing), but its retry waits 30 and 60 seconds, and the web sees the materials every
-// 2 seconds; with a job already running (`polling` false) there is nothing to wait for, so no poll.
+// The materials of every exam, read always (they are in the cache after step 2). `settled` is
+// true once every material is ready or failed. The worker can wait by itself (materials_processing),
+// but its retry waits 30 and 60 seconds, and the web sees the materials every 2 seconds; with a
+// job already running (`polling` false) there is nothing to wait for, so no poll.
 // A list that fails to load does not block: the worker still waits for it.
-// `loaded` is true once every list answered (success or error), so the time is said once the screen is settled.
+// `loaded` is true once every list answered (success or error), so the time is said once the
+// screen is settled.
 function useMaterials(
   exams: Exam[] | undefined,
   examsDone: boolean,
@@ -259,8 +261,12 @@ export function BuildingStep() {
     body = <Progress percent={job.data?.percent ?? 0} text={stageText(job.data)} stage={job.data?.stage} />
   }
 
+  const timeIntro =
+    time.kind === 'underMinute' ? en.building.introUnderMinute : en.building.intro(time.min, time.max)
+  const intro = waiting && loaded ? timeIntro : undefined
+
   return (
-    <Frame title={en.building.title} intro={waiting && loaded ? (time.kind === 'underMinute' ? en.building.introUnderMinute : en.building.intro(time.min, time.max)) : undefined} working={working}>
+    <Frame title={en.building.title} intro={intro} working={working}>
       {body}
       {/* Only while the job runs: not on a failure, and the ready plan has its own screen. */}
       {working ? <RemindersOffer /> : null}

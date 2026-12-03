@@ -16,7 +16,6 @@ import argparse
 import dataclasses
 import datetime as dt
 import json
-import math
 import signal
 import statistics
 import sys
@@ -425,7 +424,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def print_first_days(path: Path, minutes: list[int], percents: list[int]) -> None:
     saved = json.loads(path.read_text(encoding="utf-8"))
-    times = first_days_times(saved, minutes, percents)
+    times, ended_below = first_days_times(saved, minutes, percents)
     for key, values in times.items():
         got = [v for v in values if v is not None]
         missing = len(values) - len(got)
@@ -438,16 +437,7 @@ def print_first_days(path: Path, minutes: list[int], percents: list[int]) -> Non
         if key[0] == "m":
             note = f" not_reached={missing}"
         elif key[0] == "p":
-            calls = [r for r in saved["results"] if r.get("ok") and not r.get("skipped")]
-            share = int(key[1:])
-            below = sum(
-                time_to_cumulative(
-                    r.get("tasks_stream") or [], math.ceil(r["budget"] * share / 100)
-                )
-                is None
-                for r in calls
-            )
-            note = f" ended_below={below}"
+            note = f" ended_below={ended_below[key]}"
         print(f"{key} n={len(values)} {span}{note}")
 
 

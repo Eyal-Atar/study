@@ -164,8 +164,11 @@ def first_days_times(
     saved: Mapping[str, Any],
     minutes: Sequence[int] = (240, 480, 720),
     percents: Sequence[int] = (25, 50, 75, 100),
-) -> dict[str, list[float | None]]:
+) -> tuple[dict[str, list[float | None]], dict[str, int]]:
     """Per threshold, the stream time of each successful saved call (S59 decision 12).
+
+    Returns ``(times, ended_below)``; ``ended_below`` counts, per ``p<P>`` key, the calls
+    that ended below the threshold.
 
     ``m<N>``: ``t`` of the first task whose cumulative minutes reach N, None if never.
     ``p<P>``: the same for ceil(budget x P / 100) of the call's own budget; a call that
@@ -180,6 +183,7 @@ def first_days_times(
     out: dict[str, list[float | None]] = {f"m{m}": [] for m in minutes}
     out.update({f"p{p}": [] for p in percents})
     out["end"] = []
+    ended_below = {f"p{p}": 0 for p in percents}
     for call in calls:
         stream = call.get("tasks_stream") or []
         for m in minutes:
@@ -187,5 +191,6 @@ def first_days_times(
         for p in percents:
             reached = time_to_cumulative(stream, math.ceil(call["budget"] * p / 100))
             out[f"p{p}"].append(float(call["seconds"]) if reached is None else reached)
+            ended_below[f"p{p}"] += reached is None
         out["end"].append(float(call["seconds"]))
-    return out
+    return out, ended_below

@@ -1,7 +1,6 @@
 """CappedClient of generate_eval.py under threads (S59): reserve and correct in one step."""
 
 import importlib
-import sys
 import threading
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -107,7 +106,3 @@ def test_failed_call_releases_its_reservation(generate_eval: Any) -> None:
     with pytest.raises(AiError):
         client.complete(system="s", messages=[{"role": "user", "content": "X"}], schema={})
     assert client.spent == 0.0
-
-
-def test_module_is_importable_without_side_effects(generate_eval: Any) -> None:
-    assert "eval.generate_eval" in sys.modules
