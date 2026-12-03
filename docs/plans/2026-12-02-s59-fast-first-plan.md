@@ -70,7 +70,7 @@
 9. **התאמה קפדנית בין הטיוטה לתשובה הסופית.** בלוק טיוטה נכנס ל-replan הסופי רק אם המשימה הסופית עם אותו מפתח (`K3`) זהה ב-`title`, ‏`kind`, ‏`minutes`, ‏`focus`, ‏`topic_key` ו-`depends_on`. הסיבה: ניסיון שני (`MAX_ATTEMPTS = 2`) מחזיר תשובה חדשה לגמרי, ו-`trim_to_budget` יכול להוריד משימת `practice`; התאמה לפי מפתח בלבד הייתה משבצת משימה אחרת.
 10. **בדיקת איכות חינם לפני הממשק (משימה 10).** הסיבה: השאלה "האם לוח שנבנה ממשימות חלקיות גרוע יותר" ניתנת למדידה על מאגר המקרים של S47 בלי רשת ובלי כסף. אם הוא גרוע מהסף, עוצרים ושואלים את אייל לפני שבונים ממשק.
 11. **`reason` לא נוגעים בו במקביליות ובטיוטה.** קיצור שלו הוא משימה נפרדת (16), שאייל אישר. ‏`MAX_REASON_CHARS = 300` נשאר תמיד: הורדה של המגבלה בבדיקה הייתה הופכת תשובה ארוכה לכשל ולקריאה שנייה בתשלום.
-12. **(חדש, אחרי S47) הסף של הטיוטה הוא אחוז מתקציב הניתוח, ולא הקיבולת של היומיים.** `PREVIEW_READY_PERCENT = 50` כערך התחלתי: הטיוטה נכתבת כשלכל מבחן שמנותח יש משימות סגורות בסכום של לפחות 50% מתקציב הניתוח שלו, או שהוא כבר הסתיים. הסיבה: עם קווי הקצב של S47, טיוטה מ-X% מהמשימות מציבה ביומיים הראשונים בערך X% ממה שהלוח הסופי יציב שם, כך שהאחוז הוא בדיוק המתג בין "מוקדם ודליל" ל"מאוחר ומלא". הערך הסופי נקבע אחרי המדידות החינמיות של משימות 4 ו-10 (ראו "שאלות שמחכות לאייל").
+12. **(חדש, אחרי S47) הסף של הטיוטה הוא אחוז מתקציב הניתוח, ולא הקיבולת של היומיים.** `PREVIEW_READY_PERCENT = 75` (נקבע ב-3.12.2026; ההתחלה הייתה 50): הטיוטה נכתבת כשלכל מבחן שמנותח יש משימות סגורות בסכום של לפחות 75% מתקציב הניתוח שלו, או שהוא כבר הסתיים. ורק כשהמבחן הקרוב רחוק מספיק (`preview_allowed`, ראו "החלטות של אייל", 3.12.2026). הסיבה: עם קווי הקצב של S47, טיוטה מ-X% מהמשימות מציבה ביומיים הראשונים בערך X% ממה שהלוח הסופי יציב שם, כך שהאחוז הוא בדיוק המתג בין "מוקדם ודליל" ל"מאוחר ומלא". הערך נקבע אחרי המדידות החינמיות של משימות 4 ו-10.
 13. **(חדש) בלי סבבים בטיוטה.** הסיבה: ראו סעיף 3 של "מה S47 שינה": הם תלויים בתשובה המלאה, וכמעט אף פעם לא נוחתים ביומיים הראשונים (משימה 10 סופרת כמה פעמים כן, `rounds_in_days`).
 
 ## מה מובטח לסטודנט על היומיים הראשונים
@@ -104,7 +104,7 @@
 - **התקדמות:** `EXAMS_START = 5`, ‏`EXAMS_SPAN = 80`, ‏`planning` = ‏88, ‏`reading_materials` בהתחלה = ‏2 (בלי שינוי). במקביל: האחוז הכללי הוא `5 + 80 × ממוצע האחוזים של המבחנים / 100`, מעוגל למטה, ולעולם לא יורד. השלב המדווח הוא השלב המוקדם ביותר מבין המבחנים שעוד רצים, לפי הסדר `reading_materials` < ‏`analyzing` < ‏`validating` < ‏`saving`, ולעולם לא חוזר אחורה.
 - **החיבורים:** כל thread של מבחן פותח חיבור משלו (`psycopg.connect(conninfo, row_factory=dict_row, autocommit=True)`, אותו conninfo של ה-worker) וסוגר אותו בסוף. כתיבות בעל הסכמה (`heartbeat`, ‏`progress`, ‏`record_usage`, כתיבת ה-preview) עוברות רק בחיבור הראשי, תחת `threading.Lock` אחד של ה-`JobContext`. שום thread לא פותח `user_transaction` על החיבור הראשי בזמן השלב המקבילי.
 - **הניתוח של S47 לא משתנה:** `save_analysis` ממשיך לקרוא ל-`insert_rounds` באותה טרנזקציה, עם `now=ctx.now` (זמן ה-claim) מכל thread. ‏`app/services/rounds.py` ו-`app/domain/rounds.py` לא משתנים.
-- **ה-preview (שלב ב'):** `PREVIEW_DAYS = 2` (ימי לימוד לפי `exam_study_dates`, לא ימי לוח), ‏`PREVIEW_READY_PERCENT = 50` (מתקציב הניתוח `min(analysis_budget(budget), settings.max_analysis_minutes)`; הערך הסופי נקבע אחרי משימה 10), ‏`MAX_PREVIEW_BLOCKS = 40`, ‏`MAX_PREVIEW_BYTES = 28_000` (JSON קומפקטי), ‏CHECK במסד: `preview IS NULL OR (jsonb_typeof(preview) = 'object' AND pg_column_size(preview) <= 32768)`. ‏`requeue`, ‏`fail`, ‏`finish` וה-claim (`_CLAIM`) מאפסים את `preview` ל-NULL. בלי סבבים בטיוטה.
+- **ה-preview (שלב ב'):** `PREVIEW_DAYS = 2` (ימי לימוד לפי `exam_study_dates`, לא ימי לוח), ‏`PREVIEW_READY_PERCENT = 75` (מתקציב הניתוח `min(analysis_budget(budget), settings.max_analysis_minutes)`; נקבע ב-3.12.2026 אחרי משימה 10), ‏`PREVIEW_MIN_DAYS_TO_EXAM = 8` (בלי טיוטה כשהמבחן הקרוב בעוד 7 ימי לוח או פחות, לפי אזור הזמן של הפרופיל: `preview_allowed(profile, exams, now)`), ‏`MAX_PREVIEW_BLOCKS = 40`, ‏`MAX_PREVIEW_BYTES = 28_000` (JSON קומפקטי), ‏CHECK במסד: `preview IS NULL OR (jsonb_typeof(preview) = 'object' AND pg_column_size(preview) <= 32768)`. ‏`requeue`, ‏`fail`, ‏`finish` וה-claim (`_CLAIM`) מאפסים את `preview` ל-NULL. בלי סבבים בטיוטה.
 - **הצורה של `app.jobs.preview`:** `{"v": 1, "written_at": "<ISO UTC>", "days": ["YYYY-MM-DD", ...], "blocks": [{"exam_id": "<uuid>", "key": "K3", "title": "<str>", "kind": "<AiTaskKind>", "starts_at": "<ISO UTC>", "ends_at": "<ISO UTC>", "part_index": <int>, "part_count": <int>, "why": {"code": "<WhyCode>", "round"?: <int>, "days"?: <int>, "layer"?: <int>} | null}]}`. ה-`why` באותה צורה בדיוק של `why_json` (מפתח רק כשיש לו ערך). הבלוקים ממוינים לפי `starts_at`.
 - **המיגרציה של S59 היא `0020`** (`down_revision = "0019"`). אם בזמן המימוש כבר יש `0020` ב-`main`, לוקחים את המספר הפנוי הבא ומעדכנים את `down_revision`.
 - **לוגים:** מספרים, קודים ומזהים בלבד. אף פעם לא כותרת משימה, שם נושא, טקסט מהחומר, הפרומפט או התשובה. ‏`jobs.preview` מכיל כותרות (תוכן משתמש), והוא מוגן ב-RLS הקיים של `app.jobs` (`GRANT SELECT` על כל הטבלה, מ-0005).
@@ -155,14 +155,26 @@
 
 **אייל החליט ב-2.12.2026:** (1) גישה 1, טיוטה של יומיים; (2) `reason` מתקצר ל-12 מילים, אפשרות (א), כלומר משימה 16 מתבצעת; (4) המעבר ליומן אוטומטי; ומתחילים במה שלא תלוי ב-`s47b` (משימה 5, גמורה). החלטות 3, 5 ו-6 נכנסות בברירת המחדל. ההרצות בתשלום (7) עדיין דורשות אישור לפני כל הרצה.
 
-1. **איזו גישה לשלב ב'.** נבחרה גישה 1. אם המדידה החינמית במשימה 10 נכשלת: ברירת המחדל היא לעבור לגישה 3 (המשימות מופיעות ברשימה במסך הבנייה, והיומן נפתח רק עם התוכנית המלאה), ולשאול שוב לפני שבונים ממשק.
+**אייל החליט ב-3.12.2026 (אחרי משימה 10):** גישה 1 נשארת, עם כלל: **טיוטה רק למבחן רחוק**, ו-`PREVIEW_READY_PERCENT = 75`.
+- **למה:** במדידה של משימה 10 (462 לוחות, בלי רשת) השער נכשל בכל אחוז. הכשל היה מרוכז בלוחות שהמבחן הקרוב בהם בעוד 7 ימים או פחות: שם הלוח הסופי הזיז כרבע מבלוקי הטיוטה, והנעיצה השאירה בחוץ עד 390 דקות ליבה. ההחלטה מבוססת על מדידה של חלופות על אותו מאגר. "טיוטה בלי נעיצה" נבדקה ונדחתה: ב-P=50 נשארו באותה שעה רק 61% מבלוקי הטיוטה בממוצע, ובמבחן קרוב 22%.
+- **הכלל:** `preview_allowed(profile, exams, now)` ב-`app/domain/first_days.py` מחזיר false כשהמבחן הקרוב בעוד פחות מ-`PREVIEW_MIN_DAYS_TO_EXAM = 8` ימי לוח, לפי אזור הזמן של הפרופיל. אז אין טיוטה, והבנייה נראית כמו היום: הסטודנט מחכה במסך הבנייה עד הסוף.
+- **המספרים ב-P=75 (משימה 10b):**
+  - 79% מהלוחות מקבלים טיוטה (364 מ-462). ה-98 שלא מקבלים הם בדיוק הלוחות שהמבחן הקרוב בהם במרחק 4–7 ימים; במאגר אין לוח במרחק 8–14.
+  - חציון `kept` הוא 1.0, והממוצע 0.998.
+  - ה-churn הוא 0.3%: שלושה בלוקים זזו, ואף אחד לא נעלם.
+  - חציון `fill` הוא 1.0, והממוצע 0.87 על הלוחות שיש בהם טיוטה.
+  - דקות הליבה לא גדלות ב-99% מהלוחות, ואף מדד של S47 לא גרוע מהסף.
+  - השער עובר (exit 0).
+- **החריג:** תקרת 60 הדקות של סעיף (ב) בשער לא חלה על שני לוחות, `s04_essay_history_he:f100:parent` ו-`s05_open_book_law_he:f100:parent` (`CORE_MAX_EXEMPT` ב-`eval/preview_eval.py`). בשניהם הלוח בלי נעיצה כבר משאיר בחוץ 555 דקות ליבה, והנעיצה מוסיפה 75; זה עומס של הלוח ולא טיוטה שמסתירה עבודה. בכל שאר הלוחות התוספת היא 20 דקות לכל היותר.
+
+1. **איזו גישה לשלב ב'.** נבחרה גישה 1, ומ-3.12.2026 רק כשהמבחן הקרוב בעוד 8 ימים או יותר (ראו למעלה). אם המדידה החינמית במשימה 10 נכשלת: ברירת המחדל היא לעבור לגישה 3 (המשימות מופיעות ברשימה במסך הבנייה, והיומן נפתח רק עם התוכנית המלאה), ולשאול שוב לפני שבונים ממשק.
 2. **`reason`.** נבחרה אפשרות (א): לקצר בפרומפט ל"עד 12 מילים, שמציינות מה בחומר הוביל למשימה", בלי לשנות את מגבלת הבדיקה (משימה 16, הרצה בתשלום מס' 3). ‏`reason` הוא *למה המשימה הזו*; ה-`why` של S47 על כל בלוק הוא *למה ביום הזה*, ושניהם נשארים.
 3. **מה הסטודנט יכול לעשות בבלוק טיוטה.** ברירת מחדל: **לקרוא בלבד** (לחיצה פותחת משפט קצר של Archi, והשורה "Why this day" כשיש `why`).
 4. **המעבר ליומן.** נבחר: **אוטומטי**, ברגע שהטיוטה מגיעה, עם משפט של Archi במסך הבנייה שמודיע על זה מראש.
 5. **מסך "Your plan is ready".** ברירת מחדל: נשאר כמו שהוא כשהעבודה מסתיימת לפני שהגיעה טיוטה. כשהסטודנט כבר ביומן, אותו סיכום (מבחנים, אזהרות, מה לא נכנס, 50 ה-XP) נפתח מתוך שורה של Archi בראש היומן.
 6. **כמה ימים בטיוטה.** ברירת מחדל: **2 ימי לימוד**.
 7. **ההרצות בתשלום** (הטבלה למעלה). ברירת מחדל: לא מריצים בלי אישור.
-8. **(חדש, אחרי S47) `PREVIEW_READY_PERCENT`: כמה מוקדם לעבור ליומן.** עם הפיזור של S47, טיוטה מוקדמת יותר מציבה פחות ביומיים הראשונים, והלוח הסופי משלים אותם. האפשרויות: 25 (מוקדם מאוד, יומיים דלילים), **50** (ברירת המחדל), 75 (מאוחר, כמעט מלא), או לוותר על הטיוטה ולעבור לגישה 3 אם גם 75 לא מקדים מספיק. ההחלטה נלקחת אחרי משימה 4 (זמן לכל אחוז) ומשימה 10 (`kept` ו-`fill` לכל אחוז), והמנהל מביא לאייל את שני המספרים יחד.
+8. **(חדש, אחרי S47) `PREVIEW_READY_PERCENT`: כמה מוקדם לעבור ליומן.** עם הפיזור של S47, טיוטה מוקדמת יותר מציבה פחות ביומיים הראשונים, והלוח הסופי משלים אותם. האפשרויות: 25 (מוקדם מאוד, יומיים דלילים), **50** (ברירת המחדל), 75 (מאוחר, כמעט מלא), או לוותר על הטיוטה ולעבור לגישה 3 אם גם 75 לא מקדים מספיק. ההחלטה נלקחת אחרי משימה 4 (זמן לכל אחוז) ומשימה 10 (`kept` ו-`fill` לכל אחוז), והמנהל מביא לאייל את שני המספרים יחד. **נקבע ב-3.12.2026: 75**, יחד עם הכלל של מבחן רחוק.
 
 ---
 
@@ -559,6 +571,19 @@ def release_pins(result: PlanResult, pins: Sequence[Pin]) -> PlanResult
 
 ---
 
+### Task 10b: טיוטה רק למבחן רחוק (אחרי ההחלטה של 3.12.2026)
+
+**מה ולמה:** ההחלטה של אייל מ-3.12.2026 (ראו "החלטות של אייל"): השער של משימה 10 נכשל בגלל מבחנים קרובים, ולכן אין טיוטה כשהמבחן הקרוב בעוד 7 ימי לוח או פחות.
+
+**קבצים:**
+- `api/app/domain/first_days.py`: ‏`PREVIEW_READY_PERCENT = 75`, ‏`PREVIEW_MIN_DAYS_TO_EXAM = 8`, ו-`preview_allowed(profile, exams, now) -> bool`. הפונקציה מחזירה false כשאין מבחנים, או כשהמבחן הקרוב בעוד פחות מ-8 ימי לוח לפי `profile.timezone`.
+- `api/eval/preview_eval.py`: הכלי מפעיל את הכלל, כך שבלי טיוטה הלוח הסופי הוא `free`. נוספת העמודה `draft`, ונוסף `CORE_MAX_EXEMPT` עם שני לוחות מנומקים.
+- הבדיקות: `api/tests/test_first_days_domain.py` ו-`api/tests/eval_bank/test_preview_eval.py`.
+
+**קריטריון קבלה:** ‏`uv run python eval/preview_eval.py` יוצא ב-0 ב-P=75.
+
+---
+
 ### Task 11: עמודת `preview` בעבודה
 
 **מודל למפתח: `sonnet`** — מיגרציה ועמודה בסגנון שכבר קיים בפרויקט, עם בדיקת סכמה.
@@ -621,14 +646,14 @@ COMMIT;
 
 **מודל למפתח: `opus`** — מחבר stream, threads, מתכנן וכתיבה עם גדר; צריך לשמור על כל כללי הכשל של שלב א'.
 
-**תלות:** משימות 9 ו-11 (ו-`PREVIEW_READY_PERCENT` כפי שנקבע אחרי משימה 10).
+**תלות:** משימות 9, 10b ו-11 (`PREVIEW_READY_PERCENT = 75` ו-`preview_allowed`).
 
 **מה ולמה:** כאן הכול מתחבר: כל thread של מבחן מזין `TaskStream` משלו; ה-`tick` של `run_limited` (משימה 2) בודק כל חצי שנייה אם כל מבחן מוכן; כשכן, הוא מחשב את הטיוטה פעם אחת וכותב אותה; ובסוף הוא נועץ את מה שהתאים בלוח הסופי, שכבר כולל את הסבבים ש-`save_analysis` הוסיף.
 
 **קבצים:** `api/app/jobs/plan_jobs.py`; בדיקות ב-`api/tests/jobs/test_plan_jobs.py` (עם `StreamingFakeClient` / ‏`KeyedFakeClient(stream_chunk=...)`).
 
 **ההתנהגות (מדויקת):**
-1. לפני השלב המקבילי (מחוץ ל-`keeping_alive`, בטרנזקציה של המשתמש על החיבור הראשי): ‏`snapshot = load_board(conn, user_id, ctx.now)`; ‏`days = first_study_days(snapshot.profile, snapshot.exams, ctx.now)`. אם `days` ריק, אין טיוטה בעבודה הזו. לכל מבחן שמנותח: ‏`ready[exam_id] = ready_minutes(budgets[exam_id], ctx.settings.max_analysis_minutes)` (התקציב המלא מ-`_budgets`; ‏`ready_minutes` לוקח ממנו 80%).
+1. לפני השלב המקבילי (מחוץ ל-`keeping_alive`, בטרנזקציה של המשתמש על החיבור הראשי): ‏`snapshot = load_board(conn, user_id, ctx.now)`; ‏`days = first_study_days(snapshot.profile, snapshot.exams, ctx.now)`. אם `days` ריק, **או ש-`preview_allowed(snapshot.profile, snapshot.exams, ctx.now)` מחזיר false** (המבחן הקרוב בעוד 7 ימי לוח או פחות; כל מבחני הלוח, לא רק אלה שמנותחים), אין טיוטה בעבודה הזו: אין `TaskStream` ואין `tick` של טיוטה, והעבודה רצה בדיוק כמו בשלב א'. לכל מבחן שמנותח: ‏`ready[exam_id] = ready_minutes(budgets[exam_id], ctx.settings.max_analysis_minutes)` (התקציב המלא מ-`_budgets`; ‏`ready_minutes` לוקח ממנו 80%).
 2. לכל מבחן שמנותח: ‏`TaskStream` משלו, שעובר ל-`analyze_exam(stream=...)`.
 3. `run_limited(..., tick=tick, tick_seconds=0.5)`. ה-`tick`: אם עוד לא נכתבה טיוטה, ולכל מבחן שמנותח `stream.minutes() >= ready[exam_id]` או שהמבחן כבר הסתיים (הצליח או נכשל), מחשבים טיוטה. מבחן שנכשל לא תורם משימות; מבחן שהצליח תורם את המשימות הסופיות שלו (מ-`AnalysisOutcome.output.tasks` והמשקלים מ-`output.topics`), ומבחן שעוד רץ את ה-`snapshot()` של ה-stream שלו.
 4. החישוב: ‏`tasks = [*snapshot.tasks, *preview_tasks(ctx.job.id, exam, ...) לכל מבחן]`; ‏`blocks = preview_blocks(snapshot.profile, snapshot.exams, tasks, snapshot.existing, now=ctx.clock(), days=days, preview_ids=...)`. אם אין בלוקים, לא כותבים כלום (ולא מנסים שוב). אחרת בונים `PreviewBlock`-ים (עם ה-`TaskOut` וה-`why`), ‏`preview_json(ctx.clock(), days, blocks, MAX_PREVIEW_BYTES)`, ו-`ctx.publish_preview(...)`. ה-`PreviewBlock`-ים נשמרים בזיכרון של העבודה.
@@ -649,6 +674,7 @@ COMMIT;
 8. הסבבים: אחרי עבודה עם טיוטה, למבחן יש משימות `source='plan'`; ה-JSON של `preview` לא מכיל `kind` של `recall` או `final_review`; ובפרופיל בלי ימי מנוחה אין בלוק סבב ביומיים הראשונים.
 9. סף: עם `ready_minutes` שמחזיר את כל תקציב הניתוח, הטיוטה נכתבת רק כשהמבחן הסתיים (ה-stream לא מגיע ל-100% לפני הסוף בתשובה של הבדיקה).
 10. כל הבדיקות של משימה 3 עוברות.
+11. מבחן בעוד 7 ימים (או מבחן רחוק ועוד מבחן בעוד 7 ימים): אין `publish_preview`, ‏`plan.preview == {"blocks": 0, "kept": 0}`, והלוח זהה ללוח של עבודה בלי טיוטה. מבחן בעוד 8 ימים: הטיוטה נכתבת.
 
 **קריטריוני קבלה:** כל `uv run pytest -q` עובר; ‏`ruff`, ‏`mypy` נקיים; ‏`uv run python eval/preview_eval.py` ו-`uv run python eval/generate_eval.py` (בלי `--run`) רצים.
 
@@ -668,6 +694,7 @@ COMMIT;
 - טיפוסים ב-`onboarding/types.ts`: `JobPreviewBlock = { exam_id: string; key: string; title: string; kind: TaskKind; starts_at: string; ends_at: string; part_index: number; part_count: number; why: BlockWhy | null }`; ‏`JobPreview = { v: 1; written_at: string; days: string[]; blocks: JobPreviewBlock[] }`; ‏`Job.preview?: JobPreview | null` (אופציונלי: API ישן בלי העמודה נקרא כ-`null`); ‏`GenerateResult.plan.preview?: { blocks: number; kept: number }`. ‏`BlockWhy` ו-`TaskKind` מיובאים מ-`board/types.ts`. השם `JobPreviewBlock` ולא `PreviewBlock`, כדי לא להתבלבל עם התצוגה המקדימה של `POST /plan/replan` (‏`previewFixture`, ‏`useReplanPreview`).
 - `useBuildingJob()`: ‏`rememberedJob(userId)` + ‏`useJob(jobId)`; מחזיר `{ jobId, job, preview, building }` כש-`building` הוא `true` כל עוד העבודה `queued`/`running` ויש `preview`, או שהסטודנט כבר עבר ליומן בעבודה הזו (דגל ב-sessionStorage `studyflow:onboarding-moved:<userId>` = `jobId`, עטוף ב-try/catch כמו `activeJob.ts`).
 - `OnboardingGate`: כש-`onboarding_completed_at === null` ו-`building`: נתיב היומן (`CALENDAR_PATH`) עובר; כל נתיב אחר שאינו אונבורדינג → `CALENDAR_PATH`. *למה רק היומן:* שאר המסכים (מבחנים, הגדרות) עוד לא מכירים מבחן בלי משימות באמצע בנייה, והחלון קצר.
+- **בלי טיוטה:** כשהמבחן הקרוב בעוד 7 ימים או פחות, השרת לא כותב `preview` (משימה 12), ולכן `building` נשאר `false` והכול כמו היום: הסטודנט מחכה במסך הבנייה עד הסוף ורואה את "Your plan is ready". הממשק לא מחשב את הכלל בעצמו; הוא רק מגיב לנוכחות של `preview`.
 - `BuildingStep`: כש-`job.data.preview` מגיע והעבודה עוד רצה: מסמן את הדגל ו-`navigate(CALENDAR_PATH)` (החלטה 4, אוטומטי). כשהעבודה מסתיימת לפני שהגיעה טיוטה, הכול כמו היום (מסך "Your plan is ready").
 - כשהעבודה `done` בזמן שהסטודנט ביומן: ‏`invalidateQueries` של `meKey`, ‏`progressKey` (אם `first_plan_xp > 0`), ושל ה-plan וה-today (המפתחות מ-`board/api.ts`), ‏`clearMarkedCells()`, ‏`forgetJob`. הדגל נשאר עד שהסטודנט ראה את הסיכום (משימה 14).
 - כשהעבודה `failed` בזמן שהסטודנט ביומן: הדגל נמחק; ‏`forgetJob` לא נקרא, כדי שהשער יחזיר אותו למסך הבנייה עם `?job=`, שבו כבר יש את כרטיס הכשל והכפתורים.
@@ -679,6 +706,7 @@ COMMIT;
 4. עבודה שמסתיימת אחרי המעבר → ה-invalidations נקראים (spy על `queryClient`).
 5. sessionStorage שזורק: הכול עובד, רק בלי דגל (הסטודנט נשאר במסך הבנייה עד הסוף).
 6. `Job` בלי השדה `preview` (API ישן) → `building` הוא `false`.
+7. עבודה רצה שלא מגיעה אליה טיוטה עד הסוף (מבחן קרוב) → הסטודנט נשאר במסך הבנייה, ואז "Your plan is ready", כמו היום.
 
 **פקודות:** `npm test`, ‏`npm run lint`, ‏`npm run typecheck`, ‏`npm run build`.
 
@@ -697,6 +725,8 @@ COMMIT;
 **מקורות:** `docs/design/archi-voice.md`, ‏`docs/design/2026-11-21-archi-ux-audit.md` (ההנחיה על ghosts ועל גוף ראשון), ‏`docs/design/design-language.md`, ‏`docs/design/voiceover-checklist.md`, והמסכים "Calendar" ו-"Building" ב-`docs/design/prototype/all-screens.html`.
 
 **קבצים:** `web/src/calendar/CalendarPage.tsx`; ‏`TimeGrid.tsx` (מקבל רשימת בלוקי טיוטה ומצייר `DraftBlock`, עם אותו גובה מינימלי `MIN_BLOCK_PX = 24` ואותה מיקום של בלוק); חדש: `web/src/calendar/DraftBlock.tsx` (כפתור במראה של `GhostBlock`: גבול מקווקו `border-2 border-dashed` בצבע המבחן, `bg-surface`, אייקון הסוג מ-`KIND_ICON`, הכותרת דרך `UserText`); ‏`ghost.ts` רק אם משותף שם חישוב גאומטריה (`localMinutes`); ‏`CalendarBanner.tsx` + ‏`BannerRow.tsx` (שם חדש `'building'` ב-`BannerRow` וב-`BANNER_ROWS`, ראשון במערך) + שורה חדשה `BuildingRow.tsx`; ‏`DayStrip.tsx` / ‏`PhoneHeader.tsx` רק אם צריך לסמן יום שעוד נכתב; ‏`web/src/i18n/en.ts` (מפתח חדש `en.calendar.building`, ו-`en.building.toCalendarSoon`); רכיב הסיכום: ‏`Summary` (ו-`Ready` אם צריך) יוצא מ-`onboarding/BuildingStep.tsx` לקובץ משלו `onboarding/PlanSummary.tsx`, כדי שגם היומן יפתח אותו בגיליון; הבדיקות שלידם (כולל הבדיקה של סדר `BANNER_ROWS` ב-`CalendarBanner.test.tsx`).
+
+**כשאין טיוטה** (המבחן הקרוב בעוד 7 ימים או פחות, ולכן `building` הוא `false`): שום דבר מהמשימה הזו לא מופיע. אין `DraftBlock`, אין ימים ש"עוד נכתבים" ואין `BuildingRow`, והסטודנט מחכה במסך הבנייה כמו היום. המשפט `toCalendarSoon` במסך הבנייה מבטיח מעבר ליומן, ולכן הוא מוצג רק כשהמבחן הקרוב (מהמבחנים של האונבורדינג) בעוד 8 ימים או יותר; אחרת הוא לא מוצג. הסף הוא אותו `PREVIEW_MIN_DAYS_TO_EXAM` של השרת, כקבוע אחד בצד ה-web עם הערה שמפנה אליו.
 
 **מה מציירים:**
 1. **בלוק טיוטה (`DraftBlock`):** בצבע המבחן (`exam_color_index` של המבחן מ-`exams`, לפי `exam_id`), עם האייקון של הסוג, הכותרת דרך `UserText` והשעות. ‏`aria-label` שאומר שזו טיוטה (`en.calendar.building.draftLabel` + הכותרת + השעות). לחיצה (או Enter) פותחת גיליון קצר עם הכותרת, השעות, משפט של Archi, והשורה "Why this day" כש-`whyText(block.why)` אינו `null` (אותו רכיב או אותו סגנון של `BlockActionsSheet`, עם `en.board.why.title`); בלי Done, בלי גרירה, בלי Defer. יעד לחיצה של 44px לפחות (כמו בלוק רגיל).
@@ -722,6 +752,7 @@ COMMIT;
 4. הכפתור פותח גיליון עם `PlanSummary`, וצ'יפ ה-XP מופיע רק כש-`first_plan_xp > 0`.
 5. ‏`prefers-reduced-motion`: אין `transition` על ההופעה.
 6. `BANNER_ROWS` מתחיל ב-`'building'`, והשורה לא מוצגת בלי מצב בנייה.
+7. מבחן קרוב (7 ימים): מסך הבנייה בלי `toCalendarSoon`; מבחן בעוד 8 ימים: עם המשפט.
 7. הבדיקות הקיימות של היומן ושל `BuildingStep` עוברות.
 
 **פקודות:** `npm test`, ‏`npm run lint`, ‏`npm run typecheck`, ‏`npm run build`.
