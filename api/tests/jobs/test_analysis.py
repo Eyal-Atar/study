@@ -1424,3 +1424,31 @@ def test_analyze_exam_without_stream_gives_the_output_too(
         t["key"] for t in valid_output_dict()["tasks"]
     ]
     assert set(outcome.task_ids) == {task.key for task in outcome.output.tasks}
+
+
+class _BrokenStream(TaskStream):
+    def __init__(self) -> None:
+        super().__init__()
+        self.feeds = 0
+
+    def feed(self, text: str) -> int:
+        self.feeds += 1
+        raise RuntimeError("draft bug: " + INJECTION)
+
+
+def test_a_failing_stream_does_not_fail_the_analysis(
+    analyze: Analyze,
+    materials: dict[str, UUID],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = StreamingFakeClient([valid()], chunk=16)
+    stream = _BrokenStream()
+
+    with caplog.at_level(logging.WARNING):
+        outcome = analyze(client, stream=stream)
+
+    assert len(outcome.task_ids) == 7
+    # after the first exception the rest of the attempt's chunks are ignored
+    assert stream.feeds == 1
+    assert "RuntimeError" in caplog.text
+    assert "draft bug" not in caplog.text

@@ -47,7 +47,9 @@ class AnalysisClient(Protocol):
         schema: Mapping[str, Any],
         keepalive: Callable[[], None] | None = None,
         on_text: Callable[[str], None] | None = None,
-    ) -> AnalysisReply: ...
+    ) -> AnalysisReply:
+        """on_text must not raise; run_analysis guards its sink."""
+        ...
 
 
 def _log(error: Exception, status: int | None, request_id: str | None) -> None:

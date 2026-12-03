@@ -328,12 +328,22 @@ def _check(
 
 
 def _text_sink(stream: TaskStream | None) -> Callable[[str], None] | None:
+    """The on_text of one call. A failing stream (a draft only) must not fail the analysis:
+    log the class name, never the content, and stop feeding for the rest of this attempt."""
     if stream is None:
         return None
     feed = stream.feed
+    broken = False
 
     def sink(text: str) -> None:
-        feed(text)  # the count of accepted tasks is for other callers
+        nonlocal broken
+        if broken:
+            return
+        try:
+            feed(text)  # the count of accepted tasks is for other callers
+        except Exception as error:
+            broken = True
+            logger.warning("task stream failed, draft stops: %s", type(error).__name__)
 
     return sink
 
