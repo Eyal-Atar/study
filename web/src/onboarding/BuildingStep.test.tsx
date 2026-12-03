@@ -15,6 +15,7 @@ import {
   examFixture,
   examResult,
   jobFixture,
+  jobPreviewFixture,
   meFixture,
   previewFixture,
   resultFixture,
@@ -242,6 +243,78 @@ describe('BuildingStep', () => {
       await screen.findByRole('heading', { name: en.building.doneTitle })
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(screen.queryByText(en.building.remindWhileWaiting)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('the draft (S59)', () => {
+    it('a running job with a draft takes the student to the calendar and leaves the flag', async () => {
+      const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 30, preview_expected: true, preview: jobPreviewFixture() })] })
+      const { router } = open(fake, '/onboarding/building?job=j1')
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/calendar')
+      })
+      expect(sessionStorage.getItem('studyflow:onboarding-moved:user-a')).toBe('j1')
+      expect(sessionStorage.getItem(JOB_KEY)).toBe('j1')
+    })
+
+    it('a job that has no draft yet stays on the progress screen, then moves when the draft comes', async () => {
+      const { fake } = server({
+        jobs: [
+          jobFixture({ stage: 'analyzing', percent: 20, preview_expected: true }),
+          jobFixture({ stage: 'analyzing', percent: 40, preview_expected: true, preview: jobPreviewFixture() }),
+        ],
+      })
+      const { router } = open(fake, '/onboarding/building?job=j1')
+
+      expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/onboarding/building')
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/calendar')
+      }, POLL)
+    })
+
+    it('a job that ends before any draft came shows "Your plan is ready" as today', async () => {
+      const { fake } = server({
+        jobs: [
+          jobFixture({ stage: 'analyzing', percent: 40, preview_expected: false }),
+          jobFixture({ status: 'done', percent: 100, preview_expected: false, result: resultFixture({ blocks: 46 }) }),
+        ],
+      })
+      const { router } = open(fake, '/onboarding/building?job=j1')
+
+      expect(await screen.findByRole('heading', { name: en.building.doneTitle }, POLL)).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/onboarding/building')
+      expect(sessionStorage.getItem('studyflow:onboarding-moved:user-a')).toBeNull()
+    })
+
+    it('a draft that comes with a done job does not take the student away from the ready screen', async () => {
+      const { fake } = server({
+        jobs: [jobFixture({ status: 'done', percent: 100, preview: jobPreviewFixture(), result: resultFixture({ blocks: 46 }) })],
+      })
+      const { router } = open(fake, '/onboarding/building?job=j1')
+
+      expect(await screen.findByRole('heading', { name: en.building.doneTitle })).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/onboarding/building')
+    })
+
+    it('with sessionStorage blocked the student stays on the progress screen until the end', async () => {
+      const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 30, preview_expected: true, preview: jobPreviewFixture() })] })
+      const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('blocked')
+      })
+      const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked')
+      })
+      try {
+        const { router } = open(fake, '/onboarding/building?job=j1')
+        expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        expect(router.state.location.pathname).toBe('/onboarding/building')
+      } finally {
+        get.mockRestore()
+        set.mockRestore()
+      }
     })
   })
 

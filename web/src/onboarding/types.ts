@@ -2,6 +2,7 @@
 // dates 'YYYY-MM-DD', and times ISO 8601 with an offset.
 
 export type { Me, StudyWindow } from '../api/me'
+import type { BlockWhy, TaskKind } from '../board/types'
 import type { ExamState } from '../closure/types'
 
 export interface Exam {
@@ -74,6 +75,28 @@ export interface MaterialRegisterResponse {
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed'
 
+// One block of the draft a running generate_plan job writes (S59, api/app/jobs/preview.py). Named for the
+// job and not "PreviewBlock", so it is not taken for the preview of POST /plan/replan (ReplanPreview).
+export interface JobPreviewBlock {
+  exam_id: string
+  key: string
+  title: string
+  kind: TaskKind
+  starts_at: string
+  ends_at: string
+  part_index: number
+  part_count: number
+  why: BlockWhy | null
+}
+
+// The draft of the first days of the plan, sorted by starts_at. The server drops it when the job ends.
+export interface JobPreview {
+  v: 1
+  written_at: string
+  days: string[]
+  blocks: JobPreviewBlock[]
+}
+
 export interface Job<R = Record<string, unknown>> {
   id: string
   kind: string
@@ -85,6 +108,11 @@ export interface Job<R = Record<string, unknown>> {
   created_at: string
   started_at: string | null
   finished_at: string | null
+  // S59: the draft of the first days, while the job runs. Optional: an API from before it reads as null.
+  preview?: JobPreview | null
+  // S59: the server decides whether a draft will come. null = not decided yet (a claim or a requeue),
+  // true = it will, false = it will not. Absent from an older API, read as null. Use jobPreviewState().
+  preview_expected?: boolean | null
 }
 
 // POST /plans/generate: created is false when an active job was returned instead of a new one.
@@ -126,6 +154,8 @@ export interface GenerateResult {
     unscheduled_optional?: number
     shortfalls: Shortfall[]
     warnings: string[]
+    // S59: how many blocks the draft had and how many of them the final plan kept. Absent from an older job.
+    preview?: { blocks: number; kept: number }
   }
   // 50 only in the job that gave the first plan's XP; absent in jobs from before S34, read as 0.
   first_plan_xp?: number

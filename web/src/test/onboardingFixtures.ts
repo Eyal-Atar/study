@@ -1,5 +1,5 @@
 import type { Me } from '../api/me'
-import type { Exam, ExamGeneration, GenerateResult, Job, ReplanPreview } from '../onboarding/types'
+import type { Exam, ExamGeneration, GenerateResult, Job, JobPreview, ReplanPreview } from '../onboarding/types'
 
 // Shared test data for the S13 screens (only tests import this file).
 
@@ -55,6 +55,29 @@ export function jobFixture(overrides: Partial<Job<GenerateResult>> = {}): Job<Ge
     created_at: '2026-11-16T08:00:00Z',
     started_at: '2026-11-16T08:00:01Z',
     finished_at: null,
+    ...overrides,
+  }
+}
+
+// The draft a running job carries (S59). Not previewFixture: that one is POST /plan/replan.
+export function jobPreviewFixture(overrides: Partial<JobPreview> = {}): JobPreview {
+  return {
+    v: 1,
+    written_at: '2026-11-16T08:01:00Z',
+    days: ['2026-11-17', '2026-11-18'],
+    blocks: [
+      {
+        exam_id: 'e1',
+        key: 'K1',
+        title: 'אינטגרלים',
+        kind: 'learn',
+        starts_at: '2026-11-17T09:00:00Z',
+        ends_at: '2026-11-17T10:00:00Z',
+        part_index: 1,
+        part_count: 1,
+        why: null,
+      },
+    ],
     ...overrides,
   }
 }

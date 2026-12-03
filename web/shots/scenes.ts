@@ -183,6 +183,12 @@ export const SCENES: readonly Scene[] = [
     path: '/onboarding/building?job=j1',
     data: ['job-failed'],
   }),
+  // S59 Task 13: the job already has a draft, so the building screen hands the student to the calendar, which the gate
+  // lets them keep while it builds. The calendar itself shows no draft yet (Task 14).
+  scene('onboarding-building-draft', '/onboarding/building', 'data', 'onboarding', 'The calendar of a student whose plan is still being built: the job has a draft, so the gate opens the calendar.', {
+    path: '/onboarding/building?job=j1',
+    data: ['job-draft'],
+  }),
   scene('onboarding-ready', '/onboarding/building', 'data', 'onboarding', 'The plan is ready, with the 50 XP of the first plan.', {
     path: '/onboarding/building?job=j1',
     data: ['job-done'],

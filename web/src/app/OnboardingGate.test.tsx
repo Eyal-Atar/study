@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { codeText } from '../i18n/codes'
 import { en } from '../i18n/en'
-import { COMPLETED_AT, examFixture, jobFixture, meFixture } from '../test/onboardingFixtures'
+import { COMPLETED_AT, examFixture, jobFixture, jobPreviewFixture, meFixture } from '../test/onboardingFixtures'
 import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
@@ -17,7 +18,8 @@ function server(completedAt: string | null) {
 }
 
 function open(fake: FakeApi, path: string) {
-  return renderRoute(path, { auth: createFakeAuth(fakeSession()), api: fake.api })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { ...renderRoute(path, { auth: createFakeAuth(fakeSession()), api: fake.api, queryClient }), queryClient }
 }
 
 const JOB_KEY = 'studyflow:onboarding-job:user-a'
@@ -138,5 +140,134 @@ describe('OnboardingGate', () => {
     expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/calendar')
     expect(screen.queryByRole('heading', { level: 1, name: en.appName })).not.toBeInTheDocument()
+  })
+
+  describe('while a job with a draft is building (S59)', () => {
+    const MOVED_KEY = 'studyflow:onboarding-moved:user-a'
+    const withDraft = (overrides = {}) =>
+      jobFixture({ stage: 'analyzing', percent: 30, preview_expected: true, preview: jobPreviewFixture(), ...overrides })
+
+    function building(job: ReturnType<typeof jobFixture> | (() => ReturnType<typeof jobFixture>)) {
+      sessionStorage.setItem(JOB_KEY, 'j1')
+      const fake = server(null)
+      fake.on({ method: 'GET', path: /^\/jobs\// }, typeof job === 'function' ? job : () => job)
+      return fake
+    }
+
+    it('lets a user without a plan stay on the calendar', async () => {
+      const { router } = open(building(withDraft()), '/calendar')
+      expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/calendar')
+    })
+
+    it('sends every other screen to the calendar, the exams list too', async () => {
+      const { router } = open(building(withDraft()), '/exams')
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/calendar')
+      })
+    })
+
+    it('with no draft sends the user to the building screen as before', async () => {
+      const { router } = open(building(jobFixture({ stage: 'analyzing', percent: 30 })), '/calendar')
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/onboarding/building')
+      })
+      expect(router.state.location.search).toBe('?job=j1')
+    })
+
+    it('with preview_expected false and no draft sends the user to the building screen', async () => {
+      const { router } = open(building(jobFixture({ preview_expected: false })), '/calendar')
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/onboarding/building')
+      })
+    })
+
+    it('a job from an older API, without the preview field at all, is not building', async () => {
+      const old = jobFixture({ stage: 'analyzing' })
+      expect('preview' in old).toBe(false)
+      const { router } = open(building(old), '/calendar')
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/onboarding/building')
+      })
+    })
+
+    it('a job that already ended has no draft to keep: the user goes back to the building screen', async () => {
+      const { router } = open(building(jobFixture({ status: 'done', result: null })), '/calendar')
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/onboarding/building')
+      })
+    })
+
+    it('keeps the user on the calendar when the draft goes away in a requeue after they moved', async () => {
+      sessionStorage.setItem(MOVED_KEY, 'j1')
+      const { router } = open(building(jobFixture({ status: 'queued', preview: null, preview_expected: null })), '/calendar')
+      expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/calendar')
+    })
+
+    it('a flag for another job does not hold the user on the calendar', async () => {
+      sessionStorage.setItem(MOVED_KEY, 'j-old')
+      const { router } = open(building(jobFixture({ preview: null })), '/calendar')
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/onboarding/building')
+      })
+    })
+
+    it('a job that fails after the move brings the user back to its building screen, with the failure card', async () => {
+      sessionStorage.setItem(MOVED_KEY, 'j1')
+      let failed = false
+      const fake = building(() => (failed ? jobFixture({ status: 'failed', error: 'ai_unavailable' }) : withDraft()))
+      const { router, queryClient } = open(fake, '/calendar')
+      expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
+      failed = true
+      await queryClient.invalidateQueries({ queryKey: ['job', 'user-a', 'j1'] })
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/onboarding/building')
+      })
+      expect(router.state.location.search).toBe('?job=j1')
+      expect(await screen.findByRole('alert')).toHaveTextContent(codeText('ai_unavailable'))
+      expect(sessionStorage.getItem(MOVED_KEY)).toBeNull()
+      expect(screen.getByRole('button', { name: en.common.retry })).toBeInTheDocument()
+    })
+
+    it('a job that ends after the move refreshes me, the plan, today and the progress, and forgets the job', async () => {
+      sessionStorage.setItem(MOVED_KEY, 'j1')
+      let done = false
+      const result = { exams: [], plan: { version_id: 'v1', blocks: 5, unscheduled: [], unscheduled_count: 0, shortfalls: [], warnings: [] }, first_plan_xp: 50 }
+      const fake = building(() => (done ? jobFixture({ status: 'done', percent: 100, result }) : withDraft()))
+      const { queryClient } = open(fake, '/calendar')
+      expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
+      const spy = vi.spyOn(queryClient, 'invalidateQueries')
+      done = true
+      await queryClient.invalidateQueries({ queryKey: ['job', 'user-a', 'j1'] })
+      await waitFor(() => {
+        expect(sessionStorage.getItem(JOB_KEY)).toBeNull()
+      })
+      const keys = spy.mock.calls.map((call) => JSON.stringify((call[0] as { queryKey: unknown }).queryKey))
+      for (const root of ['me', 'plan', 'today', 'board']) {
+        expect(keys.some((k) => k.startsWith(`["${root}"`))).toBe(true)
+      }
+      expect(keys).toContain('["board","user-a","progress"]')
+      // Kept for the summary of Task 14.
+      expect(sessionStorage.getItem(MOVED_KEY)).toBe('j1')
+    })
+
+    it('works when sessionStorage throws: the user stays on the building screen, with no flag', async () => {
+      const fake = building(withDraft())
+      const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('blocked')
+      })
+      const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked')
+      })
+      try {
+        const { router } = open(fake, '/onboarding/building?job=j1')
+        expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+        expect(router.state.location.pathname).toBe('/onboarding/building')
+      } finally {
+        get.mockRestore()
+        set.mockRestore()
+      }
+    })
   })
 })

@@ -4,6 +4,7 @@ import { en } from '../i18n/en'
 import { useMe, useUserId } from '../api/me'
 import { CALENDAR_PATH } from '../calendar/calendarState'
 import { rememberedJob } from '../onboarding/activeJob'
+import { useBuildingJob, useFinishWhileBuilding } from '../onboarding/buildingMode'
 import { STEP_PATHS } from '../onboarding/steps'
 import { ErrorState, LoadingState } from '../ui/states'
 
@@ -19,10 +20,15 @@ function underOnboarding(pathname: string): boolean {
 // job (?job=): it is where the plan was just written, and it shows that job's summary.
 // A user without a plan whose job still runs (BuildingStep remembers it in sessionStorage) goes from
 // / or /onboarding back to that job's building screen; a step they open themselves stays.
+// S59: while that job runs and already has a draft of the first days, the student may be on the calendar
+// (and only there: the other screens do not know an exam without tasks yet); every other screen outside
+// the onboarding sends them to the calendar. A job without a draft behaves as before.
 export function OnboardingGate() {
   const me = useMe()
   const userId = useUserId()
   const { pathname, search } = useLocation()
+  const { jobId: followedJob, job, building } = useBuildingJob()
+  useFinishWhileBuilding(followedJob, job)
 
   // The gate is part of the shell: every screen waits behind it, in the shape of a screen. While it
   // waits no screen and so no h1 is there, so it gives the page one of its own, for screen readers
@@ -51,7 +57,9 @@ export function OnboardingGate() {
 
   const inOnboarding = underOnboarding(pathname)
   if (me.data.onboarding_completed_at === null) {
-    if (!inOnboarding || pathname === ONBOARDING_PATH) {
+    if (building && !inOnboarding) {
+      if (pathname !== CALENDAR_PATH) return <Navigate to={CALENDAR_PATH} replace />
+    } else if (!inOnboarding || pathname === ONBOARDING_PATH) {
       const jobId = rememberedJob(userId)
       const to = jobId === null ? STEP_PATHS.exams : `${STEP_PATHS.building}?job=${encodeURIComponent(jobId)}`
       return <Navigate to={to} replace />

@@ -164,7 +164,8 @@ function splitOffer(b: Block): SplitOffer {
 // The calendar and the focus screen. Registered after the other modules, so its /plan, /exams and /me win there.
 export function calendarRoutes(ctx: ShotContext): void {
   const { scene, has, fake } = ctx
-  if (scene.route !== '/calendar' && scene.route !== '/focus/:blockId') return
+  // 'job-draft' (S59): an onboarding scene that ends on the calendar.
+  if (scene.route !== '/calendar' && scene.route !== '/focus/:blockId' && !has('job-draft')) return
   const empty = has('empty') || scene.state === 'empty'
   let blocks = empty ? [] : buildBlocks(has('review'), has('adjacent'))
   // An exam that was sat today or waits for its retake has no study blocks after today; e5 is another course in the

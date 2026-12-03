@@ -24,7 +24,7 @@ import { ProgressBar } from '../ui/ProgressBar'
 import { prefersReducedMotion } from '../ui/reducedMotion'
 import { cx, ICON_STROKE } from '../ui/styles'
 import { UserText } from '../ui/UserText'
-import { forgetJob, rememberJob } from './activeJob'
+import { forgetJob, markMoved, rememberedJob, rememberJob } from './activeJob'
 import { byExamDate, materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from './api'
 import { buildTime } from './buildTime'
 import { clearMarkedCells } from './markedHours'
@@ -148,6 +148,19 @@ export function BuildingStep() {
     if (status === 'done' || status === 'failed' || jobGone) forgetJob(userId)
     else rememberJob(userId, jobId)
   }, [jobId, status, jobGone, userId])
+
+  // S59: a draft of the first days came while the job still runs: the student goes to the calendar, and
+  // the gate keeps them there (the flag). A job that ends before a draft comes shows the summary as
+  // before, and so does an API without the field.
+  const hasDraft = job.data?.preview != null
+  const running = status === 'queued' || status === 'running'
+  useEffect(() => {
+    if (jobId === null || !hasDraft || !running) return
+    rememberJob(userId, jobId)
+    // Without storage the gate could not hold the student on the calendar: they stay here until the end.
+    if (rememberedJob(userId) !== jobId || !markMoved(userId, jobId)) return
+    void navigate(CALENDAR_PATH, { replace: true })
+  }, [jobId, hasDraft, running, userId, navigate])
 
   // A ?job= the API does not know (another user's link, or an old one): drop it, and the normal flow
   // waits for the materials and starts a job.

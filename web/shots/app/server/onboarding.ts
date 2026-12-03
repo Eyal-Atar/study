@@ -1,4 +1,4 @@
-import type { GenerateResult, Job } from '../../../src/onboarding/types'
+import type { GenerateResult, Job, JobPreview } from '../../../src/onboarding/types'
 import { addDays } from '../../../src/exam/dates'
 import { TODAY } from '../../clock.ts'
 import { EXAMS, baseWorld, material, registerWorld } from './exams.ts'
@@ -41,6 +41,27 @@ function result(xp: number, ids: string[]): GenerateResult {
   }
 }
 
+// The draft of the first two study days a running job carries (S59).
+function draft(ids: string[]): JobPreview {
+  const day = (n: number) => addDays(TODAY, n)
+  return {
+    v: 1,
+    written_at: '2026-11-24T09:21:00Z',
+    days: [day(1), day(2)],
+    blocks: ids.slice(0, 2).map((id, i) => ({
+      exam_id: id,
+      key: `K${String(i + 1)}`,
+      title: i === 0 ? 'Limits and continuity' : 'Sorting algorithms',
+      kind: 'learn' as const,
+      starts_at: `${day(1 + i)}T09:00:00Z`,
+      ends_at: `${day(1 + i)}T10:00:00Z`,
+      part_index: 1,
+      part_count: 1,
+      why: null,
+    })),
+  }
+}
+
 // The user in the onboarding: two exams (or none), the files of step 2, the busy times of step 4, and the build job.
 export function onboardingRoutes(ctx: ShotContext): void {
   if (ctx.scene.user !== 'onboarding') return
@@ -76,5 +97,6 @@ export function onboardingRoutes(ctx: ShotContext): void {
   if (has('job-failed')) ctx.fake.on(`GET /jobs/${JOB}`, job({ status: 'failed', error: 'ai_unavailable' }))
   else if (has('job-done')) ctx.fake.on(`GET /jobs/${JOB}`, job({ status: 'done', stage: 'planning', percent: 100, finished_at: '2026-11-24T09:24:00Z', result: result(50, ids) }))
   else if (has('job-done-xp0')) ctx.fake.on(`GET /jobs/${JOB}`, job({ status: 'done', stage: 'planning', percent: 100, finished_at: '2026-11-24T09:24:00Z', result: result(0, ids) }))
+  else if (has('job-draft')) ctx.fake.on(`GET /jobs/${JOB}`, job({ preview_expected: true, preview: draft(ids) }))
   else ctx.fake.on(`GET /jobs/${JOB}`, job({}))
 }
