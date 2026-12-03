@@ -116,6 +116,8 @@ gh run watch
 
 הסדר: ‏`migrate` (`alembic upgrade head` על ה-production) ← ‏`api` (‏`flyctl deploy` של ה-API ואז של ה-worker, כל אחד עם ה-token שלו) ← ‏`web` (‏build, בדיקות CSP, ‏`wrangler pages deploy`). כל שלב תלוי בקודם: מיגרציה שנכשלה עוצרת הכול. ‏`flyctl` מוצמד ל-0.5.16 ב-`deploy.yml`: מעדכנים את הגרסה בכוונה, לא בטעות. ‏`flyctl deploy` רץ מתוך `api/` עם `--config fly.*.toml`.
 
+**מיגרציה 0020 (S59, `jobs.preview` ו-`jobs.preview_expected`).** ‏`migrate` רץ ראשון, וזה הסדר הנכון בלי חלון: שתי העמודות nullable בלי ברירת מחדל (שינוי של metadata בלבד, בלי כתיבה מחדש של הטבלה), וה-CHECK ‏`jobs_preview_size` נבדק על כל שורות `app.jobs` בזמן ההוספה (כולן עם `preview` NULL, והטבלה קטנה), בנעילה קצרה. worker ישן שרץ עד שה-deploy שלו מסתיים לא קורא ולא כותב אותן, וה-API החדש מחזיר null. ה-downgrade חסום בייצור (`STUDYFLOW_ENV=production`).
+
 מה בודקים אחרי כל פריסה (חלק מזה ה-workflow כבר בודק, והשאר ביד):
 
 1. ה-workflow ירוק. הצעדים האחרונים שלו בודקים `GET <VITE_API_URL>/health/ready` ושהאתר שולח `content-security-policy`.

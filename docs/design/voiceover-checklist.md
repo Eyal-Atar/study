@@ -107,6 +107,7 @@
 | 9 | כשיש סקירה (בבוקר: "Morning review"; מ-12:00: "Earlier blocks") | הכותרת והמשפט "1 block went by without a mark. What happened with it?", ו-"Review", button. אחרי פתיחה, לכל שורה: "Done: ‹שם›", ‏"Move to today: ‹שם›", ‏"Skip: ‹שם›", ובסוף "Hide" |
 | 10 | הקשה כפולה על מקום ריק ברשת | הגיליון "What should I keep free?": ‏"What is it? (optional)", ‏"Day", ‏"From", ‏"To" במקטעים, "Mark as busy" |
 | 11 | בלי רשת | ההודעה שאין רשת נשמעת פעם אחת; "Done" ושאר הפעולות נשמעים כ-dimmed ולא נעלמים |
+| 12 | **S59: יומן בזמן שהתוכנית עוד נבנית** (עבודה שיש לה טיוטה; scenes ‏`onboarding-building-draft`, ‏`-draft-sheet`, ‏`-plan-ready`) | סדר הקריאה: השורה של Archi ("I’m still writing your plan. I’ve started with …") ראשונה בבאנר, ואחריה פס הימים, ואז הבלוקים. השורה היא ה-live region היחיד: כשהלוח הסופי נטען נשמע פעם אחת "Your plan is ready." (ואם בלוקים של הטיוטה השתנו, גם "I changed N blocks in your first days after my last check."), והבלוקים עצמם לא מוכרזים. בלוק טיוטה: "Draft: ‹שם›, 12:00–13:00, ‹מבחן›, Learning", button, בלי "Done" ובלי רמז של גרירה; Enter פותח "Draft block" עם "I’m still checking this block…". הימים שעוד נכתבים (`pendingDay`, "I’m still writing this day.") **לא נשמעים בכלל** (`aria-hidden`): השורה כבר אמרה איזה ימים התחילו. אחרי "Your plan is ready.": "See what I built", button, שפותח את הסיכום, ו-"Back to my calendar" סוגר אותו |
 
 ## 8. גיליון הפעולות של בלוק
 
