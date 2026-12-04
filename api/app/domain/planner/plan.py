@@ -58,6 +58,10 @@ _MAX_DAILY_MINUTES: Final = 960
 # least this percent of them. (0, 1) is the rule before S47: any saving wins.
 FRESH_MIN_GAIN_PERCENT: Final = 50
 FRESH_MIN_GAIN_MINUTES: Final = 60
+# And only when the minutes it saves pay for the blocks of that plan it moves (removes
+# to place again or not at all): this many core minutes for each (S48 Task 5). 0 is the
+# rule of S47: the blocks moved do not count.
+FRESH_MIN_GAIN_PER_MOVE: Final = 0
 # The namespace of the ids _board_with derives for new blocks.
 _BOARD_NAMESPACE: Final = UUID("5ab1e4a7-0f4e-4c47-9d3b-2c1a7e6b0d47")
 # The kinds that never fall: the guard of plan() (_prefer_base) compares the minutes of
@@ -571,9 +575,10 @@ def replan(
         chosen_core = _core_minutes(chosen, layer)
         # When not even a fresh plan that reports nothing would win, it is not made (it
         # costs a settled plan and its release, and could not change the result).
-        if chosen_core and _fresh_wins(chosen_core, 0):
+        if chosen_core and _fresh_wins(chosen_core, 0, 0):
             fresh = _fresh(*args, layer, calendar)
-            if _fresh_wins(chosen_core, _core_minutes(fresh[0], layer)):
+            moved = len(set(fresh[0].removed) - set(chosen.removed))
+            if _fresh_wins(chosen_core, _core_minutes(fresh[0], layer), moved):
                 chosen, shortfalls = fresh
         return chosen, shortfalls
 
@@ -686,12 +691,19 @@ def _board_with(
     return board
 
 
-def _fresh_wins(chosen_core: int, fresh_core: int) -> bool:
+def _fresh_wins(chosen_core: int, fresh_core: int, moved: int) -> bool:
     """Whether the fresh plan saves enough core minutes to replace the chosen plan: at
-    least FRESH_MIN_GAIN_MINUTES and FRESH_MIN_GAIN_PERCENT of the chosen plan's. A
-    repack that saves a few tens of minutes would move the whole board."""
+    least FRESH_MIN_GAIN_MINUTES and FRESH_MIN_GAIN_PERCENT of the chosen plan's, and
+    FRESH_MIN_GAIN_PER_MOVE for each block of the chosen plan that it moves: moved
+    counts the existing blocks the chosen plan keeps and the fresh plan removes (the
+    chosen plan's new blocks are on no calendar yet). A repack that saves a few tens of
+    minutes would move the whole board."""
     gain = chosen_core - fresh_core
-    return gain >= FRESH_MIN_GAIN_MINUTES and 100 * gain >= FRESH_MIN_GAIN_PERCENT * chosen_core
+    return (
+        gain >= FRESH_MIN_GAIN_MINUTES
+        and 100 * gain >= FRESH_MIN_GAIN_PERCENT * chosen_core
+        and gain >= FRESH_MIN_GAIN_PER_MOVE * moved
+    )
 
 
 def _core_minutes(result: PlanResult, layer: Collection[UUID]) -> int:

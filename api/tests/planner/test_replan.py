@@ -305,7 +305,7 @@ def core_minutes(result: PlanResult, tasks: list[Task]) -> int:
 def test_the_fresh_plan_wins_only_above_both_thresholds(
     stable_core: int, fresh_core: int, wins: bool
 ) -> None:
-    assert plan_module._fresh_wins(stable_core, fresh_core) is wins
+    assert plan_module._fresh_wins(stable_core, fresh_core, 0) is wins
 
 
 def test_a_small_saving_keeps_the_stable_plan() -> None:
