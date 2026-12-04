@@ -6,7 +6,7 @@ block), so two requests of one user run one after the other.
 
 import datetime as dt
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from app.domain.planner import (
@@ -31,6 +31,11 @@ from app.services.gamification import ProgressChange
 from app.services.plan_views import BlockView, blocks_by_id
 from app.services.plan_writes import VersionReason, apply_result, renumber
 from app.services.profiles import Conn, lock_user, to_planner_profile
+
+# A phone clock may run a little ahead of the server's; further ahead is not a real press.
+COMPLETED_AT_SLACK: Final = dt.timedelta(minutes=5)
+# How far back a queued Done may be dated; an older one counts as this old (S48).
+COMPLETED_AT_MAX_AGE: Final = dt.timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -109,8 +114,10 @@ def complete_block(
 ) -> CompleteOutcome:
     """Mark a block done. `completed_at` (S48, the router bounds it) is when Done was pressed:
     it decides the study day of the XP, never later than `now`. `focused_minutes` is kept only
-    when this call is what makes the block done."""
-    at = now if completed_at is None else min(completed_at, now)
+    when this call is what makes the block done. A `completed_at` older than
+    COMPLETED_AT_MAX_AGE counts as that old (clamped, not refused: the offline queue stops on any
+    error, and without it nobody could back-date a streak)."""
+    at = now if completed_at is None else min(max(completed_at, now - COMPLETED_AT_MAX_AGE), now)
     profile_row = lock_user(conn, user_id)
     target = _find(conn, user_id, block_id)
     task = target.task

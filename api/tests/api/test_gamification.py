@@ -575,3 +575,34 @@ def test_a_queued_done_counts_for_the_day_it_was_pressed(
 
     assert response.status_code == 200, response.text
     assert _ledger(db, user)[0][2] == dt.date(2026, 11, 16)
+
+
+def _complete_pressed(api: TestClient, user: ApiUser, block: UUID, pressed: dt.datetime) -> None:
+    response = api.post(
+        f"/blocks/{block}/complete",
+        json={"completed_at": pressed.isoformat()},
+        headers=user.headers,
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_a_very_old_completed_at_counts_for_seven_days_back(
+    api: TestClient, db: psycopg.Connection, user: ApiUser, clock: FrozenClock
+) -> None:
+    block = _block(db, user, Z(2026, 11, 20, 10))  # a future block
+    clock.set(Z(2026, 11, 16, 11))
+
+    _complete_pressed(api, user, block, Z(2026, 10, 17, 11))  # 30 days before
+
+    assert _ledger(db, user)[0][2] == dt.date(2026, 11, 9)
+
+
+def test_a_completed_at_three_days_back_counts_for_that_day(
+    api: TestClient, db: psycopg.Connection, user: ApiUser, clock: FrozenClock
+) -> None:
+    block = _block(db, user, Z(2026, 11, 20, 10))
+    clock.set(Z(2026, 11, 16, 11))
+
+    _complete_pressed(api, user, block, Z(2026, 11, 13, 11))
+
+    assert _ledger(db, user)[0][2] == dt.date(2026, 11, 13)

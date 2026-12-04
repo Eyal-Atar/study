@@ -16,6 +16,7 @@ from app.schemas.blocks import (
 )
 from app.schemas.plan import BlockOut
 from app.services.blocks import (
+    COMPLETED_AT_SLACK,
     complete_block,
     defer_block,
     pin_block,
@@ -24,9 +25,6 @@ from app.services.blocks import (
 from app.services.moves import block_slots, defer_block_at, move_block
 
 router = APIRouter()
-
-# A phone clock may run a little ahead of the server's; further ahead is not a real press.
-COMPLETED_AT_SLACK = dt.timedelta(minutes=5)
 
 
 @router.post("/blocks/{block_id}/complete")

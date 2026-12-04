@@ -358,3 +358,55 @@ def test_uncomplete_clears_the_focused_minutes(
     _post(api, user, block, "complete", focused_minutes=42)
     assert _post(api, user, block, "uncomplete").status_code == 200
     assert _focused(db, block) is None
+
+
+@pytest.mark.parametrize("body", [{}, {"focused_minutes": None, "completed_at": None}])
+def test_complete_with_an_empty_or_null_body_is_like_no_body(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, body: dict[str, Any]
+) -> None:
+    block = _one_block(db, user)
+    response = api.post(f"/blocks/{block}/complete", json=body, headers=user.headers)
+    assert response.status_code == 200, response.text
+    assert _status(db, block) == "done"
+    assert _focused(db, block) is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"completed_at": "2026-11-16T04:00:00"},  # naive
+        {"focused_minutes": 0},
+        {"focused_minutes": 601},
+        {"surprise": 1},
+    ],
+)
+def test_complete_a_bad_body_is_a_validation_error(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, body: dict[str, Any]
+) -> None:
+    block = _one_block(db, user)
+    response = api.post(f"/blocks/{block}/complete", json=body, headers=user.headers)
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "validation_error"
+    assert _status(db, block) == "planned"
+
+
+def test_complete_completed_at_bound_is_five_minutes_exactly(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    block = _one_block(db, user)
+    over = (NOW + dt.timedelta(minutes=5, seconds=1)).isoformat()
+    refused = _post(api, user, block, "complete", completed_at=over)
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == "validation_error"
+    edge = (NOW + dt.timedelta(minutes=5)).isoformat()
+    assert _post(api, user, block, "complete", completed_at=edge).status_code == 200
+
+
+def test_complete_after_uncomplete_keeps_the_new_focused_minutes(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    block = _one_block(db, user)
+    _post(api, user, block, "complete", focused_minutes=42)
+    _post(api, user, block, "uncomplete")
+    assert _post(api, user, block, "complete", focused_minutes=17).status_code == 200
+    assert _focused(db, block) == 17
