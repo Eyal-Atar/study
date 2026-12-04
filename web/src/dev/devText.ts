@@ -521,7 +521,7 @@ export const devText = {
       answer: 'The controls that answer him go here.',
       // One example for each mood, with the lines of the binding prototype where it has them.
       moods: {
-        joy: { caption: 'joy: the question alone (step 1)', question: 'Hi, I’m Archi. What exams are we preparing for?' },
+        joy: { caption: 'joy: the question alone (step 1)', question: 'Which exams are coming up?' },
         wisdom: {
           caption: 'wisdom: with a paragraph below, on the line he stands on (step 2)',
           question: 'Do you have materials from your courses?',

@@ -43,6 +43,6 @@ export const archieText = {
     wisdom: 'I’m reading your materials…',
     flow: 'One block at a time. The next one starts at 16:00.',
     rest: 'Nothing more for today. Rest well.',
-    joy: 'Hi, I’m Archi. What exams are we preparing for?',
+    joy: 'Which exams are coming up?',
   } satisfies Record<ArchieMood, string>,
 }

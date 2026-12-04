@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// The three language rules of S39 (docs/design/2026-11-21-archi-ux-audit.md, sections 1, 2 and 6),
+// The three language rules of S39 (docs/design/design-language.md, section 8),
 // checked on the source itself, so a later scope cannot bring back what S39 removed:
 // 1. the product speaks English: no Hebrew letter outside tests and sample user content;
 // 2. no emoji anywhere: an icon is a component of ui/icons;
@@ -79,10 +79,21 @@ describe('the language rules of the source', () => {
     }
   })
 
+  it('no source file names the product StudyFlow', () => {
+    expect(offenders(/StudyFlow/, (file) => file === 'test/sourceGuards.test.ts')).toEqual([])
+  })
+
+  it('the dictionary never introduces the product as a character', () => {
+    for (const file of DICTIONARY) {
+      const strings = file.text.replace(/^\s*\/\/.*$/gm, '')
+      expect(linesWith(strings, /I['’]m Archi/)).toEqual([])
+    }
+  })
+
   it('the patterns catch what they are for', () => {
     expect(THIRD_PERSON.test('Archi will build your plan')).toBe(true)
     expect(THIRD_PERSON.test('Archi builds your path')).toBe(true)
-    expect(THIRD_PERSON.test("Hi, I'm Archi. What exams are we preparing for?")).toBe(false)
+    expect(THIRD_PERSON.test("I'm Archi. I keep the plan.")).toBe(false)
     expect(THIRD_PERSON.test('Archi watering a pot')).toBe(false)
     expect(EMOJI.test(String.fromCodePoint(0x1f33f))).toBe(true)
     expect(EMOJI.test(String.fromCodePoint(0x2713))).toBe(true)
@@ -136,7 +147,6 @@ const voiceBreaks = (text: string) => VOICE.filter(([, pattern]) => pattern.test
 // The sentences where Archi and the student really do something together (planning, talking), by
 // file, key and the words that carry the we. A new one needs a reason here.
 const SHARED_WE: [string, string, string][] = [
-  ['i18n/en.ts', 'title', 'are we preparing'],
   ['i18n/enCalendarSide.ts', 'say', 'we keep pushing'],
   ['i18n/enCalendarArchi.ts', 'review', 'Before we start'],
   ['i18n/enCalendarArchi.ts', 'review', 'Then we’ll carry on'],

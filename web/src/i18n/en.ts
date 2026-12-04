@@ -21,8 +21,8 @@ import { enPwa } from './enPwa'
 import { enSettingsScreen } from './enSettingsScreen'
 import { inSentence } from './locale'
 
-// Every text the user reads or hears, in Archi's voice (docs/design/archi-voice.md): Archi speaks
-// in the first person (I / me / my) and addresses the user as "you". Never "Archi will", never the
+// Every text the user reads or hears, in the voice of design-language.md section 8: the app speaks
+// in the first person, short, and addresses the user as "you". Never "WhatsNext will", never the
 // "we" of a company. One section per screen; shared pieces in `common`, `errors` and `codes`.
 // A screen fills only its own section. A function that takes user content (an exam name, a task
 // title, a file name) wraps it in isolate(), so a Hebrew name keeps its order inside the sentence.
@@ -255,7 +255,7 @@ export const en = {
     continue: 'Continue',
   },
   onboardingExams: {
-    title: 'Hi, I’m Archi. What exams are we preparing for?',
+    title: 'Which exams are coming up?',
     intro: 'Add each exam with its date and how hard it feels to you. You can change all of this later.',
     name: 'Exam name',
     namePlaceholder: 'For example: Algorithms',
