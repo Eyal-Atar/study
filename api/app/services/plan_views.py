@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 from uuid import UUID
 
+from app.domain.pace import current_pace, over_pace
 from app.domain.planner import (
     BlockStatus,
     Commitment,
@@ -23,7 +24,7 @@ from app.domain.planner import (
 )
 from app.domain.time import local_date, local_span
 from app.errors import ApiError
-from app.services.board import BLOCK_COLUMNS, BlockRow, load_board, to_block_row
+from app.services.board import BLOCK_COLUMNS, BlockRow, Board, load_board, to_block_row
 from app.services.plan_writes import VersionRow, latest_version
 from app.services.profiles import Conn, ensure_profile, to_planner_profile
 
@@ -100,6 +101,8 @@ class PlanView:
     busy: tuple[BusyView, ...] = ()
     # Optional (extra) todo tasks with no live block: left out of `unplaced`, counted here.
     unplaced_optional: int = 0
+    # (exam_id, minutes) of core work planned beyond the student's measured pace, by exam_id.
+    over_pace: tuple[tuple[UUID, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -266,10 +269,11 @@ def _invalid_range(field: str, kind: str) -> ApiError:
     return ApiError("validation_error", extra={"errors": [{"loc": ["query", field], "type": kind}]})
 
 
-def _unplaced(conn: Conn, user_id: UUID, now: dt.datetime) -> tuple[tuple[UnplacedTask, ...], int]:
+def _unplaced(
+    conn: Conn, user_id: UUID, board: Board, now: dt.datetime
+) -> tuple[tuple[UnplacedTask, ...], int]:
     """Core todo tasks whose live blocks (done, or planned and not over) do not cover them,
     and the number of optional (extra) tasks in that state, which are not listed."""
-    board = load_board(conn, user_id, now)
     start = start_minute(now)
     live: dict[UUID, int] = {}
     with_block: set[UUID] = set()
@@ -329,7 +333,13 @@ def plan_view(
         raise _invalid_range("to", "before_from")
     if (last - first).days + 1 > MAX_RANGE_DAYS:
         raise _invalid_range("to", "range_too_long")
-    unplaced, unplaced_optional = _unplaced(conn, user_id, now)
+    board = load_board(conn, user_id, now)
+    unplaced, unplaced_optional = _unplaced(conn, user_id, board, now)
+    # Against the stored, current pace (never Profile.pace_percent, which is 100 for the
+    # planner); no current pace means nothing is shown. Computed from the board loaded above,
+    # over every future block, whatever the requested range.
+    pace = current_pace(board.profile_row.pace_percent, board.profile_row.pace_measured_at, now)
+    over = over_pace(board.profile, pace, board.tasks, board.existing, now)
     return PlanView(
         from_date=first,
         to_date=last,
@@ -338,6 +348,7 @@ def plan_view(
         undo=latest_version(conn, user_id),
         busy=_busy_in_days(conn, user_id, profile, first, last),
         unplaced_optional=unplaced_optional,
+        over_pace=tuple(sorted(over.items(), key=lambda item: str(item[0]))),
     )
 
 

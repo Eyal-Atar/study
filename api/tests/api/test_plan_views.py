@@ -1,6 +1,6 @@
 import datetime as dt
 from collections.abc import Callable
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -316,7 +316,16 @@ def test_plan_and_today_return_the_busy_time_of_their_days(
         },
     ]
     # The existing fields are unchanged.
-    assert set(body) == {"from", "to", "blocks", "unplaced", "undo", "busy", "unplaced_optional"}
+    assert set(body) == {
+        "from",
+        "to",
+        "blocks",
+        "unplaced",
+        "undo",
+        "busy",
+        "unplaced_optional",
+        "over_pace",
+    }
 
     later = api.get("/plan?from=2026-11-23&to=2026-11-23", headers=user.headers).json()
     assert [(item["id"], item["starts_at"]) for item in later["busy"]] == [
@@ -414,3 +423,49 @@ def test_unplaced_leaves_optional_tasks_out_and_counts_them(
     body = api.get("/plan", headers=user.headers).json()
     assert {item["task_id"] for item in body["unplaced"]} == {str(core), str(extra)}
     assert body["unplaced_optional"] == 0
+
+
+def _over_pace_setup(
+    db: psycopg.Connection, user: ApiUser, *, pace: int | None, measured: dt.datetime | None
+) -> tuple[UUID, UUID]:
+    set_profile(db, user.id, pace_percent=pace, pace_measured_at=measured)
+    exam_a = insert_exam(db, user.id, exam_date="2026-12-30")
+    exam_b = insert_exam(db, user.id, exam_date="2026-12-31")
+    task_a = insert_task(db, user.id, exam_a, minutes=150)
+    task_b = insert_task(db, user.id, exam_b, minutes=60)
+    day = NOW.date() + dt.timedelta(days=1)
+    for task, hour, minutes in ((task_a, 8, 150), (task_b, 12, 60)):
+        start = dt.datetime.combine(day, dt.time(hour), dt.UTC)
+        insert_block(db, user.id, task, start, start + dt.timedelta(minutes=minutes))
+    return exam_a, exam_b
+
+
+def test_plan_over_pace_with_a_measured_pace(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam_a, exam_b = _over_pace_setup(db, user, pace=75, measured=NOW - dt.timedelta(days=1))
+    by_id = {str(exam_a): 21, str(exam_b): 9}
+    expected = [{"exam_id": key, "minutes": by_id[key]} for key in sorted(by_id)]
+    body = api.get("/plan", headers=user.headers).json()
+    assert body["over_pace"] == expected
+    # The range of the request does not change it.
+    far = NOW.date() + dt.timedelta(days=20)
+    body = api.get(f"/plan?from={far}&to={far}", headers=user.headers).json()
+    assert body["over_pace"] == expected
+
+
+@pytest.mark.parametrize(
+    ("pace", "age_days"), [(None, None), (70, 31)], ids=["never-measured", "stale"]
+)
+def test_plan_over_pace_is_empty_without_a_current_pace(
+    api: TestClient,
+    user: ApiUser,
+    db: psycopg.Connection,
+    pace: int | None,
+    age_days: int | None,
+) -> None:
+    measured = None if age_days is None else NOW - dt.timedelta(days=age_days)
+    _over_pace_setup(db, user, pace=pace, measured=measured)
+    # 210 of 240 minutes is above 85% of the day, so a default pace would show something.
+    body = api.get("/plan", headers=user.headers).json()
+    assert body["over_pace"] == []

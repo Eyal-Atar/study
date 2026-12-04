@@ -78,6 +78,11 @@ class UndoInfo(BaseModel):
     created_at: dt.datetime
 
 
+class OverPaceOut(BaseModel):
+    exam_id: UUID
+    minutes: int
+
+
 class PlanResponse(BaseModel):
     model_config = ConfigDict(serialize_by_alias=True)
 
@@ -90,6 +95,9 @@ class PlanResponse(BaseModel):
     busy: list[BusyOut]
     # Optional (extra) todo tasks with no block, which `unplaced` leaves out.
     unplaced_optional: int
+    # Core minutes per exam planned beyond the student's measured pace; [] without a current
+    # measurement. Over all future blocks, not just the requested range. By exam_id.
+    over_pace: list[OverPaceOut]
 
     @classmethod
     def from_view(cls, view: PlanView) -> Self:
@@ -106,6 +114,7 @@ class PlanResponse(BaseModel):
             ),
             busy=_busy(view.busy),
             unplaced_optional=view.unplaced_optional,
+            over_pace=[OverPaceOut(exam_id=e, minutes=m) for e, m in view.over_pace],
         )
 
 

@@ -8,11 +8,20 @@ import datetime as dt
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
+from uuid import UUID
 
 from app.domain.planner.availability import study_date
 from app.domain.planner.availability import window_of as window_of
+from app.domain.planner.budget import share_day
 from app.domain.planner.intervals import Interval
-from app.domain.planner.model import BlockStatus, Profile, StudyWindow
+from app.domain.planner.model import (
+    BlockStatus,
+    ExistingBlock,
+    Profile,
+    StudyWindow,
+    Task,
+    TaskStatus,
+)
 from app.domain.planner.pack import HIGH_FOCUS_MIN as HIGH_FOCUS_MIN
 
 DEFAULT_PACE_PERCENT: Final = 85
@@ -121,3 +130,42 @@ def current_pace(
     if percent is None or measured_at is None or now - measured_at > PACE_STALE_AFTER:
         return None
     return percent
+
+
+def over_pace(
+    profile: Profile,
+    pace_percent: int | None,
+    tasks: Sequence[Task],
+    blocks: Sequence[ExistingBlock],
+    now: dt.datetime,
+) -> dict[UUID, int]:
+    """Minutes of future core work per exam that exceed the student's measured pace.
+
+    pace_percent is the stored, current pace (current_pace), not Profile.pace_percent, which
+    the planner always gets as 100. None or 100 gives {}. Per study day, the planned core
+    minutes (todo, non-optional tasks; planned blocks that start at or after now) above
+    daily_study_minutes * pace_percent // 100 are shared among that day's exams by their
+    share of the day's core minutes, with the largest remainder method. An exam with 0 is
+    left out.
+    """
+    if pace_percent is None or pace_percent >= MAX_PACE_PERCENT:
+        return {}
+    exam_of = {t.id: t.exam_id for t in tasks if t.status is TaskStatus.TODO and not t.optional}
+    days: dict[dt.date, dict[UUID, int]] = {}
+    for block in blocks:
+        exam = exam_of.get(block.task_id)
+        if exam is None or block.status is not BlockStatus.PLANNED or block.interval.start < now:
+            continue
+        per_exam = days.setdefault(study_date(profile, block.interval.start), {})
+        per_exam[exam] = per_exam.get(exam, 0) + block.interval.minutes
+    allowed = profile.daily_study_minutes * pace_percent // 100
+    result: dict[UUID, int] = {}
+    for per_exam in days.values():
+        excess = sum(per_exam.values()) - allowed
+        if excess <= 0:
+            continue
+        exams = list(per_exam)  # insertion order is the block order, so ties are stable
+        for exam, part in zip(exams, share_day(excess, [per_exam[e] for e in exams]), strict=True):
+            if part:
+                result[exam] = result.get(exam, 0) + part
+    return result
