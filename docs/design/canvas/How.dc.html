@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How it works</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div dir="{{ dir }}" lang="{{ code }}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; gap: 12px; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <h1 style="margin: 0; padding: 8px 4px 8px; font-family: 'Inter Tight', 'Heebo', 'Inter', sans-serif; font-size: 44px; line-height: 1.02; font-weight: 600; letter-spacing: -0.03em">{{ t.h1 }}</h1>
+
+  <sc-for list="{{ steps }}" as="s" hint-placeholder-count="3">
+    <div style="{{ s.style }}">
+      <div style="font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 88px; line-height: 1; font-weight: 600; letter-spacing: -0.04em; width: 56px">{{ s.n }}</div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 22px; line-height: 1.15; font-weight: 600">{{ s.title }}</div>
+        <div style="font-size: 15px; line-height: 1.35">{{ s.body }}</div>
+      </div>
+    </div>
+  </sc-for>
+
+  <a href="{{ next }}" style="margin-top: 8px; height: 68px; flex-shrink: 0; border-radius: 34px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; text-decoration: none">
+    {{ t.go }}
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"locale":{"editor":"enum","options":["en","he"],"default":"en"},"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const he = this.props.locale === 'he';
+  const accent = this.props.accent ?? '#C8F250';
+  const t = he
+    ? { h1: 'שלושה דברים. זה הכול.', go: 'הבנתי', steps: [['מראים לי את המבחנים.', 'צילום מסך מספיק.'], ['מספרים לי מתי תפוסים.', 'בקול. אני מקשיב.'], ['לוחצים התחל.', 'כל השאר עליי.']] }
+    : { h1: 'Three things. That’s all.', go: 'Got it', steps: [['Show me your exams.', 'A screenshot is enough.'], ['Tell me when you’re busy.', 'Out loud. I listen.'], ['Press start.', 'The rest is on me.']] };
+  const bgs = [accent, '#CDBDFF', '#FF8A65'];
+  const steps = t.steps.map((s, i) => ({
+    n: String(i + 1), title: s[0], body: s[1],
+    style: 'flex-grow: 1; border-radius: 32px; padding: 20px 24px; display: flex; align-items: center; gap: 20px; background: ' + bgs[i],
+  }));
+  return { accent, t, steps, dir: he ? 'rtl' : 'ltr', code: he ? 'he' : 'en', flip: he ? 'transform: scaleX(-1)' : '', next: he ? 'SnapHe.dc.html' : 'Snap.dc.html' };
+}
+}
+</script>
+</body>
+</html>

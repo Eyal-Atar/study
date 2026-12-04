@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Next</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div dir="{{ dir }}" lang="{{ code }}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; gap: 20px; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+    <div dir="ltr" style="font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 20px; font-weight: 700; letter-spacing: -0.03em">whatsnext</div>
+    <a href="Add.dc.html" aria-label="{{ t.add }}" style="width: 44px; height: 44px; border-radius: 22px; background: #EFEFEB; display: flex; align-items: center; justify-content: center; text-decoration: none">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </a>
+  </div>
+
+  <div style="flex-grow: 1; border-radius: 36px; background: {{accent}}; padding: 28px 24px 24px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden">
+    <div aria-hidden="true" style="{{ circleA }}"></div>
+    <div aria-hidden="true" style="{{ circleB }}"></div>
+    <div style="position: relative; display: flex; align-items: center; justify-content: space-between">
+      <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.12em">{{ t.label }}</div>
+      <div style="font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; background: #0B0B0C; color: #FFFFFF">{{ t.len }}</div>
+    </div>
+
+    <div style="position: relative; display: flex; flex-direction: column; gap: 16px">
+      <h1 style="margin: 0; font-family: 'Inter Tight', 'Heebo', 'Inter', sans-serif; font-size: 52px; line-height: 1.04; font-weight: 600; letter-spacing: -0.03em">{{ t.h1 }}</h1>
+      <div style="font-size: 19px; line-height: 1.35; font-weight: 500">{{ t.what }} · <bdi dir="auto">אלגוריתמים</bdi></div>
+      <div style="font-size: 15px; line-height: 1.4">{{ t.why }}</div>
+    </div>
+
+    <a href="Focus.dc.html" style="position: relative; height: 68px; border-radius: 34px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; text-decoration: none">
+      {{ t.start }}
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+  </div>
+
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+    <button type="button" style="height: 44px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-size: 16px; font-weight: 500; color: #5E5E63; cursor: pointer">{{ t.later }}</button>
+    <div dir="ltr" style="display: flex; align-items: center; gap: 6px" role="img" aria-label="{{ t.count }}">
+      <div style="width: 22px; height: 6px; border-radius: 3px; background: #0B0B0C"></div>
+      <div style="width: 6px; height: 6px; border-radius: 3px; background: #C9C9C4"></div>
+      <div style="width: 6px; height: 6px; border-radius: 3px; background: #C9C9C4"></div>
+    </div>
+    <a href="Calendar.dc.html" style="height: 44px; padding: 0 4px; display: flex; align-items: center; font-size: 16px; font-weight: 500; color: #5E5E63; text-decoration: none">{{ t.cal }}</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"locale":{"editor":"enum","options":["en","he"],"default":"en"},"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const he = this.props.locale === 'he';
+  const t = he
+    ? { add: 'הוספה', label: 'הבא', len: '45 דק׳', h1: 'לתרגל מסלולים קצרים.', what: 'שאלות 3 עד 5', why: 'המבחן בעוד 51 ימים. הנושא הזה חוזר בכל שנה.', start: 'התחל', later: 'לא עכשיו', cal: 'יומן', count: '1 מתוך 3 היום' }
+    : { add: 'Add something', label: 'NEXT', len: '45 min', h1: 'Practice shortest paths.', what: 'Questions 3 to 5', why: 'Exam in 51 days. This topic comes back every year.', start: 'Start', later: 'Not now', cal: 'Calendar', count: '1 of 3 today' };
+  const far = he ? 'left' : 'right';
+  const near = he ? 'right' : 'left';
+  return {
+    accent: this.props.accent ?? '#C8F250', t,
+    dir: he ? 'rtl' : 'ltr', code: he ? 'he' : 'en', flip: he ? 'transform: scaleX(-1)' : '',
+    circleA: 'position: absolute; ' + far + ': -80px; top: -80px; width: 250px; height: 250px; border-radius: 125px; background: #CDBDFF',
+    circleB: 'position: absolute; ' + near + ': -70px; top: 150px; width: 150px; height: 150px; border-radius: 75px; background: #FF8A65',
+  };
+}
+}
+</script>
+</body>
+</html>

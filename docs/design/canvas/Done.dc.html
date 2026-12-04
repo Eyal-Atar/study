@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Done</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0B0B0C}a:hover{color:#0B0B0C}
+@keyframes wn-pop{0%{transform:scale(0)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+@keyframes wn-draw{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}
+@keyframes wn-fly{0%{transform:translate(0,0) scale(0.4);opacity:1}70%{opacity:1}100%{transform:translate(var(--x),var(--y)) scale(1);opacity:0}}
+@keyframes wn-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; justify-content: space-between; background: #CDBDFF; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="padding: 0 4px; height: 44px; display: flex; align-items: center; font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 20px; font-weight: 700; letter-spacing: -0.03em">whatsnext</div>
+
+  <div style="display: flex; flex-direction: column; gap: 22px; padding: 0 4px">
+    <div style="position: relative; width: 88px; height: 88px">
+      <div aria-hidden="true" style="position: absolute; left: 36px; top: 36px; width: 16px; height: 16px; border-radius: 8px; background: #FF8A65; --x: 96px; --y: -64px; animation: wn-fly 0.7s 0.15s cubic-bezier(0.2, 0.7, 0.3, 1) both"></div>
+      <div aria-hidden="true" style="position: absolute; left: 36px; top: 36px; width: 12px; height: 12px; border-radius: 6px; background: #3D5AFE; --x: 120px; --y: 10px; animation: wn-fly 0.75s 0.2s cubic-bezier(0.2, 0.7, 0.3, 1) both"></div>
+      <div aria-hidden="true" style="position: absolute; left: 36px; top: 36px; width: 20px; height: 10px; border-radius: 5px; background: #FFFFFF; --x: 70px; --y: 74px; animation: wn-fly 0.7s 0.18s cubic-bezier(0.2, 0.7, 0.3, 1) both"></div>
+      <div aria-hidden="true" style="position: absolute; left: 36px; top: 36px; width: 14px; height: 14px; border-radius: 7px; background: #0B0B0C; --x: -30px; --y: -84px; animation: wn-fly 0.7s 0.22s cubic-bezier(0.2, 0.7, 0.3, 1) both"></div>
+      <div aria-hidden="true" style="position: absolute; left: 36px; top: 36px; width: 10px; height: 10px; border-radius: 5px; background: #FF8A65; --x: -20px; --y: 86px; animation: wn-fly 0.8s 0.16s cubic-bezier(0.2, 0.7, 0.3, 1) both"></div>
+      <div aria-hidden="true" style="position: absolute; left: 36px; top: 36px; width: 18px; height: 18px; border-radius: 9px; background: {{accent}}; --x: 150px; --y: -40px; animation: wn-fly 0.85s 0.24s cubic-bezier(0.2, 0.7, 0.3, 1) both"></div>
+      <div style="position: absolute; inset: 0; border-radius: 44px; background: {{accent}}; display: flex; align-items: center; justify-content: center; animation: wn-pop 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both">
+        <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" style="stroke-dasharray: 30; animation: wn-draw 0.35s 0.3s ease-out both"/></svg>
+      </div>
+    </div>
+    <h1 style="margin: 0; font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 64px; line-height: 1; font-weight: 600; letter-spacing: -0.04em; animation: wn-rise 0.45s 0.25s ease-out both">Done.</h1>
+    <div style="font-size: 19px; line-height: 1.35; color: #26242E; animation: wn-rise 0.45s 0.35s ease-out both">Shortest paths, done. Two left today.</div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px; animation: wn-rise 0.45s 0.45s ease-out both">
+      <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px" role="img" aria-label="This week: done on Sunday, Monday, Tuesday, Thursday and today">
+        <sc-for list="{{ week }}" as="d" hint-placeholder-count="7">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+            <div style="{{ d.style }}">
+              <sc-if value="{{ d.done }}" hint-placeholder-val="{{ true }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{ d.stroke }}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              </sc-if>
+            </div>
+            <div style="font-size: 12px; font-weight: 600; color: #26242E">{{ d.letter }}</div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="font-size: 15px; color: #26242E">11 things done this week.</div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 12px; animation: wn-rise 0.45s 0.6s ease-out both">
+    <div style="border-radius: 28px; background: #FFFFFF; padding: 18px 22px; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.12em; color: #5E5E63">THEN</div>
+      <div style="font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em">Go over recitation 7</div>
+      <div style="font-size: 15px; color: #5E5E63"><bdi dir="auto">הסתברות</bdi> · 30 min</div>
+    </div>
+    <a href="Main.dc.html" style="height: 68px; border-radius: 34px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; text-decoration: none">
+      Keep going
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+    <button type="button" style="height: 48px; border: 0; background: transparent; font: inherit; font-size: 16px; font-weight: 500; color: #26242E; cursor: pointer">Enough for today</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const accent = this.props.accent ?? '#C8F250';
+  const base = 'width: 36px; height: 36px; border-radius: 18px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; ';
+  const days = [
+    { letter: 'S', done: true }, { letter: 'M', done: true }, { letter: 'T', done: true }, { letter: 'W', done: false },
+    { letter: 'T', done: true }, { letter: 'F', done: true, today: true }, { letter: 'S', done: false, future: true },
+  ];
+  const week = days.map((d) => ({
+    letter: d.letter,
+    done: d.done,
+    stroke: d.today ? '#0B0B0C' : '#FFFFFF',
+    style: base + (d.today
+      ? 'background: ' + accent + '; animation: wn-pop 0.5s 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) both'
+      : d.done ? 'background: #0B0B0C' : 'border: 2px ' + (d.future ? 'dashed' : 'solid') + ' #26242E'),
+  }));
+  return { accent, week };
+}
+}
+</script>
+</body>
+</html>

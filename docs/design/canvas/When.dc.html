@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>When do you study</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0B0B0C}a:hover{color:#0B0B0C}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; flex-direction: column; gap: 12px; padding: 8px 4px 0">
+    <h1 style="margin: 0; font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 48px; line-height: 1.02; font-weight: 600; letter-spacing: -0.035em">When do you study?</h1>
+    <div style="font-size: 17px; line-height: 1.35; color: #5E5E63">Pick any. It's my only question.</div>
+  </div>
+
+  <div style="flex-grow: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+    <sc-for list="{{ windows }}" as="w" hint-placeholder-count="4">
+      <button type="button" aria-pressed="{{ w.pressed }}" onClick="{{ w.pick }}" style="{{ w.style }}">
+        <div style="display: flex; justify-content: flex-end; width: 100%">
+          <div aria-hidden="true" style="{{ w.markStyle }}">
+            <sc-if value="{{ w.on }}" hint-placeholder-val="{{ true }}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </sc-if>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start">
+          <div style="font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 28px; line-height: 1.05; font-weight: 600; letter-spacing: -0.02em">{{ w.label }}</div>
+          <div style="font-size: 15px; font-variant-numeric: tabular-nums">{{ w.range }}</div>
+        </div>
+      </button>
+    </sc-for>
+  </div>
+
+  <a href="Notify.dc.html" style="height: 68px; border-radius: 34px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; text-decoration: none">
+    Continue
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const accent = this.props.accent ?? '#C8F250';
+  const picked = (this.state && this.state.picked) || { evening: true };
+  const all = [
+    { id: 'morning', label: 'Morning', range: '06:00–12:00', bg: accent, fg: '#0B0B0C' },
+    { id: 'afternoon', label: 'Afternoon', range: '12:00–17:00', bg: '#FF8A65', fg: '#0B0B0C' },
+    { id: 'evening', label: 'Evening', range: '17:00–21:00', bg: '#CDBDFF', fg: '#0B0B0C' },
+    { id: 'night', label: 'Night', range: '21:00–02:00', bg: '#3D5AFE', fg: '#FFFFFF' },
+  ];
+  const windows = all.map((w) => {
+    const on = !!picked[w.id];
+    return {
+      label: w.label,
+      range: w.range,
+      on,
+      pressed: on ? 'true' : 'false',
+      style: 'border: 0; border-radius: 32px; padding: 18px 20px 22px; display: flex; flex-direction: column; justify-content: space-between; font: inherit; text-align: left; cursor: pointer; background: ' + w.bg + '; color: ' + w.fg + '; box-shadow: inset 0 0 0 ' + (on ? '4px #0B0B0C' : '0 transparent'),
+      markStyle: 'width: 32px; height: 32px; border-radius: 16px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; ' + (on ? 'background: #0B0B0C' : 'border: 2px solid ' + w.fg),
+      pick: () => {
+        const cur = (this.state && this.state.picked) || { evening: true };
+        this.setState({ picked: { ...cur, [w.id]: !cur[w.id] } });
+      },
+    };
+  });
+  return { accent, windows };
+}
+}
+</script>
+</body>
+</html>

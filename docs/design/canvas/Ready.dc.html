@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calendar ready</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+@keyframes wn-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes wn-pop{0%{transform:scale(0)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div dir="{{ dir }}" lang="{{ code }}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; background: {{accent}}; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div aria-hidden="true" style="position: relative; height: 230px; margin: 0 -20px">
+    <div style="position: absolute; right: -70px; top: -100px; width: 290px; height: 290px; border-radius: 145px; background: #CDBDFF; animation: wn-pop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both"></div>
+    <div style="position: absolute; left: -50px; top: 70px; width: 170px; height: 170px; border-radius: 85px; background: #FF8A65; animation: wn-pop 0.6s 0.12s cubic-bezier(0.3, 1.4, 0.5, 1) both"></div>
+    <div style="position: absolute; left: 150px; top: 120px; width: 72px; height: 72px; border-radius: 36px; background: #0B0B0C; display: flex; align-items: center; justify-content: center; animation: wn-pop 0.6s 0.24s cubic-bezier(0.3, 1.4, 0.5, 1) both">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 22px; padding: 0 4px">
+    <h1 style="margin: 0; font-family: 'Inter Tight', 'Heebo', 'Inter', sans-serif; font-size: 56px; line-height: 1; font-weight: 600; letter-spacing: -0.035em; animation: wn-rise 0.45s 0.3s ease-out both">{{ t.h1 }}</h1>
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <sc-for list="{{ lines }}" as="l" hint-placeholder-count="3">
+        <div style="{{ l.style }}">
+          <div aria-hidden="true" style="width: 28px; height: 28px; border-radius: 14px; background: #0B0B0C; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          </div>
+          <div style="font-size: 19px; line-height: 1.3; font-weight: 500">{{ l.text }}</div>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+  <a href="{{ next }}" style="height: 76px; border-radius: 38px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 24px; font-weight: 600; text-decoration: none; animation: wn-rise 0.45s 1.3s ease-out both">
+    {{ t.go }}
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"locale":{"editor":"enum","options":["en","he"],"default":"en"},"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const he = this.props.locale === 'he';
+  const t = he
+    ? { h1: 'היומן שלך מוכן.', go: 'מה הלאה', lines: ['4 מבחנים במקום', '38 מפגשי לימוד מתוכננים', 'העבודה, האימון והשבת נשארו פנויים'] }
+    : { h1: 'Your calendar is ready.', go: 'What’s next', lines: ['4 exams placed', '38 study sessions planned', 'Work, training and Shabbat kept free'] };
+  const lines = t.lines.map((text, i) => ({
+    text,
+    style: 'display: flex; align-items: center; gap: 12px; animation: wn-rise 0.45s ' + (0.55 + i * 0.25) + 's ease-out both',
+  }));
+  return {
+    accent: this.props.accent ?? '#C8F250', t, lines,
+    dir: he ? 'rtl' : 'ltr', code: he ? 'he' : 'en', flip: he ? 'transform: scaleX(-1)' : '',
+    next: he ? 'MainHe.dc.html' : 'Main.dc.html',
+  };
+}
+}
+</script>
+</body>
+</html>

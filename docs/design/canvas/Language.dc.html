@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Language</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0B0B0C}a:hover{color:#0B0B0C}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; gap: 12px; background: #0B0B0C; color: #FFFFFF; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="padding: 0 4px; height: 44px; display: flex; align-items: center; font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 20px; font-weight: 700; letter-spacing: -0.03em">whatsnext</div>
+
+  <a href="WelcomeHe.dc.html" lang="he" dir="rtl" style="flex-grow: 1; border-radius: 36px; background: {{accent}}; padding: 28px 26px; display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; color: #0B0B0C; position: relative; overflow: hidden">
+    <div aria-hidden="true" style="position: absolute; left: -70px; top: -70px; width: 210px; height: 210px; border-radius: 105px; background: #FF8A65"></div>
+    <div style="position: relative; font-size: 15px; font-weight: 500">הכול בעברית</div>
+    <div style="position: relative; font-family: 'Heebo', sans-serif; font-size: 76px; line-height: 1; font-weight: 700; letter-spacing: -0.02em">עברית</div>
+  </a>
+
+  <a href="Welcome.dc.html" lang="en" style="flex-grow: 1; border-radius: 36px; background: #CDBDFF; padding: 28px 26px; display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; color: #0B0B0C; position: relative; overflow: hidden">
+    <div aria-hidden="true" style="position: absolute; right: -70px; top: -70px; width: 210px; height: 210px; border-radius: 105px; background: #3D5AFE"></div>
+    <div style="position: relative; font-size: 15px; font-weight: 500">Everything in English</div>
+    <div style="position: relative; font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 76px; line-height: 1; font-weight: 600; letter-spacing: -0.04em">English</div>
+  </a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#C8F250' };
+}
+}
+</script>
+</body>
+</html>

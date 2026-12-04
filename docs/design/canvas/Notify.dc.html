@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One nudge</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0B0B0C}a:hover{color:#0B0B0C}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; background: #CDBDFF; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div aria-hidden="true" style="position: relative; height: 300px; margin: 0 -20px">
+    <div style="position: absolute; right: -80px; top: -90px; width: 300px; height: 300px; border-radius: 150px; background: #3D5AFE"></div>
+    <div style="position: absolute; left: -40px; top: 150px; width: 150px; height: 150px; border-radius: 75px; background: #FF8A65"></div>
+    <div style="position: absolute; left: 28px; right: 28px; top: 96px; border-radius: 28px; background: #FFFFFF; padding: 18px 20px; display: flex; align-items: center; gap: 14px; box-shadow: 0 12px 32px rgba(11, 11, 12, 0.18)">
+      <div style="width: 48px; height: 48px; border-radius: 14px; background: {{accent}}; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 13px; color: #5E5E63">whatsnext · now</div>
+        <div style="font-size: 17px; line-height: 1.25; font-weight: 600">Next: practice shortest paths.</div>
+        <div style="font-size: 15px; color: #5E5E63">45 min. Start when you're ready.</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 14px; padding: 0 4px">
+    <h1 style="margin: 0; font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 56px; line-height: 0.98; font-weight: 600; letter-spacing: -0.04em">One nudge. Not ten.</h1>
+    <div style="font-size: 19px; line-height: 1.35">I tell you when it's time for the next thing. Nothing else.</div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <a href="Add.dc.html" style="height: 68px; border-radius: 34px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 600; text-decoration: none">Turn on</a>
+    <a href="Add.dc.html" style="height: 52px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 500; text-decoration: none">Not now</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#C8F250' };
+}
+}
+</script>
+</body>
+</html>

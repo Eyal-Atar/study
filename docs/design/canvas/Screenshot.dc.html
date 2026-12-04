@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>From a screenshot</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div dir="{{ dir }}" lang="{{ code }}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; justify-content: space-between; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+      <a href="{{ back }}" aria-label="{{ t.back }}" style="width: 44px; height: 44px; border-radius: 22px; background: #EFEFEB; display: flex; align-items: center; justify-content: center; text-decoration: none">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      </a>
+      <div style="display: flex; align-items: center; gap: 10px; padding: 6px; padding-inline-end: 14px; border-radius: 999px; background: #EFEFEB">
+        <div aria-hidden="true" style="width: 32px; height: 32px; border-radius: 8px; background: #FFFFFF; border: 1px solid #DDDDD8; box-sizing: border-box; padding: 6px 5px; display: flex; flex-direction: column; gap: 3px">
+          <div style="height: 3px; border-radius: 2px; background: #0B0B0C"></div>
+          <div style="height: 3px; border-radius: 2px; background: #C9C9C4"></div>
+          <div style="height: 3px; border-radius: 2px; background: #C9C9C4"></div>
+          <div style="height: 3px; border-radius: 2px; background: #C9C9C4"></div>
+        </div>
+        <div style="font-size: 14px; font-weight: 500; color: #5E5E63">{{ t.chip }}</div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 0 4px">
+      <h1 style="margin: 0; font-family: 'Inter Tight', 'Heebo', 'Inter', sans-serif; font-size: 48px; line-height: 1.04; font-weight: 600; letter-spacing: -0.03em">{{ t.h1 }}</h1>
+      <div style="font-size: 17px; line-height: 1.35; color: #5E5E63">{{ t.sub }}</div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <sc-for list="{{ exams }}" as="exam" hint-placeholder-count="4">
+        <button type="button" style="border: 0; border-radius: 24px; background: #EFEFEB; padding: 16px 18px; min-height: 72px; display: flex; align-items: center; gap: 14px; font: inherit; color: #0B0B0C; text-align: start; cursor: pointer">
+          <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0">
+            <div style="font-size: 19px; line-height: 1.25; font-weight: 600"><bdi dir="auto">{{ exam.name }}</bdi></div>
+            <div style="font-size: 15px; color: #5E5E63">{{ exam.when }}</div>
+          </div>
+          <div aria-hidden="true" style="width: 32px; height: 32px; border-radius: 16px; background: {{accent}}; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          </div>
+        </button>
+      </sc-for>
+    </div>
+  </div>
+
+  <a href="{{ next }}" style="height: 68px; border-radius: 34px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; text-decoration: none">
+    {{ t.ok }}
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"locale":{"editor":"enum","options":["en","he"],"default":"en"},"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const he = this.props.locale === 'he';
+  const t = he
+    ? { back: 'חזרה', chip: 'הצילום שלך', h1: 'מצאתי 4 מבחנים.', sub: 'טעיתי? נגיעה במבחן מתקנת.', ok: 'נראה נכון' }
+    : { back: 'Back', chip: 'Your screenshot', h1: 'I found 4 exams.', sub: 'Tap one if I got it wrong.', ok: 'Looks right' };
+  const exams = he
+    ? [
+      { name: 'הסתברות', when: 'יום א׳, 17 בינואר · 09:00' },
+      { name: 'אלגוריתמים', when: 'יום א׳, 24 בינואר · 13:00' },
+      { name: 'שפת C / ‏C++', when: 'יום א׳, 31 בינואר · 09:00' },
+      { name: 'פיתוח משחקים', when: 'יום א׳, 7 בפברואר · הגשת פרויקט' },
+    ]
+    : [
+      { name: 'הסתברות', when: 'Sun, 17 January · 09:00' },
+      { name: 'אלגוריתמים', when: 'Sun, 24 January · 13:00' },
+      { name: 'שפת C / ‏C++', when: 'Sun, 31 January · 09:00' },
+      { name: 'פיתוח משחקים', when: 'Sun, 7 February · project hand-in' },
+    ];
+  const s = he ? 'He' : '';
+  return {
+    accent: this.props.accent ?? '#C8F250', t, exams,
+    dir: he ? 'rtl' : 'ltr', code: he ? 'he' : 'en', flip: he ? 'transform: scaleX(-1)' : '',
+    back: 'Snap' + s + '.dc.html', next: 'Bank' + s + '.dc.html',
+  };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Show the exam schedule</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div dir="{{ dir }}" lang="{{ code }}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; gap: 20px; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+    <a href="{{ back }}" aria-label="{{ t.back }}" style="width: 44px; height: 44px; border-radius: 22px; background: #EFEFEB; display: flex; align-items: center; justify-content: center; text-decoration: none">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+    </a>
+    <div style="font-size: 14px; font-weight: 600; color: #5E5E63; font-variant-numeric: tabular-nums">{{ t.step }}</div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; padding: 0 4px">
+    <h1 style="margin: 0; font-family: 'Inter Tight', 'Heebo', 'Inter', sans-serif; font-size: 46px; line-height: 1.04; font-weight: 600; letter-spacing: -0.03em">{{ t.h1 }}</h1>
+    <div style="font-size: 17px; line-height: 1.35; color: #5E5E63">{{ t.sub }}</div>
+  </div>
+
+  <div aria-hidden="true" style="flex-grow: 1; border-radius: 36px; background: #CDBDFF; position: relative; overflow: hidden">
+    <div style="position: absolute; right: -60px; bottom: -60px; width: 200px; height: 200px; border-radius: 100px; background: #FF8A65"></div>
+    <div style="position: absolute; left: 50%; top: 50%; width: 190px; margin-left: -95px; margin-top: -112px; height: 224px; border-radius: 20px; background: #FFFFFF; transform: rotate(-6deg); box-sizing: border-box; padding: 22px 18px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 14px 32px rgba(11, 11, 12, 0.18)">
+      <div style="height: 10px; width: 60%; border-radius: 5px; background: #0B0B0C"></div>
+      <div style="display: flex; gap: 8px"><div style="height: 8px; flex-grow: 1; border-radius: 4px; background: #C9C9C4"></div><div style="height: 8px; width: 44px; border-radius: 4px; background: #C9C9C4"></div></div>
+      <div style="display: flex; gap: 8px"><div style="height: 8px; flex-grow: 1; border-radius: 4px; background: #C9C9C4"></div><div style="height: 8px; width: 44px; border-radius: 4px; background: #C9C9C4"></div></div>
+      <div style="display: flex; gap: 8px"><div style="height: 8px; flex-grow: 1; border-radius: 4px; background: #C9C9C4"></div><div style="height: 8px; width: 44px; border-radius: 4px; background: #C9C9C4"></div></div>
+      <div style="display: flex; gap: 8px"><div style="height: 8px; flex-grow: 1; border-radius: 4px; background: #C9C9C4"></div><div style="height: 8px; width: 44px; border-radius: 4px; background: #C9C9C4"></div></div>
+    </div>
+    <div style="position: absolute; left: 50%; top: 50%; margin-left: 40px; margin-top: 50px; width: 84px; height: 84px; border-radius: 42px; background: {{accent}}; display: flex; align-items: center; justify-content: center">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <a href="{{ next }}" style="height: 68px; border-radius: 34px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 600; text-decoration: none">{{ t.pick }}</a>
+    <a href="{{ next }}" style="height: 60px; border-radius: 30px; background: #EFEFEB; color: #0B0B0C; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; text-decoration: none">{{ t.photo }}</a>  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"locale":{"editor":"enum","options":["en","he"],"default":"en"},"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const he = this.props.locale === 'he';
+  const t = he
+    ? { back: 'חזרה', step: '1 מתוך 2', h1: 'מצלמים את לוח המבחנים.', sub: 'תמונה או צילום מסך. אני קורא אותו לבד.', pick: 'בחירת צילום מסך', photo: 'צילום תמונה', connect: 'או חיבור לאוניברסיטת חיפה' }
+    : { back: 'Back', step: '1 of 2', h1: 'Show me your exam schedule.', sub: 'A photo or a screenshot. I read it myself.', pick: 'Choose a screenshot', photo: 'Take a photo', connect: 'Or connect University of Haifa' };
+  const s = he ? 'He' : '';
+  return {
+    accent: this.props.accent ?? '#C8F250', t,
+    dir: he ? 'rtl' : 'ltr', code: he ? 'he' : 'en', flip: he ? 'transform: scaleX(-1)' : '',
+    back: 'How' + s + '.dc.html', next: 'Screenshot' + s + '.dc.html',
+  };
+}
+}
+</script>
+</body>
+</html>

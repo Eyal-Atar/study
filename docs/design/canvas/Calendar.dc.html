@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calendar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0B0B0C}a:hover{color:#0B0B0C}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 20px; display: flex; flex-direction: column; gap: 16px; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+    <a href="Main.dc.html" aria-label="Back to Next" style="width: 44px; height: 44px; border-radius: 22px; background: #EFEFEB; display: flex; align-items: center; justify-content: center; text-decoration: none">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+    </a>
+    <div style="display: flex; padding: 4px; border-radius: 999px; background: #EFEFEB">
+      <div aria-current="page" style="height: 36px; padding: 0 16px; border-radius: 18px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; font-size: 14px; font-weight: 600">Day</div>
+      <a href="Week.dc.html" style="height: 36px; padding: 0 16px; border-radius: 18px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: #5E5E63; text-decoration: none">List</a>
+    </div>
+  </div>
+
+  <h1 style="margin: 0; padding: 0 4px; font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 36px; line-height: 1; font-weight: 600; letter-spacing: -0.03em">Friday, 4 December</h1>
+
+  <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">
+    <sc-for list="{{ days }}" as="d" hint-placeholder-count="7">
+      <button type="button" aria-label="{{ d.aria }}" style="{{ d.style }}">
+        <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em">{{ d.letter }}</div>
+        <div style="font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums">{{ d.num }}</div>
+        <div aria-hidden="true" style="{{ d.dotStyle }}"></div>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="position: relative; height: 540px; flex-shrink: 0">
+    <sc-for list="{{ hours }}" as="h" hint-placeholder-count="10">
+      <div style="{{ h.style }}">
+        <div style="width: 44px; font-size: 12px; color: #5E5E63; font-variant-numeric: tabular-nums; transform: translateY(-7px)">{{ h.label }}</div>
+        <div style="flex-grow: 1; height: 1px; background: #E6E6E2"></div>
+      </div>
+    </sc-for>
+
+    <sc-for list="{{ blocks }}" as="b" hint-placeholder-count="4">
+      <div style="{{ b.style }}">
+        <div style="font-size: 14px; line-height: 1.2; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ b.title }}</div>
+        <sc-if value="{{ b.tall }}" hint-placeholder-val="{{ true }}">
+          <div style="font-size: 13px; line-height: 1.2"><bdi dir="auto">{{ b.sub }}</bdi></div>
+        </sc-if>
+      </div>
+    </sc-for>
+
+    <div role="img" aria-label="Now, 15:20" style="position: absolute; left: 38px; right: 0; top: 174px; display: flex; align-items: center">
+      <div style="width: 12px; height: 12px; border-radius: 6px; background: #0B0B0C"></div>
+      <div style="flex-grow: 1; height: 2px; background: #0B0B0C"></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const accent = this.props.accent ?? '#C8F250';
+  const H = 54;
+  const first = 12;
+  const hours = [];
+  for (let h = first; h < first + 10; h++) {
+    hours.push({ label: String(h) + ':00', style: 'position: absolute; left: 0; right: 0; top: ' + (h - first) * H + 'px; display: flex; align-items: flex-start' });
+  }
+  const raw = [
+    { title: 'Busy', sub: 'From your calendar', start: 12, len: 2, bg: '#EFEFEB', fg: '#5E5E63' },
+    { title: 'Practice shortest paths', sub: 'אלגוריתמים · 45 min', start: 16, len: 0.75, bg: accent, fg: '#0B0B0C' },
+    { title: 'Go over recitation 7', sub: 'הסתברות', start: 17.25, len: 0.5, bg: '#CDBDFF', fg: '#0B0B0C' },
+    { title: 'Read lecture 8 slides', sub: 'שפת C / ‏C++', start: 20, len: 0.5, bg: '#FF8A65', fg: '#0B0B0C' },
+  ];
+  const blocks = raw.map((b) => {
+    const h = Math.round(b.len * H) - 3;
+    return {
+      title: b.title,
+      sub: b.sub,
+      tall: h >= 38,
+      style: 'position: absolute; left: 52px; right: 0; top: ' + Math.round((b.start - first) * H + 1) + 'px; height: ' + h + 'px; box-sizing: border-box; border-radius: 12px; padding: 0 12px; display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden; background: ' + b.bg + '; color: ' + b.fg,
+    };
+  });
+  const week = [
+    { letter: 'S', num: 29, done: true }, { letter: 'M', num: 30, done: true }, { letter: 'T', num: 1, done: true },
+    { letter: 'W', num: 2, done: false }, { letter: 'T', num: 3, done: true }, { letter: 'F', num: 4, today: true }, { letter: 'S', num: 5 },
+  ];
+  const days = week.map((d) => ({
+    letter: d.letter,
+    num: d.num,
+    aria: (d.today ? 'Today, ' : '') + d.num + (d.done ? ', all done' : ''),
+    style: 'border: 0; height: 68px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; cursor: pointer; background: ' + (d.today ? '#0B0B0C' : 'transparent') + '; color: ' + (d.today ? '#FFFFFF' : '#0B0B0C'),
+    dotStyle: 'width: 6px; height: 6px; border-radius: 3px; background: ' + (d.done ? '#0B0B0C' : d.today ? accent : 'transparent'),
+  }));
+  return { accent, hours, blocks, days };
+}
+}
+</script>
+</body>
+</html>

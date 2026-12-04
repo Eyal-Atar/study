@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>University connected</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0B0B0C}a:hover{color:#0B0B0C}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; justify-content: space-between; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+      <a href="Add.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 22px; background: #EFEFEB; display: flex; align-items: center; justify-content: center; text-decoration: none">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      </a>
+      <div style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; background: {{accent}}; font-size: 14px; font-weight: 600">
+        <div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: #0B0B0C"></div>
+        Connected
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 0 4px">
+      <h1 style="margin: 0; font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 48px; line-height: 1.02; font-weight: 600; letter-spacing: -0.035em">I have everything.</h1>
+      <div style="font-size: 17px; line-height: 1.35; color: #5E5E63">University of Haifa. I check again every morning.</div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <div style="border-radius: 24px; background: {{accent}}; padding: 18px 16px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 44px; line-height: 1; font-weight: 600; letter-spacing: -0.03em">4</div>
+        <div style="font-size: 14px">courses</div>
+      </div>
+      <div style="border-radius: 24px; background: #CDBDFF; padding: 18px 16px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 44px; line-height: 1; font-weight: 600; letter-spacing: -0.03em">4</div>
+        <div style="font-size: 14px">exams</div>
+      </div>
+      <div style="border-radius: 24px; background: #FF8A65; padding: 18px 16px; display: flex; flex-direction: column; gap: 6px">
+        <div style="font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 44px; line-height: 1; font-weight: 600; letter-spacing: -0.03em">6</div>
+        <div style="font-size: 14px">assignments</div>
+      </div>
+    </div>
+
+    <div style="border-radius: 24px; background: #EFEFEB; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.12em; color: #5E5E63">CLOSEST</div>
+      <div style="font-size: 19px; line-height: 1.25; font-weight: 600">Homework 6 · <bdi dir="auto">אלגוריתמים</bdi></div>
+      <div style="font-size: 15px; color: #5E5E63">Due Sunday, 6 December · 23:59</div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 14px">
+    <div style="font-size: 14px; line-height: 1.4; color: #5E5E63; text-align: center; padding: 0 12px">You sign in on the university's page. I never see your password.</div>
+    <a href="Main.dc.html" style="height: 68px; border-radius: 34px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; text-decoration: none">
+      What's next
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#C8F250' };
+}
+}
+</script>
+</body>
+</html>

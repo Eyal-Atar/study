@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Past exams</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div dir="{{ dir }}" lang="{{ code }}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; align-items: center; padding: 0 4px">
+      <a href="{{ back }}" aria-label="{{ t.back }}" style="width: 44px; height: 44px; border-radius: 22px; background: #EFEFEB; display: flex; align-items: center; justify-content: center; text-decoration: none">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      </a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 0 4px">
+      <h1 style="margin: 0; font-family: 'Inter Tight', 'Heebo', 'Inter', sans-serif; font-size: 46px; line-height: 1.04; font-weight: 600; letter-spacing: -0.03em">{{ t.h1 }}</h1>
+      <div style="font-size: 17px; line-height: 1.35; color: #5E5E63">{{ t.sub }}</div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+        <div style="border-radius: 24px; background: #EFEFEB; padding: 14px 18px; min-height: 72px; box-sizing: border-box; display: flex; align-items: center; gap: 14px">
+          <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0">
+            <div style="font-size: 19px; line-height: 1.25; font-weight: 600"><bdi dir="auto">{{ r.name }}</bdi></div>
+            <div style="font-size: 15px; color: #5E5E63">{{ r.state }}</div>
+          </div>
+          <sc-if value="{{ r.has }}" hint-placeholder-val="{{ true }}">
+            <div aria-hidden="true" style="width: 32px; height: 32px; border-radius: 16px; background: {{accent}}; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </div>
+          </sc-if>
+          <sc-if value="{{ r.missing }}" hint-placeholder-val="{{ false }}">
+            <button type="button" style="height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #FF8A65; color: #0B0B0C; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; flex-shrink: 0">{{ r.add }}</button>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <a href="{{ next }}" style="height: 68px; border-radius: 34px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; text-decoration: none">
+      {{ t.go }}
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+    <button type="button" style="height: 60px; border: 0; border-radius: 30px; background: #EFEFEB; color: #0B0B0C; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      {{ t.addAll }}
+    </button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"locale":{"editor":"enum","options":["en","he"],"default":"en"},"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const he = this.props.locale === 'he';
+  const t = he
+    ? { back: 'חזרה', h1: 'מבחני עבר? יש לי כבר.', sub: 'מסטודנטים בקורסים שלך. מה שמוסיפים עוזר לכולם.', go: 'המשך', addAll: 'הוספת מבחני עבר', add: 'הוספה', states: ['14 מבחני עבר', '9 מבחני עבר', 'עדיין אין. אתכנן מבחן מלא בלי טופס.', 'פרויקט. אין מבחן.'] }
+    : { back: 'Back', h1: 'Past exams? I have some.', sub: 'From students in your courses. What you add helps everyone.', go: 'Continue', addAll: 'Add past exams', add: 'Add', states: ['14 past exams', '9 past exams', 'None yet. I’ll plan a full exam block anyway.', 'A project. No exam paper.'] };
+  const names = ['אלגוריתמים', 'הסתברות', 'שפת C / ‏C++', 'פיתוח משחקים'];
+  const kinds = ['has', 'has', 'missing', 'none'];
+  const rows = names.map((name, i) => ({ name, state: t.states[i], has: kinds[i] === 'has', missing: kinds[i] === 'missing', add: t.add }));
+  const s = he ? 'He' : '';
+  return {
+    accent: this.props.accent ?? '#C8F250', t, rows,
+    dir: he ? 'rtl' : 'ltr', code: he ? 'he' : 'en', flip: he ? 'transform: scaleX(-1)' : '',
+    back: 'Screenshot' + s + '.dc.html', next: 'Voice' + s + '.dc.html',
+  };
+}
+}
+</script>
+</body>
+</html>

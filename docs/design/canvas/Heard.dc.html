@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What I heard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div dir="{{ dir }}" lang="{{ code }}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; align-items: center; padding: 0 4px">
+      <a href="{{ back }}" aria-label="{{ t.back }}" style="width: 44px; height: 44px; border-radius: 22px; background: #EFEFEB; display: flex; align-items: center; justify-content: center; text-decoration: none">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      </a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 0 4px">
+      <h1 style="margin: 0; font-family: 'Inter Tight', 'Heebo', 'Inter', sans-serif; font-size: 48px; line-height: 1.04; font-weight: 600; letter-spacing: -0.03em">{{ t.h1 }}</h1>
+      <div style="font-size: 17px; line-height: 1.35; color: #5E5E63">{{ t.sub }}</div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <sc-for list="{{ items }}" as="it" hint-placeholder-count="3">
+        <button type="button" style="{{ it.style }}">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="font-family: 'Inter Tight', 'Heebo', 'Inter', sans-serif; font-size: 26px; line-height: 1.1; font-weight: 600">{{ it.title }}</div>
+            <div style="font-size: 16px; line-height: 1.3">{{ it.body }}</div>
+          </div>
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.8 2.8 0 0 0-4-4L4 16v4z"/></svg>
+        </button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <a href="{{ next }}" style="height: 76px; border-radius: 38px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 24px; font-weight: 600; text-decoration: none">
+      {{ t.start }}
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+    <a href="{{ back }}" style="height: 48px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 500; color: #5E5E63; text-decoration: none">{{ t.more }}</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"locale":{"editor":"enum","options":["en","he"],"default":"en"},"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const he = this.props.locale === 'he';
+  const accent = this.props.accent ?? '#C8F250';
+  const t = he
+    ? { back: 'חזרה', h1: 'זה מה ששמעתי.', sub: 'לא מדויק? נגיעה מתקנת, או אומרים שוב.', start: 'התחל', more: 'יש לי עוד מה להגיד', items: [['עבודה', 'ראשון ושלישי · עד 17:00'], ['אימון', 'שני · בערב'], ['שבת', 'בלי לימודים. את זה הנחתי לבד.']] }
+    : { back: 'Back', h1: 'Here’s what I heard.', sub: 'Not right? Tap to fix, or say it again.', start: 'Start', more: 'I have more to say', items: [['Work', 'Sunday and Tuesday · until 17:00'], ['Training', 'Monday · evening'], ['Shabbat', 'No studying. I assumed that one.']] };
+  const bgs = ['#FF8A65', '#CDBDFF', accent];
+  const items = t.items.map((x, i) => ({
+    title: x[0], body: x[1],
+    style: 'border: 0; border-radius: 28px; padding: 20px 22px; display: flex; align-items: center; justify-content: space-between; gap: 14px; font: inherit; color: #0B0B0C; text-align: start; cursor: pointer; background: ' + bgs[i],
+  }));
+  const s = he ? 'He' : '';
+  return {
+    accent, t, items,
+    dir: he ? 'rtl' : 'ltr', code: he ? 'he' : 'en', flip: he ? 'transform: scaleX(-1)' : '',
+    back: 'Voice' + s + '.dc.html', next: 'Ready' + s + '.dc.html',
+  };
+}
+}
+</script>
+</body>
+</html>

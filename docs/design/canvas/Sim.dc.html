@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Next: full practice exam</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; gap: 20px; background: #FAFAF8; color: #0B0B0C; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+    <div style="font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 20px; font-weight: 700; letter-spacing: -0.03em">whatsnext</div>
+    <a href="Add.dc.html" aria-label="Add something" style="width: 44px; height: 44px; border-radius: 22px; background: #EFEFEB; display: flex; align-items: center; justify-content: center; text-decoration: none">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </a>
+  </div>
+
+  <div style="flex-grow: 1; border-radius: 36px; background: #3D5AFE; color: #FFFFFF; padding: 28px 24px 24px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden">
+    <div aria-hidden="true" style="position: absolute; right: -80px; top: -80px; width: 250px; height: 250px; border-radius: 125px; background: {{accent}}"></div>
+    <div style="position: relative; display: flex; align-items: center; justify-content: space-between">
+      <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.12em">NEXT · PRACTICE EXAM</div>
+      <div style="font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; background: #0B0B0C; color: #FFFFFF">3 h</div>
+    </div>
+
+    <div style="position: relative; display: flex; flex-direction: column; gap: 16px">
+      <h1 style="margin: 0; font-family: 'Inter Tight', 'Inter', sans-serif; font-size: 52px; line-height: 1.02; font-weight: 600; letter-spacing: -0.035em">Full exam. Three hours.</h1>
+      <div style="font-size: 19px; line-height: 1.35; font-weight: 500">{{ what }} · <bdi dir="auto">הסתברות</bdi></div>
+      <div style="font-size: 15px; line-height: 1.4">{{ why }}</div>
+    </div>
+
+    <div style="position: relative; display: flex; flex-direction: column; gap: 10px">
+      <a href="SimFocus.dc.html" style="height: 68px; border-radius: 34px; background: #FFFFFF; color: #0B0B0C; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; text-decoration: none">
+        Start the exam
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <sc-if value="{{ none }}" hint-placeholder-val="{{ false }}">
+        <a href="Bank.dc.html" style="height: 56px; border-radius: 28px; background: #0B0B0C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 600; text-decoration: none">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Add a past exam
+        </a>
+      </sc-if>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+    <button type="button" style="height: 44px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-size: 16px; font-weight: 500; color: #5E5E63; cursor: pointer">Not today</button>
+    <a href="Calendar.dc.html" style="height: 44px; padding: 0 4px; display: flex; align-items: center; font-size: 16px; font-weight: 500; color: #5E5E63; text-decoration: none">Calendar</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"source":{"editor":"enum","options":["bank","none"],"default":"bank"},"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const none = this.props.source === 'none';
+  return {
+    accent: this.props.accent ?? '#C8F250',
+    none,
+    what: none ? 'No past exam yet' : '2024 exam A',
+    why: none
+      ? 'I kept three hours free anyway. Bring any exam you can find, or add one here.'
+      : 'At 09:00, the hour of the real one. Phone away, like the real day.',
+  };
+}
+}
+</script>
+</body>
+</html>

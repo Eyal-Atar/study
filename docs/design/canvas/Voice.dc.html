@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Say when you are busy</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+@keyframes wn-bar{0%,100%{transform:scaleY(0.25)}50%{transform:scaleY(1)}}
+@keyframes wn-ring{0%{transform:scale(1);opacity:0.5}100%{transform:scale(1.7);opacity:0}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div dir="{{ dir }}" lang="{{ code }}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 28px 20px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; background: #3D5AFE; color: #FFFFFF; font-family: 'Inter', 'Heebo', system-ui, sans-serif; overflow: hidden">
+  <div style="display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+      <a href="{{ back }}" aria-label="{{ t.back }}" style="width: 44px; height: 44px; border-radius: 22px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; text-decoration: none">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      </a>
+      <div style="font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums">{{ t.step }}</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 0 4px">
+      <h1 style="margin: 0; font-family: 'Inter Tight', 'Heebo', 'Inter', sans-serif; font-size: 52px; line-height: 1.02; font-weight: 600; letter-spacing: -0.03em">{{ t.h1 }}</h1>
+      <div style="font-size: 19px; line-height: 1.35">{{ t.sub }}</div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 22px">
+    <sc-if value="{{ listening }}" hint-placeholder-val="{{ true }}">
+      <div style="align-self: stretch; border-radius: 28px; background: #FFFFFF; color: #0B0B0C; padding: 18px 20px; font-size: 19px; line-height: 1.4; font-weight: 500">{{ t.transcript }}</div>
+    </sc-if>
+    <sc-if value="{{ idle }}" hint-placeholder-val="{{ false }}">
+      <div style="align-self: stretch; padding: 18px 20px; font-size: 19px; line-height: 1.4; text-align: center">{{ t.example }}</div>
+    </sc-if>
+
+    <div aria-hidden="true" dir="ltr" style="height: 56px; display: flex; align-items: center; gap: 6px">
+      <sc-for list="{{ bars }}" as="b" hint-placeholder-count="11">
+        <div style="{{ b.style }}"></div>
+      </sc-for>
+    </div>
+
+    <div style="position: relative; width: 132px; height: 132px">
+      <div aria-hidden="true" style="{{ ringStyle }}"></div>
+      <button type="button" aria-pressed="{{ pressed }}" aria-label="{{ t.mic }}" onClick="{{ toggle }}" style="position: absolute; inset: 0; border: 0; border-radius: 66px; background: {{accent}}; cursor: pointer; display: flex; align-items: center; justify-content: center">
+        <svg aria-hidden="true" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+      </button>
+    </div>
+    <div style="font-size: 15px; font-weight: 500">{{ status }}</div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <a href="{{ next }}" style="height: 68px; border-radius: 34px; background: #FFFFFF; color: #0B0B0C; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; text-decoration: none">
+      {{ t.done }}
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="{{ flip }}"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+    <button type="button" style="height: 48px; border: 0; background: transparent; font: inherit; font-size: 16px; font-weight: 500; color: #FFFFFF; cursor: pointer">{{ t.type }}</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"locale":{"editor":"enum","options":["en","he"],"default":"en"},"accent":{"editor":"color","default":"#C8F250","options":["#C8F250","#9AD8FF","#FFB59A","#CDBDFF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const he = this.props.locale === 'he';
+  const accent = this.props.accent ?? '#C8F250';
+  const listening = !(this.state && this.state.off);
+  const t = he
+    ? { back: 'חזרה', step: '2 מתוך 2', h1: 'מתי אין לך זמן?', sub: 'עבודה, אימון, משפחה. פשוט אומרים.', transcript: 'אני עובד בראשון ובשלישי עד חמש, ובשני בערב יש לי אימון.', example: 'למשל: ״אני עובד בראשון ובשלישי עד חמש.״', mic: 'מיקרופון', on: 'מקשיב. נגיעה עוצרת.', off: 'נגיעה ומדברים', done: 'סיימתי', type: 'עדיף לי להקליד' }
+    : { back: 'Back', step: '2 of 2', h1: 'When are you busy?', sub: 'Work, training, family. Just say it.', transcript: 'I work Sundays and Tuesdays until five, and I train on Monday evenings.', example: 'For example: “I work Sundays and Tuesdays until five.”', mic: 'Microphone', on: 'Listening. Tap to stop.', off: 'Tap and talk', done: 'Done talking', type: 'I’d rather type' };
+  const heights = [18, 30, 44, 26, 52, 36, 48, 22, 40, 28, 16];
+  const bars = heights.map((h, i) => ({
+    style: 'width: 6px; border-radius: 3px; background: #FFFFFF; height: ' + h + 'px; ' + (listening ? 'animation: wn-bar ' + (0.7 + (i % 4) * 0.15) + 's ' + (i * 0.07) + 's ease-in-out infinite' : 'transform: scaleY(0.25); opacity: 0.6'),
+  }));
+  const s = he ? 'He' : '';
+  return {
+    accent, t, bars, listening, idle: !listening,
+    pressed: listening ? 'true' : 'false',
+    status: listening ? t.on : t.off,
+    ringStyle: 'position: absolute; inset: 0; border-radius: 66px; background: ' + accent + '; ' + (listening ? 'animation: wn-ring 1.6s ease-out infinite' : 'opacity: 0'),
+    toggle: () => this.setState({ off: !(this.state && this.state.off) }),
+    dir: he ? 'rtl' : 'ltr', code: he ? 'he' : 'en', flip: he ? 'transform: scaleX(-1)' : '',
+    back: 'Bank' + s + '.dc.html', next: 'Heard' + s + '.dc.html',
+  };
+}
+}
+</script>
+</body>
+</html>
