@@ -113,7 +113,8 @@ BUSY_EVENT_BEFORE_FIELDS = ("title", "starts_at", "ends_at")
 
 
 # The exam fields a closure or Moed B version may keep in exam_before (S45): a closure keeps
-# closure and closed_at, a Moed B opening keeps them all.
+# closure and closed_at, a Moed B opening keeps them all (S48: also start_time and
+# exam_day_notified_at, which the opening clears; an older version without them still undoes).
 EXAM_BEFORE_FIELDS = (
     "exam_date",
     "sitting",
@@ -124,6 +125,8 @@ EXAM_BEFORE_FIELDS = (
     "first_grade",
     "moed_b_notes",
     "moed_b_topic_ids",
+    "start_time",
+    "exam_day_notified_at",
 )
 
 # The versions whose undo puts the exam's fields back from exam_before.
@@ -136,6 +139,8 @@ def _exam_json(value: Any) -> Any:
     if isinstance(value, dt.datetime):
         return value.astimezone(dt.UTC).isoformat()
     if isinstance(value, dt.date):
+        return value.isoformat()
+    if isinstance(value, dt.time):
         return value.isoformat()
     if isinstance(value, UUID):
         return str(value)
@@ -619,6 +624,18 @@ def _parse_date(value: Any) -> dt.date:
     return dt.date.fromisoformat(value)
 
 
+def _parse_time(value: Any) -> dt.time | None:
+    """Null, or a wall time as an ISO string (HH:MM or HH:MM:SS), no offset."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise TypeError("a time must be an ISO string or null")
+    parsed = dt.time.fromisoformat(value)
+    if parsed.tzinfo is not None:
+        raise ValueError("a wall time carries no offset")
+    return parsed
+
+
 def _parse_stamp(value: Any) -> dt.datetime | None:
     """Null, or an aware ISO datetime (any second), in UTC."""
     if value is None:
@@ -651,8 +668,10 @@ def _parse_exam_field(field: str, value: Any) -> Any:
         if value is not None and value not in ("done", "moed_b"):
             raise ValueError("closure must be done, moed_b or null")
         return value
-    if field in ("closed_at", "closure_notified_at"):
+    if field in ("closed_at", "closure_notified_at", "exam_day_notified_at"):
         return _parse_stamp(value)
+    if field == "start_time":
+        return _parse_time(value)
     if field == "first_grade":
         return None if value is None else _parse_int(value, 0, 100)
     if field == "moed_b_notes":

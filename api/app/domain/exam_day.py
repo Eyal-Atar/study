@@ -12,12 +12,11 @@ from typing import Final
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from app.domain.notifications import EXAM_NAME_MAX_CHARS, REMINDER_URL, ReminderText, _truncate
+from app.domain.notifications import REMINDER_URL, ReminderText, isolated_exam_name
 from app.domain.time import at_local_time
 
 EXAM_DAY_LEAD: Final = dt.timedelta(hours=2)
-# A placeholder in the final shape; Task 15 sets the words.
-EXAM_DAY_BODY: Final = "I'll be here when you're back."
+EXAM_DAY_BODY: Final = "Good luck. I'll be here when you're back."
 
 
 def exam_day_window(
@@ -33,10 +32,9 @@ def exam_day_window(
 
 
 def exam_day_text(exam_name: str, start_time: dt.time) -> ReminderText:
-    """Archi's morning line. The name is shown as stored (Hebrew stays Hebrew), cut at 80."""
-    name = _truncate(exam_name, EXAM_NAME_MAX_CHARS)
+    """Archi's morning line. The name is as stored (Hebrew stays Hebrew), cut at 80, isolated."""
     return ReminderText(
-        title=f"{name} starts at {start_time.strftime('%H:%M')}.",
+        title=f"{isolated_exam_name(exam_name)} starts at {start_time.strftime('%H:%M')}.",
         body=EXAM_DAY_BODY,
     )
 

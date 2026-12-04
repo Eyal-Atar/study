@@ -50,6 +50,16 @@ def _truncate(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def isolated_exam_name(exam_name: str) -> str:
+    """The exam name for a push title: cut at EXAM_NAME_MAX_CHARS, then wrapped.
+
+    First Strong Isolate and Pop Directional Isolate keep a Hebrew name at the start of an
+    English title from turning the whole notification right to left. The cut comes first, so
+    the 80 characters are the name's and the wrapper never counts.
+    """
+    return f"\u2068{_truncate(exam_name, EXAM_NAME_MAX_CHARS)}\u2069"
+
+
 def _lead(seconds_left: float) -> str:
     # Rounded to the nearest minute, not down: blocks start on a whole minute and the ticker
     # wakes a moment after one, so a 15-minute reminder sees 14:59 left and must say 15.

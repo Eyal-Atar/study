@@ -619,6 +619,8 @@ def test_exam_before_is_json_safe() -> None:
         "first_grade": 48,
         "moed_b_notes": "Integrals",
         "moed_b_topic_ids": [topic],
+        "start_time": dt.time(9, 0),
+        "exam_day_notified_at": dt.datetime(2026, 11, 25, 5, 0, tzinfo=dt.UTC),
         "name": "ignored",
     }
     assert exam_before(row, EXAM_BEFORE_FIELDS) == {
@@ -631,6 +633,8 @@ def test_exam_before_is_json_safe() -> None:
         "first_grade": 48,
         "moed_b_notes": "Integrals",
         "moed_b_topic_ids": [str(topic)],
+        "start_time": "09:00:00",
+        "exam_day_notified_at": "2026-11-25T05:00:00+00:00",
     }
     assert exam_before(row, ("closure", "closed_at")) == {
         "closure": None,

@@ -18,6 +18,9 @@ from app.services.exams import update_exam
 from tests.api.factories import insert_exam, set_profile
 from tests.jobs.test_notifications import Conn, FakeSender, endpoint, subscribe, subscription_row
 
+FSI, PDI = "\u2068", "\u2069"  # around a user-written exam name in a push title
+
+
 MakeUser = Callable[[], CurrentUser]
 DAY = "2026-11-20"
 ONE = NotifyStats(1, 1, 0, 0)
@@ -71,8 +74,8 @@ def test_nothing_before_due_then_one_send_then_never_again(
     assert notified(db, exam_id) == utc(7)
     (call,) = sender.calls
     assert call.payload == {
-        "title": "הסתברות starts at 09:00.",
-        "body": "I'll be here when you're back.",
+        "title": f"{FSI}הסתברות{PDI} starts at 09:00.",
+        "body": "Good luck. I'll be here when you're back.",
         "url": "/today",
         "tag": f"exam-day:{exam_id}",
     }
@@ -222,8 +225,8 @@ def test_a_new_start_time_lets_the_push_go_again(
     assert send_exam_day_notifications(owner_db, sender, now=utc(8, 59)) == NONE
     assert send_exam_day_notifications(owner_db, sender, now=utc(9)) == ONE
     assert [call.payload["title"] for call in sender.calls] == [
-        "הסתברות starts at 09:00.",
-        "הסתברות starts at 11:00.",
+        f"{FSI}הסתברות{PDI} starts at 09:00.",
+        f"{FSI}הסתברות{PDI} starts at 11:00.",
     ]
 
 

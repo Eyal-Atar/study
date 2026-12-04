@@ -411,6 +411,45 @@ def test_a_tight_new_date_trims_general_review(
     assert kinds[:4] == ["simulation", "simulation_review", "review", "practice"]
 
 
+def test_undo_of_moed_b_brings_the_start_time_and_the_morning_stamp_back(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    exam = waiting_exam(db, user.id)
+    stamp = dt.datetime(2026, 11, 2, 6, 30, tzinfo=dt.UTC)
+    db.execute(
+        "UPDATE app.exams SET start_time = '09:00', exam_day_notified_at = %s WHERE id = %s",
+        (stamp, exam),
+    )
+    status, body = open_moed_b(api, user, exam, grade=48)
+    assert status == 200, body
+    opened = rows(db, "SELECT start_time, exam_day_notified_at FROM app.exams WHERE id = %s", exam)[
+        0
+    ]
+    assert opened == {"start_time": None, "exam_day_notified_at": None}
+
+    undone = api.post("/plan/undo", json={"version_id": body["version_id"]}, headers=user.headers)
+    assert undone.status_code == 200, undone.text
+    back = rows(db, "SELECT start_time, exam_day_notified_at FROM app.exams WHERE id = %s", exam)[0]
+    assert back == {"start_time": dt.time(9, 0), "exam_day_notified_at": stamp}
+
+
+def test_undo_of_an_older_moed_b_version_without_the_time_keys_still_works(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    exam = waiting_exam(db, user.id)
+    status, body = open_moed_b(api, user, exam, grade=48)
+    assert status == 200, body
+    # A version written before start_time and exam_day_notified_at were kept.
+    db.execute(
+        "UPDATE app.plan_versions SET exam_before = exam_before - 'start_time' "
+        "- 'exam_day_notified_at' WHERE id = %s",
+        (body["version_id"],),
+    )
+    undone = api.post("/plan/undo", json={"version_id": body["version_id"]}, headers=user.headers)
+    assert undone.status_code == 200, undone.text
+    assert scalar(db, "SELECT sitting FROM app.exams WHERE id = %s", exam) == 1
+
+
 def test_undo_of_moed_b_brings_the_waiting_exam_back(
     api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
 ) -> None:

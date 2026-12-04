@@ -16,6 +16,9 @@ from app.jobs.webpush import SendKind, SendOutcome
 from tests.api.factories import insert_exam, set_profile
 from tests.jobs.test_notifications import Conn, FakeSender, endpoint, subscribe, subscription_row
 
+FSI, PDI = "\u2068", "\u2069"  # around a user-written exam name in a push title
+
+
 MakeUser = Callable[[], CurrentUser]
 DAY = "2026-11-20"
 ONE = NotifyStats(1, 1, 0, 0)
@@ -66,7 +69,7 @@ def test_nothing_before_19_then_one_send_then_never_again(
     assert notified(db, exam_id) == utc(19)
     (call,) = sender.calls
     assert call.payload == {
-        "title": "You made it through הסתברות.",
+        "title": f"You made it through {FSI}הסתברות{PDI}.",
         "body": "Tell me what to do with it, and I'll sort out what comes next.",
         "url": "/today",
         "tag": f"exam-closure:{exam_id}",

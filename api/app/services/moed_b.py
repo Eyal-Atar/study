@@ -50,7 +50,7 @@ MOED_B_GENERAL_KIND: Final = TaskKind.FINAL_REVIEW
 _EXAM_COLUMNS: Final = (
     "id, name, exam_date, difficulty, color_index, sitting, closure, closed_at, "
     "closure_notified_at, first_exam_date, first_grade, moed_b_notes, moed_b_topic_ids, "
-    "start_time"
+    "start_time, exam_day_notified_at"
 )
 
 

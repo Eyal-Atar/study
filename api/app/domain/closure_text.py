@@ -4,15 +4,15 @@ import json
 from typing import Final
 from uuid import UUID
 
-from app.domain.notifications import EXAM_NAME_MAX_CHARS, REMINDER_URL, ReminderText, _truncate
+from app.domain.notifications import REMINDER_URL, ReminderText, isolated_exam_name
 
 CLOSURE_BODY: Final = "Tell me what to do with it, and I'll sort out what comes next."
 
 
 def closure_text(exam_name: str) -> ReminderText:
-    """Archi's evening line. The name is shown as stored (Hebrew stays Hebrew), cut at 80."""
+    """Archi's evening line. The name is as stored (Hebrew stays Hebrew), cut at 80, isolated."""
     return ReminderText(
-        title=f"You made it through {_truncate(exam_name, EXAM_NAME_MAX_CHARS)}.",
+        title=f"You made it through {isolated_exam_name(exam_name)}.",
         body=CLOSURE_BODY,
     )
 

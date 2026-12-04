@@ -31,7 +31,8 @@ class ClosureItemOut(BaseModel):
     state: ExamState
     # What the user may decide now: ["done", "moed_b"] at a first sitting, else ["done"].
     options: list[Outcome]
-    # When the closure opened (or opens): 19:00 local time on the exam date, in UTC.
+    # When the closure opened (or opens), in UTC: two hours after the exam's start time (at most
+    # 23:00, never before the start) on its date, or 19:00 local when it has no start time.
     opens_at: dt.datetime
     studied_minutes: int
     tasks_done: int
