@@ -406,6 +406,25 @@ describe('ExamPage: the start time of the exam', () => {
     })
   })
 
+  it('a name error and a half-typed time: the focus does not jump to the time field', async () => {
+    const user = userEvent.setup()
+    const fake = examServer({ exams: [TIMED] }).on('PATCH /exams/e1', { exam: TIMED, plan_affected: false })
+    openRoute(fake, '/exams/e1')
+    await user.click(await screen.findByRole('button', { name: t.header.editLabel }))
+    await user.clear(screen.getByRole('textbox', { name: f.name }))
+    const [, minute] = within(screen.getByRole('group', { name: f.time })).getAllByRole('spinbutton')
+    if (minute === undefined) throw new Error('no minute segment')
+    await user.click(minute)
+    await user.keyboard('{Backspace}{Backspace}')
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+
+    expect(await screen.findByText(f.timeIncomplete)).toBeInTheDocument()
+    for (const segment of within(screen.getByRole('group', { name: f.time })).getAllByRole('spinbutton')) {
+      expect(segment).not.toHaveFocus()
+    }
+    expect(fake.calls('PATCH')).toHaveLength(0)
+  })
+
   it('a half-typed time does not remove the saved one: Save is stopped with the error on the field, and nothing is sent', async () => {
     const user = userEvent.setup()
     const fake = examServer({ exams: [TIMED] }).on('PATCH /exams/e1', { exam: { ...TIMED, start_time: '09:45' }, plan_affected: true })

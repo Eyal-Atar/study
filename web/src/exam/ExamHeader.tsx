@@ -38,7 +38,7 @@ function EditForm({ exam, today, onDone }: { exam: Exam; today: string; onDone: 
     const name = draft.name.trim()
     // A half-typed time reads as '' in the draft: sending it would remove the saved time and offer a replan
     // nobody asked for. The save stops, and the field says what it needs.
-    if (next.time !== undefined) setTimeFocus((count) => count + 1)
+    if (next.name === undefined && next.date === undefined && next.time !== undefined) setTimeFocus((count) => count + 1)
     if (next.name !== undefined || next.date !== undefined || next.time !== undefined) return
     const body: ExamPatchVars['body'] = {}
     if (name !== exam.name) body.name = name

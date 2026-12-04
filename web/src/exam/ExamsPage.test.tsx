@@ -363,6 +363,19 @@ describe('ExamsPage', () => {
       expect(fake.calls('POST', '/exams').at(0)?.body).not.toHaveProperty('start_time')
     })
 
+    it('a name error and a half-typed time: the focus does not jump to the time field', async () => {
+      const { user, fake } = await openForm()
+      await typeDate(user, addDays(TODAY, 30))
+      await typeTime(user, '09')
+      await user.click(screen.getByRole('button', { name: t.list.create }))
+
+      expect(await screen.findByText(f.timeIncomplete)).toBeInTheDocument()
+      for (const segment of within(screen.getByRole('group', { name: f.time })).getAllByRole('spinbutton')) {
+        expect(segment).not.toHaveFocus()
+      }
+      expect(fake.calls('POST', '/exams')).toHaveLength(0)
+    })
+
     it('a half-typed time stops the save: the error is on the field, which takes the focus, and nothing is sent', async () => {
       const { user, fake } = await openForm()
       await user.type(screen.getByRole('textbox', { name: f.name }), 'אלגוריתמים')

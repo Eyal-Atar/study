@@ -44,7 +44,7 @@ function NewExamForm({ today, onCancel }: { today: string; onCancel: () => void 
   function submit() {
     const { errors: next, value } = validateDraft(draft, today, timeIncomplete)
     setErrors(next)
-    if (next.time !== undefined) setTimeFocus((count) => count + 1)
+    if (next.name === undefined && next.date === undefined && next.time !== undefined) setTimeFocus((count) => count + 1)
     if (value === null) return
     createExam.mutate(value, {
       onSuccess: (answer) => {

@@ -317,6 +317,89 @@ def test_a_new_date_or_start_time_resets_the_exam_day_push(
     assert notified() is None
 
 
+def _closure_push_after_time_change(
+    api: TestClient,
+    user: ApiUser,
+    db: psycopg.Connection,
+    clock: FrozenClock,
+    *,
+    start: str | None,
+    now: dt.datetime,
+    patch: dict[str, Any],
+) -> object:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    if start is not None:
+        db.execute("UPDATE app.exams SET start_time = %s WHERE id = %s", (start, exam))
+    db.execute("UPDATE app.exams SET closure_notified_at = %s WHERE id = %s", (now, exam))
+    clock.set(now)
+    response = api.patch(f"/exams/{exam}", json=patch, headers=user.headers)
+    assert response.status_code == 200, response.text
+    return scalar(db, "SELECT closure_notified_at FROM app.exams WHERE id = %s", exam)
+
+
+def test_a_later_start_time_after_the_closure_push_lets_it_go_out_again(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    # 09:00 exam: the push went out at 11:00; moved to 16:00 the closure opens at 18:00.
+    now = dt.datetime(2026, 11, 20, 11, 30, tzinfo=dt.UTC)
+    assert (
+        _closure_push_after_time_change(
+            api, user, db, clock, start="09:00", now=now, patch={"start_time": "16:00"}
+        )
+        is None
+    )
+
+
+def test_a_new_start_time_on_an_exam_without_one_resets_the_closure_push(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    # No time: the push went out at 19:00; a start at 20:00 closes at 22:00, still ahead.
+    now = dt.datetime(2026, 11, 20, 19, 30, tzinfo=dt.UTC)
+    assert (
+        _closure_push_after_time_change(
+            api, user, db, clock, start=None, now=now, patch={"start_time": "20:00"}
+        )
+        is None
+    )
+
+
+def test_removing_the_start_time_resets_the_closure_push_when_19_is_ahead(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    now = dt.datetime(2026, 11, 20, 12, 0, tzinfo=dt.UTC)
+    assert (
+        _closure_push_after_time_change(
+            api, user, db, clock, start="09:00", now=now, patch={"start_time": None}
+        )
+        is None
+    )
+
+
+def test_a_start_time_whose_closure_already_passed_keeps_the_closure_push(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    # 09:00 -> 08:00: the closure would open at 10:00, already past at 11:30.
+    now = dt.datetime(2026, 11, 20, 11, 30, tzinfo=dt.UTC)
+    assert (
+        _closure_push_after_time_change(
+            api, user, db, clock, start="09:00", now=now, patch={"start_time": "08:00"}
+        )
+        == now
+    )
+
+
+def test_the_same_start_time_leaves_the_closure_push_alone(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    now = dt.datetime(2026, 11, 20, 11, 30, tzinfo=dt.UTC)
+    assert (
+        _closure_push_after_time_change(
+            api, user, db, clock, start="09:00", now=now, patch={"start_time": "09:00"}
+        )
+        == now
+    )
+
+
 def test_a_closed_exam_keeps_its_start_time(
     api: TestClient, user: ApiUser, db: psycopg.Connection
 ) -> None:

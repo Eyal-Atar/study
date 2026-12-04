@@ -8,8 +8,8 @@ from zoneinfo import ZoneInfo
 
 from psycopg import sql
 
-from app.domain.closure import ExamState, exam_state
-from app.domain.time import local_date
+from app.domain.closure import ExamState, closure_opens_at, exam_state
+from app.domain.time import ensure_utc, local_date
 from app.errors import ApiError
 from app.services.board import load_board
 from app.services.plan_writes import VersionReason, delete_open_blocks
@@ -112,9 +112,19 @@ def update_exam(
     assignments = sql.SQL(", ").join(
         sql.SQL("{} = {}").format(sql.Identifier(column), sql.Placeholder()) for column in changes
     )
-    if "exam_date" in changes and changes["exam_date"] != before["exam_date"]:
+    date_changed = "exam_date" in changes and changes["exam_date"] != before["exam_date"]
+    time_changed = "start_time" in changes and changes["start_time"] != before["start_time"]
+    if date_changed:
         # A new date is a new exam evening: the closure push may go out again on it.
         assignments = sql.SQL("{}, closure_notified_at = NULL").format(assignments)
+    elif time_changed:
+        # A new hour moves the closure with it. If the new opening is still ahead the push may
+        # go out again; if it has passed, the student was already asked, so no second push.
+        new_opens_at = closure_opens_at(
+            before["exam_date"], board.profile.timezone, changes["start_time"]
+        )
+        if new_opens_at > ensure_utc(now):
+            assignments = sql.SQL("{}, closure_notified_at = NULL").format(assignments)
     if any(
         field in changes and changes[field] != before[field]
         for field in ("exam_date", "start_time")
