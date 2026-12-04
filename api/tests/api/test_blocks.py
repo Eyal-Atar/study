@@ -277,3 +277,84 @@ def test_undo_of_a_defer(api: TestClient, user: ApiUser, db: psycopg.Connection)
     )
     assert undone.status_code == 200, undone.text
     assert [(s, e) for _, s, e in _task_blocks(db, task)] == [(s, e) for _, s, e in before]
+
+
+def _focused(db: psycopg.Connection, block: UUID) -> int | None:
+    value = scalar(db, "SELECT focused_minutes FROM app.blocks WHERE id = %s", block)
+    return None if value is None else int(value)
+
+
+def _one_block(db: psycopg.Connection, user: ApiUser) -> UUID:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    task = insert_task(db, user.id, exam, minutes=60)
+    return insert_block(db, user.id, task, Z(2026, 11, 16, 9), Z(2026, 11, 16, 10))
+
+
+def test_complete_without_a_body_leaves_focused_minutes_empty(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    block = _one_block(db, user)
+    response = _post(api, user, block, "complete")
+    assert response.status_code == 200, response.text
+    assert "focused_minutes" not in response.json()["block"]
+    assert _focused(db, block) is None
+
+
+def test_complete_saves_the_focused_minutes(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    block = _one_block(db, user)
+    response = _post(api, user, block, "complete", focused_minutes=42)
+    assert response.status_code == 200, response.text
+    assert _focused(db, block) == 42
+
+
+@pytest.mark.parametrize("minutes", [0, 601])
+def test_complete_rejects_focused_minutes_out_of_range(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, minutes: int
+) -> None:
+    block = _one_block(db, user)
+    response = _post(api, user, block, "complete", focused_minutes=minutes)
+    assert response.status_code == 422, response.text
+    assert _status(db, block) == "planned"
+
+
+def test_complete_rejects_a_completed_at_ten_minutes_ahead(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    block = _one_block(db, user)
+    ahead = (NOW + dt.timedelta(minutes=10)).isoformat()
+    response = _post(api, user, block, "complete", completed_at=ahead)
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "validation_error"
+    assert _status(db, block) == "planned"
+
+
+def test_complete_takes_a_completed_at_three_minutes_ahead_as_now(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    block = _one_block(db, user)
+    ahead = (NOW + dt.timedelta(minutes=3)).isoformat()
+    response = _post(api, user, block, "complete", completed_at=ahead, focused_minutes=30)
+    assert response.status_code == 200, response.text
+    assert _status(db, block) == "done"
+    assert _focused(db, block) == 30
+
+
+def test_complete_of_a_done_block_keeps_its_focused_minutes(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    block = _one_block(db, user)
+    assert _post(api, user, block, "complete", focused_minutes=42).status_code == 200
+    again = _post(api, user, block, "complete", focused_minutes=7)
+    assert again.status_code == 200, again.text
+    assert _focused(db, block) == 42
+
+
+def test_uncomplete_clears_the_focused_minutes(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    block = _one_block(db, user)
+    _post(api, user, block, "complete", focused_minutes=42)
+    assert _post(api, user, block, "uncomplete").status_code == 200
+    assert _focused(db, block) is None

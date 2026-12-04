@@ -558,3 +558,20 @@ def test_a_completed_block_is_written_as_a_block(
     _act(api, user, block, "complete")
 
     assert scalar(db, "SELECT kind FROM app.xp_events WHERE block_id = %s", block) == "block"
+
+
+def test_a_queued_done_counts_for_the_day_it_was_pressed(
+    api: TestClient, db: psycopg.Connection, user: ApiUser, clock: FrozenClock
+) -> None:
+    block = _block(db, user, Z(2026, 11, 17, 10))  # tomorrow 10:00
+    pressed = Z(2026, 11, 16, 22)
+    clock.set(Z(2026, 11, 17, 11))  # the offline queue sends it after the block started
+
+    response = api.post(
+        f"/blocks/{block}/complete",
+        json={"completed_at": pressed.isoformat()},
+        headers=user.headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert _ledger(db, user)[0][2] == dt.date(2026, 11, 16)

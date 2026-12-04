@@ -2,7 +2,7 @@ import datetime as dt
 from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.plan import BlockOut
 from app.schemas.progress import ProgressChangeOut
@@ -22,6 +22,18 @@ class CompleteResponse(BaseModel):
             task_status=outcome.task_status.value,
             progress=ProgressChangeOut.from_change(outcome.progress),
         )
+
+
+class CompleteRequest(BaseModel):
+    """The optional body of a complete (S48): the minutes focused, and when Done was pressed.
+
+    completed_at lets a Done sent late from the offline queue count for the day it was pressed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    focused_minutes: int | None = Field(default=None, ge=1, le=600)
+    completed_at: AwareDatetime | None = None
 
 
 class DeferRequest(BaseModel):

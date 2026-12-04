@@ -8,6 +8,7 @@ from app.deps import DatabaseDep, Now
 from app.errors import ApiError
 from app.schemas.blocks import (
     BlockPatch,
+    CompleteRequest,
     CompleteResponse,
     DeferRequest,
     DeferResponse,
@@ -24,13 +25,30 @@ from app.services.moves import block_slots, defer_block_at, move_block
 
 router = APIRouter()
 
+# A phone clock may run a little ahead of the server's; further ahead is not a real press.
+COMPLETED_AT_SLACK = dt.timedelta(minutes=5)
+
 
 @router.post("/blocks/{block_id}/complete")
 def post_complete(
-    block_id: UUID, user: AuthenticatedUser, database: DatabaseDep, now: Now
+    block_id: UUID,
+    user: AuthenticatedUser,
+    database: DatabaseDep,
+    now: Now,
+    body: CompleteRequest | None = None,
 ) -> CompleteResponse:
+    body = CompleteRequest() if body is None else body
+    if body.completed_at is not None and body.completed_at > now + COMPLETED_AT_SLACK:
+        raise ApiError("validation_error")
     with database.transaction(user) as conn:
-        outcome = complete_block(conn, user.id, block_id, now)
+        outcome = complete_block(
+            conn,
+            user.id,
+            block_id,
+            now,
+            focused_minutes=body.focused_minutes,
+            completed_at=body.completed_at,
+        )
     return CompleteResponse.from_outcome(outcome)
 
 

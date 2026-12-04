@@ -98,7 +98,19 @@ def _set_task_status(conn: Conn, user_id: UUID, task_id: UUID, status: TaskStatu
     )
 
 
-def complete_block(conn: Conn, user_id: UUID, block_id: UUID, now: dt.datetime) -> CompleteOutcome:
+def complete_block(
+    conn: Conn,
+    user_id: UUID,
+    block_id: UUID,
+    now: dt.datetime,
+    *,
+    focused_minutes: int | None = None,
+    completed_at: dt.datetime | None = None,
+) -> CompleteOutcome:
+    """Mark a block done. `completed_at` (S48, the router bounds it) is when Done was pressed:
+    it decides the study day of the XP, never later than `now`. `focused_minutes` is kept only
+    when this call is what makes the block done."""
+    at = now if completed_at is None else min(completed_at, now)
     profile_row = lock_user(conn, user_id)
     target = _find(conn, user_id, block_id)
     task = target.task
@@ -107,8 +119,9 @@ def complete_block(conn: Conn, user_id: UUID, block_id: UUID, now: dt.datetime) 
         progress = gamification.unchanged(conn, user_id)
     else:
         conn.execute(
-            "UPDATE app.blocks SET status = 'done' WHERE user_id = %s AND id = %s",
-            (user_id, block_id),
+            "UPDATE app.blocks SET status = 'done', focused_minutes = %s "
+            "WHERE user_id = %s AND id = %s",
+            (focused_minutes, user_id, block_id),
         )
         totals = conn.execute(
             "SELECT "
@@ -134,7 +147,7 @@ def complete_block(conn: Conn, user_id: UUID, block_id: UUID, now: dt.datetime) 
             to_planner_profile(profile_row),
             target.block,
             task.focus,
-            now,
+            at,
             split=task.bite_minutes is not None,
         )
     return CompleteOutcome(_view(conn, user_id, block_id, profile_row, now), status, progress)
@@ -148,7 +161,8 @@ def uncomplete_block(
     if target.block.status is not BlockStatus.DONE:
         raise ApiError("invalid_state")
     conn.execute(
-        "UPDATE app.blocks SET status = 'planned' WHERE user_id = %s AND id = %s",
+        "UPDATE app.blocks SET status = 'planned', focused_minutes = NULL "
+        "WHERE user_id = %s AND id = %s",
         (user_id, block_id),
     )
     status = target.task.status
