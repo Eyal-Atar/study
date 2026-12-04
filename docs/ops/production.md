@@ -118,6 +118,8 @@ gh run watch
 
 **מיגרציה 0020 (S59, `jobs.preview` ו-`jobs.preview_expected`).** ‏`migrate` רץ ראשון, וזה הסדר הנכון בלי חלון: שתי העמודות nullable בלי ברירת מחדל (שינוי של metadata בלבד, בלי כתיבה מחדש של הטבלה), וה-CHECK ‏`jobs_preview_size` נבדק על כל שורות `app.jobs` בזמן ההוספה (כולן עם `preview` NULL, והטבלה קטנה), בנעילה קצרה. worker ישן שרץ עד שה-deploy שלו מסתיים לא קורא ולא כותב אותן, וה-API החדש מחזיר null. ה-downgrade חסום בייצור (`STUDYFLOW_ENV=production`).
 
+**מיגרציה 0021 (S48, הקצב האישי: `profiles.pace_percent`, ‏`pace_measured_at`, ‏`preferred_window` ו-`blocks.focused_minutes`).** ‏`migrate` רץ ראשון, וזה הסדר הנכון בלי חלון: ארבע עמודות nullable בלי ברירת מחדל (שינוי של metadata בלבד, בלי כתיבה מחדש של הטבלאות), והאילוצים (`pace_percent` בין 50 ל-100, ‏`preferred_window` מהארבעה, ‏`focused_minutes` בין 1 ל-600, ו-`profiles_pace_measured_together` ש-`pace_percent` ו-`pace_measured_at` ריקים או מלאים יחד) נבדקים על השורות הקיימות, שבכולן העמודות NULL, בנעילה קצרה. בטוחה על נתונים: אין backfill ואין מחיקה, ומשתמש קיים מתחיל בלי קצב (`GET /me` מחזיר `pace.percent: null`) עד שהשרת מודד אותו בפעם הראשונה, אחרי 5 ימי לימוד. אין טבלה חדשה, ולכן אין RLS חדש, ואין GRANT: העמודות יורשות את ההרשאות של הטבלה, והשרת כותב את הקצב ואת `focused_minutes` רק מקוד השרת, אף פעם לא מגוף בקשה (חוץ מ-`focused_minutes` ב-`complete`, בטווח שהאילוץ בודק). API ו-worker ישנים שרצים עד שה-deploy שלהם מסתיים לא קוראים את העמודות ולא כותבים אותן. ה-downgrade חסום בייצור (`STUDYFLOW_ENV=production`).
+
 מה בודקים אחרי כל פריסה (חלק מזה ה-workflow כבר בודק, והשאר ביד):
 
 1. ה-workflow ירוק. הצעדים האחרונים שלו בודקים `GET <VITE_API_URL>/health/ready` ושהאתר שולח `content-security-policy`.

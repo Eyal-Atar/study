@@ -196,6 +196,7 @@
 | 1 | rotor לכותרות | שם המבחן, heading level 1; "Until the exam", ‏"Topics and tasks", ‏"Materials", ‏"Materials analysis", heading level 2 |
 | 2 | החלקה | "All exams", link; "Edit exam details", button |
 | 3 | החלקה | "Days until the exam, scrollable", ואחריו הימים, אחד אחד. לוודא שאפשר להגיע לימים שמעבר לקצה (גלילה בשלוש אצבעות), ושהאזור לא נשמע פעמיים |
+| 3א | החלקה אחרי הימים (רק כשהלוח מלא ממה שהסטודנט בדרך כלל מסיים) | משפט אחד, בלי role ובלי "alert": "At your usual pace, about 3 hours of what I’ve planned for this exam may not get done. I’ve kept it all on your calendar." נשמע פעם אחת, במקום שלו בסדר הקריאה, ולא מוכרז לבד בטעינה. בלי עודף: אין שורה |
 | 4 | החלקה על נושא | "Edit: ‹נושא›", button; "Collapse: ‹נושא›" או "Expand: ‹נושא›", button, עם expanded או collapsed |
 | 5 | החלקה על משימה | שם המשימה והפרטים ("Simulation, 150 min."); "Done: ‹משימה›", button; "Actions: ‹משימה›", button. משימה שדולגה מתחילה ב-"Skipped." |
 | 6 | הקשה כפולה על "Actions: …" | תפריט: "Edit", ‏"Why this task?", ‏"Undo skip" (או "Skip"), "Delete". שפשוף סוגר, והפוקוס חוזר ל-"Actions: …" |
@@ -236,7 +237,8 @@
 | # | מה עושים | מה אמור להישמע |
 | --- | --- | --- |
 | 1 | rotor לכותרות | "Settings", heading level 1; "Study preferences", ‏"Busy time", ‏"Reminders", ‏"Appearance", ‏"Account", heading level 2 |
-| 2 | החלקה | שש שורות שנפתחות, כל אחת עם הערך שלה: "Hours a day, 4 hours"; "When you study, Morning, Afternoon"; "Me time every day, Off"; "Rest days before an exam, 1 day"; "Your day, 07:30–23:30"; "Time before you start studying", עם collapsed |
+| 2 | החלקה | שבע שורות שנפתחות, כל אחת עם הערך שלה: "Hours a day, 4 hours"; "When you study, Morning, Afternoon"; "Me time every day, Off"; "Rest days before an exam, 1 day"; "Your day, 07:30–23:30"; "Time before you start studying", עם collapsed; ואחרונה "How much you finish, About 70%" (או "Too early to say" לפני מדידה), עם collapsed |
+| 2א | פותחים "How much you finish" | טקסט בלבד, פסקה לכל משפט: "You usually finish about 70% of what I plan, going by the blocks you mark done.", ‏"I still plan your full hours. When that’s more than your usual pace covers for an exam, I’ll say so on its page." ועם חלון מועדף גם "You get the most done in the evening.". אין מתג, שדה או כפתור בתוך השורה: ההחלקה הבאה מגיעה ל-"Busy time". לפני מדידה: רק "Once I’ve seen a few recent study days, …", בלי אף מספר |
 | 3 | פותחים "Your day" | "Wake-up time" ו-"Bedtime", כל אחד במקטעי "hour" ו-"minute" |
 | 4 | "Save" | "Saved", ואחריו ההצעה: "Your preferences changed. Should I update your plan to match?" |
 | 5 | החלקה | "Busy time, 3 busy times", button עם expanded; "Add", button; כל זמן תפוס ככפתור בשם, בימים ובשעות; "Update from a photo of my timetable", button |
