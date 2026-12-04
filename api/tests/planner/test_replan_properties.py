@@ -631,7 +631,8 @@ def _core_minutes(scenario: ReplanScenario, result: PlanResult) -> int:
 def test_replan_is_never_worse_than_a_fresh_plan(scenario: ReplanScenario) -> None:
     """Decision 1 of S47, as softened: the result leaves no more core minutes than the
     fresh plan, unless the difference is under FRESH_MIN_GAIN_MINUTES or under
-    FRESH_MIN_GAIN_PERCENT of the result's own; and never more than the stable plan."""
+    FRESH_MIN_GAIN_PERCENT of the result's own; and never more than the stable plan.
+    A FRESH_MIN_GAIN_PER_MOVE other than 0 must be added to this property."""
     result = _core_minutes(scenario, replan(*scenario))
     fresh = _core_minutes(scenario, plan(*scenario))
     assert (

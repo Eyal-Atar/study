@@ -86,6 +86,22 @@ def test_six_days_at_70_percent_are_stored_then_kept_for_a_week(
     assert _pace(db, user) == (70, NOW)
 
 
+def test_a_block_that_started_before_the_lookback_is_left_out(
+    database: Database, make_user: MakeUser, db: psycopg.Connection
+) -> None:
+    """The history query bounds starts_at (so the (user_id, starts_at) index serves it): a
+    block that began over a month ago and ends inside the lookback is not measured."""
+    user = make_user()
+    task = _setup(db, user)
+    _history(db, user, task)
+    long_ago = NOW - dt.timedelta(days=40)
+    insert_block(
+        db, user.id, task, long_ago, NOW - dt.timedelta(days=29, hours=12), status="missed"
+    )
+    _load(database, user, NOW, lock=True)
+    assert _pace(db, user) == (70, NOW)
+
+
 def test_a_jump_over_ten_points_updates_inside_the_week(
     database: Database, make_user: MakeUser, db: psycopg.Connection
 ) -> None:

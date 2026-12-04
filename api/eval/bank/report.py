@@ -1276,7 +1276,7 @@ def render_markdown(
 
     lines += [
         "",
-        "## Targets (S47, S48)",
+        "## Targets (S47)",
         "",
         "role hard: K2-K14 of chapter 7 of the S47 plan; reported: written down, never judged. "
         "Not in this table: K1 (N4, a test of the planner and of the bank), K11 (Performance "

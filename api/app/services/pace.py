@@ -14,6 +14,9 @@ from app.services.profiles import Conn, ProfileRow, _to_row, to_planner_profile
 # 30 calendar days cover PACE_STUDY_DAYS (14) study days for almost everyone; measure_pace
 # itself picks the last 14 study days out of what this query returns.
 PACE_LOOKBACK: Final = dt.timedelta(days=30)
+# A study block lasts minutes to hours, so a start bound one day before the lookback loses
+# none that ends inside it, and lets the (user_id, starts_at) index serve the query as a range.
+PACE_START_MARGIN: Final = dt.timedelta(days=1)
 
 
 def refresh_pace(conn: Conn, user_id: UUID, row: ProfileRow, now: dt.datetime) -> ProfileRow:
@@ -30,10 +33,10 @@ def refresh_pace(conn: Conn, user_id: UUID, row: ProfileRow, now: dt.datetime) -
             "SELECT b.starts_at, b.ends_at, b.status FROM app.blocks b "
             "JOIN app.tasks t ON t.id = b.task_id AND t.user_id = b.user_id "
             "JOIN app.exams e ON e.id = t.exam_id AND e.user_id = t.user_id "
-            "WHERE b.user_id = %s AND b.ends_at > %s AND b.ends_at <= %s "
+            "WHERE b.user_id = %s AND b.starts_at > %s AND b.ends_at > %s AND b.ends_at <= %s "
             "AND t.optional = false AND t.deleted_at IS NULL AND e.deleted_at IS NULL "
             "ORDER BY b.starts_at, b.id",
-            (user_id, now - PACE_LOOKBACK, now),
+            (user_id, now - PACE_LOOKBACK - PACE_START_MARGIN, now - PACE_LOOKBACK, now),
         ).fetchall()
     ]
     # measure_pace reads only times (the study day, the window), never free time.

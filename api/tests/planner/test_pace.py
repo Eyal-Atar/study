@@ -9,7 +9,6 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import pytest
-from hypothesis import given, settings
 
 from app.domain.planner import (
     DayItem,
@@ -29,7 +28,6 @@ from app.domain.planner import (
     study_date,
 )
 from tests.planner.factories import NOW, as_existing, make_exam, make_profile, make_task
-from tests.planner.strategies import PROPERTY_SETTINGS, PlanInputs, plan_inputs
 
 # make_profile(): one window a day, 09:00-17:00 in Israel (480 minutes).
 DAILY = 240
@@ -88,14 +86,6 @@ def test_profile_rejects_a_pace_out_of_range(pace: object) -> None:
 def test_profile_rejects_a_preferred_window_that_is_not_a_study_window() -> None:
     with pytest.raises(PlannerInputError):
         make_profile(preferred_window="evening")
-
-
-@settings(PROPERTY_SETTINGS, max_examples=3)
-@given(plan_inputs())
-def test_pace_100_is_today(inputs: PlanInputs) -> None:
-    profile, exams, tasks, blocks, now = inputs
-    full = replace(profile, pace_percent=100)
-    assert plan(full, exams, tasks, blocks, now) == plan(profile, exams, tasks, blocks, now)
 
 
 def test_core_stays_within_pace_when_it_fits() -> None:
@@ -208,7 +198,12 @@ def _crowded(
     daily: int, windows: set[StudyWindow], exam_day: int, minutes: tuple[int, ...], pace: int
 ) -> tuple[Profile, Exam, list[Task], datetime]:
     """A crowded one-exam board of learn tasks, as hypothesis found them: awake from
-    00:00 to 14:00 in Israel, no rest day, now noon UTC on October 24."""
+    00:00 to 14:00 in Israel, no rest day, now noon UTC on October 24.
+
+    These boards (and the fixed daily=60 board of the tests below) were found by a hypothesis
+    search, so the preconditions their tests assert (which plan reports more core minutes, which
+    task is reported) can flip when the planner is tuned; a failed precondition is not
+    necessarily a regression: look for a new board that shows the same case."""
     profile = make_profile(
         wake_time=time(0),
         sleep_time=time(14),

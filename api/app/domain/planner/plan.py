@@ -60,7 +60,8 @@ FRESH_MIN_GAIN_PERCENT: Final = 50
 FRESH_MIN_GAIN_MINUTES: Final = 60
 # And only when the minutes it saves pay for the blocks of that plan it moves (removes
 # to place again or not at all): this many core minutes for each (S48 Task 5). 0 is the
-# rule of S47: the blocks moved do not count.
+# rule of S47: the blocks moved do not count. A value other than 0 must update the
+# property test_replan_is_never_worse_than_a_fresh_plan (tests/planner/test_replan_properties.py).
 FRESH_MIN_GAIN_PER_MOVE: Final = 0
 # The namespace of the ids _board_with derives for new blocks.
 _BOARD_NAMESPACE: Final = UUID("5ab1e4a7-0f4e-4c47-9d3b-2c1a7e6b0d47")

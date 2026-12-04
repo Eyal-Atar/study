@@ -13,7 +13,8 @@ Explicit SQL, written by hand.
 
 The planner does not read any of these (S48 decision of 3.12.2026): they feed the exam
 screen and the settings only. All four columns are nullable with no default, so adding them
-is a metadata-only change on a live database. No GRANT: the columns inherit the table's
+needs no table rewrite; the CHECK constraints are verified against the existing rows (all
+NULL) under a short lock, as docs/ops/production.md says. No GRANT: the columns inherit the table's
 grants, and the application writes the pace as the owner of the connection it holds, never
 from a request body. No new table, so no new RLS.
 
