@@ -12,11 +12,11 @@ router = APIRouter()
 
 
 @router.get("/me")
-def get_me(user: AuthenticatedUser, database: DatabaseDep) -> MeResponse:
+def get_me(user: AuthenticatedUser, database: DatabaseDep, now: Now) -> MeResponse:
     with database.transaction(user) as conn:
         row = ensure_profile(conn, user.id)
         hobby = read_hobby(conn, user.id)
-    return MeResponse.from_row(row, user.email, hobby)
+    return MeResponse.from_row(row, user.email, hobby, now)
 
 
 @router.patch("/me")
@@ -50,6 +50,6 @@ def patch_me(
             plan_affected = write_hobby(conn, user.id, hobby, today, now) or plan_affected
         hobby_now = read_hobby(conn, user.id)
     return MePatchResponse(
-        **MeResponse.from_row(row, user.email, hobby_now).model_dump(),
+        **MeResponse.from_row(row, user.email, hobby_now, now).model_dump(),
         plan_affected=plan_affected,
     )

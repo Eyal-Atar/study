@@ -24,6 +24,8 @@ PACE_STEP_PERCENT: Final = 5
 PACE_UPDATE_EVERY: Final = dt.timedelta(days=7)
 PACE_JUMP_PERCENT: Final = 10
 PREFERRED_WINDOW_MIN_DONE: Final = 10
+# A measurement older than this is not shown: the student's habits have moved on.
+PACE_STALE_AFTER: Final = dt.timedelta(days=30)
 # window_of and HIGH_FOCUS_MIN live in the planner (which packs by them) and are
 # exported here too.
 
@@ -106,3 +108,16 @@ def next_pace(
     ):
         return measured.percent, True
     return stored_percent, False
+
+
+def current_pace(
+    percent: int | None, measured_at: dt.datetime | None, now: dt.datetime
+) -> int | None:
+    """The stored pace when there is one worth showing, else None.
+
+    None when it was never measured, or was measured more than PACE_STALE_AFTER ago. The exam
+    screen and the settings decide whether to show a pace by this function alone.
+    """
+    if percent is None or measured_at is None or now - measured_at > PACE_STALE_AFTER:
+        return None
+    return percent

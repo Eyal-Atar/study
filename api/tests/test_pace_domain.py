@@ -163,3 +163,14 @@ def test_next_pace_rules() -> None:
     assert PACE_JUMP_PERCENT == 10
     assert next_pace(75, six, measured, NOW) == (60, True)  # diff 15
     assert next_pace(65, seven, measured, NOW) == (60, True)  # a week passed
+
+
+def test_current_pace() -> None:
+    from app.domain.pace import current_pace
+
+    assert current_pace(None, None, NOW) is None
+    assert current_pace(70, None, NOW) is None
+    assert current_pace(None, NOW, NOW) is None
+    assert current_pace(70, NOW - dt.timedelta(days=29), NOW) == 70
+    assert current_pace(70, NOW - dt.timedelta(days=30), NOW) == 70
+    assert current_pace(70, NOW - dt.timedelta(days=31), NOW) is None

@@ -5,7 +5,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.fixtures_db import ApiUser
+from tests.fixtures_db import ApiUser, FrozenClock
 from tests.tokens import bearer
 
 MakeApiUser = Callable[[], ApiUser]
@@ -24,6 +24,7 @@ DEFAULTS = {
     "study_start_delay_minutes": 60,
     "hobby_start": None,
     "hobby_minutes": None,
+    "pace": {"percent": None, "preferred_window": None},
 }
 
 
@@ -144,3 +145,45 @@ def test_two_users_see_their_own_profile(api: TestClient, make_api_user: MakeApi
     assert other["display_name"] is None
     assert other["daily_study_minutes"] == 240
     assert api.get("/me", headers=first.headers).json()["display_name"] == "A"
+
+
+def test_pace_is_shown_while_current_and_hidden_when_stale(
+    api: TestClient, make_api_user: MakeApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    import datetime as dt
+
+    user = make_api_user()
+    api.get("/me", headers=user.headers)
+    now = clock()
+    db.execute(
+        "UPDATE app.profiles SET pace_percent = 70, pace_measured_at = %s, "
+        "preferred_window = 'evening' WHERE id = %s",
+        (now - dt.timedelta(days=3), user.id),
+    )
+    assert api.get("/me", headers=user.headers).json()["pace"] == {
+        "percent": 70,
+        "preferred_window": "evening",
+    }
+    db.execute(
+        "UPDATE app.profiles SET pace_measured_at = %s WHERE id = %s",
+        (now - dt.timedelta(days=31), user.id),
+    )
+    assert api.get("/me", headers=user.headers).json()["pace"] == {
+        "percent": None,
+        "preferred_window": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"pace_percent": 70},
+        {"pace_measured_at": "2026-12-01T00:00:00Z"},
+        {"preferred_window": "evening"},
+    ],
+)
+def test_patch_cannot_write_the_pace(
+    api: TestClient, make_api_user: MakeApiUser, body: dict[str, Any]
+) -> None:
+    user = make_api_user()
+    assert api.patch("/me", json=body, headers=user.headers).status_code == 422

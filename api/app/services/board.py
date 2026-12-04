@@ -22,6 +22,7 @@ from app.domain.planner import (
 )
 from app.domain.time import local_date
 from app.services.availability import planner_profile
+from app.services.pace import refresh_pace
 from app.services.profiles import (
     Conn,
     ProfileRow,
@@ -114,6 +115,10 @@ def to_snapshot_block(block: BlockRow) -> SnapshotBlock:
 
 def load_board(conn: Conn, user_id: UUID, now: dt.datetime, *, lock: bool = False) -> Board:
     profile_row = lock_user(conn, user_id) if lock else ensure_profile(conn, user_id)
+    if lock:
+        # Stored for the exam screen and the settings; the planner's Profile below does not
+        # carry it (S48 decision of 3.12.2026).
+        profile_row = refresh_pace(conn, user_id, profile_row, now)
     profile = planner_profile(conn, user_id, profile_row, now)
     today = local_date(now, profile.timezone)
 

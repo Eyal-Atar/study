@@ -379,3 +379,29 @@ def test_a_topic_of_another_user_gives_no_topic_weight(
         db.execute("SET session_replication_role = DEFAULT")
     (loaded,) = _board(database, user).tasks
     assert (loaded.topic_id, loaded.topic_weight) == (foreign_topic, None)
+
+
+def test_the_planner_profile_does_not_carry_the_measured_pace() -> None:
+    import dataclasses
+
+    from app.services.profiles import ProfileRow, to_planner_profile
+
+    row = ProfileRow(
+        id=UUID("00000000-0000-0000-0000-0000000000f1"),
+        display_name=None,
+        timezone="Asia/Jerusalem",
+        wake_time=dt.time(8),
+        sleep_time=dt.time(23),
+        daily_study_minutes=240,
+        study_windows=("morning",),
+        rest_days_before_exam=1,
+        notify_lead_minutes=0,
+        onboarding_completed_at=None,
+        created_at=NOW,
+        pace_percent=70,
+        pace_measured_at=NOW,
+        preferred_window="evening",
+    )
+    profile = to_planner_profile(row)
+    assert (profile.pace_percent, profile.preferred_window) == (100, None)
+    assert profile == dataclasses.replace(profile, pace_percent=100, preferred_window=None)

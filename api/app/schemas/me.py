@@ -12,6 +12,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.domain.pace import current_pace
 from app.domain.planner import StudyWindow
 from app.domain.time import InvalidTimezoneError, parse_timezone
 from app.schemas.text import NoNul
@@ -30,6 +31,11 @@ WallTime = Annotated[dt.time, AfterValidator(_whole_minute)]
 NULLABLE: Final = frozenset({"hobby_start", "hobby_minutes"})
 
 
+class PaceOut(BaseModel):
+    percent: int | None
+    preferred_window: StudyWindow | None
+
+
 class MeResponse(BaseModel):
     id: UUID
     email: str | None
@@ -45,12 +51,22 @@ class MeResponse(BaseModel):
     study_start_delay_minutes: int
     hobby_start: str | None
     hobby_minutes: int | None
+    pace: PaceOut
 
     @classmethod
     def from_row(
-        cls, row: ProfileRow, email: str | None, hobby: tuple[dt.time, int] | None = None
+        cls,
+        row: ProfileRow,
+        email: str | None,
+        hobby: tuple[dt.time, int] | None,
+        now: dt.datetime,
     ) -> Self:
-        """The profile; the hobby comes from the commitments (app.services.hobby, S35)."""
+        """The profile; the hobby comes from the commitments (app.services.hobby, S35).
+
+        The pace is shown only while it is current (current_pace), and the preferred window
+        only with it.
+        """
+        percent = current_pace(row.pace_percent, row.pace_measured_at, now)
         return cls(
             id=row.id,
             email=email,
@@ -66,6 +82,14 @@ class MeResponse(BaseModel):
             study_start_delay_minutes=row.study_start_delay_minutes,
             hobby_start=None if hobby is None else hobby[0].strftime("%H:%M"),
             hobby_minutes=None if hobby is None else hobby[1],
+            pace=PaceOut(
+                percent=percent,
+                preferred_window=(
+                    StudyWindow(row.preferred_window)
+                    if percent is not None and row.preferred_window is not None
+                    else None
+                ),
+            ),
         )
 
 

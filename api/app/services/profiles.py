@@ -67,6 +67,10 @@ class ProfileRow:
     # Migration 0009 (S15); the default is the column default. The hobby columns of 0009 were
     # dropped by 0017 (S34); Me time lives in app.commitments, see app.services.hobby.
     study_start_delay_minutes: int = 60
+    # Migration 0021 (S48): measured by the server (app.services.pace), never by a PATCH.
+    pace_percent: int | None = None
+    pace_measured_at: dt.datetime | None = None
+    preferred_window: str | None = None
 
 
 _ROW_FIELDS: Final = frozenset(field.name for field in fields(ProfileRow))
@@ -150,6 +154,9 @@ def to_planner_profile(
 
     Free time (the board, moves, slots, free time now) must come from
     app.services.availability.planner_profile, which loads the commitments and busy events.
+
+    The measured pace is not passed: the planner plans the full hours (S48 decision of
+    3.12.2026, eval/s48-2026-12-03.md).
     """
     return Profile(
         timezone=parse_timezone(row.timezone),

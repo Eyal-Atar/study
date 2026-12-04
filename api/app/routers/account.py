@@ -32,7 +32,7 @@ def get_export(user: AuthenticatedUser, database: DatabaseDep, now: Now) -> Resp
         "exported_at": now,
         # The fields of GET /me (the email from the token), and when the profile was made.
         "profile": {
-            **MeResponse.from_row(profile, user.email, hobby).model_dump(),
+            **MeResponse.from_row(profile, user.email, hobby, now).model_dump(),
             "created_at": profile.created_at,
         },
         **tables,

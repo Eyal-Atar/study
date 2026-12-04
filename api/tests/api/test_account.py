@@ -326,6 +326,7 @@ def test_export_has_the_documented_shape(
         "pinned",
         "status",
         "why",
+        "focused_minutes",
         "created_at",
     }
     (topic,) = body["topics"]

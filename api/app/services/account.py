@@ -89,6 +89,7 @@ _EXPORTED: Final[Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]]] = {
             "pinned",
             "status",
             "why",
+            "focused_minutes",
             "created_at",
         ),
         ("starts_at", "id"),
