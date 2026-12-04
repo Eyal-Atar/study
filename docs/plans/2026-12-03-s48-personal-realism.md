@@ -75,7 +75,7 @@ app.profiles.pace_percent (NULL עד מדידה), pace_measured_at, preferred_wi
    +--> domain/pace.over_pace(profile, stored pace, tasks, blocks, now)
            |  כמה דקות ליבה עתידיות יושבות בימים שעוברים את daily x הקצב הנמדד
            v
-        GET /plan (over_pace), GET /exams/{id} (over_pace_minutes), GET /me (pace)
+        GET /plan (over_pace), GET /me (pace)
            |
            v
         הממשק: משפט בהגדרות ("You usually finish about 70%..."), ושורת Note במסך המבחן
@@ -528,7 +528,7 @@ ALTER TABLE app.blocks
 
 **השירות:** שני הקוראים לוקחים את הקצב מ-`current_pace(row.pace_percent, row.pace_measured_at, now)` (משימה 6), מהשורה השמורה, בלי לכתוב (מסלולי קריאה). סטודנט חדש, או שהמדידה שלו ישנה מ-30 יום: ‏`None`, ולכן שום דבר לא מוצג (ברירת המחדל 85 לא מוצגת כאילו היא שלו).
 
-**API:** ‏`GET /plan` מקבל `over_pace: [{"exam_id": uuid, "minutes": int}]` (ממוין לפי `exam_id`, ריק כשאין); ‏`GET /exams/{id}` מקבל `over_pace_minutes: int` (0 כשאין).
+**API:** ‏`GET /plan` מקבל `over_pace: [{"exam_id": uuid, "minutes": int}]` (ממוין לפי `exam_id`, ריק כשאין); מבחן בלי עודף לא מופיע. **(תיקון, 4.12.2026)** ‏`GET /exams/{id}` לא קיים בשרת, ולכן המספר נחשף רק ב-`GET /plan`; מסך המבחן כבר קורא לו דרך `useExamPlan`.
 
 **בדיקות לכתיבה קודם:**
 1. `pace_percent=None` → ‏`{}`; ‏`pace_percent=100` → ‏`{}`.
@@ -537,7 +537,7 @@ ALTER TABLE app.blocks
 4. בלוקים של משימות רשות, בלוקים `done`, ובלוקים שהתחילו לפני `now`, לא נספרים.
 5. בלוק אחרי חצות של מי שישן ב-02:00 נספר ליום הקודם.
 6. `Profile.pace_percent` לא משנה את התוצאה: אותו קלט עם `Profile` של 100 ושל 60, ו-`pace_percent=75` → אותה תוצאה.
-7. `GET /plan` ו-`GET /exams/{id}` מחזירים את השדות: ריקים ו-0 לסטודנט בלי מדידה גם כשיש ליבה מעל 85% מהיום; מלאים לסטודנט עם קצב 70 שנמדד אתמול; ריקים כשהמדידה בת 31 יום.
+7. `GET /plan` מחזיר את השדה: ריק לסטודנט בלי מדידה גם כשיש ליבה מעל 85% מהיום; מלאים לסטודנט עם קצב 70 שנמדד אתמול; ריקים כשהמדידה בת 31 יום.
 
 **קריטריוני קבלה:** הבדיקות עוברות; ‏`ruff`, ‏`mypy` נקיים.
 
@@ -605,7 +605,7 @@ ALTER TABLE app.blocks
 
 **תלות:** Tasks 1–10.
 
-**קבצים:** `web/shots/scenes.ts`, ‏`web/shots/app/server/*` (הנתונים המזויפים של `/me` ו-`/exams/{id}`); ‏`docs/spec/2026-10-19-studyflow-v2-design.md` (פרק המתכנן 7.x: הקצב והחלון המועדף **נמדדים ונשמרים ולא משנים את הלוח**, ‏`over_pace` מול הקצב הנמדד, והקוד הכבוי במתכנן עם הפניה ל-`api/eval/s48-2026-12-03.md`; שורה 635: ‏`complete` מקבל עכשיו `completed_at` ו-`focused_minutes`, והמשפט "תיקון אמיתי" מוחלף בתיאור); ‏`docs/design/design-language.md` (6ב: תור ה-Done שולח `completed_at`; ההגדרות: השורה החדשה, טקסט בלבד); ‏`docs/design/voiceover-checklist.md` (השורה החדשה בהגדרות והשורה במסך המבחן; אין מתג); ‏`docs/spec/2026-11-26-plan-quality-implementation.md` (סעיף 5: מה נבנה, מה נוסה ונכשל ולמה (השער של משימה 4), ומה נדחה, עם הפניה ל-`api/eval/s48-2026-12-03.md`); ‏`docs/ops/production.md` (מיגרציה `0021`: מה היא מוסיפה ושהיא בטוחה על נתונים); ‏`api/eval/README.md` (אם 4b או 5 לא עדכנו).
+**קבצים:** `web/shots/scenes.ts`, ‏`web/shots/app/server/*` (הנתונים המזויפים של `/me` ו-`/plan`); ‏`docs/spec/2026-10-19-studyflow-v2-design.md` (פרק המתכנן 7.x: הקצב והחלון המועדף **נמדדים ונשמרים ולא משנים את הלוח**, ‏`over_pace` מול הקצב הנמדד, והקוד הכבוי במתכנן עם הפניה ל-`api/eval/s48-2026-12-03.md`; שורה 635: ‏`complete` מקבל עכשיו `completed_at` ו-`focused_minutes`, והמשפט "תיקון אמיתי" מוחלף בתיאור); ‏`docs/design/design-language.md` (6ב: תור ה-Done שולח `completed_at`; ההגדרות: השורה החדשה, טקסט בלבד); ‏`docs/design/voiceover-checklist.md` (השורה החדשה בהגדרות והשורה במסך המבחן; אין מתג); ‏`docs/spec/2026-11-26-plan-quality-implementation.md` (סעיף 5: מה נבנה, מה נוסה ונכשל ולמה (השער של משימה 4), ומה נדחה, עם הפניה ל-`api/eval/s48-2026-12-03.md`); ‏`docs/ops/production.md` (מיגרציה `0021`: מה היא מוסיפה ושהיא בטוחה על נתונים); ‏`api/eval/README.md` (אם 4b או 5 לא עדכנו).
 
 **Scenes חדשים:** `settings-pace-measured`, ‏`settings-pace-learning`, ‏`exam-over-pace`. ‏`scenes.test.ts` עובר.
 
