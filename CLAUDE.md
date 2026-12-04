@@ -55,11 +55,7 @@
 | Postgres מקומי לבדיקות | `brew services start postgresql@17` (פעם אחת; הבדיקות יוצרות את `studyflow_test` לבד) |
 | מיגרציות על פרויקט ה-dev | `uv run alembic upgrade head` (קורא את `MIGRATION_DATABASE_URL` מ-`api/.env`) |
 | מיגרציה חדשה | `uv run alembic revision --rev-id <NNNN> -m "<name>"`, עם SQL מפורש ב-`op.execute` |
-| eval ניתוח הקורס | `uv run python eval/analysis_eval.py` (הערכת עלות בלי רשת); `--run --max-usd 5` להרצה אמיתית (דורש `ANTHROPIC_API_KEY` ב-`api/.env`) |
-| eval זמני הניתוח | `uv run python eval/latency_eval.py [--efforts low,medium] [--cases ...]` (הערכת עלות בלי רשת); `--run --max-usd 1.5 [--parallel]` להרצה אמיתית (בתשלום, רק באישור של אייל) (דורש `ANTHROPIC_API_KEY` ב-`api/.env`); `analyze` מחשב בלי רשת את חלקם של reason, evidence ו-gaps על תוצאות שמורות |
-| eval מחומר ועד לוח | `uv run python eval/generate_eval.py` (הערכת עלות בלי רשת ובלי מסד); `--run --max-usd 1.5 [--reanalyze]` להרצה אמיתית על המסד המקומי `studyflow_eval` (נמחק ונוצר מחדש בכל ריצה; דורש `ANTHROPIC_API_KEY` ב-`api/.env`) |
-| eval מאגר המקרים: מתכנן וסטודנטים וירטואליים | `uv run python eval/bank_eval.py planner` (חינם, בלי רשת, כמה דקות); `--compare eval/baseline-<תאריך>.json` להשוואה מול הבסיס; `--quick` להרצה קצרה |
-| הפלט המלא של המתכנן, להשוואה בין שתי גרסאות קוד | `uv run python eval/placement_dump.py [--bank 120] OUT.pickle` (בלי רשת ובלי מסד; הקובץ מחוץ ל-git), ואחר כך `--compare A.pickle B.pickle` (יוצא ב-1 על ההבדל הראשון); ב-worktree מוסיפים `--results-dir ~/studyflow/api/eval/results` |
+| ה-evals (ניתוח, זמנים, מחומר ועד לוח, מאגר המקרים, פלט המתכנן) | בלי `--run` כולם רק מעריכים עלות, בלי רשת. `--run` בתשלום, ורק באישור של אייל. הפקודות והדגלים: `api/eval/README.md` (טבלת הקיצור בסוף) |
 
 `api/eval/materials/` מקומית בלבד ומוגנת ב-`.gitignore` (רק ה-README שלה נכנס ל-git): יש בה קבצים אמיתיים לבדיקות, ולא שמים בה קבצים שצריכים להיכנס ל-git. בדיקת העשן: `uv run python eval/pdf_smoke.py eval/materials`.
 
@@ -80,7 +76,7 @@
 | טיפוסים | `npm run typecheck` |
 | build | `npm run build` |
 | ה-build עם service worker (בדיקת PWA ו-Push) | `npm run build && npm run preview` (פורט 5173) |
-| צילום כל המסכים (בלי חשבון ובלי שרת) | `npm run shots` (`-- --filter <text>` התאמה של מחרוזת בתוך ה-id של ה-scene, `--theme day\|dusk\|both`, `--viewport phone\|desktop\|both`, `--no-build` מדלג על ה-build, `--grey`; axe רץ על כל צילום (העמודה `axe` בדוח); `--keys` מעבר Tab על כל scene בערכת day ושני הרוחבים, ל-`keys.md` (עצירות לפי הסדר, ופוקוס שאבד, עצירה מוסתרת, עצירה בלי טבעת, יציאה מדיאלוג פתוח ואלמנט שלא הגיעו אליו); `--zoom` טקסט ב-200% בטלפון (`phone-200`) וחלון 640x400 בקנה מידה 2 (`desktop-200`), ל-`zoom/` ול-`report-zoom.md` (גלילה אופקית וגיליון שיוצא מהחלון), בערכת day אלא אם ניתן `--theme`; `--keys` ו-`--zoom` לא יחד; הפלט והדוח ב-`web/.shots/app/`, מחוץ ל-git; נכשל על שגיאת קונסול; `SHOTS_STRICT=1` גם על גלילה אופקית, יעד קטן מ-44px והפרת axe, עם `--keys` על כל ממצא חוץ מ'לא הגיעו אליו', ועם `--zoom` על גלילה, גיליון בחוץ ו-act שלא רץ (פטור: `allowKeys` ו-`allowZoom` ב-scene); `SHOTS_PORT=<port>` מחליף את הפורט (ברירת מחדל 4258) ו-`OUT_DIR=<תיקייה>` את היעד; צריך Google Chrome ב-`/Applications`; `npm test` מריץ גם את בדיקות הכלי ב-`web/shots/`) |
+| צילום כל המסכים (בלי חשבון ובלי שרת) | `npm run shots` (`-- --filter <text>`, `--theme`, `--viewport`, `--no-build`, `--keys`, `--zoom`; הפלט ב-`web/.shots/app/`; `SHOTS_STRICT=1` לשער המחמיר; כל הדגלים והפירוט: `web/shots/README.md`) |
 | צילום ההדמיה להשוואה | `npm run shots:prototype` (`web/.shots/prototype/`; טוען Google Fonts מהרשת, בלי רשת חוזר לגופני מערכת) |
 | אייקוני ה-PWA, ה-favicon וה-badge (`web/public/icons/`) | `npm run icons` (מצייר את שבעת הקבצים מ-`src/assets/archie/joy.svg` על רקע `background_color` של ה-manifest; מריצים שוב אחרי שינוי באיור או בצבע ה-`canvas`; צריך Google Chrome ב-`/Applications`) |
 | ציור מחדש של Archi (ה-SVG ב-`src/assets/archie/`) | `npm run archie:art` (המקור ב-`web/scripts/archie-art/`; `-- --preview <תיקייה>` כותב גם דף השוואה מול החיתוכים הישנים) |

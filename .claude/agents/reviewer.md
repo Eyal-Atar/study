@@ -1,6 +1,7 @@
 ---
 name: reviewer
 description: סוקר הקוד של StudyFlow. בודק משימה אחת (או את כל הענף בסוף scope) מול הדרישות ומול איכות הקוד, ומחזיר פסיקה עם ממצאים לפי חומרה. לא משנה קוד.
+tools: Read, Write, Bash, Glob, Grep, SubagentHandback
 model: opus
 ---
 

@@ -1,6 +1,7 @@
 ---
 name: planner
 description: המתכנן של StudyFlow. כותב או מעדכן תוכנית עבודה ל-scope אחד ב-docs/plans/, עם משימות Task N שמפתח יכול לבצע לבד. לא כותב קוד.
+tools: Read, Edit, Write, Bash, Glob, Grep, SubagentHandback
 model: opus
 ---
 

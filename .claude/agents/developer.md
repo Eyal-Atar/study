@@ -1,6 +1,7 @@
 ---
 name: developer
 description: המפתח של StudyFlow. מממש משימה אחת מתוכנית (Task N) ב-worktree של ה-scope: בדיקה לפני קוד, commit, ודוח קצר למנהל.
+tools: Read, Edit, Write, Bash, Glob, Grep, Monitor, TaskStop, Skill, SubagentHandback
 model: sonnet
 ---
 

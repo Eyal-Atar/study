@@ -347,3 +347,15 @@ uv run python eval/latency_eval.py analyze --results-dir eval/results/latency
 - `concurrency_ratio` (סכום הזמנים הבודדים חלקי `wall`) מחושב בתוך ריצה מקבילית אחת, והוא אינו האצה: כש-429 או עומס מאטים כל קריאה, שני הצדדים גדלים והיחס נשאר קרוב למספר המקרים. ההאצה האמיתית היא `wall` של ריצה סדרתית חלקי `wall` של ריצה מקבילית, באותם מקרים ובאותו effort, משתי הרצות נפרדות.
 - קריאה שקרסה, או שנכשלה באמצע stream, נרשמת בעלות 0 גם אם חויבה, ולכן `spent` הוא רצפה ולא העלות המדויקת.
 - ההערכה הכללית מניחה פלט של `budget/60*150+4000` tokens, והיא לא תלויה ב-effort. לכן עלות ההערכה לא משתנה בין רמות effort, והמספר האמיתי נמדד רק בהרצה.
+
+## קיצור הפקודות
+
+הועבר מ-`CLAUDE.md` ב-4.12.2026. הפקודות רצות מתוך `api/`.
+
+| פעולה | פקודה |
+| --- | --- |
+| eval ניתוח הקורס | `uv run python eval/analysis_eval.py` (הערכת עלות בלי רשת); `--run --max-usd 5` להרצה אמיתית (דורש `ANTHROPIC_API_KEY` ב-`api/.env`) |
+| eval זמני הניתוח | `uv run python eval/latency_eval.py [--efforts low,medium] [--cases ...]` (הערכת עלות בלי רשת); `--run --max-usd 1.5 [--parallel]` להרצה אמיתית (בתשלום, רק באישור של אייל) (דורש `ANTHROPIC_API_KEY` ב-`api/.env`); `analyze` מחשב בלי רשת את חלקם של reason, evidence ו-gaps על תוצאות שמורות |
+| eval מחומר ועד לוח | `uv run python eval/generate_eval.py` (הערכת עלות בלי רשת ובלי מסד); `--run --max-usd 1.5 [--reanalyze]` להרצה אמיתית על המסד המקומי `studyflow_eval` (נמחק ונוצר מחדש בכל ריצה; דורש `ANTHROPIC_API_KEY` ב-`api/.env`) |
+| eval מאגר המקרים: מתכנן וסטודנטים וירטואליים | `uv run python eval/bank_eval.py planner` (חינם, בלי רשת, כמה דקות); `--compare eval/baseline-<תאריך>.json` להשוואה מול הבסיס; `--quick` להרצה קצרה |
+| הפלט המלא של המתכנן, להשוואה בין שתי גרסאות קוד | `uv run python eval/placement_dump.py [--bank 120] OUT.pickle` (בלי רשת ובלי מסד; הקובץ מחוץ ל-git), ואחר כך `--compare A.pickle B.pickle` (יוצא ב-1 על ההבדל הראשון); ב-worktree מוסיפים `--results-dir ~/studyflow/api/eval/results` |
