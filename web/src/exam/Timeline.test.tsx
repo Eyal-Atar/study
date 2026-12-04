@@ -49,6 +49,28 @@ function dayItem(day: string) {
 }
 
 describe('Timeline', () => {
+  // S48 Task 10: the note names what it counts (the exam's planned work), so it reads without the chart too.
+  it('minutes over the usual pace show one note in the card, with no role', () => {
+    show({ overPaceMinutes: 180 })
+    const note = screen.getByText('At your usual pace, about 3 hours of what I’ve planned for this exam may not get done. I’ve kept it all on your calendar.')
+    expect(screen.getByRole('region', { name: t.title })).toContainElement(note)
+    expect(note.closest('[role="status"], [role="alert"]')).toBeNull()
+  })
+
+  it('no minutes over the pace: no note', () => {
+    show({ overPaceMinutes: 0 })
+    expect(screen.queryByText(/usual pace/)).not.toBeInTheDocument()
+    show()
+    expect(screen.queryByText(/usual pace/)).not.toBeInTheDocument()
+  })
+
+  it('the note stands when there are no days to draw, and under a failed load', () => {
+    show({ overPaceMinutes: 45, range: { ...timelineRange(TODAY, EXAM_DATE), days: [] }, error: new ApiError(500, 'internal', null, {}) })
+    expect(screen.getByText(t.noDays)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText(en.exam.overPace(45))).toHaveTextContent('about 45 min of what I’ve planned for this exam')
+  })
+
   it('each day is a list item with its full label', () => {
     show()
     const list = screen.getByRole('list', { name: t.listLabel })

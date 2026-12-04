@@ -250,17 +250,21 @@ describe('en: the usual pace', () => {
     [180, '3 hours'],
     [200, '3.5 hours'],
   ])('%i minutes over the pace reads "about %s"', (minutes, text) => {
-    expect(en.exam.overPace(minutes)).toBe(`At your usual pace, about ${text} of this may not get done. I’ve kept it all on your calendar.`)
+    expect(en.exam.overPace(minutes)).toBe(`At your usual pace, about ${text} of what I’ve planned for this exam may not get done. I’ve kept it all on your calendar.`)
   })
   it('the summary of the settings row: a percent, and words at the two ends of the scale', () => {
     expect(en.settings.pace.summary(70)).toBe('About 70%')
     expect(en.settings.pace.summary(55)).toBe('About 55%')
     // The server never reports under 50 or over 100: the ends are "or less" and "all".
-    expect(en.settings.pace.summary(50)).toBe('Half or less')
+    expect(en.settings.pace.summary(50)).toBe('Up to half')
     expect(en.settings.pace.summary(100)).toBe('All of it')
     expect(en.settings.pace.measured(70)).toContain('about 70%')
-    expect(en.settings.pace.measured(50)).toContain('half or less')
+    expect(en.settings.pace.measured(50)).toBe('You usually finish up to half of what I plan, going by the blocks you mark done.')
     expect(en.settings.pace.measured(100)).not.toMatch(/\d/)
+  })
+  // The card's first line stands over a closed row that says "About 70%": it must not read as if I schedule by the pace.
+  it('the intro of Study preferences speaks only of what the student sets', () => {
+    expect(en.settings.preferences.intro).toBe('I schedule your study by what you set here. After you save, I’ll offer to update your plan.')
   })
   it('every time of day has its sentence', () => {
     expect(en.settings.pace.mostDone('morning')).toBe('You get the most done in the morning.')

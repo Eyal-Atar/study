@@ -590,12 +590,13 @@ export const en = {
     },
     // S48: the note in "Until the exam" when GET /plan reports work past the student's measured pace
     // (over_pace). "About": minutes to the nearest 5 under an hour, then to the nearest half hour.
-    // The plan is unchanged, and the second sentence says so.
+    // The plan is unchanged, and the second sentence says so. It names what it counts (all the exam's planned
+    // work, not the days of the chart), so it also reads where there is no chart.
     overPace: (minutes: number) => {
       const fives = Math.max(5, Math.round(minutes / 5) * 5)
       const halves = Math.round(minutes / 30) / 2
       const length = fives < 60 ? `${String(fives)} min` : halves === 1 ? '1 hour' : `${String(halves)} hours`
-      return `At your usual pace, about ${length} of this may not get done. I’ve kept it all on your calendar.`
+      return `At your usual pace, about ${length} of what I’ve planned for this exam may not get done. I’ve kept it all on your calendar.`
     },
     notFound: 'I couldn’t find this exam',
     notFoundHint: 'It may have been deleted.',
@@ -749,7 +750,7 @@ export const en = {
     },
     preferences: {
       title: 'Study preferences',
-      intro: 'I schedule your study by these preferences. After you save, I’ll offer to update your plan.',
+      intro: 'I schedule your study by what you set here. After you save, I’ll offer to update your plan.',
       hoursQuestion: 'How many hours a day feels realistic for you?',
       windowsQuestion: 'When do you like to study?',
       windowsHint: 'You can pick more than one.',
@@ -778,10 +779,10 @@ export const en = {
     pace: {
       title: 'How much you finish',
       // The server holds the number between 50 and 100, so the two ends are words: 50 can stand for less.
-      summary: (percent: number) => (percent >= 100 ? 'All of it' : percent <= 50 ? 'Half or less' : `About ${String(percent)}%`),
+      summary: (percent: number) => (percent >= 100 ? 'All of it' : percent <= 50 ? 'Up to half' : `About ${String(percent)}%`),
       summaryNone: 'Too early to say',
       measured: (percent: number) => {
-        const share = percent >= 100 ? 'all' : percent <= 50 ? 'half or less' : `about ${String(percent)}%`
+        const share = percent >= 100 ? 'all' : percent <= 50 ? 'up to half' : `about ${String(percent)}%`
         return `You usually finish ${share} of what I plan, going by the blocks you mark done.`
       },
       fullHours: 'I still plan your full hours. When that’s more than your usual pace covers for an exam, I’ll say so on its page.',
