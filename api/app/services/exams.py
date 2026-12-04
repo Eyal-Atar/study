@@ -17,7 +17,7 @@ from app.services.profiles import Conn, ensure_profile, to_planner_profile
 
 EXAM_COLUMNS: Final = (
     "id, name, exam_date, difficulty, color_index, created_at, "
-    "sitting, closure, closed_at, first_exam_date, first_grade"
+    "sitting, closure, closed_at, first_exam_date, first_grade, start_time"
 )
 _UPDATABLE: Final = frozenset({"name", "exam_date", "difficulty"})
 _PLAN_FIELDS: Final = ("exam_date", "difficulty")
@@ -30,7 +30,7 @@ type Row = Mapping[str, Any]
 
 def _with_state(row: Row, now: dt.datetime, tz: ZoneInfo) -> Row:
     """The row plus its derived `state` (active, pending, waiting_moed_b, done)."""
-    state = exam_state(row["exam_date"], row["closure"], now, tz)
+    state = exam_state(row["exam_date"], row["closure"], now, tz, row["start_time"])
     return {**row, "state": state.value}
 
 
@@ -94,7 +94,9 @@ def update_exam(
         raise ValueError(f"Not updatable: {sorted(unknown)}")
     board = load_board(conn, user_id, now, lock=True)
     before = _live_exam(conn, user_id, exam_id)
-    state = exam_state(before["exam_date"], before["closure"], now, board.profile.timezone)
+    state = exam_state(
+        before["exam_date"], before["closure"], now, board.profile.timezone, before["start_time"]
+    )
     if state in (ExamState.DONE, ExamState.WAITING_MOED_B) and any(
         field in changes and changes[field] != before[field] for field in _PLAN_FIELDS
     ):

@@ -4,7 +4,9 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.domain.closure import (
+    CLOSURE_AFTER_START,
     CLOSURE_HOUR,
+    CLOSURE_LATEST,
     ExamState,
     Outcome,
     closure_opens_at,
@@ -138,3 +140,38 @@ def test_the_enums_serialise_as_their_values() -> None:
 )
 def test_completion_percent(done: int, total: int, expected: int) -> None:
     assert completion_percent(done, total) == expected
+
+
+def test_the_start_time_constants() -> None:
+    assert CLOSURE_AFTER_START == dt.timedelta(hours=2)
+    assert CLOSURE_LATEST == dt.time(23, 0)
+
+
+@pytest.mark.parametrize(
+    ("exam_date", "start", "expected_local"),
+    [
+        (dt.date(2027, 1, 20), None, dt.time(19, 0)),
+        (dt.date(2027, 1, 20), dt.time(9, 0), dt.time(11, 0)),
+        (dt.date(2027, 1, 20), dt.time(21, 0), dt.time(23, 0)),
+        (dt.date(2027, 1, 20), dt.time(22, 30), dt.time(23, 0)),
+        # The day the clocks change in Israel (spring forward at 02:00): 09:00 is after the change.
+        (dt.date(2026, 3, 27), dt.time(9, 0), dt.time(11, 0)),
+    ],
+)
+def test_closure_opens_two_hours_after_the_start_at_most_23(
+    exam_date: dt.date, start: dt.time | None, expected_local: dt.time
+) -> None:
+    opens = closure_opens_at(exam_date, JERUSALEM, start)
+    assert opens.tzinfo is UTC
+    assert opens.astimezone(JERUSALEM).replace(tzinfo=None) == dt.datetime.combine(
+        exam_date, expected_local
+    )
+
+
+def test_exam_state_follows_the_start_time() -> None:
+    start = dt.time(9, 0)  # opens 11:00 Jerusalem, 09:00 UTC
+    before = dt.datetime(2027, 1, 20, 8, 59, tzinfo=UTC)
+    at = dt.datetime(2027, 1, 20, 9, 0, tzinfo=UTC)
+    assert exam_state(DATE, None, before, JERUSALEM, start) == ExamState.ACTIVE
+    assert exam_state(DATE, None, at, JERUSALEM, start) == ExamState.PENDING
+    assert exam_state(DATE, None, at, JERUSALEM) == ExamState.ACTIVE

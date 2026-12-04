@@ -49,7 +49,8 @@ MOED_B_GENERAL_KIND: Final = TaskKind.FINAL_REVIEW
 
 _EXAM_COLUMNS: Final = (
     "id, name, exam_date, difficulty, color_index, sitting, closure, closed_at, "
-    "closure_notified_at, first_exam_date, first_grade, moed_b_notes, moed_b_topic_ids"
+    "closure_notified_at, first_exam_date, first_grade, moed_b_notes, moed_b_topic_ids, "
+    "start_time"
 )
 
 
@@ -164,7 +165,10 @@ def open_moed_b(
     board = load_board(conn, user_id, now, lock=True)
     tz = board.profile.timezone
     row = _exam(conn, user_id, exam_id)
-    if exam_state(row["exam_date"], row["closure"], now, tz) is not ExamState.WAITING_MOED_B:
+    if (
+        exam_state(row["exam_date"], row["closure"], now, tz, row["start_time"])
+        is not ExamState.WAITING_MOED_B
+    ):
         raise ApiError("invalid_state")
     _check_date(exam_date, local_date(now, tz))
 
@@ -200,7 +204,8 @@ def open_moed_b(
     # Sitting 2 before the tasks: the tasks_set_sitting trigger copies it into each new task.
     updated = conn.execute(
         "UPDATE app.exams SET sitting = 2, first_exam_date = exam_date, exam_date = %s, "  # noqa: S608
-        "closure = NULL, closed_at = NULL, closure_notified_at = NULL, first_grade = %s, "
+        "closure = NULL, closed_at = NULL, closure_notified_at = NULL, start_time = NULL, "
+        "first_grade = %s, "
         "moed_b_notes = %s, moed_b_topic_ids = %s "
         f"WHERE user_id = %s AND id = %s RETURNING {_EXAM_COLUMNS}",
         (exam_date, grade, notes, list(plan.weak_topic_ids), user_id, exam_id),
@@ -217,7 +222,7 @@ def open_moed_b(
     names = {topic.id: topic.name for topic in topics}
     return MoedBOutcome(
         exam=updated,
-        state=exam_state(updated["exam_date"], updated["closure"], now, tz),
+        state=exam_state(updated["exam_date"], updated["closure"], now, tz, updated["start_time"]),
         version_id=version_id,
         tasks_created=created,
         weak_topics=tuple(WeakTopic(id=i, name=names[i]) for i in plan.weak_topic_ids),

@@ -654,3 +654,19 @@ def test_only_the_current_topic_generation_is_listed(
     (item,) = _closures(api, user)["pending"]
 
     assert [t["name"] for t in item["topics"]] == ["Limits", "Series"]
+
+
+def test_a_start_time_moves_opens_at_to_two_hours_after_it(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, clock: FrozenClock
+) -> None:
+    set_profile(db, user.id, timezone="Asia/Jerusalem")
+    exam = insert_exam(db, user.id, exam_date="2026-11-16")
+    db.execute("UPDATE app.exams SET start_time = '09:00' WHERE id = %s", (exam,))
+    # 11:00 local is 09:00 UTC in November.
+    clock.set(Z(2026, 11, 16, 8, 59))
+    assert _closures(api, user)["pending"] == []
+    assert _close(api, user, exam, "done").status_code == 409
+    clock.set(Z(2026, 11, 16, 9, 0))
+    pending = _closures(api, user)["pending"]
+    assert _ids(pending) == [str(exam)]
+    assert pending[0]["opens_at"] == "2026-11-16T09:00:00Z"

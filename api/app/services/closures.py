@@ -48,7 +48,8 @@ from app.services.topics import current_topic_rows
 type Row = Mapping[str, Any]
 
 _EXAM_COLUMNS: Final = (
-    "id, name, exam_date, difficulty, color_index, sitting, closure, closed_at, created_at"
+    "id, name, exam_date, difficulty, color_index, sitting, closure, closed_at, created_at, "
+    "start_time"
 )
 # What a closure changes on the exam, and so what its version keeps to undo it.
 _CLOSURE_FIELDS: Final = ("closure", "closed_at")
@@ -133,7 +134,10 @@ def list_closures(conn: Conn, user_id: UUID, now: dt.datetime) -> ClosureLists:
         "ORDER BY exam_date, created_at, id",
         (user_id, today),
     ).fetchall()
-    states = {row["id"]: exam_state(row["exam_date"], row["closure"], now, tz) for row in rows}
+    states = {
+        row["id"]: exam_state(row["exam_date"], row["closure"], now, tz, row["start_time"])
+        for row in rows
+    }
     rows = [
         row for row in rows if states[row["id"]] in (ExamState.PENDING, ExamState.WAITING_MOED_B)
     ]
@@ -149,7 +153,7 @@ def list_closures(conn: Conn, user_id: UUID, now: dt.datetime) -> ClosureLists:
             sitting=row["sitting"],
             state=states[row["id"]],
             options=closure_options(states[row["id"]], row["sitting"]),
-            opens_at=closure_opens_at(row["exam_date"], tz),
+            opens_at=closure_opens_at(row["exam_date"], tz, row["start_time"]),
             studied_minutes=stats.get(row["id"], EMPTY).studied_minutes,
             tasks_done=stats.get(row["id"], EMPTY).tasks_done,
             tasks_total=stats.get(row["id"], EMPTY).tasks_total,
@@ -183,7 +187,7 @@ def close_exam(
     board = load_board(conn, user_id, now, lock=True)
     tz = board.profile.timezone
     row = _live_exam(conn, user_id, exam_id)
-    state = exam_state(row["exam_date"], row["closure"], now, tz)
+    state = exam_state(row["exam_date"], row["closure"], now, tz, row["start_time"])
     if outcome not in closure_options(state, row["sitting"]):
         raise ApiError("invalid_state")
 
@@ -239,7 +243,7 @@ def close_exam(
         difficulty=closed["difficulty"],
         color_index=closed["color_index"],
         sitting=closed["sitting"],
-        state=exam_state(closed["exam_date"], closed["closure"], now, tz),
+        state=exam_state(closed["exam_date"], closed["closure"], now, tz, closed["start_time"]),
         closed_at=None if closed["closed_at"] is None else closed["closed_at"].astimezone(dt.UTC),
     )
     event = (

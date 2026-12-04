@@ -547,3 +547,12 @@ def test_moed_b_has_final_reviews_and_no_study_rounds(
     assert ("Trees", "review") in reviews
     assert ("Graphs", "final_review") in reviews
     assert {t["source"] for t in new} == {"ai"}
+
+
+def test_opening_moed_b_clears_the_start_time(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = waiting_exam(db, user.id)
+    db.execute("UPDATE app.exams SET start_time = '09:00' WHERE id = %s", (exam,))
+    assert open_moed_b(api, user, exam)[0] == 200
+    assert scalar(db, "SELECT start_time FROM app.exams WHERE id = %s", exam) is None

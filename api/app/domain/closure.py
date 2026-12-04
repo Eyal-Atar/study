@@ -17,6 +17,10 @@ from app.domain.time import at_local_time, ensure_utc
 # evening still ahead. The same hour opens the closure sheet and sends the push, so the push
 # never arrives before there is something to open.
 CLOSURE_HOUR: Final = 19
+# With a start time (S48): the closure opens two hours after it, but never later than 23:00
+# local, so an evening exam still asks "how did it go" the same night.
+CLOSURE_AFTER_START: Final = dt.timedelta(hours=2)
+CLOSURE_LATEST: Final = dt.time(23, 0)
 
 
 class ExamState(StrEnum):
@@ -31,18 +35,31 @@ class Outcome(StrEnum):
     MOED_B = "moed_b"
 
 
-def closure_opens_at(exam_date: dt.date, tz: ZoneInfo) -> dt.datetime:
-    """The instant (UTC) at which the clock in tz shows CLOSURE_HOUR:00 on exam_date."""
-    return at_local_time(exam_date, dt.time(CLOSURE_HOUR), tz)
+def closure_opens_at(
+    exam_date: dt.date, tz: ZoneInfo, start_time: dt.time | None = None
+) -> dt.datetime:
+    """The instant (UTC) at which the closure opens on exam_date.
+
+    Without a start time: CLOSURE_HOUR:00 on the clock in tz. With one: two hours after it,
+    capped at CLOSURE_LATEST on the same local day.
+    """
+    if start_time is None:
+        return at_local_time(exam_date, dt.time(CLOSURE_HOUR), tz)
+    latest = at_local_time(exam_date, CLOSURE_LATEST, tz)
+    return min(at_local_time(exam_date, start_time, tz) + CLOSURE_AFTER_START, latest)
 
 
 def exam_state(
-    exam_date: dt.date, closure: str | None, now: dt.datetime, tz: ZoneInfo
+    exam_date: dt.date,
+    closure: str | None,
+    now: dt.datetime,
+    tz: ZoneInfo,
+    start_time: dt.time | None = None,
 ) -> ExamState:
     """The exam's state: its stored decision, or (when open) whether closure has opened."""
     instant = ensure_utc(now)
     if closure is None:
-        if instant >= closure_opens_at(exam_date, tz):
+        if instant >= closure_opens_at(exam_date, tz, start_time):
             return ExamState.PENDING
         return ExamState.ACTIVE
     if closure == Outcome.DONE:

@@ -5,8 +5,9 @@ reminders' design (see `app.jobs.notifications`): claim first, in ONE UPDATE tha
 `exams.closure_notified_at`, then send. At most once; a missed push is better than a
 duplicate.
 
-Due window: from 19:00 local time on the exam date (`closure_opens_at`) until local midnight
-of that day. A worker that was down all evening never sends the push the next day.
+Due window: from `closure_opens_at` on the exam date (19:00 local, or two hours after the
+exam's `start_time` but not after 23:00) until local midnight of that day. A worker that was
+down all evening never sends the push the next day.
 
 The query bounds `exam_date` to one day either side of the UTC date, which covers every
 time zone, so the partial index `exams_closure_due_idx` is a range scan; the local clock is
@@ -36,7 +37,7 @@ from app.jobs.webpush import PushSender, SendKind
 logger = logging.getLogger(__name__)
 
 _CANDIDATES: Final = """
-    SELECT e.id, e.user_id, e.exam_date, p.timezone
+    SELECT e.id, e.user_id, e.exam_date, e.start_time, p.timezone
     FROM app.exams e
     JOIN app.profiles p ON p.id = e.user_id
     WHERE e.closure IS NULL
@@ -95,7 +96,9 @@ def send_closure_notifications(
             logger.warning("closure push skipped: the profile's timezone is unknown")
             continue
         exam_date: date = row["exam_date"]
-        if now.astimezone(tz).date() == exam_date and now >= closure_opens_at(exam_date, tz):
+        if now.astimezone(tz).date() == exam_date and now >= closure_opens_at(
+            exam_date, tz, row["start_time"]
+        ):
             midnight = local_day_bounds(exam_date, tz)[1]
             ttls[row["id"]] = max(MIN_TTL_SECONDS, int((midnight - now).total_seconds()))
     if not ttls:

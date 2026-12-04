@@ -206,3 +206,21 @@ def test_the_ticker_runs_both_jobs(
 
     assert [call.payload["tag"] for call in sender.calls] == [f"exam-closure:{exam_id}"]
     assert notified(db, exam_id) == utc(19)
+
+
+def test_a_start_time_opens_the_push_two_hours_after_it(
+    db: psycopg.Connection, owner_db: Conn, make_user: MakeUser
+) -> None:
+    _, timed = make_exam(db, make_user)
+    db.execute("UPDATE app.exams SET start_time = '09:00' WHERE id = %s", (timed,))
+    _, untimed = make_exam(db, make_user)
+    sender = FakeSender()
+
+    assert send_closure_notifications(owner_db, sender, now=utc(10, 59)) == NONE
+    assert send_closure_notifications(owner_db, sender, now=utc(11)) == ONE
+    assert notified(db, timed) == utc(11)
+    assert notified(db, untimed) is None
+
+    assert send_closure_notifications(owner_db, sender, now=utc(18, 59)) == NONE
+    assert send_closure_notifications(owner_db, sender, now=utc(19)) == ONE
+    assert notified(db, untimed) == utc(19)
