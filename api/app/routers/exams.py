@@ -31,7 +31,7 @@ def post_exam(
 ) -> ExamResponse:
     with database.transaction(user) as conn:
         row = exam_service.create_exam(
-            conn, user.id, now, body.name, body.exam_date, body.difficulty
+            conn, user.id, now, body.name, body.exam_date, body.difficulty, body.start_time
         )
     return ExamResponse(exam=ExamOut.model_validate(row), plan_affected=True)
 

@@ -19,8 +19,9 @@ and app.ai_usage as the owner), and it is kept narrow: it writes only `blocks.no
 service called gone. Every subscription write names both its id and its user_id.
 
 The ticker also sends the exam closure reminders (`app.jobs.closure_notifications`) in the
-same round, and writes `exams.closure_notified_at` as the owner, with the same claim-first
-design.
+same round, and then the exam-day morning reminders (`app.jobs.exam_day_notifications`, S48);
+they write `exams.closure_notified_at` and `exams.exam_day_notified_at` as the owner, with
+the same claim-first design.
 
 Logging: counts, statuses and exception class names only. The endpoint is a bearer secret,
 and titles, keys and psycopg messages (which can quote row data) never reach the log.
@@ -291,7 +292,7 @@ def _utc_now() -> datetime:
 
 
 class NotificationTicker:
-    """Runs `send_due_notifications` at the start of every minute until `stop` is set."""
+    """Runs the block, closure and exam-day pushes at the start of every minute until `stop`."""
 
     def __init__(
         self,
@@ -323,12 +324,14 @@ class NotificationTicker:
                         conn = psycopg.connect(
                             self._conninfo, row_factory=dict_row, autocommit=True
                         )
-                    # Imported here: closure_notifications reuses this module's helpers.
+                    # Imported here: both reuse this module's helpers.
                     from app.jobs.closure_notifications import send_closure_notifications
+                    from app.jobs.exam_day_notifications import send_exam_day_notifications
 
                     now = self._clock()
                     send_due_notifications(conn, self._sender, now=now, grace=self._grace)
                     send_closure_notifications(conn, self._sender, now=now)
+                    send_exam_day_notifications(conn, self._sender, now=now)
                 except psycopg.OperationalError as exc:
                     logger.warning("reminder ticker lost the database: %s", type(exc).__name__)
                     if conn is not None:

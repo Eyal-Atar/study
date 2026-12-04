@@ -65,7 +65,7 @@ def _find(conn: Conn, user_id: UUID, block_id: UUID) -> _Target:
         "SELECT "
         + ", ".join(f"b.{column.strip()}" for column in BLOCK_COLUMNS.split(","))
         + ", t.exam_id, t.kind, t.estimated_minutes, t.focus, t.depends_on_task_id, "
-        "t.status AS task_status, t.bite_minutes, e.exam_date, e.difficulty "
+        "t.status AS task_status, t.bite_minutes, e.exam_date, e.difficulty, e.start_time "
         "FROM app.blocks b "
         "JOIN app.tasks t ON t.id = b.task_id AND t.user_id = b.user_id "
         "JOIN app.exams e ON e.id = t.exam_id AND e.user_id = t.user_id "
@@ -85,7 +85,12 @@ def _find(conn: Conn, user_id: UUID, block_id: UUID) -> _Target:
         status=TaskStatus(row["task_status"]),
         bite_minutes=row["bite_minutes"],
     )
-    exam = Exam(id=row["exam_id"], exam_date=row["exam_date"], difficulty=row["difficulty"])
+    exam = Exam(
+        id=row["exam_id"],
+        exam_date=row["exam_date"],
+        difficulty=row["difficulty"],
+        start_time=row["start_time"],
+    )
     return _Target(block, task, exam)
 
 

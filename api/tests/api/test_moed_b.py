@@ -556,3 +556,15 @@ def test_opening_moed_b_clears_the_start_time(
     db.execute("UPDATE app.exams SET start_time = '09:00' WHERE id = %s", (exam,))
     assert open_moed_b(api, user, exam)[0] == 200
     assert scalar(db, "SELECT start_time FROM app.exams WHERE id = %s", exam) is None
+
+
+def test_opening_moed_b_clears_the_exam_day_push(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = waiting_exam(db, user.id)
+    db.execute(
+        "UPDATE app.exams SET start_time = '09:00', exam_day_notified_at = now() WHERE id = %s",
+        (exam,),
+    )
+    assert open_moed_b(api, user, exam)[0] == 200
+    assert scalar(db, "SELECT exam_day_notified_at FROM app.exams WHERE id = %s", exam) is None

@@ -6,7 +6,8 @@ reminders' design (see `app.jobs.notifications`): claim first, in ONE UPDATE tha
 duplicate.
 
 Due window: from `closure_opens_at` on the exam date (19:00 local, or two hours after the
-exam's `start_time` but not after 23:00) until local midnight of that day. A worker that was
+exam's `start_time` but not after 23:00 nor before the start) until local midnight of that
+day. A worker that was
 down all evening never sends the push the next day.
 
 The query bounds `exam_date` to one day either side of the UTC date, which covers every

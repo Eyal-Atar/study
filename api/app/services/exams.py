@@ -19,8 +19,10 @@ EXAM_COLUMNS: Final = (
     "id, name, exam_date, difficulty, color_index, created_at, "
     "sitting, closure, closed_at, first_exam_date, first_grade, start_time"
 )
-_UPDATABLE: Final = frozenset({"name", "exam_date", "difficulty"})
-_PLAN_FIELDS: Final = ("exam_date", "difficulty")
+_UPDATABLE: Final = frozenset({"name", "exam_date", "difficulty", "start_time"})
+# A change to any of these changes the plan: the answer says plan_affected, and the web
+# offers POST /plan/replan (the start time moves the end of the exam's study, S48).
+_PLAN_FIELDS: Final = ("exam_date", "difficulty", "start_time")
 # How far ahead an exam may be: the planner works day by day up to the exam, so a date
 # years away (or 9999-12-31) would cost seconds of CPU or overflow its date arithmetic.
 MAX_DAYS_AHEAD: Final = 730
@@ -73,13 +75,14 @@ def create_exam(
     name: str,
     exam_date: dt.date,
     difficulty: int,
+    start_time: dt.time | None = None,
 ) -> Row:
     profile = to_planner_profile(ensure_profile(conn, user_id))
     _check_date(exam_date, local_date(now, profile.timezone))
     row = conn.execute(
-        "INSERT INTO app.exams (user_id, name, exam_date, difficulty) VALUES (%s, %s, %s, %s) "  # noqa: S608
-        f"RETURNING {EXAM_COLUMNS}",
-        (user_id, name, exam_date, difficulty),
+        "INSERT INTO app.exams (user_id, name, exam_date, difficulty, start_time) "  # noqa: S608
+        f"VALUES (%s, %s, %s, %s, %s) RETURNING {EXAM_COLUMNS}",
+        (user_id, name, exam_date, difficulty, start_time),
     ).fetchone()
     if row is None:
         raise RuntimeError("the new exam is not visible to this user")
@@ -112,6 +115,12 @@ def update_exam(
     if "exam_date" in changes and changes["exam_date"] != before["exam_date"]:
         # A new date is a new exam evening: the closure push may go out again on it.
         assignments = sql.SQL("{}, closure_notified_at = NULL").format(assignments)
+    if any(
+        field in changes and changes[field] != before[field]
+        for field in ("exam_date", "start_time")
+    ):
+        # A new date or hour is a new exam morning: the exam-day push may go out again.
+        assignments = sql.SQL("{}, exam_day_notified_at = NULL").format(assignments)
     row = conn.execute(
         sql.SQL("UPDATE app.exams SET {} WHERE user_id = %s AND id = %s RETURNING {}").format(
             assignments, sql.SQL(EXAM_COLUMNS)

@@ -405,3 +405,31 @@ def test_the_planner_profile_does_not_carry_the_measured_pace() -> None:
     profile = to_planner_profile(row)
     assert (profile.pace_percent, profile.preferred_window) == (100, None)
     assert profile == dataclasses.replace(profile, pace_percent=100, preferred_window=None)
+
+
+def test_the_exams_start_time_reaches_the_planner(
+    database: Database, make_user: MakeUser, db: psycopg.Connection
+) -> None:
+    user = make_user()
+    timed = _exam(db, user, "2026-12-01")
+    untimed = _exam(db, user, "2026-12-02")
+    db.execute("UPDATE app.exams SET start_time = '09:30' WHERE id = %s", (timed,))
+    board = _board(database, user)
+    assert {exam.id: exam.start_time for exam in board.exams} == {
+        timed: dt.time(9, 30),
+        untimed: None,
+    }
+
+
+def test_a_blocks_exam_carries_its_start_time(
+    database: Database, make_user: MakeUser, db: psycopg.Connection
+) -> None:
+    from app.services.blocks import _find
+
+    user = make_user()
+    exam = _exam(db, user, "2026-12-01")
+    db.execute("UPDATE app.exams SET start_time = '09:30' WHERE id = %s", (exam,))
+    block = _block(db, user, _task(db, user, exam), "2026-11-20 08:00Z", "2026-11-20 09:00Z")
+    with database.transaction(user) as conn:
+        target = _find(conn, user.id, block)
+    assert target.exam.start_time == dt.time(9, 30)

@@ -173,7 +173,7 @@ def place_task(
                 item = assignment.unscheduled[0]
                 failure = item.reason, item.blocked_by
             else:
-                placed = pack_assignment(attempt, assignment)
+                placed = pack_assignment(attempt, assignment, profile, exams)
                 dependent = _dependent_too_early(profile, task, tasks, live, own, placed)
                 if dependent is not None:
                     failure = UnscheduledReason.DEPENDENT_TOO_EARLY, dependent

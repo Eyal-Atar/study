@@ -26,6 +26,7 @@ from app.domain.planner import (
     TaskStatus,
     exam_cutoff,
     last_study_day,
+    place_task,
     plan,
     replan,
     study_days,
@@ -193,6 +194,20 @@ def test_plan_puts_the_simulation_in_the_exam_hour() -> None:
         assert (local < time(12)) is in_morning, start
         if not in_morning:
             assert local == time(17)
+
+
+def test_place_task_puts_the_simulation_in_the_exam_hour() -> None:
+    # As above, for a simulation placed on its own (a manual move or a deferral, S48 Task 14).
+    profile = make_profile(
+        wake_time=time(5), study_windows=frozenset({M, E}), daily_study_minutes=600
+    )
+    for start, in_morning in ((time(9), True), (None, False), (time(18), False)):
+        exam = exam_at(date(2026, 11, 5), start)
+        simulation = make_task(exam, 180, TaskKind.SIMULATION)
+        result = place_task(profile, [exam], [simulation], (), simulation.id, NOW)
+        [block] = result.blocks
+        local = block.interval.start.astimezone(JLM).time()
+        assert (local < time(12)) is in_morning, start
 
 
 # Properties, with a start time or none for each exam.

@@ -175,3 +175,46 @@ def test_exam_state_follows_the_start_time() -> None:
     assert exam_state(DATE, None, before, JERUSALEM, start) == ExamState.ACTIVE
     assert exam_state(DATE, None, at, JERUSALEM, start) == ExamState.PENDING
     assert exam_state(DATE, None, at, JERUSALEM) == ExamState.ACTIVE
+
+
+NEW_YORK = ZoneInfo("America/New_York")
+
+
+@pytest.mark.parametrize(
+    ("start", "expected_local"),
+    [
+        (dt.time(8, 0), dt.datetime(2027, 1, 20, 10, 0)),
+        (dt.time(20, 59), dt.datetime(2027, 1, 20, 22, 59)),
+        (dt.time(21, 0), dt.datetime(2027, 1, 20, 23, 0)),
+        (dt.time(21, 1), dt.datetime(2027, 1, 20, 23, 0)),
+        (dt.time(22, 30), dt.datetime(2027, 1, 20, 23, 0)),
+        # Never before the exam starts: an exam at 23:30 opens at 23:30, not 23:00.
+        (dt.time(23, 30), dt.datetime(2027, 1, 20, 23, 30)),
+        (dt.time(0, 30), dt.datetime(2027, 1, 20, 2, 30)),
+    ],
+)
+@pytest.mark.parametrize("tz", [JERUSALEM, NEW_YORK], ids=["jerusalem", "new-york"])
+def test_closure_opens_on_the_local_wall_clock(
+    start: dt.time, expected_local: dt.datetime, tz: ZoneInfo
+) -> None:
+    opens = closure_opens_at(dt.date(2027, 1, 20), tz, start)
+    assert opens.tzinfo is UTC
+    assert opens.astimezone(tz).replace(tzinfo=None) == expected_local
+
+
+@pytest.mark.parametrize(
+    ("exam_date", "tz", "expected_utc"),
+    [
+        # Israel springs forward at 02:00 on 27.3.2026. An exam at 01:00 closes at 03:00 on
+        # the wall clock (00:00 UTC); two hours after the UTC instant would be 04:00 local.
+        (dt.date(2026, 3, 27), JERUSALEM, dt.datetime(2026, 3, 27, 0, 0, tzinfo=UTC)),
+        # New York springs forward at 02:00 on 8.3.2026: 03:00 EDT is 07:00 UTC (not 08:00).
+        (dt.date(2026, 3, 8), NEW_YORK, dt.datetime(2026, 3, 8, 7, 0, tzinfo=UTC)),
+        # And falls back at 02:00 on 1.11.2026: 03:00 EST is 08:00 UTC (not 07:00).
+        (dt.date(2026, 11, 1), NEW_YORK, dt.datetime(2026, 11, 1, 8, 0, tzinfo=UTC)),
+    ],
+)
+def test_closure_on_a_clock_change_day_counts_wall_hours(
+    exam_date: dt.date, tz: ZoneInfo, expected_utc: dt.datetime
+) -> None:
+    assert closure_opens_at(exam_date, tz, dt.time(1, 0)) == expected_utc

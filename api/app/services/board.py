@@ -124,9 +124,14 @@ def load_board(conn: Conn, user_id: UUID, now: dt.datetime, *, lock: bool = Fals
 
     # A closed exam (done, or waiting for Moed B) is out of the plan even on its own date.
     exams = tuple(
-        Exam(id=row["id"], exam_date=row["exam_date"], difficulty=row["difficulty"])
+        Exam(
+            id=row["id"],
+            exam_date=row["exam_date"],
+            difficulty=row["difficulty"],
+            start_time=row["start_time"],
+        )
         for row in conn.execute(
-            "SELECT id, exam_date, difficulty FROM app.exams "
+            "SELECT id, exam_date, difficulty, start_time FROM app.exams "
             "WHERE user_id = %s AND deleted_at IS NULL AND closure IS NULL "
             "AND exam_date >= %s "
             "ORDER BY exam_date, id",

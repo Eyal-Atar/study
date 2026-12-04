@@ -18,7 +18,9 @@ from app.domain.time import at_local_time, ensure_utc
 # never arrives before there is something to open.
 CLOSURE_HOUR: Final = 19
 # With a start time (S48): the closure opens two hours after it, but never later than 23:00
-# local, so an evening exam still asks "how did it go" the same night.
+# local, so an evening exam still asks "how did it go" the same night; and never before the
+# exam starts, so an exam at 23:30 opens at 23:30. Counted on the local wall clock of the
+# exam day, so a clock change that day does not move it.
 CLOSURE_AFTER_START: Final = dt.timedelta(hours=2)
 CLOSURE_LATEST: Final = dt.time(23, 0)
 
@@ -40,13 +42,16 @@ def closure_opens_at(
 ) -> dt.datetime:
     """The instant (UTC) at which the closure opens on exam_date.
 
-    Without a start time: CLOSURE_HOUR:00 on the clock in tz. With one: two hours after it,
-    capped at CLOSURE_LATEST on the same local day.
+    Without a start time: CLOSURE_HOUR:00 on the clock in tz. With one, on the wall clock of
+    exam_date: max(min(start + 2 hours, CLOSURE_LATEST), start), turned into an instant only
+    at the end (a wall time past midnight belongs to the next day).
     """
     if start_time is None:
         return at_local_time(exam_date, dt.time(CLOSURE_HOUR), tz)
-    latest = at_local_time(exam_date, CLOSURE_LATEST, tz)
-    return min(at_local_time(exam_date, start_time, tz) + CLOSURE_AFTER_START, latest)
+    start = dt.datetime.combine(exam_date, start_time)
+    latest = dt.datetime.combine(exam_date, CLOSURE_LATEST)
+    opens = max(min(start + CLOSURE_AFTER_START, latest), start)
+    return at_local_time(opens.date(), opens.time(), tz)
 
 
 def exam_state(

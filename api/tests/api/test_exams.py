@@ -13,6 +13,7 @@ from tests.api.factories import (
     insert_block,
     insert_exam,
     insert_task,
+    replan_apply,
     scalar,
     set_profile,
 )
@@ -236,3 +237,140 @@ def test_exams_carry_a_stable_colour(
     assert mine.json()["exam"]["color_index"] == 0
     assert [e["color_index"] for e in api.get("/exams", headers=other.headers).json()] == [0]
     assert [e["color_index"] for e in api.get("/exams", headers=user.headers).json()] == [0, 1]
+
+
+def test_start_time_on_create_and_patch(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    timed = api.post(
+        "/exams",
+        json={"name": "הסתברות", "exam_date": "2026-11-20", "start_time": "09:00"},
+        headers=user.headers,
+    )
+    assert timed.status_code == 201, timed.text
+    assert timed.json()["exam"]["start_time"] == "09:00"
+    untimed = api.post(
+        "/exams", json={"name": "אלגו", "exam_date": "2026-11-21"}, headers=user.headers
+    )
+    assert untimed.json()["exam"]["start_time"] is None
+    listed = api.get("/exams", headers=user.headers).json()
+    assert [exam["start_time"] for exam in listed] == ["09:00", None]
+
+    exam_id = timed.json()["exam"]["id"]
+    moved = api.patch(f"/exams/{exam_id}", json={"start_time": "14:30"}, headers=user.headers)
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["exam"]["start_time"] == "14:30"
+    assert moved.json()["plan_affected"] is True
+    same = api.patch(f"/exams/{exam_id}", json={"start_time": "14:30"}, headers=user.headers)
+    assert same.json()["plan_affected"] is False
+    cleared = api.patch(f"/exams/{exam_id}", json={"start_time": None}, headers=user.headers)
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["exam"]["start_time"] is None
+    assert cleared.json()["plan_affected"] is True
+    assert scalar(db, "SELECT start_time FROM app.exams WHERE id = %s", exam_id) is None
+
+
+@pytest.mark.parametrize("value", ["09:00:30", "09:00:00.5", "25:00", "09:00+02:00", "nine", 900])
+def test_start_time_is_a_whole_local_minute(
+    api: TestClient, user: ApiUser, db: psycopg.Connection, value: object
+) -> None:
+    created = api.post(
+        "/exams",
+        json={"name": "x", "exam_date": "2026-11-20", "start_time": value},
+        headers=user.headers,
+    )
+    assert created.status_code == 422, created.text
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    patched = api.patch(f"/exams/{exam}", json={"start_time": value}, headers=user.headers)
+    assert patched.status_code == 422, patched.text
+
+
+def test_only_start_time_may_be_null_in_a_patch(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    for field in ("name", "exam_date", "difficulty"):
+        response = api.patch(f"/exams/{exam}", json={field: None}, headers=user.headers)
+        assert response.status_code == 422, (field, response.text)
+
+
+def test_a_new_date_or_start_time_resets_the_exam_day_push(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+
+    def mark() -> None:
+        db.execute("UPDATE app.exams SET exam_day_notified_at = %s WHERE id = %s", (NOW, exam))
+
+    def notified() -> object:
+        return scalar(db, "SELECT exam_day_notified_at FROM app.exams WHERE id = %s", exam)
+
+    mark()
+    api.patch(f"/exams/{exam}", json={"name": "חדש"}, headers=user.headers)
+    assert notified() == NOW
+    api.patch(f"/exams/{exam}", json={"start_time": "09:00"}, headers=user.headers)
+    assert notified() is None
+    mark()
+    api.patch(f"/exams/{exam}", json={"start_time": "09:00"}, headers=user.headers)
+    assert notified() == NOW
+    api.patch(f"/exams/{exam}", json={"exam_date": "2026-11-21"}, headers=user.headers)
+    assert notified() is None
+
+
+def test_a_closed_exam_keeps_its_start_time(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    db.execute("UPDATE app.exams SET closure = 'done', closed_at = %s WHERE id = %s", (NOW, exam))
+    response = api.patch(f"/exams/{exam}", json={"start_time": "09:00"}, headers=user.headers)
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "invalid_state"
+
+
+def test_an_earlier_start_time_moves_the_exam_day_blocks_on_replan(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    db.execute("UPDATE app.exams SET start_time = '12:00' WHERE id = %s", (exam,))
+    task = insert_task(db, user.id, exam, minutes=180)
+    done = (Z(2026, 11, 15, 9), Z(2026, 11, 15, 10))
+    insert_block(db, user.id, task, *done, status="done", part_index=1, part_count=2)
+    insert_block(
+        db, user.id, task, Z(2026, 11, 20, 10), Z(2026, 11, 20, 11), part_index=2, part_count=2
+    )
+
+    moved = api.patch(f"/exams/{exam}", json={"start_time": "09:00"}, headers=user.headers)
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["plan_affected"] is True
+    replan_apply(api, user)
+
+    late = scalar(
+        db,
+        "SELECT count(*) FROM app.blocks WHERE status = 'planned' AND ends_at > %s",
+        Z(2026, 11, 20, 9),
+    )
+    assert late == 0
+    rows = db.execute("SELECT starts_at, ends_at FROM app.blocks WHERE status = 'done'").fetchall()
+    assert rows == [done]
+
+
+def test_a_night_block_before_the_exam_leaves_when_the_start_moves_before_it(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    # A night owl: awake until 03:00, so the night before the exam runs into the exam day.
+    set_profile(db, user.id, wake_time="10:00", sleep_time="03:00", study_windows=["night"])
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    db.execute("UPDATE app.exams SET start_time = '02:00' WHERE id = %s", (exam,))
+    task = insert_task(db, user.id, exam, minutes=60)
+    insert_block(db, user.id, task, Z(2026, 11, 20, 0, 30), Z(2026, 11, 20, 1, 30))
+    on_exam_day = (
+        "SELECT count(*) FROM app.blocks WHERE status = 'planned' AND ends_at > %s "
+        "AND starts_at < %s"
+    )
+    replan_apply(api, user)
+    assert scalar(db, on_exam_day, Z(2026, 11, 20, 0), Z(2026, 11, 20, 2)) == 1
+
+    moved = api.patch(f"/exams/{exam}", json={"start_time": "01:00"}, headers=user.headers)
+    assert moved.json()["plan_affected"] is True
+    replan_apply(api, user)
+    assert scalar(db, on_exam_day, Z(2026, 11, 20, 1), Z(2026, 11, 21)) == 0

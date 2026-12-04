@@ -2,9 +2,17 @@ import datetime as dt
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_serializer,
+    model_validator,
+)
 from pydantic.json_schema import SkipJsonSchema
 
+from app.schemas.me import WallTime
 from app.schemas.text import NoNul
 
 ExamName = Annotated[
@@ -27,6 +35,12 @@ class ExamOut(BaseModel):
     closed_at: dt.datetime | None
     first_exam_date: dt.date | None
     first_grade: int | None
+    # The local wall time the exam starts (S48), "HH:MM"; None when the student did not say.
+    start_time: dt.time | None
+
+    @field_serializer("start_time")
+    def _hh_mm(self, value: dt.time | None) -> str | None:
+        return None if value is None else value.strftime("%H:%M")
 
 
 class ExamCreate(BaseModel):
@@ -35,6 +49,12 @@ class ExamCreate(BaseModel):
     name: ExamName
     exam_date: dt.date
     difficulty: Difficulty = 3
+    # A whole minute on the local clock, "HH:MM", no time zone (S48).
+    start_time: WallTime | None = None
+
+
+# The only field of ExamPatch that may be null: the start time, removed.
+_NULLABLE: frozenset[str] = frozenset({"start_time"})
 
 
 class ExamPatch(BaseModel):
@@ -43,6 +63,7 @@ class ExamPatch(BaseModel):
     name: ExamName | SkipJsonSchema[None] = None
     exam_date: dt.date | SkipJsonSchema[None] = None
     difficulty: Difficulty | SkipJsonSchema[None] = None
+    start_time: WallTime | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -50,7 +71,7 @@ class ExamPatch(BaseModel):
         if isinstance(data, dict):
             if not data:
                 raise ValueError("at least one field is required")
-            if any(value is None for value in data.values()):
+            if any(value is None for key, value in data.items() if key not in _NULLABLE):
                 raise ValueError("null is not a valid value")
         return data
 

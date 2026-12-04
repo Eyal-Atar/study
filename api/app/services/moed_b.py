@@ -178,7 +178,11 @@ def open_moed_b(
 
     budget = exam_budgets(
         board.profile,
-        [*board.exams, Exam(id=exam_id, exam_date=exam_date, difficulty=row["difficulty"])],
+        [
+            *board.exams,
+            # Moed B starts with no start time: opening it clears exams.start_time below.
+            Exam(id=exam_id, exam_date=exam_date, difficulty=row["difficulty"], start_time=None),
+        ],
         now,
     ).get(exam_id)
     plan = build_moed_b_tasks(
@@ -205,6 +209,7 @@ def open_moed_b(
     updated = conn.execute(
         "UPDATE app.exams SET sitting = 2, first_exam_date = exam_date, exam_date = %s, "  # noqa: S608
         "closure = NULL, closed_at = NULL, closure_notified_at = NULL, start_time = NULL, "
+        "exam_day_notified_at = NULL, "
         "first_grade = %s, "
         "moed_b_notes = %s, moed_b_topic_ids = %s "
         f"WHERE user_id = %s AND id = %s RETURNING {_EXAM_COLUMNS}",
