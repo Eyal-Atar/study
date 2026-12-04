@@ -237,12 +237,16 @@ class Exam:
     id: UUID
     exam_date: dt.date
     difficulty: int
+    # The local wall time the exam starts (exams.start_time, S48); None when unknown.
+    start_time: dt.time | None = None
 
     def __post_init__(self) -> None:
         _require(isinstance(self.id, UUID), "id must be a UUID")
         _require(type(self.exam_date) is dt.date, "exam_date must be a date")
         _require(_is_int(self.difficulty), "difficulty must be an int")
         _require(1 <= self.difficulty <= 5, "difficulty must be 1-5")
+        if self.start_time is not None:
+            _check_wall_time("start_time", self.start_time)
 
 
 @dataclass(frozen=True, slots=True)

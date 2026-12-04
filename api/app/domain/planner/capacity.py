@@ -8,8 +8,9 @@ The bound holds only for a packer that keeps these rules:
 - A break, the long one too, goes only between two blocks in the same window;
   the gap between two windows replaces it.
 - The simulation sits at the start of the smallest window that holds it, the
-  earliest one on a tie. When less than MIN_PART_MINUTES of that window is left
-  after it and its break, the window leaves the count k of windows.
+  earliest one on a tie, or of the exam-hour window when `day_fits_at` holds for
+  it. When less than MIN_PART_MINUTES of that window is left after it and its
+  break, the window leaves the count k of windows.
 - For the long break, the n blocks of the day include the simulation.
 - Packing goes through the windows in time order and splits only at the end of
   a window.
@@ -41,13 +42,19 @@ def simulation_window(windows: Sequence[int], minutes: int) -> int | None:
     return best
 
 
-def _after_simulation(windows: Sequence[int], simulation: int | None) -> list[int] | None:
-    """The windows left once the simulation is placed, or None if it cannot fit."""
+def _after_simulation(
+    windows: Sequence[int], simulation: int | None, index: int | None = None
+) -> list[int] | None:
+    """The windows left once the simulation is placed (in window index, or by default in
+    simulation_window), or None if it cannot fit."""
     remaining = list(windows)
     if simulation is None:
         return remaining
-    index = simulation_window(remaining, simulation)
     if index is None:
+        index = simulation_window(remaining, simulation)
+        if index is None:
+            return None
+    elif not 0 <= index < len(remaining) or remaining[index] < simulation:
         return None
     left = remaining[index] - (simulation + BREAK_MINUTES)
     if left < MIN_PART_MINUTES:
@@ -71,7 +78,18 @@ def _slack(remaining: Sequence[int], minutes: Sequence[int], blocks: int) -> int
 
 def day_fits(windows: Sequence[int], minutes: Sequence[int], simulation: int | None = None) -> bool:
     """Whether a day with these windows can hold all of these items."""
-    remaining = _after_simulation(windows, simulation)
+    return _fits(_after_simulation(windows, simulation), minutes, simulation)
+
+
+def day_fits_at(
+    windows: Sequence[int], minutes: Sequence[int], simulation: int, index: int
+) -> bool:
+    """day_fits with the simulation at the start of window index, not of the smallest
+    window that holds it (the window of the exam's hour, S48)."""
+    return _fits(_after_simulation(windows, simulation, index), minutes, simulation)
+
+
+def _fits(remaining: list[int] | None, minutes: Sequence[int], simulation: int | None) -> bool:
     if remaining is None:
         return False
     if not minutes:

@@ -2,7 +2,13 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.domain.planner import day_fits, planning_capacity, room, simulation_window
+from app.domain.planner import (
+    day_fits,
+    day_fits_at,
+    planning_capacity,
+    room,
+    simulation_window,
+)
 from tests.planner.strategies import PROPERTY_SETTINGS
 
 ROOM_CASES: list[tuple[list[int], list[int], int | None, int]] = [
@@ -97,3 +103,30 @@ def test_planning_capacity_is_within_the_budget_and_the_windows(
     windows: list[int], limit: int
 ) -> None:
     assert 0 <= planning_capacity(windows, limit) <= min(limit, sum(windows))
+
+
+def test_day_fits_at_puts_the_simulation_where_it_is_told() -> None:
+    # The evening (index 1) is the smallest; in the morning the 300 no longer fits.
+    assert day_fits([360, 200], [300], 180) is True
+    assert day_fits_at([360, 200], [300], 180, 1) is True
+    assert day_fits_at([360, 200], [300], 180, 0) is False
+    assert day_fits_at([360, 240], [], 180, 0) is True
+    assert day_fits_at([150, 240], [], 180, 0) is False
+
+
+@PROPERTY_SETTINGS
+@given(
+    st.lists(st.integers(0, 600), max_size=4),
+    st.lists(st.integers(30, 300), max_size=6),
+    st.integers(30, 480),
+)
+def test_day_fits_at_matches_day_fits_on_smallest(
+    windows: list[int], minutes: list[int], simulation: int
+) -> None:
+    index = simulation_window(windows, simulation)
+    if index is None:
+        assert day_fits(windows, minutes, simulation) is False
+    else:
+        assert day_fits_at(windows, minutes, simulation, index) == day_fits(
+            windows, minutes, simulation
+        )

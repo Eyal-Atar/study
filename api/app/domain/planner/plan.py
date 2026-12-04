@@ -17,7 +17,13 @@ from typing import Final
 from uuid import UUID, uuid5
 
 from app.domain.planner.assign import assign_days, find_round_work
-from app.domain.planner.availability import StudyCalendar, date_finder, start_minute, window_of
+from app.domain.planner.availability import (
+    StudyCalendar,
+    date_finder,
+    hour_window,
+    start_minute,
+    window_of,
+)
 from app.domain.planner.dependencies import optional_layer, recall_rounds, resolve_dependencies
 from app.domain.planner.fixed import (
     BlockRole,
@@ -32,6 +38,7 @@ from app.domain.planner.model import (
     BlockStatus,
     BlockWhy,
     DayAssignment,
+    DayPlan,
     Exam,
     ExamShortfall,
     ExistingBlock,
@@ -350,7 +357,7 @@ def _round(
         rounds_yield=rounds_yield,
         calendar=calendar,
     )
-    placed = pack_assignment(state.tasks, assignment, profile)
+    placed = pack_assignment(state.tasks, assignment, profile, exams)
     result = PlanResult(
         blocks=number_parts(tasks, fixed, placed),
         removed=tuple(
@@ -805,16 +812,22 @@ def _minutes(assignment: DayAssignment) -> int:
 
 
 def pack_assignment(
-    tasks: Sequence[Task], assignment: DayAssignment, profile: Profile | None = None
+    tasks: Sequence[Task],
+    assignment: DayAssignment,
+    profile: Profile | None = None,
+    exams: Sequence[Exam] = (),
 ) -> list[tuple[UUID, Interval, BlockWhy | None]]:
     """The assigned days packed into timed intervals, as (task_id, interval, why) in day
     order: each part has the why of its day's item (a task has one item a day).
 
     tasks are the tasks that were assigned (what the fixed blocks leave of them). With
     a profile that has a preferred window (S48), each day packs its high-focus items
-    into its first window that starts in it (`pack_day`).
+    into its first window that starts in it (`pack_day`). With the profile and exams
+    that have a start time (S48), a day's simulation goes into the window of its exam's
+    hour when the day fits that way (`_exam_window`).
     """
     tasks_by_id = {task.id: task for task in tasks}
+    start_times = {exam.id: exam.start_time for exam in exams}
     prerequisite = resolve_dependencies(tasks).prerequisite
     placed: list[tuple[UUID, Interval, BlockWhy | None]] = []
     for day_plan in assignment.days:
@@ -829,9 +842,39 @@ def pack_assignment(
                 tasks_by_id,
                 prerequisite,
                 preferred=_preferred(profile, day_plan.day),
+                exam_window=_exam_window(profile, day_plan, tasks_by_id, start_times),
             )
         )
     return placed
+
+
+def _exam_window(
+    profile: Profile | None,
+    day_plan: DayPlan,
+    tasks: Mapping[UUID, Task],
+    start_times: Mapping[UUID, dt.time | None],
+) -> Interval | None:
+    """The day's first window that starts in the study window of the hour its
+    simulation's exam starts at, if the day has a simulation and the exam a start time."""
+    if profile is None:
+        return None
+    simulation = next(
+        (
+            tasks[item.task_id]
+            for item in day_plan.items
+            if tasks[item.task_id].kind is TaskKind.SIMULATION
+        ),
+        None,
+    )
+    if simulation is None:
+        return None
+    start_time = start_times.get(simulation.exam_id)
+    if start_time is None:
+        return None
+    hour = hour_window(start_time)
+    if hour is None:
+        return None
+    return next((w for w in day_plan.day.windows if window_of(profile, w.start) is hour), None)
 
 
 def _preferred(profile: Profile | None, day: StudyDay) -> Interval | None:

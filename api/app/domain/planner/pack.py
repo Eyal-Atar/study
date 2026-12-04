@@ -15,6 +15,7 @@ from app.domain.planner.capacity import (
     BREAK_MINUTES,
     LONG_BREAK_MINUTES,
     MIN_PART_MINUTES,
+    day_fits_at,
     simulation_window,
 )
 from app.domain.planner.intervals import Interval
@@ -157,10 +158,14 @@ def pack_day(
     prerequisite: Mapping[UUID, UUID],
     *,
     preferred: Interval | None = None,
+    exam_window: Interval | None = None,
 ) -> tuple[tuple[UUID, Interval], ...]:
     """The day's blocks as (task_id, interval) in time order. preferred is the day's
     window that starts in the profile's preferred study window, if any: it changes only
-    the order of the items (_preferred_order)."""
+    the order of the items (_preferred_order). exam_window is the day's window that
+    starts in the study window of the simulation's exam hour, if any (S48): the
+    simulation goes there when it holds it and the day still fits (`day_fits_at`),
+    otherwise into the smallest window that holds it. The two are independent."""
     if not items:
         return ()
     simulations = [i for i in items if tasks[i.task_id].kind is TaskKind.SIMULATION]
@@ -170,7 +175,13 @@ def pack_day(
     rest = [i for i in items if i is not simulation]
     sim_index: int | None = None
     if simulation is not None:
-        sim_index = simulation_window([w.minutes for w in day.windows], simulation.minutes)
+        lengths = [w.minutes for w in day.windows]
+        if exam_window is not None and exam_window in day.windows:
+            candidate = day.windows.index(exam_window)
+            if day_fits_at(lengths, [i.minutes for i in rest], simulation.minutes, candidate):
+                sim_index = candidate
+        if sim_index is None:
+            sim_index = simulation_window(lengths, simulation.minutes)
         if sim_index is None:
             raise RuntimeError(f"day {day.date}: no window holds simulation {simulation.task_id}")
 

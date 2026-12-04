@@ -16,7 +16,7 @@ from app.domain.planner.busy import commitment_occurrences
 from app.domain.planner.capacity import MIN_PART_MINUTES
 from app.domain.planner.intervals import Interval, clip, merge, subtract
 from app.domain.planner.model import Exam, PlannerInputError, Profile, StudyDay, StudyWindow
-from app.domain.time import ensure_utc, local_date, local_day_bounds, local_span
+from app.domain.time import at_local_time, ensure_utc, local_date, local_day_bounds, local_span
 
 STUDY_WINDOW_HOURS: Final[Mapping[StudyWindow, tuple[dt.time, dt.time]]] = MappingProxyType(
     {
@@ -32,7 +32,11 @@ _ONE_DAY: Final = dt.timedelta(days=1)
 
 def window_of(profile: Profile, instant: dt.datetime) -> StudyWindow | None:
     """The study window whose hours hold the local time of the instant, if any."""
-    local = instant.astimezone(profile.timezone).time()
+    return hour_window(instant.astimezone(profile.timezone).time())
+
+
+def hour_window(local: dt.time) -> StudyWindow | None:
+    """The study window whose hours hold the wall time, if any."""
     for window in StudyWindow:
         begin, end = STUDY_WINDOW_HOURS[window]
         inside = begin <= local < end if begin < end else local >= begin or local < end
@@ -100,14 +104,18 @@ def exam_cutoff(exam: Exam, profile: Profile) -> dt.datetime:
 
     With rest days, the end of the last study day's waking hours: the rest day keeps the
     rest, so the night before it is not cut at midnight (a night shift keeps its whole last
-    day). Without them, the start of the exam day, because the exam time is unknown and
-    may be in the morning.
+    day). Without them and with the exam's start time (S48), the end of those waking hours
+    or the exam's start, whichever is first. Without them and with no start time, the start
+    of the exam day, because the exam may be in the morning.
     """
     tz = profile.timezone
+    awake_end = local_span(
+        last_study_day(exam, profile), profile.wake_time, profile.sleep_time, tz
+    )[1]
     if profile.rest_days_before_exam >= 1:
-        return local_span(last_study_day(exam, profile), profile.wake_time, profile.sleep_time, tz)[
-            1
-        ]
+        return awake_end
+    if exam.start_time is not None:
+        return min(awake_end, at_local_time(exam.exam_date, exam.start_time, tz))
     return local_day_bounds(exam.exam_date, tz)[0]
 
 

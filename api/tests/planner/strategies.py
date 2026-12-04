@@ -692,3 +692,32 @@ def paced_plan_inputs(draw: st.DrawFn) -> PlanInputs:
     preferred window (paced)."""
     inputs = draw(plan_inputs())
     return inputs._replace(profile=draw(paced(inputs.profile)))
+
+
+@st.composite
+def timed(draw: st.DrawFn, exams: Sequence[Exam]) -> tuple[Exam, ...]:
+    """The exams, each with a start time on a quarter hour or None (S48 Task 13)."""
+    return tuple(
+        replace(
+            exam,
+            start_time=draw(
+                st.one_of(st.none(), st.integers(0, QUARTERS_PER_DAY - 1).map(_quarter))
+            ),
+        )
+        for exam in exams
+    )
+
+
+@st.composite
+def timed_plan_inputs(draw: st.DrawFn) -> PlanInputs:
+    """A whole input of plan (plan_inputs) whose exams may have a start time (timed)."""
+    inputs = draw(plan_inputs())
+    return inputs._replace(exams=draw(timed(inputs.exams)))
+
+
+@st.composite
+def timed_replan_scenarios(draw: st.DrawFn) -> ReplanScenario:
+    """A replan scenario (replan_scenarios) whose exams may have a start time (timed),
+    set after the first plan: its blocks were placed without the times."""
+    scenario = draw(replan_scenarios())
+    return scenario._replace(exams=draw(timed(scenario.exams)))
