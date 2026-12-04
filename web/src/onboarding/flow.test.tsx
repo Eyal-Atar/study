@@ -78,7 +78,7 @@ describe('the onboarding, end to end', { timeout: 15_000 }, () => {
     await user.keyboard(date.typed)
     await user.click(screen.getByRole('button', { name: en.onboardingExams.add }))
     expect(await screen.findByRole('list', { name: en.onboardingExams.listTitle })).toHaveTextContent('חדו"א')
-    expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'חדו"א', exam_date: date.iso, difficulty: 3 })
+    expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'חדו"א', exam_date: date.iso, difficulty: 3, start_time: null })
     await user.click(screen.getByRole('button', { name: en.onboarding.continue }))
 
     // Step 2: no materials.

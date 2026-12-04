@@ -76,7 +76,8 @@ export function useExamPlan(
 
 export interface ExamPatchVars {
   examId: string
-  body: { name?: string; exam_date?: string; difficulty?: number }
+  // start_time null removes the time (S48).
+  body: { name?: string; exam_date?: string; difficulty?: number; start_time?: string | null }
 }
 
 // PATCH /exams/{id}. plan_affected tells the caller to offer a replan.

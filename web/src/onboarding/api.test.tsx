@@ -209,9 +209,9 @@ describe('mutations', () => {
       expect(result.current.list.data).toEqual([])
     })
 
-    await act(() => result.current.create.mutateAsync({ name: 'חדו"א', exam_date: '2027-01-20', difficulty: 3 }))
+    await act(() => result.current.create.mutateAsync({ name: 'חדו"א', exam_date: '2027-01-20', difficulty: 3, start_time: null }))
 
-    expect(fake.calls('POST', '/exams')[0]?.body).toEqual({ name: 'חדו"א', exam_date: '2027-01-20', difficulty: 3 })
+    expect(fake.calls('POST', '/exams')[0]?.body).toEqual({ name: 'חדו"א', exam_date: '2027-01-20', difficulty: 3, start_time: null })
     await waitFor(() => {
       expect(result.current.list.data).toEqual([exam])
     })

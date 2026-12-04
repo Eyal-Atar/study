@@ -315,3 +315,124 @@ describe('ExamPage', () => {
     })
   })
 })
+
+// S48 Task 15: the hour an exam starts. Optional; the server takes "HH:MM", and null removes it.
+describe('ExamPage: the start time of the exam', () => {
+  const TIMED = examFixture({ exam_date: addDays(TODAY, 5), start_time: '09:00' })
+
+  function headerLine(name: string) {
+    return screen.getByRole('heading', { level: 1, name }).nextElementSibling
+  }
+
+  async function typeTime(user: ReturnType<typeof userEvent.setup>, digits: string) {
+    const [hour] = within(screen.getByRole('group', { name: f.time })).getAllByRole('spinbutton')
+    if (hour === undefined) throw new Error('no time segments')
+    await user.click(hour)
+    await user.keyboard(digits)
+  }
+
+  it('the header says the time after the date: "16 December 2026, 09:00, in 5 days."', async () => {
+    openRoute(examServer({ exams: [TIMED] }), '/exams/e1')
+    await screen.findByRole('heading', { level: 1, name: TIMED.name })
+    expect(headerLine(TIMED.name)).toHaveTextContent(
+      `${longDate(TIMED.exam_date)}, 09:00, ${t.inDays(5)}. ${f.difficultyOf(f.difficultyLevels[TIMED.difficulty - 1] ?? '')}`,
+    )
+    await expectNoAxeViolations()
+  })
+
+  it.each([
+    ['null', examFixture({ exam_date: addDays(TODAY, 5), start_time: null })],
+    ['absent (an older API)', EXAM],
+  ])('an exam whose time is %s shows the date alone', async (_case, exam) => {
+    openRoute(examServer({ exams: [exam] }), '/exams/e1')
+    await screen.findByRole('heading', { level: 1, name: exam.name })
+    expect(headerLine(exam.name)).toHaveTextContent(`${longDate(exam.exam_date)}, ${t.inDays(5)}. `)
+    expect(headerLine(exam.name)).not.toHaveTextContent(/\d{2}:\d{2}/)
+  })
+
+  it('the edit form shows the saved time, and saving it unchanged sends nothing', async () => {
+    const user = userEvent.setup()
+    const fake = examServer({ exams: [TIMED] })
+    openRoute(fake, '/exams/e1')
+    await user.click(await screen.findByRole('button', { name: t.header.editLabel }))
+    const time = screen.getByRole('group', { name: f.time })
+    expect(time).toHaveTextContent('09:00')
+    // React Aria adds the chosen time ("Selected Time: 09:00") before the hint.
+    expect(time).toHaveAccessibleDescription(expect.stringContaining(f.timeHint))
+    await expectNoAxeViolations()
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    expect(await screen.findByRole('button', { name: t.header.editLabel })).toBeInTheDocument()
+    expect(fake.calls('PATCH')).toHaveLength(0)
+  })
+
+  it('a changed time is the only field sent, and plan_affected offers the replan, as a changed date does', async () => {
+    const user = userEvent.setup()
+    const fake = examServer({ exams: [TIMED] }).on('PATCH /exams/e1', { exam: { ...TIMED, start_time: '14:30' }, plan_affected: true })
+    openRoute(fake, '/exams/e1')
+    await user.click(await screen.findByRole('button', { name: t.header.editLabel }))
+    await typeTime(user, '1430')
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+
+    await waitFor(() => {
+      expect(fake.calls('PATCH', '/exams/e1').map((c) => c.body)).toEqual([{ start_time: '14:30' }])
+    })
+    expect(await screen.findByRole('dialog')).toHaveTextContent(t.header.replanReason)
+    await waitFor(() => {
+      expect(fake.calls('POST', '/plan/replan')).toHaveLength(1)
+    })
+  })
+
+  it('the same time again: the server says plan_affected false, and the toast says saved, with no replan', async () => {
+    const user = userEvent.setup()
+    const fake = examServer({ exams: [TIMED] }).on('PATCH /exams/e1', { exam: { ...TIMED, name: 'x' }, plan_affected: false })
+    openRoute(fake, '/exams/e1')
+    await user.click(await screen.findByRole('button', { name: t.header.editLabel }))
+    await user.type(screen.getByRole('textbox', { name: f.name }), '2')
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    expect(await screen.findByText(t.header.saved)).toBeInTheDocument()
+    expect(fake.calls('PATCH', '/exams/e1').map((c) => c.body)).toEqual([{ name: `${TIMED.name}2` }])
+    expect(fake.calls('POST', '/plan/replan')).toHaveLength(0)
+  })
+
+  it('removing the time sends start_time null', async () => {
+    const user = userEvent.setup()
+    const fake = examServer({ exams: [TIMED] }).on('PATCH /exams/e1', { exam: { ...TIMED, start_time: null }, plan_affected: true })
+    openRoute(fake, '/exams/e1')
+    await user.click(await screen.findByRole('button', { name: t.header.editLabel }))
+    await user.click(screen.getByRole('button', { name: f.clearTime }))
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    await waitFor(() => {
+      expect(fake.calls('PATCH', '/exams/e1').map((c) => c.body)).toEqual([{ start_time: null }])
+    })
+  })
+
+  it('a retake opens without a time (the server clears it): the header has none, and the form takes a new one', async () => {
+    const user = userEvent.setup()
+    const retake = examFixture({
+      exam_date: addDays(TODAY, 5),
+      sitting: 2,
+      first_exam_date: addDays(TODAY, -20),
+      first_grade: 55,
+      start_time: null,
+    })
+    const fake = examServer({ exams: [retake] }).on('PATCH /exams/e1', { exam: { ...retake, start_time: '16:00' }, plan_affected: true })
+    openRoute(fake, '/exams/e1')
+    await screen.findByRole('heading', { level: 1, name: retake.name })
+    expect(headerLine(retake.name)).not.toHaveTextContent(/\d{2}:\d{2}/)
+    await user.click(screen.getByRole('button', { name: t.header.editLabel }))
+    expect(screen.queryByRole('button', { name: f.clearTime })).not.toBeInTheDocument()
+    await typeTime(user, '1600')
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    await waitFor(() => {
+      expect(fake.calls('PATCH', '/exams/e1').map((c) => c.body)).toEqual([{ start_time: '16:00' }])
+    })
+  })
+
+  it('a closed exam keeps its time in the header and offers no edit', async () => {
+    const done = examFixture({ exam_date: addDays(TODAY, -3), state: 'done', closed_at: `${addDays(TODAY, -3)}T17:00:00Z`, start_time: '09:00' })
+    openRoute(examServer({ exams: [done] }), '/exams/e1')
+    await screen.findByRole('heading', { level: 1, name: done.name })
+    expect(headerLine(done.name)).toHaveTextContent(`${longDate(done.exam_date)}, 09:00, `)
+    expect(screen.queryByRole('button', { name: t.header.editLabel })).not.toBeInTheDocument()
+  })
+})

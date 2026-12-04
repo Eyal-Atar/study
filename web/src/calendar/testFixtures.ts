@@ -115,7 +115,8 @@ export interface CalendarServer {
   plan: Error | Promise<never> | null
   // Old answers from before S35: no `busy` at all.
   legacy: boolean
-  // GET /closures (S45). The server opens a closure at its opens_at (19:00 on the evening of the exam):
+  // GET /closures (S45). The server opens a closure at its opens_at (two hours after the exam starts, or 19:00
+  // that day for an exam with no start time; S48):
   // an item of `pending` is answered only once the clock has passed it.
   closures: Closures
 }

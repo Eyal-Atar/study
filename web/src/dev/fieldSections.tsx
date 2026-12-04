@@ -134,6 +134,7 @@ export function TimeFieldSection() {
   const [described, setDescribed] = useState('16:30')
   const [end, setEnd] = useState('07:15')
   const [disabledValue, setDisabledValue] = useState('21:45')
+  const [optional, setOptional] = useState('09:00')
   return (
     <Section id="time-field">
       <div className={FIELD_GRID}>
@@ -157,6 +158,9 @@ export function TimeFieldSection() {
         </Example>
         <Example caption={t.timeField.disabled}>
           <TimeField label={t.timeField.start} value={disabledValue} onChange={setDisabledValue} isDisabled />
+        </Example>
+        <Example caption={t.timeField.optional}>
+          <TimeField label={t.timeField.start} value={optional} onChange={setOptional} clearLabel={t.timeField.clear} />
         </Example>
       </div>
     </Section>

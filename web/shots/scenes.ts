@@ -149,6 +149,8 @@ export const SCENES: readonly Scene[] = [
   scene('onboarding-exams-empty', '/onboarding/exams', 'empty', 'onboarding', 'Step 1 with no exam yet.'),
   scene('onboarding-exams-data', '/onboarding/exams', 'data', 'onboarding', 'Step 1 with two exams added.'),
   scene('onboarding-exams-very-hard', '/onboarding/exams', 'empty', 'onboarding', 'Step 1 with "Very hard" picked: the selected caption of the five-column row.', { act: 'pickVeryHard' }),
+  // S48: the optional start time typed, so the X that takes it back is in the box.
+  scene('onboarding-exams-time', '/onboarding/exams', 'empty', 'onboarding', 'Step 1 with a start time typed: the time field holds 09:00 and its remove button.', { act: 'typeExamTime:0900' }),
   scene('onboarding-exams-loading', '/onboarding/exams', 'loading', 'onboarding', 'Step 1 while the exams load.', { full: false }),
   scene('onboarding-exams-error', '/onboarding/exams', 'error', 'onboarding', 'Step 1 when the exams could not load.', { full: false }),
   scene('onboarding-exams-offline', '/onboarding/exams', 'offline', 'onboarding', 'Step 1 after the browser went offline.'),
@@ -230,6 +232,8 @@ export const SCENES: readonly Scene[] = [
   scene('exams-data', '/exams', 'data', 'onboarded', 'The exams list of an onboarded user with four exams.'),
   scene('exams-empty', '/exams', 'empty', 'onboarded', 'The exams list with no exam.'),
   scene('exams-archive-only', '/exams', 'data', 'onboarded', 'The exams list when every exam is closed: only the archive.', { data: ['archive-only'] }),
+  // S48: the form of a new exam: name, date, the optional start time with its hint, difficulty.
+  scene('exams-new-exam', '/exams', 'data', 'onboarded', 'The exams list with the "New exam" form open: the start time is empty, with its hint.', { act: 'newExam' }),
   scene('exams-loading', '/exams', 'loading', 'onboarded', 'The exams list while it loads.', { full: false }),
   scene('exams-error', '/exams', 'error', 'onboarded', 'The exams list when it could not load.', { full: false }),
   scene('exams-offline', '/exams', 'offline', 'onboarded', 'The exams list after the browser went offline.'),
@@ -237,7 +241,9 @@ export const SCENES: readonly Scene[] = [
     path: '/exams/e4',
     act: 'editTask:Collisions and triggers',
   }),
-  scene('exam-active', '/exams/:examId', 'data', 'onboarded', 'One exam that is still ahead: timeline, topics, tasks and the folded sections.', { path: '/exams/e4' }),
+  scene('exam-active', '/exams/:examId', 'data', 'onboarded', 'One exam that is still ahead, with a start time in its header: timeline, topics, tasks and the folded sections.', { path: '/exams/e4' }),
+  // S48: the details form of an exam that has a start time: 09:00 in the time field, and the X that removes it.
+  scene('exam-edit-details', '/exams/:examId', 'data', 'onboarded', 'One exam with its details form open: the saved start time and its remove button.', { path: '/exams/e4', act: 'editExam' }),
   // S48: 3 hours of this exam's plan are past the student's measured pace: the note in "Until the exam".
   scene('exam-over-pace', '/exams/:examId', 'data', 'onboarded', 'One exam with more planned than the student’s usual pace covers: the note under the timeline.', {
     path: '/exams/e4',

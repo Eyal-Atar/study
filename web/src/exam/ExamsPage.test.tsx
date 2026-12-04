@@ -14,6 +14,14 @@ const x = en.exams
 
 const f = en.onboardingExams
 
+async function typeTime(user: UserEvent, digits: string) {
+  const group = screen.getByRole('group', { name: f.time })
+  const [hour] = within(group).getAllByRole('spinbutton')
+  if (hour === undefined) throw new Error('no time segments')
+  await user.click(hour)
+  await user.keyboard(digits)
+}
+
 async function typeDate(user: UserEvent, iso: string) {
   const [year, month, day] = iso.split('-')
   const group = screen.getByRole('group', { name: f.date })
@@ -292,7 +300,65 @@ describe('ExamsPage', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/exams/e9')
     })
-    expect(fake.calls('POST', '/exams').map((c) => c.body)).toEqual([{ name: 'אלגוריתמים', exam_date: date, difficulty: 4 }])
+    // S48: no time typed is sent as null, not left out.
+    expect(fake.calls('POST', '/exams').map((c) => c.body)).toEqual([{ name: 'אלגוריתמים', exam_date: date, difficulty: 4, start_time: null }])
+  })
+
+  // S48 Task 15: the hour the exam starts is asked right after the date, and it is optional.
+  describe('the start time in the new exam form', () => {
+    async function openForm() {
+      const user = userEvent.setup()
+      const fake = examServer({ exams: [] })
+      fake.on('POST /exams', (call: ApiCall) => ({
+        exam: { id: 'e9', ...(call.body as ExamCreate), created_at: '2026-11-16T08:00:00Z' },
+        plan_affected: false,
+      }))
+      openRoute(fake, '/exams')
+      await screen.findByText(t.list.empty)
+      await user.click(screen.getByRole('button', { name: t.list.newExam }))
+      return { user, fake }
+    }
+
+    it('asks the question after the date and before the difficulty, with the hint that it may stay empty', async () => {
+      await openForm()
+      const form = screen.getByRole('form', { name: t.list.formTitle })
+      const time = within(form).getByRole('group', { name: f.time })
+      expect(time).toHaveAccessibleDescription(f.timeHint)
+      const date = within(form).getByRole('group', { name: f.date })
+      const difficulty = within(form).getByRole('radiogroup', { name: f.difficulty })
+      expect(date.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(time.compareDocumentPosition(difficulty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // 24 hours, no AM/PM: two segments only.
+      expect(within(time).getAllByRole('spinbutton')).toHaveLength(2)
+      expect(within(form).queryByRole('button', { name: f.clearTime })).not.toBeInTheDocument()
+      await expectNoAxeViolations()
+    })
+
+    it('a typed time is sent as start_time "HH:MM"', async () => {
+      const { user, fake } = await openForm()
+      await user.type(screen.getByRole('textbox', { name: f.name }), 'אלגוריתמים')
+      const date = addDays(TODAY, 30)
+      await typeDate(user, date)
+      await typeTime(user, '0900')
+      await expectNoAxeViolations()
+      await user.click(screen.getByRole('button', { name: t.list.create }))
+      await waitFor(() => {
+        expect(fake.calls('POST', '/exams').map((c) => c.body)).toEqual([{ name: 'אלגוריתמים', exam_date: date, difficulty: 3, start_time: '09:00' }])
+      })
+    })
+
+    it('a time that was typed and then removed is sent as null', async () => {
+      const { user, fake } = await openForm()
+      await user.type(screen.getByRole('textbox', { name: f.name }), 'אלגוריתמים')
+      const date = addDays(TODAY, 30)
+      await typeDate(user, date)
+      await typeTime(user, '0900')
+      await user.click(screen.getByRole('button', { name: f.clearTime }))
+      await user.click(screen.getByRole('button', { name: t.list.create }))
+      await waitFor(() => {
+        expect(fake.calls('POST', '/exams').map((c) => c.body)).toEqual([{ name: 'אלגוריתמים', exam_date: date, difficulty: 3, start_time: null }])
+      })
+    })
   })
 
   it('a missing name and date show errors and send nothing', async () => {

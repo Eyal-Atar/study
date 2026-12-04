@@ -265,6 +265,12 @@ export const en = {
     dateRequired: 'Pick a full date for the exam.',
     dateTooEarly: 'Pick a date from tomorrow onwards.',
     dateTooLate: 'Pick a date within two years from today.',
+    // S48: the hour the exam starts, asked after the date. It may stay empty: an exam without a time is
+    // asked about at 19:00 on its day (the server decides when; nothing in the browser computes it).
+    time: 'What time does it start?',
+    timeHint: 'Leave it empty if you don’t know yet. I’ll ask about the exam at 19:00 that day.',
+    // The X at the end of the time field, for a screen reader: it empties the field.
+    clearTime: 'Remove the start time',
     difficulty: 'How hard does this exam feel to you?',
     difficultyLevels: ['Very easy', 'Easy', 'Medium', 'Hard', 'Very hard'],
     add: 'Add exam',
@@ -605,6 +611,8 @@ export const en = {
       editLabel: 'Edit exam details',
       // "23 November 2026, in 6 days. Difficulty: hard": the parts around the days left, which are emphasised.
       dateThen: (date: string) => `${date}, `,
+      // S48: an exam that has a start time says it after the date: "16 December 2026, 09:00".
+      dateAt: (date: string, time: string) => `${date}, ${time}`,
       thenDifficulty: (difficulty: string) => `. ${difficulty}`,
       saved: 'Exam details saved',
       replanReason: 'The exam details changed, so it’s worth replanning your calendar.',

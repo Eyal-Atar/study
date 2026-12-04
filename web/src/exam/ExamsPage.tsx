@@ -31,7 +31,7 @@ import { validateDraft, type ExamDraft, type ExamFieldErrors } from './examForm'
 
 const t = en.exam
 
-const EMPTY_DRAFT: ExamDraft = { name: '', date: null, difficulty: '3' }
+const EMPTY_DRAFT: ExamDraft = { name: '', date: null, time: '', difficulty: '3' }
 
 function NewExamForm({ today, onCancel }: { today: string; onCancel: () => void }) {
   const navigate = useNavigate()

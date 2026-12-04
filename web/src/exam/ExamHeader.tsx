@@ -15,7 +15,7 @@ import { useToast } from '../ui/useToast'
 import { useUpdateExam, type ExamPatchVars } from './api'
 import { daysBetween, longDate } from './dates'
 import { ExamFields } from './ExamFields'
-import { draftOf, validateDraft, type ExamDraft, type ExamFieldErrors } from './examForm'
+import { draftOf, timeOf, validateDraft, type ExamDraft, type ExamFieldErrors } from './examForm'
 
 const t = en.exam
 const f = en.onboardingExams
@@ -39,6 +39,9 @@ function EditForm({ exam, today, onDone }: { exam: Exam; today: string; onDone: 
     if (name !== exam.name) body.name = name
     if (value !== null && value.exam_date !== exam.exam_date) body.exam_date = value.exam_date
     if (Number(draft.difficulty) !== exam.difficulty) body.difficulty = Number(draft.difficulty)
+    // S48: a new or changed time as 'HH:MM', a removed one as null. The server answers plan_affected for it
+    // as it does for the date, so the same replan offer follows.
+    if (draft.time !== timeOf(exam)) body.start_time = draft.time === '' ? null : draft.time
     if (Object.keys(body).length === 0) {
       onDone()
       return
@@ -85,13 +88,16 @@ function EditForm({ exam, today, onDone }: { exam: Exam; today: string; onDone: 
   )
 }
 
-// The exam's name, and under it one quiet line: date, days left, difficulty. "Edit" opens a small
+// The exam's name, and under it one quiet line: date (with the start time, when the exam has one), days
+// left, difficulty. "Edit" opens a small
 // form under the title; the title itself stays, so the screen never loses its h1. canEdit is false
 // for a closed exam (done, or waiting for Moed B): the server refuses to change its date or difficulty.
 // In Moed B one more line says when Moed A was, and the grade.
 export function ExamHeader({ exam, today, canEdit = true }: { exam: Exam; today: string; canEdit?: boolean }) {
   const [editing, setEditing] = useState(false)
   const difficulty = f.difficultyLevels[exam.difficulty - 1] ?? String(exam.difficulty)
+  const time = timeOf(exam)
+  const date = time === '' ? longDate(exam.exam_date) : t.header.dateAt(longDate(exam.exam_date), time)
   return (
     <div className="flex flex-col gap-4">
       {/* The row wraps (S29): the name asks for 10rem (basis-40) before it shares a line, so with large
@@ -106,7 +112,7 @@ export function ExamHeader({ exam, today, canEdit = true }: { exam: Exam; today:
             userTitle
             subtitle={
               <>
-                {t.header.dateThen(longDate(exam.exam_date))}
+                {t.header.dateThen(date)}
                 <span className="font-semibold text-ink">{t.inDays(daysBetween(today, exam.exam_date))}</span>
                 {t.header.thenDifficulty(f.difficultyOf(difficulty))}
               </>

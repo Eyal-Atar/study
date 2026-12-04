@@ -15,6 +15,8 @@ export const DIFFICULTY_OPTIONS = f.difficultyLevels.map((label, index) => ({ va
 export interface ExamDraft {
   name: string
   date: DateValue | null
+  // 'HH:MM', or '' for no time (the value of ui/TimeField). Optional for the student, so it has no error.
+  time: string
   difficulty: string
 }
 
@@ -23,8 +25,13 @@ export interface ExamFieldErrors {
   date?: string | undefined
 }
 
-export function draftOf(exam: { name: string; exam_date: string; difficulty: number }): ExamDraft {
-  return { name: exam.name, date: parseDate(exam.exam_date), difficulty: String(exam.difficulty) }
+// The saved start time as the form holds it: 'HH:MM', or '' for none.
+export function timeOf(exam: { start_time?: string | null }): string {
+  return typeof exam.start_time === 'string' ? exam.start_time.slice(0, 5) : ''
+}
+
+export function draftOf(exam: { name: string; exam_date: string; difficulty: number; start_time?: string | null }): ExamDraft {
+  return { name: exam.name, date: parseDate(exam.exam_date), time: timeOf(exam), difficulty: String(exam.difficulty) }
 }
 
 export function dateError(iso: string, today: string): string | undefined {
@@ -41,7 +48,7 @@ export function isoOf(date: DateValue | null): string | null {
 export function validateDraft(
   draft: ExamDraft,
   today: string,
-): { errors: ExamFieldErrors; value: { name: string; exam_date: string; difficulty: number } | null } {
+): { errors: ExamFieldErrors; value: { name: string; exam_date: string; difficulty: number; start_time: string | null } | null } {
   const name = draft.name.trim()
   const iso = isoOf(draft.date)
   const errors: ExamFieldErrors = {}
@@ -50,5 +57,5 @@ export function validateDraft(
   if (iso === null) errors.date = f.dateRequired
   else errors.date = dateError(iso, today)
   if (errors.name !== undefined || errors.date !== undefined || iso === null) return { errors, value: null }
-  return { errors, value: { name, exam_date: iso, difficulty: Number(draft.difficulty) } }
+  return { errors, value: { name, exam_date: iso, difficulty: Number(draft.difficulty), start_time: draft.time === '' ? null : draft.time } }
 }

@@ -11,7 +11,8 @@ export function closuresKey(userId: string | null) {
   return [...boardKey(userId), 'closures'] as const
 }
 
-// Decision 16: five minutes. When 19:00 passes with the calendar open the sheet should appear without a
+// Decision 16: five minutes. When a closure opens (the server says when: two hours after the exam starts, or 19:00
+// for an exam with no start time) with the calendar open, the sheet should appear without a
 // page refresh, and five minutes is an acceptable delay for an evening ritual; a request a minute (like
 // GET /today) would run the exam statistics for nothing. The default refetch on window focus stays.
 export const CLOSURES_REFRESH_MS = 5 * 60_000

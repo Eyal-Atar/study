@@ -16,6 +16,7 @@ import { RadioCards } from '../ui/RadioCards'
 import { ErrorState, LoadingState } from '../ui/states'
 import { ICON_STROKE } from '../ui/styles'
 import { TextField } from '../ui/TextField'
+import { TimeField } from '../ui/TimeField'
 import { useToast } from '../ui/useToast'
 import { UserText } from '../ui/UserText'
 import { byExamDate, useCreateExam, useDeleteExam, useExams, useUndo, type Exam } from './api'
@@ -77,6 +78,8 @@ export function ExamsStep() {
   const formRef = useRef<HTMLFormElement>(null)
   const [name, setName] = useState('')
   const [date, setDate] = useState<DateValue | null>(null)
+  // S48: 'HH:MM', or '' for no time. Optional: it does not make a form "full", and has no error.
+  const [time, setTime] = useState('')
   const [difficulty, setDifficulty] = useState(DEFAULT_DIFFICULTY)
   const [errors, setErrors] = useState<FieldErrors>({})
   // The field to move focus to once its error is on the page: the error is linked to the field
@@ -134,7 +137,7 @@ export function ExamsStep() {
     if (next.name !== undefined) setFocusRequest({ field: 'name' })
     else if (next.date !== undefined) setFocusRequest({ field: 'date' })
     if (next.name !== undefined || next.date !== undefined || iso === null) return null
-    return { name: trimmed, exam_date: iso, difficulty: Number(difficulty) }
+    return { name: trimmed, exam_date: iso, difficulty: Number(difficulty), start_time: time === '' ? null : time }
   }
 
   // Sends the exam and clears the form when the server has it. A refusal rejects (the message is
@@ -143,6 +146,7 @@ export function ExamsStep() {
     return createExam.mutateAsync(data).then((answer) => {
       setName('')
       setDate(null)
+      setTime('')
       setDifficulty(DEFAULT_DIFFICULTY)
       return answer
     })
@@ -319,6 +323,7 @@ export function ExamsStep() {
           isRequired
           {...(errors.date === undefined ? {} : { errorMessage: errors.date })}
         />
+        <TimeField label={t.time} description={t.timeHint} clearLabel={t.clearTime} value={time} onChange={setTime} />
         <RadioCards
           label={t.difficulty}
           options={DIFFICULTY_OPTIONS}

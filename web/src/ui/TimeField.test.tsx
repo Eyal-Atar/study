@@ -237,4 +237,80 @@ describe('TimeField', () => {
     expect(hour).toHaveAttribute('data-touch-exception', 'date-segment')
     expect(minute).toHaveAttribute('data-touch-exception', 'date-segment')
   })
+
+  // S48: an optional time (the hour an exam starts) needs a plain way back to "no time".
+  describe('with clearLabel: a button in the box that empties the field', () => {
+    const CLEAR = 'Remove the time'
+
+    it('without clearLabel there is no button, with a time or without', () => {
+      setup({ initial: '08:30' })
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('an empty field has nothing to remove: no button', () => {
+      setup({ clearLabel: CLEAR })
+      expect(screen.queryByRole('button', { name: CLEAR })).not.toBeInTheDocument()
+    })
+
+    it('with a time the button is there, a 44px icon button named by clearLabel, after the segments', async () => {
+      const user = userEvent.setup()
+      const { minute } = setup({ initial: '08:30', clearLabel: CLEAR })
+      const button = screen.getByRole('button', { name: CLEAR })
+      expect(button.className).toContain('size-touch')
+      expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+      // It must not send the form it sits in.
+      expect(button).toHaveAttribute('type', 'button')
+      await user.click(minute)
+      await user.tab()
+      expect(button).toHaveFocus()
+    })
+
+    it('a press reports the empty string, empties both segments, and gives the focus to the hour', async () => {
+      const user = userEvent.setup()
+      const { onChange, group } = setup({ initial: '08:30', clearLabel: CLEAR })
+
+      await user.click(screen.getByRole('button', { name: CLEAR }))
+
+      expect(onChange).toHaveBeenLastCalledWith('')
+      const [hour, minute] = within(group.isConnected ? group : screen.getByRole('group', { name: 'Study start' })).getAllByRole('spinbutton')
+      expect(hour).toHaveAttribute('data-placeholder', 'true')
+      expect(minute).toHaveAttribute('data-placeholder', 'true')
+      // The button is gone, so the focus must not fall to the body.
+      expect(screen.queryByRole('button', { name: CLEAR })).not.toBeInTheDocument()
+      expect(hour).toHaveFocus()
+    })
+
+    it('the keyboard reaches it and Enter presses it; a new time can be typed straight after', async () => {
+      const user = userEvent.setup()
+      const { onChange, minute } = setup({ initial: '08:30', clearLabel: CLEAR })
+
+      await user.click(minute)
+      await user.tab()
+      await user.keyboard('{Enter}')
+      expect(onChange).toHaveBeenLastCalledWith('')
+      await user.keyboard('1415')
+      expect(onChange).toHaveBeenLastCalledWith('14:15')
+      expect(screen.getByRole('group', { name: 'Study start' })).toHaveTextContent('14:15')
+      expect(screen.getByRole('button', { name: CLEAR })).toBeInTheDocument()
+    })
+
+    it('a half-typed time (08:--) can be removed too', async () => {
+      const user = userEvent.setup()
+      const { minute } = setup({ initial: '08:30', clearLabel: CLEAR })
+
+      await user.click(minute)
+      await user.keyboard('{Backspace}{Backspace}')
+      await user.click(screen.getByRole('button', { name: CLEAR }))
+
+      const [hour, min] = within(screen.getByRole('group', { name: 'Study start' })).getAllByRole('spinbutton')
+      expect(hour).toHaveAttribute('data-placeholder', 'true')
+      expect(min).toHaveAttribute('data-placeholder', 'true')
+      expect(screen.queryByRole('button', { name: CLEAR })).not.toBeInTheDocument()
+    })
+
+    it('a disabled field offers no button', () => {
+      setup({ initial: '08:30', clearLabel: CLEAR, isDisabled: true })
+      expect(screen.queryByRole('button', { name: CLEAR })).not.toBeInTheDocument()
+    })
+  })
 })

@@ -296,7 +296,8 @@ describe('ExamsStep', () => {
     await waitFor(() => {
       expect(fake.calls('POST', '/exams')).toHaveLength(1)
     })
-    expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 4 })
+    // S48: no time typed is sent as null.
+    expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 4, start_time: null })
 
     const list = await screen.findByRole('list', { name: t.listTitle })
     const item = within(list).getByRole('listitem')
@@ -315,6 +316,85 @@ describe('ExamsStep', () => {
 
     expect(screen.getByRole('textbox', { name: t.name })).toHaveValue('')
     expect(screen.getByRole('radio', { name: t.difficultyLevels[2] })).toBeChecked()
+  })
+
+  // S48 Task 15: the hour the exam starts, asked after the date; optional.
+  describe('the start time', () => {
+    async function typeTime(user: UserEvent, digits: string) {
+      const [hour] = within(screen.getByRole('group', { name: t.time })).getAllByRole('spinbutton')
+      if (hour === undefined) throw new Error('no time segments')
+      await user.click(hour)
+      await user.keyboard(digits)
+    }
+
+    it('asks it after the date and before the difficulty, with the hint, and nothing to remove while empty', async () => {
+      renderExams(examsApi())
+      await loaded()
+      const time = screen.getByRole('group', { name: t.time })
+      expect(time).toHaveAccessibleDescription(t.timeHint)
+      const date = screen.getByRole('group', { name: t.date })
+      const difficulty = screen.getByRole('radiogroup', { name: t.difficulty })
+      expect(date.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(time.compareDocumentPosition(difficulty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(screen.queryByRole('button', { name: t.clearTime })).not.toBeInTheDocument()
+      await expectNoAxeViolations(document.body, { fragment: true })
+    })
+
+    it('a typed time is sent as start_time "HH:MM", and the field is empty again for the next exam', async () => {
+      const user = userEvent.setup()
+      const fake = examsApi()
+      renderExams(fake)
+      await loaded()
+      const date = await fillExam(user, 'אלגוריתמים')
+      await typeTime(user, '0900')
+      await expectNoAxeViolations(document.body, { fragment: true })
+      await user.click(screen.getByRole('button', { name: t.add }))
+      await waitFor(() => {
+        expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3, start_time: '09:00' })
+      })
+      await screen.findByRole('list', { name: t.listTitle })
+      await waitFor(() => {
+        const [hour, minute] = within(screen.getByRole('group', { name: t.time })).getAllByRole('spinbutton')
+        expect(hour).toHaveAttribute('data-placeholder', 'true')
+        expect(minute).toHaveAttribute('data-placeholder', 'true')
+      })
+      expect(screen.queryByRole('button', { name: t.clearTime })).not.toBeInTheDocument()
+    })
+
+    it('a time typed and removed is sent as null', async () => {
+      const user = userEvent.setup()
+      const fake = examsApi()
+      renderExams(fake)
+      await loaded()
+      const date = await fillExam(user, 'אלגוריתמים')
+      await typeTime(user, '0900')
+      await user.click(screen.getByRole('button', { name: t.clearTime }))
+      await user.click(screen.getByRole('button', { name: t.add }))
+      await waitFor(() => {
+        expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3, start_time: null })
+      })
+    })
+
+    it('"Continue" with a full form sends the time too', async () => {
+      const user = userEvent.setup()
+      const fake = examsApi()
+      renderExams(fake)
+      await loaded()
+      const date = await fillExam(user, 'אלגוריתמים')
+      await typeTime(user, '1345')
+      await user.click(screen.getByRole('button', { name: en.onboarding.continue }))
+      await waitFor(() => {
+        expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3, start_time: '13:45' })
+      })
+    })
+
+    it('a time alone is not an exam: "Continue" stays disabled without a name and a date', async () => {
+      const user = userEvent.setup()
+      renderExams(examsApi())
+      await loaded()
+      await typeTime(user, '0900')
+      expect(screen.getByRole('button', { name: en.onboarding.continue })).toBeDisabled()
+    })
   })
 
   it('defaults the difficulty to the middle', () => {
@@ -483,7 +563,7 @@ describe('ExamsStep', () => {
       await user.click(proceed())
       expect(await screen.findByText('materials')).toBeInTheDocument()
       expect(fake.calls('POST', '/exams')).toHaveLength(1)
-      expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3 })
+      expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3, start_time: null })
     })
 
     it('a full form with an empty list: Continue is enabled and takes the same way', async () => {

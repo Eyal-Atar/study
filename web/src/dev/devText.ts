@@ -245,6 +245,8 @@ export const devText = {
     withDescription: 'With a description',
     withError: 'With an error (it goes away when the end is after 08:00)',
     disabled: 'Disabled',
+    optional: 'Optional (the X empties it)',
+    clear: 'Remove the time',
     start: 'Study starts',
     end: 'Study ends',
     description: 'Shown in 24 hours, as on your device.',

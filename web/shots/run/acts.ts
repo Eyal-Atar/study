@@ -147,6 +147,29 @@ export const ACTS: Record<string, Act> = {
     await page.waitForSelector('main form', { timeout: 5000 })
     await sleep(600)
   },
+  // S48: the exams list with the "New exam" form open (the start time empty, with its hint).
+  newExam: async (page) => {
+    await clickText(page, 'main button', 'New exam')
+    await page.waitForSelector('main form', { timeout: 5000 })
+    await sleep(400)
+  },
+  // S48: the exam screen with its details form open (the pencil in the header): the saved start time and its X.
+  editExam: async (page) => {
+    const selector = 'main button[aria-label="Edit exam details"]'
+    await boxOf(page, selector)
+    await page.click(selector)
+    await page.waitForSelector('main form', { timeout: 5000 })
+    await sleep(400)
+  },
+  // S48: a start time typed into the exam form on screen ('typeExamTime:0900'), as a user types it: the hour
+  // segment focused, then the four digits. The TimeField's box is the one group that is always left-to-right.
+  typeExamTime: async (page, _viewport, arg) => {
+    const selector = 'main form [role=group][dir=ltr] [role=spinbutton]'
+    await boxOf(page, selector)
+    await page.focus(selector)
+    await page.keyboard.type(needArg('typeExamTime', arg))
+    await sleep(400)
+  },
   // The settings' busy times: "Add" opens the dialog.
   addCommitment: async (page) => {
     await clickText(page, 'main button', 'Add')

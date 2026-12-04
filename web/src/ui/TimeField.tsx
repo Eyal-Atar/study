@@ -1,6 +1,7 @@
 import { parseTime, Time } from '@internationalized/date'
-import { useContext, useEffect, useEffectEvent, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
+  Button,
   DateInput,
   DateSegment,
   FieldError,
@@ -18,6 +19,8 @@ import {
   FIELD_LABEL_CLASS,
   FIELD_SEGMENT_CLASS,
 } from './TextField'
+import { X } from './icons'
+import { ICON_BUTTON_CLASS, ICON_STROKE } from './styles'
 
 export interface TimeFieldProps {
   label: string
@@ -32,6 +35,9 @@ export interface TimeFieldProps {
   // Shown under the field and linked to it; the field is invalid while it is set.
   errorMessage?: string | undefined
   isDisabled?: boolean | undefined
+  // For a time that may stay empty (the hour an exam starts): the name of a button at the end of the
+  // box that empties the field. It is there only while the field holds something, whole or half typed.
+  clearLabel?: string | undefined
 }
 
 // The box of a TextField around the two segments, with its focus inside it (as in the DatePicker).
@@ -73,11 +79,37 @@ function ReportIncomplete({ hasValue, onIncomplete }: { hasValue: boolean; onInc
   return null
 }
 
+// The button that empties an optional time (clearLabel). It reads the segments from inside the field,
+// so it is offered for a half-typed time too (08:--), which the screen already holds as ''.
+function ClearButton({ label, onClear }: { label: string; onClear: () => void }) {
+  const state = useContext(TimeFieldStateContext)
+  const hasSomething =
+    state !== null && state.segments.some((segment) => segment.isEditable && !segment.isPlaceholder)
+  if (!hasSomething) return null
+  return (
+    // The 44px square of an IconButton, laid over the end of the box (the box keeps that room free: pe-touch).
+    // Not inside the DateInput: that is the group of the two segments, and a button is not one of them.
+    <Button aria-label={label} onPress={onClear} className={`${ICON_BUTTON_CLASS} absolute end-0 top-0`}>
+      <X aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
+    </Button>
+  )
+}
+
 // An hour of the day, typed in two segments (hours, minutes) or changed with the arrow keys.
 // React Aria's TimeField and not <input type="time">: the same look, focus and error as the other
 // fields in every browser, always 24 hours, and without the browser's own clock popup.
-export function TimeField({ label, value, onChange, description, errorMessage, isDisabled }: TimeFieldProps) {
+export function TimeField({ label, value, onChange, description, errorMessage, isDisabled, clearLabel }: TimeFieldProps) {
   const time = toTime(value)
+  const canClear = clearLabel !== undefined && isDisabled !== true
+  // Emptying the field mounts React Aria's field anew (a null value alone would leave the hour of a
+  // half-typed 08:-- in place), and the hour segment then takes the focus the button had.
+  const [cleared, setCleared] = useState(0)
+  const boxRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (cleared === 0) return
+    const hour = boxRef.current?.querySelector('[role="spinbutton"]')
+    if (hour instanceof HTMLElement) hour.focus()
+  }, [cleared])
   // The time React Aria still holds after one segment was cleared and '' was reported. Handing
   // React Aria the null of that '' would empty the other segment too (08:-- would become --:--,
   // and fixing the minutes would cost retyping the hour), so it keeps getting this time until it
@@ -87,6 +119,7 @@ export function TimeField({ label, value, onChange, description, errorMessage, i
   if (time !== null && held !== null) setHeld(null)
   return (
     <AriaTimeField
+      key={cleared}
       value={time ?? held}
       onChange={(next) => {
         setHeld(null)
@@ -108,9 +141,21 @@ export function TimeField({ label, value, onChange, description, errorMessage, i
         }}
       />
       <Label className={FIELD_LABEL_CLASS}>{label}</Label>
-      <DateInput dir="ltr" className={INPUT_CLASS}>
-        {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} data-touch-exception="date-segment" />}
-      </DateInput>
+      <div ref={boxRef} className="relative">
+        <DateInput dir="ltr" className={canClear ? `${INPUT_CLASS} pe-touch` : INPUT_CLASS}>
+          {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} data-touch-exception="date-segment" />}
+        </DateInput>
+        {canClear ? (
+          <ClearButton
+            label={clearLabel}
+            onClear={() => {
+              setHeld(null)
+              setCleared((count) => count + 1)
+              onChange('')
+            }}
+          />
+        ) : null}
+      </div>
       {description === undefined ? null : (
         <Text slot="description" className={FIELD_DESCRIPTION_CLASS}>
           {description}

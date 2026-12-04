@@ -96,8 +96,8 @@ function nextHourDraft(date: string, today: string, now: number, tz: string): { 
 //   only the row clears it. An open sheet has the grid to itself; when it closes, the banner's
 //   ghosts show again.
 // - The closure of an exam (S45): GET /closures' `pending` is the server's word on which exams wait
-//   for the student's decision (it opens them at 19:00 on the evening of the exam). The closure sheet
-//   is a branch of SheetState: the banner's row opens it, and it opens by itself once per exam and
+//   for the student's decision (it opens them two hours after the exam starts, and at 19:00 that day
+//   when the exam has no start time; S48). The closure sheet is a branch of SheetState: the banner's row opens it, and it opens by itself once per exam and
 //   sitting on this device (closure/seen.ts), when no other sheet is open. It is not about the week on
 //   screen, so a move to another date or view leaves it open.
 // - The celebration of S33 (plan decision 15): the Done events of this session wait in the inbox

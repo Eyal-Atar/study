@@ -20,12 +20,17 @@ export interface Exam {
   closed_at?: string | null
   first_exam_date?: string | null
   first_grade?: number | null
+  // S48: the local hour the exam starts, 'HH:MM', or null when the student gave none (a retake opens
+  // with none). Absent from an API older than the start time, read as null.
+  start_time?: string | null
 }
 
 export interface ExamCreate {
   name: string
   exam_date: string
   difficulty: number
+  // 'HH:MM' in 24 hours, a local wall time with no zone; null for no time.
+  start_time: string | null
 }
 
 // POST /exams and PATCH /exams/{id}.

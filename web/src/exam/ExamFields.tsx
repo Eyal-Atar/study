@@ -2,11 +2,12 @@ import { en } from '../i18n/en'
 import { DatePicker } from '../ui/DatePicker'
 import { RadioCards } from '../ui/RadioCards'
 import { TextField } from '../ui/TextField'
+import { TimeField } from '../ui/TimeField'
 import { DIFFICULTY_OPTIONS, NAME_MAX, dateError, isoOf, type ExamDraft, type ExamFieldErrors } from './examForm'
 
 const f = en.onboardingExams
 
-// The three fields of an exam, shared by "new exam" and the header's in-place edit.
+// The four fields of an exam, shared by "new exam" and the header's in-place edit.
 export function ExamFields({
   draft,
   errors,
@@ -46,6 +47,16 @@ export function ExamFields({
         isDateUnavailable={(value) => dateError(value.toString().slice(0, 10), today) !== undefined}
         isRequired
         {...(errors.date === undefined ? {} : { errorMessage: errors.date })}
+      />
+      {/* S48: optional, so it has no error; the X in the box takes a typed time back. */}
+      <TimeField
+        label={f.time}
+        description={f.timeHint}
+        clearLabel={f.clearTime}
+        value={draft.time}
+        onChange={(time) => {
+          onChange({ ...draft, time })
+        }}
       />
       <RadioCards
         label={f.difficulty}

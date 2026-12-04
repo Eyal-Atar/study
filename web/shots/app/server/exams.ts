@@ -97,7 +97,8 @@ export const EXAMS: Exam[] = [
   exam({ id: 'e2', name: 'אלגוריתמים', exam_date: '2026-12-15', difficulty: 4, color_index: 1 }),
   exam({ id: 'e1', name: 'הסתברות', exam_date: '2026-12-02', difficulty: 3, color_index: 0 }),
   exam({ id: 'e3', name: 'שפת C', exam_date: '2027-01-12', difficulty: 3, color_index: 2 }),
-  exam({ id: 'e4', name: 'פיתוח משחקים (Unity)', exam_date: '2027-01-28', difficulty: 2, color_index: 3 }),
+  // S48: e4 has a start time, so its header says it; the others have none.
+  exam({ id: 'e4', name: 'פיתוח משחקים (Unity)', exam_date: '2027-01-28', difficulty: 2, color_index: 3, start_time: '09:00' }),
 ]
 
 const E4_TASKS: ExamTask[] = [
