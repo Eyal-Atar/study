@@ -113,6 +113,61 @@ describe('PendingDoneSync', () => {
     expect(fake.calls('POST', '/blocks/b1/complete')[0]?.body).toEqual({ completed_at: new Date(at).toISOString(), focused_minutes: 42 })
   })
 
+  it('a 422 sends the same item once more with no body, then goes on to the next', async () => {
+    addPending(UID, 'b1', Date.now() + 3_600_000, 30)
+    addPending(UID, 'b2', Date.now() - 1000, 20)
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, (call: { path: string; body: unknown }) =>
+      call.path === '/blocks/b1/complete' && call.body !== undefined ? problem(422, 'validation_error') : {},
+    )
+    harness(fake)
+
+    expect(await toastText(en.offline.doneSent(2))).toBeInTheDocument()
+    expect(fake.calls('POST', '/blocks/b1/complete').map((c) => c.body === undefined)).toEqual([false, true])
+    expect(fake.calls('POST', '/blocks/b2/complete')).toHaveLength(1)
+    expect(readPending(UID)).toEqual([])
+  })
+
+  it('a 422 also with no body stops the queue and keeps the item', async () => {
+    addPending(UID, 'b1', 1, 30)
+    addPending(UID, 'b2', 2)
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, problem(422, 'validation_error'))
+    harness(fake)
+
+    await waitFor(() => {
+      expect(fake.calls('POST')).toHaveLength(2)
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(fake.calls('POST').map((c) => c.path)).toEqual(['/blocks/b1/complete', '/blocks/b1/complete'])
+    expect(readPending(UID).map((i) => i.blockId)).toEqual(['b1', 'b2'])
+  })
+
+  it('a 500 is not tried again with no body', async () => {
+    addPending(UID, 'b1', 1, 30)
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, problem(500, 'internal'))
+    harness(fake)
+
+    await waitFor(() => {
+      expect(fake.calls('POST')).toHaveLength(1)
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(fake.calls('POST')).toHaveLength(1)
+    expect(readPending(UID).map((i) => i.blockId)).toEqual(['b1'])
+  })
+
+  it('an at that is no date is sent with no completed_at, and does not throw', async () => {
+    addPending(UID, 'b1', 1e20, 5)
+    const fake = fakeServer()
+    harness(fake)
+
+    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    expect(fake.calls('POST', '/blocks/b1/complete')[0]?.body).toEqual({ focused_minutes: 5 })
+    expect(readPending(UID)).toEqual([])
+  })
+
   it('sends at once when it mounts online with a waiting Done (a refresh after the network is back)', async () => {
     addPending(UID, 'b1', 1)
     const fake = fakeServer()

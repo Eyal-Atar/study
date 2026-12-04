@@ -45,9 +45,10 @@ function parse(raw: string): PendingDone[] | null {
     if ((r.v !== 1 && r.v !== 2) || !Array.isArray(r.items)) return null
     const items: PendingDone[] = []
     for (const item of r.items as unknown[]) {
-      if (typeof item !== 'object' || item === null) return null
+      // One malformed item is skipped; the rest of the queue is still waiting to be sent.
+      if (typeof item !== 'object' || item === null) continue
       const { blockId, at, focusedMinutes } = item as Record<string, unknown>
-      if (typeof blockId !== 'string' || typeof at !== 'number' || !Number.isFinite(at)) return null
+      if (typeof blockId !== 'string' || typeof at !== 'number' || !Number.isFinite(at)) continue
       // A value the server would refuse is dropped, not the press: Done must never fail on it.
       const minutes =
         typeof focusedMinutes === 'number' && Number.isInteger(focusedMinutes) && focusedMinutes >= 1 && focusedMinutes <= 600

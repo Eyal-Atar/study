@@ -97,11 +97,19 @@ describe('pendingDone', () => {
   })
 
   it('a broken value is an empty queue, and is removed', () => {
-    for (const raw of ['{not json', '{"v":3,"items":[]}', '{"v":1,"items":[{"blockId":3,"at":1}]}', '{"v":1}', 'null']) {
+    for (const raw of ['{not json', '{"v":3,"items":[]}', '{"v":1}', 'null']) {
       window.localStorage.setItem(pendingDoneKey('u1'), raw)
       expect(readPending('u1')).toEqual([])
       expect(window.localStorage.getItem(pendingDoneKey('u1'))).toBeNull()
     }
+  })
+
+  it('one malformed item is skipped and the rest of the queue is kept', () => {
+    window.localStorage.setItem(
+      pendingDoneKey('u1'),
+      '{"v":2,"items":[{"blockId":"b1","at":1},{"blockId":3,"at":2},null,{"blockId":"b4","at":"x"},{"blockId":"b5","at":5,"focusedMinutes":7}]}',
+    )
+    expect(readPending('u1')).toEqual([{ blockId: 'b1', at: 1 }, { blockId: 'b5', at: 5, focusedMinutes: 7 }])
   })
 
   it('clears one user only', () => {

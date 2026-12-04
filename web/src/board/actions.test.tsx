@@ -13,7 +13,7 @@ import { createFakeApi, problem } from '../test/fakeApi'
 import { progressKey } from '../progress/api'
 import type { Progress } from '../progress/types'
 import { useToastContext, type Content } from '../ui/useToast'
-import { useBlockActions } from './actions'
+import { completeBody, useBlockActions } from './actions'
 import { planKey, todayKey, usePlan, useToday } from './api'
 import { blockName } from './blockName'
 import { dayLabel, useProfileTimezone } from './time'
@@ -90,6 +90,19 @@ async function ready(text = 'planned/upcoming/free') {
 async function toasts() {
   return within(await screen.findByRole('region', { name: en.common.notifications }))
 }
+
+describe('completeBody', () => {
+  it('never carries a value the server would refuse', () => {
+    expect(completeBody(undefined)).toBeUndefined()
+    expect(completeBody({ focusedMinutes: Number.NaN })).toBeUndefined()
+    expect(completeBody({ focusedMinutes: 0 })).toBeUndefined()
+    expect(completeBody({ focusedMinutes: -3 })).toBeUndefined()
+    expect(completeBody({ focusedMinutes: 12.6 })).toEqual({ focused_minutes: 13 })
+    expect(completeBody({ focusedMinutes: 900 })).toEqual({ focused_minutes: 600 })
+    expect(completeBody({ completedAt: 1e20 })).toBeUndefined()
+    expect(completeBody({ completedAt: Number.NaN, focusedMinutes: 4 })).toEqual({ focused_minutes: 4 })
+  })
+})
 
 describe('useBlockActions', () => {
   it('complete marks the block done at once in today and in every plan range, then refreshes the board', async () => {

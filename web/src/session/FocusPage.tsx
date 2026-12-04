@@ -186,7 +186,8 @@ export function FocusPage() {
     if (finished !== null || block === undefined || today.data === undefined) return
     const at = Date.now()
     // Only a session of this block measures anything; a Done with none sends no minutes (never a guess).
-    const focusedMinutes = own === null ? undefined : Math.min(600, Math.max(1, Math.round((at - own.startedAt) / 60_000)))
+    const measured = own === null ? Number.NaN : Math.min(600, Math.max(1, Math.round((at - own.startedAt) / 60_000)))
+    const focusedMinutes = Number.isFinite(measured) ? measured : undefined
     // Before the call, while the block is still planned in the cache.
     const brk = breakAfterFocus(today.data.blocks, block, own ?? newSession(block, 'full', at), at)
     if (readOnly) {

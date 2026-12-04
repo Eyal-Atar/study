@@ -75,9 +75,18 @@ export function PendingDoneSync() {
       try {
         for (const { blockId, at, focusedMinutes } of readPending(userId)) {
           if (currentUser.current !== userId) break
+          const path = `/blocks/${encodeURIComponent(blockId)}/complete`
           try {
             // The press time is the completion time; the minutes go when the press came from a session.
-            await api.post(`/blocks/${encodeURIComponent(blockId)}/complete`, completeBody({ completedAt: at, focusedMinutes }))
+            try {
+              await api.post(path, completeBody({ completedAt: at, focusedMinutes }))
+            } catch (error) {
+              // 422: a device clock ahead of the server's by more than its tolerance. Once more with
+              // no body, so the server's own now is used (this item loses its minutes); never for
+              // a network error or a 500, and a second failure stops the run as any other.
+              if (!(error instanceof ApiError && error.status === 422)) throw error
+              await api.post(path)
+            }
             sent += 1
           } catch (error) {
             if (!(error instanceof ApiError && error.code === 'not_found')) break

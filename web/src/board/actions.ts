@@ -119,8 +119,15 @@ interface DeferContext {
 export function completeBody(extra: CompleteExtra | undefined): { focused_minutes?: number; completed_at?: string } | undefined {
   if (extra === undefined) return undefined
   const body: { focused_minutes?: number; completed_at?: string } = {}
-  if (extra.focusedMinutes !== undefined) body.focused_minutes = extra.focusedMinutes
-  if (extra.completedAt !== undefined) body.completed_at = new Date(extra.completedAt).toISOString()
+  // The server refuses anything outside 1..600 and any date it cannot read, and a refused Done must
+  // never be the cost of a measurement: such a value is left out (600 is the cap from above).
+  if (extra.focusedMinutes !== undefined) {
+    const minutes = Math.round(extra.focusedMinutes)
+    if (Number.isFinite(minutes) && minutes >= 1) body.focused_minutes = Math.min(600, minutes)
+  }
+  if (extra.completedAt !== undefined && Number.isFinite(new Date(extra.completedAt).getTime())) {
+    body.completed_at = new Date(extra.completedAt).toISOString()
+  }
   return Object.keys(body).length === 0 ? undefined : body
 }
 
