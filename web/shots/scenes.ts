@@ -238,6 +238,11 @@ export const SCENES: readonly Scene[] = [
     act: 'editTask:Collisions and triggers',
   }),
   scene('exam-active', '/exams/:examId', 'data', 'onboarded', 'One exam that is still ahead: timeline, topics, tasks and the folded sections.', { path: '/exams/e4' }),
+  // S48: 3 hours of this exam's plan are past the student's measured pace: the note in "Until the exam".
+  scene('exam-over-pace', '/exams/:examId', 'data', 'onboarded', 'One exam with more planned than the student’s usual pace covers: the note under the timeline.', {
+    path: '/exams/e4',
+    data: ['pace', 'over-pace'],
+  }),
   scene('exam-materials-open', '/exams/:examId', 'data', 'onboarded', 'One exam with its files section open.', { path: '/exams/e4', act: 'openMaterials' }),
   // S29 Task 5: a React Aria menu open, for the Tab walk (it closes when the focus leaves it).
   scene('exam-task-menu', '/exams/:examId', 'data', 'onboarded', 'One exam with the actions menu of its first task open.', {
@@ -290,6 +295,12 @@ export const SCENES: readonly Scene[] = [
   scene('settings-data', '/settings', 'data', 'onboarded', 'The settings: the preferences, Busy time open, Reminders and Appearance folded with their summaries, and the account rows.'),
   scene('settings-open', '/settings', 'data', 'onboarded', 'The settings with Reminders, Appearance and the export row opened.', { act: 'openSettings' }),
   scene('settings-hours-open', '/settings', 'data', 'onboarded', 'The settings with the "Hours a day" preference row opened: the Stepper inside the card.', { act: 'openHours' }),
+  // S48: the last preference row, "How much you finish", opened: with a measured pace, and before one.
+  scene('settings-pace-measured', '/settings', 'data', 'onboarded', 'The settings with the pace row opened: a measured pace of 70% and the evening as the best time of day.', {
+    data: ['pace'],
+    act: 'openPace',
+  }),
+  scene('settings-pace-none', '/settings', 'data', 'onboarded', 'The settings with the pace row opened before there is a measurement: no number.', { act: 'openPace' }),
   scene('settings-commitment-dialog', '/settings', 'data', 'onboarded', 'The settings with the "add a busy time" dialog open.', { act: 'addCommitment' }),
   scene('settings-loading', '/settings', 'loading', 'onboarded', 'The settings while the busy times load: the skeleton inside Busy time, and "Loading…" as its summary.', { full: false }),
   scene('settings-error', '/settings', 'error', 'onboarded', 'The settings when the busy times could not load: the error with Try again inside Busy time, which stays open, and "Couldn’t load" as its summary.'),

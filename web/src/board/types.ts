@@ -90,6 +90,15 @@ export interface Plan {
   undo: UndoInfo | null
   // S35: commitment occurrences and busy events over the waking hours of the range (see Today).
   busy: BusyItem[]
+  // S48: absent from an API older than the pace, read as [].
+  over_pace?: OverPace[]
+}
+
+// S48: planned core minutes of an exam past the student's measured pace, over every future block
+// (not only the asked range). An exam with none is left out; [] without a current measurement.
+export interface OverPace {
+  exam_id: string
+  minutes: number
 }
 
 export interface Unscheduled {

@@ -198,7 +198,9 @@ export function registerWorld(ctx: ShotContext, world: World): void {
       const params = new URLSearchParams(call.path.split('?')[1] ?? '')
       const from = params.get('from') ?? TODAY
       const to = params.get('to') ?? addDays(from, 6)
-      return { from, to, blocks: world.blocks.filter((b) => b.study_date >= from && b.study_date <= to), unplaced: [], undo: null }
+      // `over-pace` (S48): 3 hours of the plan of e4 are past the student's measured pace.
+      const over_pace = ctx.has('over-pace') ? [{ exam_id: 'e4', minutes: 180 }] : []
+      return { from, to, blocks: world.blocks.filter((b) => b.study_date >= from && b.study_date <= to), unplaced: [], undo: null, over_pace }
     })
 }
 

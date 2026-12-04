@@ -440,6 +440,7 @@ describe('SettingsPage preferences', () => {
       `${r.rest} ${t.restDays(1)}`,
       `${r.day} 08:00–23:00`,
       `${r.delay} ${en.settings.duration(60)}`,
+      `${en.settings.pace.title} ${en.settings.pace.summaryNone}`,
     ])
     // The one Save sits under the card, not in it, and before Busy time.
     expect(within(card).queryByRole('button', { name: t.save })).not.toBeInTheDocument()
@@ -515,6 +516,90 @@ describe('SettingsPage preferences', () => {
     await user.click(within(screen.getByRole('group', { name: t.hoursQuestion })).getByRole('button', { name: en.controls.stepper.more }))
     await user.click(saveButton())
     expect(await screen.findByText(codeText('database_unavailable'))).toBeInTheDocument()
+  })
+})
+
+// S48 Task 10: what I measure about the student, said in the preferences. A sentence only: the pace
+// does not change the plan, so there is nothing to switch off.
+describe('SettingsPage pace', () => {
+  const p = en.settings.pace
+
+  function paceRow() {
+    return screen.getByRole('button', { name: new RegExp(`^${p.title}`) })
+  }
+
+  // The panel of the row: what its button controls.
+  function pacePanel() {
+    const panel = document.getElementById(paceRow().getAttribute('aria-controls') ?? '')
+    if (panel === null) throw new Error('the pace row controls no panel')
+    return panel
+  }
+
+  it('a measured pace: the row says "About 70%", and inside what I measure, what I do with it, and the best time of day', async () => {
+    const user = userEvent.setup()
+    open(server({ pace: { percent: 70, preferred_window: 'evening' } }))
+    await ready()
+    expect(screen.getByRole('button', { name: rowName(p.title, 'About 70%') })).toHaveClass('min-h-touch')
+    await openRow(user, p.title)
+    const panel = pacePanel()
+    expect(within(panel).getByText(p.measured(70))).toBeInTheDocument()
+    expect(within(panel).getByText(p.fullHours)).toBeInTheDocument()
+    expect(within(panel).getByText(p.mostDone('evening'))).toBeInTheDocument()
+    expect(within(panel).queryByText(p.none)).not.toBeInTheDocument()
+    await expectNoAxeViolations()
+  })
+
+  it('a measured pace without a best time of day says nothing about one', async () => {
+    const user = userEvent.setup()
+    open(server({ pace: { percent: 70, preferred_window: null } }))
+    await ready()
+    await openRow(user, p.title)
+    expect(pacePanel().querySelectorAll('p')).toHaveLength(2)
+  })
+
+  it('no measurement yet: the row says so, shows no number, and explains when the measuring starts', async () => {
+    const user = userEvent.setup()
+    open(server({ pace: { percent: null, preferred_window: null } }))
+    await ready()
+    expect(screen.getByRole('button', { name: rowName(p.title, p.summaryNone) })).toBeInTheDocument()
+    await openRow(user, p.title)
+    const panel = pacePanel()
+    expect(within(panel).getByText(p.none)).toBeInTheDocument()
+    expect(panel.textContent).not.toMatch(/\d/)
+    await expectNoAxeViolations()
+  })
+
+  it('a profile from before the pace (an old device snapshot) reads as not measured', async () => {
+    open(server())
+    await ready()
+    expect(screen.getByRole('button', { name: rowName(p.title, p.summaryNone) })).toBeInTheDocument()
+  })
+
+  it('a pace of 100: all of it, and no promise of a warning', async () => {
+    const user = userEvent.setup()
+    open(server({ pace: { percent: 100, preferred_window: null } }))
+    await ready()
+    expect(screen.getByRole('button', { name: rowName(p.title, p.summary(100)) })).toBeInTheDocument()
+    await openRow(user, p.title)
+    expect(within(pacePanel()).getByText(p.fullHoursCovered)).toBeInTheDocument()
+    expect(within(pacePanel()).queryByText(p.fullHours)).not.toBeInTheDocument()
+  })
+
+  it('the row is the last of the preferences, holds no control, and changes nothing to save', async () => {
+    const user = userEvent.setup()
+    const fake = server({ pace: { percent: 70, preferred_window: 'evening' } })
+    open(fake)
+    await ready()
+    const card = screen.getByRole('region', { name: t.title })
+    const headings = within(card).getAllByRole('heading', { level: 3 })
+    expect(headings.at(-1)).toHaveTextContent(p.title)
+    await openRow(user, p.title)
+    const panel = pacePanel()
+    for (const role of ['switch', 'checkbox', 'radio', 'button', 'textbox', 'spinbutton', 'link'] as const) {
+      expect(within(panel).queryByRole(role)).not.toBeInTheDocument()
+    }
+    expect(saveButton()).toBeDisabled()
+    expect(patches(fake)).toHaveLength(0)
   })
 })
 

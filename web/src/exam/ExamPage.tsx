@@ -150,6 +150,7 @@ export function ExamPage() {
             restDays={me.data?.rest_days_before_exam ?? 0}
             range={range}
             blocks={plan.data?.blocks ?? []}
+            overPaceMinutes={plan.data?.over_pace?.find((over) => over.exam_id === exam.id)?.minutes ?? 0}
             error={plan.isError ? plan.error : null}
             onRetry={() => {
               void plan.refetch()

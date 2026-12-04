@@ -3,7 +3,7 @@ import type { Scene } from '../../scenes.ts'
 import { calendarRoutes } from './calendar.ts'
 import { closureRoutes } from './closure.ts'
 import { examsRoutes } from './exams.ts'
-import { meOf } from './me.ts'
+import { MEASURED_PACE, meOf } from './me.ts'
 import { onboardingRoutes } from './onboarding.ts'
 import { progressRoutes } from './progress.ts'
 import { settingsRoutes } from './settings.ts'
@@ -26,7 +26,8 @@ export function createShotServer(scene: Scene): FakeApi {
   if (scene.user === 'signed-out') return fake
   const flags = new Set(scene.data ?? [])
   const ctx: ShotContext = { fake, scene, has: (flag) => flags.has(flag), state: { planBuilt: false } }
-  fake.on('GET /me', meOf(scene.user))
+  // `pace` (S48): the student has a measured pace, which the settings say in words.
+  fake.on('GET /me', flags.has('pace') ? { ...meOf(scene.user), pace: MEASURED_PACE } : meOf(scene.user))
   examsRoutes(ctx)
   onboardingRoutes(ctx)
   settingsRoutes(ctx)

@@ -121,6 +121,11 @@ export const ACTS: Record<string, Act> = {
     await clickText(page, 'main h3 button', 'Hours a day')
     await sleep(500)
   },
+  // S48: the last preference row opened: what I measure about the student, in words.
+  openPace: async (page) => {
+    await clickText(page, 'main h3 button', 'How much you finish')
+    await sleep(500)
+  },
   // The exam screen: the actions menu of the first task (TaskRow's IconButton, named "Actions: <title>"), opened from
   // the keyboard as a keyboard user opens it: the focus on the button, then Enter (React Aria then focuses the first item).
   openTaskMenu: async (page) => {

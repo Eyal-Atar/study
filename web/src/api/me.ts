@@ -26,6 +26,16 @@ export interface Me {
   hobby_minutes: number | null
   // null until the first plan is written (the API sets it, S13 decision 1).
   onboarding_completed_at: string | null
+  // S48: how much of the planned time the student marks done. The API only measures it: the plan
+  // keeps the full hours. Absent from a device snapshot older than S48, read as not measured.
+  pace?: Pace
+}
+
+// percent: 50 to 100 in steps of 5, null until there are enough study days (and again when the
+// measurement is old). preferred_window comes only with a percent.
+export interface Pace {
+  percent: number | null
+  preferred_window: StudyWindow | null
 }
 
 // PATCH /me: any of the editable fields, at least one.

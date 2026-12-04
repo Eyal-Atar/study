@@ -6,7 +6,7 @@ import { examColor } from '../ui/examColor'
 import { COMPLETED_AT, examFixture, meFixture } from '../test/onboardingFixtures'
 import { addDays, dayMonth, longDate, weekdayShort } from './dates'
 import { problem } from '../test/fakeApi'
-import { EXAM, TODAY, blockFixture, examServer, openRoute, taskFixture } from '../test/examFixtures'
+import { EXAM, TODAY, blockFixture, examServer, openRoute, planFixture, taskFixture } from '../test/examFixtures'
 import { expectNoAxeViolations } from '../test/axe'
 
 const t = en.exam
@@ -58,6 +58,43 @@ describe('ExamPage study day', () => {
     // The h1 is on screen from the first render (the generic title while loading), so wait for the header itself.
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
     expect((await screen.findAllByText(t.inDays(5))).length).toBeGreaterThan(0)
+  })
+})
+
+// S48 Task 10: GET /plan says how much of an exam's planned work is past the student's measured pace
+// (over_pace, by exam). The plan itself is unchanged, and the note says so.
+describe('ExamPage over the usual pace', () => {
+  function withOverPace(over_pace: { exam_id: string; minutes: number }[] | undefined) {
+    const fake = examServer({ blocks: [blockFixture()] })
+    if (over_pace !== undefined) fake.on({ method: 'GET', path: /^\/plan\?/ }, planFixture([blockFixture()], { over_pace }))
+    openRoute(fake, '/exams/e1')
+  }
+
+  it('180 minutes over the pace: the card "Until the exam" says about 3 hours may not get done', async () => {
+    withOverPace([{ exam_id: 'e1', minutes: 180 }])
+    const note = await screen.findByText(t.overPace(180))
+    expect(note).toHaveTextContent('3 hours')
+    expect(screen.getByRole('region', { name: t.timeline.title })).toContainElement(note)
+    // On the screen from the start: ordinary content, not an announcement.
+    expect(note.closest('[role="status"], [role="alert"]')).toBeNull()
+    await expectNoAxeViolations()
+  })
+
+  it('nothing over the pace, or only for another exam: no note', async () => {
+    withOverPace([{ exam_id: 'e2', minutes: 180 }])
+    await screen.findByRole('list', { name: t.timeline.listLabel })
+    await waitFor(() => {
+      expect(screen.getByRole('list', { name: t.timeline.listLabel }).querySelector('[data-mark="planned"]')).not.toBeNull()
+    })
+    expect(screen.queryByText(/usual pace/)).not.toBeInTheDocument()
+  })
+
+  it('an answer without over_pace (an older API, or 0 minutes) shows no note', async () => {
+    withOverPace(undefined)
+    await waitFor(() => {
+      expect(screen.getByRole('list', { name: t.timeline.listLabel }).querySelector('[data-mark="planned"]')).not.toBeNull()
+    })
+    expect(screen.queryByText(/usual pace/)).not.toBeInTheDocument()
   })
 })
 

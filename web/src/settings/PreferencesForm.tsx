@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ApiError, errorMessage } from '../api/client'
-import type { Me, MePatch, StudyWindow } from '../api/me'
+import type { Me, MePatch, Pace, StudyWindow } from '../api/me'
 import { meTimeText } from '../commitments/model'
 import { en } from '../i18n/en'
 import { useUpdateMe } from '../onboarding/api'
@@ -19,6 +19,7 @@ import { useToast } from '../ui/useToast'
 
 const t = en.settings.preferences
 const r = en.settingsScreen.prefs
+const p = en.settings.pace
 
 // The same whole hours as the onboarding (S13 decision 8).
 const HOURS = [1, 2, 3, 4, 5, 6, 8] as const
@@ -66,7 +67,7 @@ const FIELDS: readonly Field[] = [
 type FieldErrors = Partial<Record<Field, string>>
 
 // The rows of the card; a field that fails opens the row it lives in.
-type RowId = 'hours' | 'when' | 'meTime' | 'rest' | 'day' | 'delay'
+type RowId = 'hours' | 'when' | 'meTime' | 'rest' | 'day' | 'delay' | 'pace'
 const ROW_OF: Record<Field, RowId> = {
   daily_study_minutes: 'hours',
   study_windows: 'when',
@@ -161,6 +162,26 @@ function serverFieldErrors(error: unknown): FieldErrors | null {
     found[field] = type === 'same_as_wake_time' ? t.sameTimes : t.invalidField
   }
   return Object.keys(found).length > 0 ? found : null
+}
+
+// S48: what I measure, in words. Text only: the pace changes nothing in the plan, so the row has no
+// control and nothing to save. A number is shown only when the server measured one.
+function PaceText({ pace }: { pace: Pace | undefined }) {
+  const percent = pace?.percent ?? null
+  const window = pace?.preferred_window ?? null
+  return (
+    <div className="flex max-w-prose flex-col gap-2 text-small text-ink">
+      {percent === null ? (
+        <p>{p.none}</p>
+      ) : (
+        <>
+          <p>{p.measured(percent)}</p>
+          <p>{percent >= 100 ? p.fullHoursCovered : p.fullHours}</p>
+          {window === null ? null : <p>{p.mostDone(window)}</p>}
+        </>
+      )}
+    </div>
+  )
 }
 
 // The whole hours of the onboarding, plus the profile's own value when it is not one of them.
@@ -402,6 +423,8 @@ export function PreferencesForm({ me }: { me: Me }) {
               errorMessage={errors.study_start_delay_minutes}
             />,
           )}
+          {/* Last, after everything the student sets: this one I measure. */}
+          {row('pace', p.title, me.pace?.percent == null ? p.summaryNone : p.summary(me.pace.percent), <PaceText pace={me.pace} />)}
         </div>
       </Card>
 

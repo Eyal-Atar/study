@@ -1,6 +1,7 @@
 // The shapes the exam screen reads from the API (api/app/schemas/tasks.py, topics, plan). Ids are UUID
 // strings, dates 'YYYY-MM-DD', and times ISO 8601 with an offset.
 
+import type { OverPace } from '../board/types'
 import type { Block } from '../onboarding/types'
 
 // recall and final_review are the plan's own rounds (S47): the API returns them, and never takes them from the user.
@@ -106,4 +107,6 @@ export interface PlanResponse {
   blocks: Block[]
   unplaced: { task_id: string; exam_id: string; exam_color_index: number; title: string; minutes: number }[]
   undo: { version_id: string; reason: string; created_at: string } | null
+  // S48: absent from an API older than the pace, read as [].
+  over_pace?: OverPace[]
 }

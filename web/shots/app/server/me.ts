@@ -18,7 +18,12 @@ const BASE: Me = {
   hobby_start: null,
   hobby_minutes: null,
   onboarding_completed_at: null,
+  // S48: not measured yet; the `pace` flag (server/index.ts) gives a measured one.
+  pace: { percent: null, preferred_window: null },
 }
+
+// S48: a measured pace, for the scenes with the `pace` flag: 70%, and the evening as the best time of day.
+export const MEASURED_PACE: NonNullable<Me['pace']> = { percent: 70, preferred_window: 'evening' }
 
 // GET /me of a user in the onboarding (no plan yet), or of one who finished it.
 export function meOf(user: Exclude<User, 'signed-out'>): Me {

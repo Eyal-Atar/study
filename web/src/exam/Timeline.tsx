@@ -4,6 +4,7 @@ import { errorMessage, type ApiError } from '../api/client'
 import { en } from '../i18n/en'
 import type { Block } from '../onboarding/types'
 import { examColor } from '../ui/examColor'
+import { Note } from '../ui/Note'
 import { ErrorState } from '../ui/states'
 import { cx, ICON_STROKE } from '../ui/styles'
 import { addDays, dayMonth, weekdayShort } from './dates'
@@ -159,6 +160,7 @@ export function Timeline({
   restDays,
   range,
   blocks,
+  overPaceMinutes = 0,
   error,
   onRetry,
 }: {
@@ -171,6 +173,8 @@ export function Timeline({
   restDays: number
   range: TimelineRange
   blocks: readonly Block[]
+  // S48: planned minutes of this exam past the student's measured pace (GET /plan over_pace); 0: none.
+  overPaceMinutes?: number | undefined
   error: ApiError | null
   onRetry: () => void
 }) {
@@ -233,6 +237,9 @@ export function Timeline({
       )}
       {days.length === 0 ? null : <Legend colour={colour} />}
       {range.far ? <p className="text-small text-ink-muted">{t.farNote}</p> : null}
+      {/* Neutral and without a role: it is on the screen from the start, a thing to know and not a failure.
+          Nothing was taken off the calendar, and the sentence says so. */}
+      {overPaceMinutes > 0 ? <Note>{en.exam.overPace(overPaceMinutes)}</Note> : null}
     </section>
   )
 }

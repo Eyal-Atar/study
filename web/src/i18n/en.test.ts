@@ -234,6 +234,68 @@ describe('en: one word for busy time', () => {
   })
 })
 
+// S48 Task 10: the pace. The note of the exam screen says a rounded length ("about"), in the units of
+// archi-voice.md; the settings never show the planner's default pace, and never say the plan was changed.
+describe('en: the usual pace', () => {
+  it.each([
+    [1, '5 min'],
+    [20, '20 min'],
+    [37, '35 min'],
+    [45, '45 min'],
+    [58, '1 hour'],
+    [60, '1 hour'],
+    [70, '1 hour'],
+    [90, '1.5 hours'],
+    [100, '1.5 hours'],
+    [180, '3 hours'],
+    [200, '3.5 hours'],
+  ])('%i minutes over the pace reads "about %s"', (minutes, text) => {
+    expect(en.exam.overPace(minutes)).toBe(`At your usual pace, about ${text} of this may not get done. I’ve kept it all on your calendar.`)
+  })
+  it('the summary of the settings row: a percent, and words at the two ends of the scale', () => {
+    expect(en.settings.pace.summary(70)).toBe('About 70%')
+    expect(en.settings.pace.summary(55)).toBe('About 55%')
+    // The server never reports under 50 or over 100: the ends are "or less" and "all".
+    expect(en.settings.pace.summary(50)).toBe('Half or less')
+    expect(en.settings.pace.summary(100)).toBe('All of it')
+    expect(en.settings.pace.measured(70)).toContain('about 70%')
+    expect(en.settings.pace.measured(50)).toContain('half or less')
+    expect(en.settings.pace.measured(100)).not.toMatch(/\d/)
+  })
+  it('every time of day has its sentence', () => {
+    expect(en.settings.pace.mostDone('morning')).toBe('You get the most done in the morning.')
+    expect(en.settings.pace.mostDone('afternoon')).toBe('You get the most done in the afternoon.')
+    expect(en.settings.pace.mostDone('evening')).toBe('You get the most done in the evening.')
+    expect(en.settings.pace.mostDone('night')).toBe('You get the most done at night.')
+  })
+  const texts = (): string[] => {
+    const p = en.settings.pace
+    const windows = (['morning', 'afternoon', 'evening', 'night'] as const).map((w) => p.mostDone(w))
+    const paces = [50, 55, 70, 95, 100].flatMap((n) => [p.summary(n), p.measured(n)])
+    return [p.title, p.summaryNone, p.none, p.fullHours, p.fullHoursCovered, ...windows, ...paces, en.exam.overPace(180)]
+  }
+  it('no text holds the planner’s default pace, 85', () => {
+    for (const text of texts()) expect(text).not.toMatch(/85/)
+    const source = readFileSync(new URL('./en.ts', import.meta.url), 'utf8')
+    const start = source.indexOf('    pace: {')
+    expect(start).toBeGreaterThan(0)
+    expect(source.slice(start, source.indexOf('\n    },', start))).not.toMatch(/85/)
+  })
+  it('speaks in the first person, with no exclamation mark and no middle dot', () => {
+    for (const text of texts()) {
+      expect(text).not.toMatch(/Archi|!|·|\bwe\b/i)
+    }
+  })
+  it('never says the plan was fitted to the pace: the full hours stay planned', () => {
+    for (const text of texts()) expect(text).not.toMatch(/within|fit|adjust|trim|shorter|lighter|reduce/i)
+    expect(en.settings.pace.fullHours).toMatch(/full hours/)
+    expect(en.settings.pace.none).toMatch(/full hours/)
+    // What the number comes from, so a student who studies without marking knows what puts it right.
+    expect(en.settings.pace.measured(70)).toMatch(/mark done/)
+    expect(en.settings.pace.none).toMatch(/mark done/)
+  })
+})
+
 // S29, the copy pass: a term of the glossary (archi-voice.md) has a capital only where a sentence or a label
 // starts, or where it names a type. Inside a sentence it is lower case: "your me time", "busy time".
 describe('en: a glossary term inside a sentence is lower case', () => {
