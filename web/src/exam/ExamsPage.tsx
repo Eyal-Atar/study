@@ -38,10 +38,13 @@ function NewExamForm({ today, onCancel }: { today: string; onCancel: () => void 
   const createExam = useCreateExam()
   const [draft, setDraft] = useState<ExamDraft>(EMPTY_DRAFT)
   const [errors, setErrors] = useState<ExamFieldErrors>({})
+  const [timeIncomplete, setTimeIncomplete] = useState(false)
+  const [timeFocus, setTimeFocus] = useState(0)
 
   function submit() {
-    const { errors: next, value } = validateDraft(draft, today)
+    const { errors: next, value } = validateDraft(draft, today, timeIncomplete)
     setErrors(next)
+    if (next.time !== undefined) setTimeFocus((count) => count + 1)
     if (value === null) return
     createExam.mutate(value, {
       onSuccess: (answer) => {
@@ -61,7 +64,15 @@ function NewExamForm({ today, onCancel }: { today: string; onCancel: () => void 
         }}
         className="flex flex-col gap-4"
       >
-        <ExamFields draft={draft} errors={errors} today={today} onChange={setDraft} onErrors={setErrors} />
+        <ExamFields
+          draft={draft}
+          errors={errors}
+          today={today}
+          onChange={setDraft}
+          onErrors={setErrors}
+          onTimeIncomplete={setTimeIncomplete}
+          timeFocus={timeFocus}
+        />
         {createExam.isError ? (
           <p role="alert" className="text-small text-danger">
             {errorMessage(createExam.error)}

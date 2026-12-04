@@ -244,6 +244,11 @@ export const SCENES: readonly Scene[] = [
   scene('exam-active', '/exams/:examId', 'data', 'onboarded', 'One exam that is still ahead, with a start time in its header: timeline, topics, tasks and the folded sections.', { path: '/exams/e4' }),
   // S48: the details form of an exam that has a start time: 09:00 in the time field, and the X that removes it.
   scene('exam-edit-details', '/exams/:examId', 'data', 'onboarded', 'One exam with its details form open: the saved start time and its remove button.', { path: '/exams/e4', act: 'editExam' }),
+  // S48 fix round: a half-typed time (09:--) stops the save, with the error on the field.
+  scene('exam-edit-time-incomplete', '/exams/:examId', 'data', 'onboarded', 'The details form saved with a half-typed start time: the error under the time field, and nothing sent.', {
+    path: '/exams/e4',
+    act: 'editExamHalfTime',
+  }),
   // S48: 3 hours of this exam's plan are past the student's measured pace: the note in "Until the exam".
   scene('exam-over-pace', '/exams/:examId', 'data', 'onboarded', 'One exam with more planned than the student’s usual pace covers: the note under the timeline.', {
     path: '/exams/e4',

@@ -406,6 +406,77 @@ describe('ExamPage: the start time of the exam', () => {
     })
   })
 
+  it('a half-typed time does not remove the saved one: Save is stopped with the error on the field, and nothing is sent', async () => {
+    const user = userEvent.setup()
+    const fake = examServer({ exams: [TIMED] }).on('PATCH /exams/e1', { exam: { ...TIMED, start_time: '09:45' }, plan_affected: true })
+    openRoute(fake, '/exams/e1')
+    await user.click(await screen.findByRole('button', { name: t.header.editLabel }))
+    const [, minute] = within(screen.getByRole('group', { name: f.time })).getAllByRole('spinbutton')
+    if (minute === undefined) throw new Error('no minute segment')
+    await user.click(minute)
+    await user.keyboard('{Backspace}{Backspace}')
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+
+    expect(await screen.findByText(f.timeIncomplete)).toBeInTheDocument()
+    const [hour, min] = within(screen.getByRole('group', { name: f.time })).getAllByRole('spinbutton')
+    expect(hour).toHaveAttribute('aria-invalid', 'true')
+    expect(min).toHaveFocus()
+    expect(fake.calls('PATCH')).toHaveLength(0)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await expectNoAxeViolations()
+
+    // Finished: the error goes, and the new time is saved.
+    await user.keyboard('45')
+    expect(screen.queryByText(f.timeIncomplete)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    await waitFor(() => {
+      expect(fake.calls('PATCH', '/exams/e1').map((c) => c.body)).toEqual([{ start_time: '09:45' }])
+    })
+  })
+
+  it('a half-typed time that is then removed with the X is saved as no time', async () => {
+    const user = userEvent.setup()
+    const fake = examServer({ exams: [TIMED] }).on('PATCH /exams/e1', { exam: { ...TIMED, start_time: null }, plan_affected: true })
+    openRoute(fake, '/exams/e1')
+    await user.click(await screen.findByRole('button', { name: t.header.editLabel }))
+    const [, minute] = within(screen.getByRole('group', { name: f.time })).getAllByRole('spinbutton')
+    if (minute === undefined) throw new Error('no minute segment')
+    await user.click(minute)
+    await user.keyboard('{Backspace}{Backspace}')
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    expect(await screen.findByText(f.timeIncomplete)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: f.clearTime }))
+    expect(screen.queryByText(f.timeIncomplete)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    await waitFor(() => {
+      expect(fake.calls('PATCH', '/exams/e1').map((c) => c.body)).toEqual([{ start_time: null }])
+    })
+  })
+
+  it('an exam without a time saved with the field untouched sends no start_time', async () => {
+    const user = userEvent.setup()
+    const fake = examServer().on('PATCH /exams/e1', { exam: { ...EXAM, difficulty: 5 }, plan_affected: true })
+    openRoute(fake, '/exams/e1')
+    await user.click(await screen.findByRole('button', { name: t.header.editLabel }))
+    await user.click(screen.getByRole('radio', { name: f.difficultyLevels[4] }))
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    await waitFor(() => {
+      expect(fake.calls('PATCH', '/exams/e1')).toHaveLength(1)
+    })
+    expect(fake.calls('PATCH', '/exams/e1').at(0)?.body).not.toHaveProperty('start_time')
+  })
+
+  it('a 422 of the server about the time is shown as the form’s alert, and the form stays', async () => {
+    const user = userEvent.setup()
+    const fake = examServer({ exams: [TIMED] }).on('PATCH /exams/e1', problem(422, 'validation_error'))
+    openRoute(fake, '/exams/e1')
+    await user.click(await screen.findByRole('button', { name: t.header.editLabel }))
+    await typeTime(user, '1430')
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.codes.validation_error)
+    expect(screen.getByRole('group', { name: f.time })).toHaveTextContent('14:30')
+  })
+
   it('a retake opens without a time (the server clears it): the header has none, and the form takes a new one', async () => {
     const user = userEvent.setup()
     const retake = examFixture({

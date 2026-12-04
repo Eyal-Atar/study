@@ -313,4 +313,51 @@ describe('TimeField', () => {
       expect(screen.queryByRole('button', { name: CLEAR })).not.toBeInTheDocument()
     })
   })
+
+  // S48 fix round: an optional time that is half typed is neither a time nor "no time". The screen is told, so it
+  // can stop a save rather than drop the time in silence.
+  describe('onIncompleteChange: the screen learns of a half-typed time', () => {
+    it('true once only the hour is typed, false when the minutes complete it', async () => {
+      const user = userEvent.setup()
+      const onIncompleteChange = vi.fn()
+      const { hour } = setup({ onIncompleteChange })
+      expect(onIncompleteChange).not.toHaveBeenCalledWith(true)
+
+      await user.click(hour)
+      await user.keyboard('09')
+      expect(onIncompleteChange).toHaveBeenLastCalledWith(true)
+      await user.keyboard('30')
+      expect(onIncompleteChange).toHaveBeenLastCalledWith(false)
+    })
+
+    it('true when one segment of a whole time is cleared, false when the other is cleared too', async () => {
+      const user = userEvent.setup()
+      const onIncompleteChange = vi.fn()
+      const { minute } = setup({ initial: '08:30', onIncompleteChange })
+
+      await user.click(minute)
+      await user.keyboard('{Backspace}{Backspace}')
+      expect(onIncompleteChange).toHaveBeenLastCalledWith(true)
+      await user.keyboard('{Backspace}{Backspace}{Backspace}')
+      expect(onIncompleteChange).toHaveBeenLastCalledWith(false)
+    })
+
+    it('false after the clear button empties a half-typed time', async () => {
+      const user = userEvent.setup()
+      const onIncompleteChange = vi.fn()
+      const { minute } = setup({ initial: '08:30', onIncompleteChange, clearLabel: 'Remove the time' })
+
+      await user.click(minute)
+      await user.keyboard('{Backspace}{Backspace}')
+      expect(onIncompleteChange).toHaveBeenLastCalledWith(true)
+      await user.click(screen.getByRole('button', { name: 'Remove the time' }))
+      expect(onIncompleteChange).toHaveBeenLastCalledWith(false)
+    })
+  })
+
+  it('the wrapper of the box reads left to right too, so the clear button stays at the right end of HH:MM', () => {
+    const { group } = setup({ initial: '08:30', clearLabel: 'Remove the time' })
+    expect(group.parentElement).toHaveAttribute('dir', 'ltr')
+    expect(group.parentElement).toContainElement(screen.getByRole('button', { name: 'Remove the time' }))
+  })
 })

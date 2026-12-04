@@ -55,9 +55,17 @@ function difficultyLabel(difficulty: number): string {
   return t.difficultyLevels[difficulty - 1] ?? String(difficulty)
 }
 
+// The date of an exam's row, with its start time when it has one (S48): "20 January 2027, 09:00". The form
+// empties after "Add exam", so the row is where the student sees the time was kept.
+function rowDate(exam: Exam): string {
+  const date = longDate(exam.exam_date)
+  return typeof exam.start_time === 'string' ? en.exam.header.dateAt(date, exam.start_time.slice(0, 5)) : date
+}
+
 interface FieldErrors {
   name?: string
   date?: string
+  time?: string
 }
 
 // Onboarding step 1: Archi greets and asks for the exams, and everything that answers him is on
@@ -78,14 +86,16 @@ export function ExamsStep() {
   const formRef = useRef<HTMLFormElement>(null)
   const [name, setName] = useState('')
   const [date, setDate] = useState<DateValue | null>(null)
-  // S48: 'HH:MM', or '' for no time. Optional: it does not make a form "full", and has no error.
+  // S48: 'HH:MM', or '' for no time. Optional: it does not make a form "full". A half-typed time (09:--) is ''
+  // here too, so the field reports it apart, and adding the exam with it is an error rather than a silent drop.
   const [time, setTime] = useState('')
+  const [timeIncomplete, setTimeIncomplete] = useState(false)
   const [difficulty, setDifficulty] = useState(DEFAULT_DIFFICULTY)
   const [errors, setErrors] = useState<FieldErrors>({})
   // The field to move focus to once its error is on the page: the error is linked to the field
   // (aria-invalid, aria-describedby) only after the commit, so focusing in the handler would be
   // read without it. A new object each time, so the same field is focused again on a second press.
-  const [focusRequest, setFocusRequest] = useState<{ field: 'name' | 'date' } | null>(null)
+  const [focusRequest, setFocusRequest] = useState<{ field: 'name' | 'date' | 'time' } | null>(null)
   // Exams whose DELETE is on its way: hidden at once, and back if it fails.
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set())
 
@@ -133,11 +143,14 @@ export function ExamsStep() {
       const rangeError = dateRangeError(iso)
       if (rangeError !== undefined) next.date = rangeError
     }
+    if (timeIncomplete) next.time = t.timeIncomplete
     setErrors(next)
     if (next.name !== undefined) setFocusRequest({ field: 'name' })
     else if (next.date !== undefined) setFocusRequest({ field: 'date' })
-    if (next.name !== undefined || next.date !== undefined || iso === null) return null
-    return { name: trimmed, exam_date: iso, difficulty: Number(difficulty), start_time: time === '' ? null : time }
+    else if (next.time !== undefined) setFocusRequest({ field: 'time' })
+    if (next.name !== undefined || next.date !== undefined || next.time !== undefined || iso === null) return null
+    // With no time the key is left out: an API from before the start time refuses a key it does not know.
+    return { name: trimmed, exam_date: iso, difficulty: Number(difficulty), ...(time === '' ? {} : { start_time: time }) }
   }
 
   // Sends the exam and clears the form when the server has it. A refusal rejects (the message is
@@ -160,10 +173,14 @@ export function ExamsStep() {
 
   useEffect(() => {
     if (focusRequest === null) return
+    // The time: its segment that is still missing (the field is the one box that is always left to right).
+    const timeBox = formRef.current?.querySelector('[data-field="time"]')
     const field =
       focusRequest.field === 'name'
         ? formRef.current?.querySelector('input[type="text"], input:not([type])')
-        : formRef.current?.querySelector('[role="spinbutton"]')
+        : focusRequest.field === 'date'
+          ? formRef.current?.querySelector('[role="spinbutton"]')
+          : (timeBox?.querySelector('[role="spinbutton"][data-placeholder]') ?? timeBox?.querySelector('[role="spinbutton"]'))
     if (field instanceof HTMLElement) field.focus()
   }, [focusRequest])
 
@@ -266,7 +283,7 @@ export function ExamsStep() {
                 // An exam name can be in any language: <UserText> isolates its direction.
                 title={<UserText truncate>{exam.name}</UserText>}
                 subtitle={
-                  <span className="tabular-nums">{t.details(longDate(exam.exam_date), difficultyLabel(exam.difficulty))}</span>
+                  <span className="tabular-nums">{t.details(rowDate(exam), difficultyLabel(exam.difficulty))}</span>
                 }
                 trailing={
                   <IconButton
@@ -323,7 +340,21 @@ export function ExamsStep() {
           isRequired
           {...(errors.date === undefined ? {} : { errorMessage: errors.date })}
         />
-        <TimeField label={t.time} description={t.timeHint} clearLabel={t.clearTime} value={time} onChange={setTime} />
+        <div data-field="time">
+          <TimeField
+            label={t.time}
+            description={t.timeHint}
+            clearLabel={t.clearTime}
+            value={time}
+            onChange={setTime}
+            onIncompleteChange={(incomplete) => {
+              setTimeIncomplete(incomplete)
+              // Finished or emptied: the error has nothing left to say.
+              if (!incomplete) setErrors((e) => ({ ...e, time: undefined }))
+            }}
+            {...(errors.time === undefined ? {} : { errorMessage: errors.time })}
+          />
+        </div>
         <RadioCards
           label={t.difficulty}
           options={DIFFICULTY_OPTIONS}

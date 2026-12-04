@@ -265,10 +265,12 @@ export const en = {
     dateRequired: 'Pick a full date for the exam.',
     dateTooEarly: 'Pick a date from tomorrow onwards.',
     dateTooLate: 'Pick a date within two years from today.',
-    // S48: the hour the exam starts, asked after the date. It may stay empty: an exam without a time is
-    // asked about at 19:00 on its day (the server decides when; nothing in the browser computes it).
+    // S48: the hour the exam starts, asked after the date. It may stay empty, and the hint names no hour:
+    // when I ask how the exam went is the server's to say, and it depends on this very field.
     time: 'What time does it start?',
-    timeHint: 'Leave it empty if you don’t know yet. I’ll ask about the exam at 19:00 that day.',
+    timeHint: 'You can leave it empty and add it later.',
+    // A half-typed time (09:--) when the form is saved: neither a time nor an empty field.
+    timeIncomplete: 'Finish the time, or leave it empty.',
     // The X at the end of the time field, for a screen reader: it empties the field.
     clearTime: 'Remove the start time',
     difficulty: 'How hard does this exam feel to you?',
@@ -611,7 +613,8 @@ export const en = {
       editLabel: 'Edit exam details',
       // "23 November 2026, in 6 days. Difficulty: hard": the parts around the days left, which are emphasised.
       dateThen: (date: string) => `${date}, `,
-      // S48: an exam that has a start time says it after the date: "16 December 2026, 09:00".
+      // S48: an exam that has a start time says it after the date: "16 December 2026, 09:00". The row of an
+      // exam in step 1 of the onboarding uses it too.
       dateAt: (date: string, time: string) => `${date}, ${time}`,
       thenDifficulty: (difficulty: string) => `. ${difficulty}`,
       saved: 'Exam details saved',

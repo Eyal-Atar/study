@@ -300,8 +300,9 @@ describe('ExamsPage', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/exams/e9')
     })
-    // S48: no time typed is sent as null, not left out.
-    expect(fake.calls('POST', '/exams').map((c) => c.body)).toEqual([{ name: 'אלגוריתמים', exam_date: date, difficulty: 4, start_time: null }])
+    expect(fake.calls('POST', '/exams').map((c) => c.body)).toEqual([{ name: 'אלגוריתמים', exam_date: date, difficulty: 4 }])
+    // S48: with no time the key is left out (an API from before the start time refuses a key it does not know).
+    expect(fake.calls('POST', '/exams').at(0)?.body).not.toHaveProperty('start_time')
   })
 
   // S48 Task 15: the hour the exam starts is asked right after the date, and it is optional.
@@ -347,7 +348,7 @@ describe('ExamsPage', () => {
       })
     })
 
-    it('a time that was typed and then removed is sent as null', async () => {
+    it('a time that was typed and then removed leaves start_time out of the POST', async () => {
       const { user, fake } = await openForm()
       await user.type(screen.getByRole('textbox', { name: f.name }), 'אלגוריתמים')
       const date = addDays(TODAY, 30)
@@ -356,8 +357,45 @@ describe('ExamsPage', () => {
       await user.click(screen.getByRole('button', { name: f.clearTime }))
       await user.click(screen.getByRole('button', { name: t.list.create }))
       await waitFor(() => {
-        expect(fake.calls('POST', '/exams').map((c) => c.body)).toEqual([{ name: 'אלגוריתמים', exam_date: date, difficulty: 3, start_time: null }])
+        expect(fake.calls('POST', '/exams')).toHaveLength(1)
       })
+      expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date, difficulty: 3 })
+      expect(fake.calls('POST', '/exams').at(0)?.body).not.toHaveProperty('start_time')
+    })
+
+    it('a half-typed time stops the save: the error is on the field, which takes the focus, and nothing is sent', async () => {
+      const { user, fake } = await openForm()
+      await user.type(screen.getByRole('textbox', { name: f.name }), 'אלגוריתמים')
+      const date = addDays(TODAY, 30)
+      await typeDate(user, date)
+      await typeTime(user, '09')
+      await user.click(screen.getByRole('button', { name: t.list.create }))
+
+      expect(await screen.findByText(f.timeIncomplete)).toBeInTheDocument()
+      const [hour, minute] = within(screen.getByRole('group', { name: f.time })).getAllByRole('spinbutton')
+      expect(hour).toHaveAttribute('aria-invalid', 'true')
+      expect(minute).toHaveFocus()
+      expect(fake.calls('POST', '/exams')).toHaveLength(0)
+      await expectNoAxeViolations()
+
+      // Finishing the time takes the error away, and the exam is sent with it.
+      await user.keyboard('30')
+      expect(screen.queryByText(f.timeIncomplete)).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: t.list.create }))
+      await waitFor(() => {
+        expect(fake.calls('POST', '/exams').map((c) => c.body)).toEqual([{ name: 'אלגוריתמים', exam_date: date, difficulty: 3, start_time: '09:30' }])
+      })
+    })
+
+    it('a 422 of the server about the time is shown as the form’s alert', async () => {
+      const { user, fake } = await openForm()
+      fake.on('POST /exams', problem(422, 'validation_error'))
+      await user.type(screen.getByRole('textbox', { name: f.name }), 'x')
+      await typeDate(user, addDays(TODAY, 30))
+      await typeTime(user, '0900')
+      await user.click(screen.getByRole('button', { name: t.list.create }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(en.codes.validation_error)
+      expect(screen.getByRole('group', { name: f.time })).toHaveTextContent('09:00')
     })
   })
 

@@ -26,15 +26,20 @@ function EditForm({ exam, today, onDone }: { exam: Exam; today: string; onDone: 
   const { offer } = useReplanOffer()
   const [draft, setDraft] = useState<ExamDraft>(() => draftOf(exam))
   const [errors, setErrors] = useState<ExamFieldErrors>({})
+  const [timeIncomplete, setTimeIncomplete] = useState(false)
+  const [timeFocus, setTimeFocus] = useState(0)
 
   function submit() {
     // An unchanged date may already be "today" (an old exam): only a changed date is checked.
-    const { errors: next, value } = validateDraft(draft, today)
+    const { errors: next, value } = validateDraft(draft, today, timeIncomplete)
     const dateUnchanged = draft.date?.toString().slice(0, 10) === exam.exam_date
     if (dateUnchanged) next.date = undefined
     setErrors(next)
     const name = draft.name.trim()
-    if (next.name !== undefined || next.date !== undefined) return
+    // A half-typed time reads as '' in the draft: sending it would remove the saved time and offer a replan
+    // nobody asked for. The save stops, and the field says what it needs.
+    if (next.time !== undefined) setTimeFocus((count) => count + 1)
+    if (next.name !== undefined || next.date !== undefined || next.time !== undefined) return
     const body: ExamPatchVars['body'] = {}
     if (name !== exam.name) body.name = name
     if (value !== null && value.exam_date !== exam.exam_date) body.exam_date = value.exam_date
@@ -69,7 +74,15 @@ function EditForm({ exam, today, onDone }: { exam: Exam; today: string; onDone: 
         }}
         className="flex flex-col gap-4"
       >
-        <ExamFields draft={draft} errors={errors} today={today} onChange={setDraft} onErrors={setErrors} />
+        <ExamFields
+          draft={draft}
+          errors={errors}
+          today={today}
+          onChange={setDraft}
+          onErrors={setErrors}
+          onTimeIncomplete={setTimeIncomplete}
+          timeFocus={timeFocus}
+        />
         {updateExam.isError ? (
           <p role="alert" className="text-small text-danger">
             {errorMessage(updateExam.error)}

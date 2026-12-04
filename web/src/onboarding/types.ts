@@ -29,8 +29,9 @@ export interface ExamCreate {
   name: string
   exam_date: string
   difficulty: number
-  // 'HH:MM' in 24 hours, a local wall time with no zone; null for no time.
-  start_time: string | null
+  // 'HH:MM' in 24 hours, a local wall time with no zone. Left out when the student gave no time: an API from
+  // before the start time refuses a key it does not know.
+  start_time?: string
 }
 
 // POST /exams and PATCH /exams/{id}.

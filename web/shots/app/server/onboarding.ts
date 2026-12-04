@@ -86,7 +86,8 @@ function draft(): JobPreview {
 export function onboardingRoutes(ctx: ShotContext): void {
   if (ctx.scene.user !== 'onboarding') return
   const { scene, has } = ctx
-  const two = EXAMS.filter((e) => e.id === 'e1' || e.id === 'e2')
+  // S48: one of the two has a start time, so the row of step 1 shows both shapes of its date.
+  const two = EXAMS.filter((e) => e.id === 'e1' || e.id === 'e2').map((e) => (e.id === 'e2' ? { ...e, start_time: '09:00' } : e))
   // tight: the first exam in 5 days and the next one the day after, so the live note warns.
   const exams = has('tight') ? two.map((e, i) => ({ ...e, exam_date: addDays(TODAY, 5 + i) })) : two
   const noExams = scene.state === 'empty' && scene.route === '/onboarding/exams'

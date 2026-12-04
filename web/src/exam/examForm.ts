@@ -23,6 +23,7 @@ export interface ExamDraft {
 export interface ExamFieldErrors {
   name?: string | undefined
   date?: string | undefined
+  time?: string | undefined
 }
 
 // The saved start time as the form holds it: 'HH:MM', or '' for none.
@@ -44,11 +45,14 @@ export function isoOf(date: DateValue | null): string | null {
   return date === null ? null : date.toString().slice(0, 10)
 }
 
-// Checks a draft; the clean values when it is valid.
+// Checks a draft; the clean values when it is valid. timeIncomplete: the time field is half typed (09:--), which
+// the draft holds as '' like an empty one; saving it would drop the time in silence, so it is an error.
+// start_time is in the values only when there is a time.
 export function validateDraft(
   draft: ExamDraft,
   today: string,
-): { errors: ExamFieldErrors; value: { name: string; exam_date: string; difficulty: number; start_time: string | null } | null } {
+  timeIncomplete = false,
+): { errors: ExamFieldErrors; value: { name: string; exam_date: string; difficulty: number; start_time?: string } | null } {
   const name = draft.name.trim()
   const iso = isoOf(draft.date)
   const errors: ExamFieldErrors = {}
@@ -56,6 +60,10 @@ export function validateDraft(
   else if (name.length > NAME_MAX) errors.name = f.nameTooLong
   if (iso === null) errors.date = f.dateRequired
   else errors.date = dateError(iso, today)
-  if (errors.name !== undefined || errors.date !== undefined || iso === null) return { errors, value: null }
-  return { errors, value: { name, exam_date: iso, difficulty: Number(draft.difficulty), start_time: draft.time === '' ? null : draft.time } }
+  if (timeIncomplete) errors.time = f.timeIncomplete
+  if (errors.name !== undefined || errors.date !== undefined || errors.time !== undefined || iso === null) return { errors, value: null }
+  return {
+    errors,
+    value: { name, exam_date: iso, difficulty: Number(draft.difficulty), ...(draft.time === '' ? {} : { start_time: draft.time }) },
+  }
 }

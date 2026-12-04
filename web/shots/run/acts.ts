@@ -161,6 +161,21 @@ export const ACTS: Record<string, Act> = {
     await page.waitForSelector('main form', { timeout: 5000 })
     await sleep(400)
   },
+  // S48: the details form with its saved time half removed (09:--) and "Save" pressed: the save is stopped, the
+  // error is under the time field, and the missing segment has the focus (which also scrolls the field into view).
+  editExamHalfTime: async (page) => {
+    const pencil = 'main button[aria-label="Edit exam details"]'
+    await boxOf(page, pencil)
+    await page.click(pencil)
+    await page.waitForSelector('main form', { timeout: 5000 })
+    const minute = 'main form [role=group][dir=ltr] [role=spinbutton][aria-label^="minute"]'
+    await boxOf(page, minute)
+    await page.focus(minute)
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Backspace')
+    await clickText(page, 'main form button', 'Save')
+    await sleep(500)
+  },
   // S48: a start time typed into the exam form on screen ('typeExamTime:0900'), as a user types it: the hour
   // segment focused, then the four digits. The TimeField's box is the one group that is always left-to-right.
   typeExamTime: async (page, _viewport, arg) => {

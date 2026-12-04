@@ -296,8 +296,9 @@ describe('ExamsStep', () => {
     await waitFor(() => {
       expect(fake.calls('POST', '/exams')).toHaveLength(1)
     })
-    // S48: no time typed is sent as null.
-    expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 4, start_time: null })
+    expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 4 })
+    // S48: with no time the key is left out.
+    expect(fake.calls('POST', '/exams').at(0)?.body).not.toHaveProperty('start_time')
 
     const list = await screen.findByRole('list', { name: t.listTitle })
     const item = within(list).getByRole('listitem')
@@ -361,7 +362,7 @@ describe('ExamsStep', () => {
       expect(screen.queryByRole('button', { name: t.clearTime })).not.toBeInTheDocument()
     })
 
-    it('a time typed and removed is sent as null', async () => {
+    it('a time typed and removed leaves start_time out of the POST', async () => {
       const user = userEvent.setup()
       const fake = examsApi()
       renderExams(fake)
@@ -371,8 +372,50 @@ describe('ExamsStep', () => {
       await user.click(screen.getByRole('button', { name: t.clearTime }))
       await user.click(screen.getByRole('button', { name: t.add }))
       await waitFor(() => {
-        expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3, start_time: null })
+        expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3 })
       })
+      expect(fake.calls('POST', '/exams').at(0)?.body).not.toHaveProperty('start_time')
+    })
+
+    it.each([
+      ['Add exam', t.add],
+      ['Continue', en.onboarding.continue],
+    ])('a half-typed time stops "%s": the error is on the field, which takes the focus, and nothing is sent', async (_case, button) => {
+      const user = userEvent.setup()
+      const fake = examsApi()
+      renderExams(fake)
+      await loaded()
+      await fillExam(user, 'אלגוריתמים')
+      await typeTime(user, '09')
+      await user.click(screen.getByRole('button', { name: button }))
+
+      expect(await screen.findByText(t.timeIncomplete)).toBeInTheDocument()
+      const [hour, minute] = within(screen.getByRole('group', { name: t.time })).getAllByRole('spinbutton')
+      expect(hour).toHaveAttribute('aria-invalid', 'true')
+      await waitFor(() => {
+        expect(minute).toHaveFocus()
+      })
+      expect(fake.calls('POST', '/exams')).toHaveLength(0)
+      await expectNoAxeViolations(document.body, { fragment: true })
+
+      // Removing the half-typed time takes the error away, and the exam goes without a time.
+      await user.click(screen.getByRole('button', { name: t.clearTime }))
+      expect(screen.queryByText(t.timeIncomplete)).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: button }))
+      await waitFor(() => {
+        expect(fake.calls('POST', '/exams')).toHaveLength(1)
+      })
+      expect(fake.calls('POST', '/exams').at(0)?.body).not.toHaveProperty('start_time')
+    })
+
+    it('the row of an exam with a time says it after the date; a row without one is as before', async () => {
+      const timed: Exam = { id: 'e1', name: 'אלגוריתמים', exam_date: '2027-01-20', difficulty: 4, created_at: '2026-11-16T08:00:00Z', color_index: 0, start_time: '09:00' }
+      const plain: Exam = { id: 'e2', name: 'הסתברות', exam_date: '2027-02-03', difficulty: 3, created_at: '2026-11-16T08:00:00Z', color_index: 1, start_time: null }
+      renderExams(examsApi([timed, plain]))
+      const [first, second] = within(await screen.findByRole('list', { name: t.listTitle })).getAllByRole('listitem')
+      expect(first).toHaveTextContent('20 January 2027, 09:00. Difficulty: hard')
+      expect(second).toHaveTextContent('3 February 2027. Difficulty: medium')
+      expect(second).not.toHaveTextContent(/\d{2}:\d{2}/)
     })
 
     it('"Continue" with a full form sends the time too', async () => {
@@ -563,7 +606,7 @@ describe('ExamsStep', () => {
       await user.click(proceed())
       expect(await screen.findByText('materials')).toBeInTheDocument()
       expect(fake.calls('POST', '/exams')).toHaveLength(1)
-      expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3, start_time: null })
+      expect(fake.calls('POST', '/exams').at(0)?.body).toEqual({ name: 'אלגוריתמים', exam_date: date.iso, difficulty: 3 })
     })
 
     it('a full form with an empty list: Continue is enabled and takes the same way', async () => {

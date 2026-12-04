@@ -38,6 +38,10 @@ export interface TimeFieldProps {
   // For a time that may stay empty (the hour an exam starts): the name of a button at the end of the
   // box that empties the field. It is there only while the field holds something, whole or half typed.
   clearLabel?: string | undefined
+  // For a time that may stay empty: told true while the field is half typed (09:--), which the screen holds as ''
+  // like an empty one, and false once it is whole or empty again. A screen that saves '' as "no time" stops the
+  // save while this is true. Without it nothing is reported (the fields whose time is required refuse '' already).
+  onIncompleteChange?: ((incomplete: boolean) => void) | undefined
 }
 
 // The box of a TextField around the two segments, with its focus inside it (as in the DatePicker).
@@ -79,6 +83,18 @@ function ReportIncomplete({ hasValue, onIncomplete }: { hasValue: boolean; onInc
   return null
 }
 
+// Tells the screen whether the field is half typed (onIncompleteChange): some segment typed, some not.
+function ReportHalfTyped({ onChange }: { onChange: (incomplete: boolean) => void }) {
+  const state = useContext(TimeFieldStateContext)
+  const editable = state === null ? [] : state.segments.filter((segment) => segment.isEditable)
+  const halfTyped = editable.some((segment) => segment.isPlaceholder) && editable.some((segment) => !segment.isPlaceholder)
+  const report = useEffectEvent(onChange)
+  useEffect(() => {
+    report(halfTyped)
+  }, [halfTyped])
+  return null
+}
+
 // The button that empties an optional time (clearLabel). It reads the segments from inside the field,
 // so it is offered for a half-typed time too (08:--), which the screen already holds as ''.
 function ClearButton({ label, onClear }: { label: string; onClear: () => void }) {
@@ -98,7 +114,7 @@ function ClearButton({ label, onClear }: { label: string; onClear: () => void })
 // An hour of the day, typed in two segments (hours, minutes) or changed with the arrow keys.
 // React Aria's TimeField and not <input type="time">: the same look, focus and error as the other
 // fields in every browser, always 24 hours, and without the browser's own clock popup.
-export function TimeField({ label, value, onChange, description, errorMessage, isDisabled, clearLabel }: TimeFieldProps) {
+export function TimeField({ label, value, onChange, description, errorMessage, isDisabled, clearLabel, onIncompleteChange }: TimeFieldProps) {
   const time = toTime(value)
   const canClear = clearLabel !== undefined && isDisabled !== true
   // Emptying the field mounts React Aria's field anew (a null value alone would leave the hour of a
@@ -140,8 +156,10 @@ export function TimeField({ label, value, onChange, description, errorMessage, i
           onChange('')
         }}
       />
+      {onIncompleteChange === undefined ? null : <ReportHalfTyped onChange={onIncompleteChange} />}
       <Label className={FIELD_LABEL_CLASS}>{label}</Label>
-      <div ref={boxRef} className="relative">
+      {/* dir="ltr" here too: the clear button is laid at the end of this wrapper, which must be the right end of HH:MM. */}
+      <div ref={boxRef} dir="ltr" className="relative">
         <DateInput dir="ltr" className={canClear ? `${INPUT_CLASS} pe-touch` : INPUT_CLASS}>
           {(segment) => <DateSegment segment={segment} className={FIELD_SEGMENT_CLASS} data-touch-exception="date-segment" />}
         </DateInput>

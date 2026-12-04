@@ -302,6 +302,31 @@ describe('en: the usual pace', () => {
 
 // S29, the copy pass: a term of the glossary (archi-voice.md) has a capital only where a sentence or a label
 // starts, or where it names a type. Inside a sentence it is lower case: "your me time", "busy time".
+// S48 Task 15: the hour an exam starts. The form never names an hour of its own: when the question about the exam
+// comes is the server's to say (two hours after the start, or 19:00 with no start time).
+describe('en: the start time of an exam', () => {
+  const x = en.onboardingExams
+
+  it('the field is a question, and its hint says it may stay empty, with no hour in it', () => {
+    expect(x.time).toBe('What time does it start?')
+    expect(x.timeHint).toBe('You can leave it empty and add it later.')
+    expect(x.timeHint).not.toMatch(/\d{1,2}:\d{2}/)
+  })
+
+  it('a half-typed time is asked to be finished or emptied, calmly', () => {
+    expect(x.timeIncomplete).toBe('Finish the time, or leave it empty.')
+  })
+
+  it('no text of the field has an exclamation mark, a middle dot or a straight apostrophe', () => {
+    for (const text of [x.time, x.timeHint, x.timeIncomplete, x.clearTime]) expect(text).not.toMatch(/[!·']/)
+  })
+
+  it('the date of an exam with a time: "16 December 2026, 09:00", in the header and in the row of step 1', () => {
+    expect(en.exam.header.dateAt('16 December 2026', '09:00')).toBe('16 December 2026, 09:00')
+    expect(x.details(en.exam.header.dateAt('20 January 2027', '09:00'), 'Hard')).toBe('20 January 2027, 09:00. Difficulty: hard')
+  })
+})
+
 describe('en: a glossary term inside a sentence is lower case', () => {
   const TERMS = /[a-z,] (Me time|Busy time|Calendar|Timetable|Exam|Task|Block|Plan|Streak|Level|Badge|Materials|Reminders|Morning review|Retake)\b/
   const literals = (source: string) => source.match(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g) ?? []
