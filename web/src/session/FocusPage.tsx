@@ -185,6 +185,8 @@ export function FocusPage() {
   function done() {
     if (finished !== null || block === undefined || today.data === undefined) return
     const at = Date.now()
+    // Only a session of this block measures anything; a Done with none sends no minutes (never a guess).
+    const focusedMinutes = own === null ? undefined : Math.min(600, Math.max(1, Math.round((at - own.startedAt) / 60_000)))
     // Before the call, while the block is still planned in the cache.
     const brk = breakAfterFocus(today.data.blocks, block, own ?? newSession(block, 'full', at), at)
     if (readOnly) {
@@ -192,7 +194,7 @@ export function FocusPage() {
       // PendingDoneSync sends it once the connection is back; meanwhile the cache, and so the
       // snapshot, shows the block done, and the screen goes on exactly as after a Done with a network.
       if (userId === null) return
-      addPending(userId, block.id, at)
+      addPending(userId, block.id, at, focusedMinutes)
       void patchBoardBlock(queryClient, boardKey(userId), block.id, (b) => ({ ...b, status: 'done', state: 'done' }))
       handled.current = blockId
       clearSession(userId)
@@ -214,7 +216,7 @@ export function FocusPage() {
         if (mounted.current) setFinished(null)
       },
     })
-    actions.complete(block)
+    actions.complete(block, focusedMinutes === undefined ? undefined : { focusedMinutes })
     handled.current = blockId
     if (userId !== null) clearSession(userId)
     setFinished(brk ? 'break' : 'leaving')

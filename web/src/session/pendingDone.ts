@@ -6,14 +6,17 @@ import type { Block } from '../board/types'
 
 // The one write that waits for the network (S56, Eyal's decision of 29.11): Done on the focus screen
 // without a network is kept here, on the device, and PendingDoneSync sends it once the connection is
-// back. Only the block's id goes to the server; `at` is when it was pressed, for the order and nothing
-// else (planner's decision 11). Cleared on sign-out, as the snapshot is.
+// back. The block's id goes to the server, with `at` as completed_at (when it was pressed) and, when
+// the press came from a focus session, the whole minutes of focus (S48 Task 9). Cleared on sign-out,
+// as the snapshot is.
 
 export const MAX_PENDING_DONE = 50
 
 export interface PendingDone {
   blockId: string
   at: number
+  // Whole minutes of focus, 1..600 (the server's range); absent for a press with no session.
+  focusedMinutes?: number
 }
 
 type Reader = Pick<Storage, 'getItem' | 'removeItem'>
@@ -31,19 +34,26 @@ function defaultStorage(): Storage | undefined {
   }
 }
 
-// null for anything that is not the documented shape: {"v":1,"items":[{"blockId","at"}]}.
+// null for anything that is not the documented shape: {"v":2,"items":[{"blockId","at","focusedMinutes"?}]}.
+// v 1 (no focusedMinutes) is still read, since such items already sit in users' queues; it is written
+// back as v 2 on the next write.
 function parse(raw: string): PendingDone[] | null {
   try {
     const o: unknown = JSON.parse(raw)
     if (typeof o !== 'object' || o === null) return null
     const r = o as Record<string, unknown>
-    if (r.v !== 1 || !Array.isArray(r.items)) return null
+    if ((r.v !== 1 && r.v !== 2) || !Array.isArray(r.items)) return null
     const items: PendingDone[] = []
     for (const item of r.items as unknown[]) {
       if (typeof item !== 'object' || item === null) return null
-      const { blockId, at } = item as Record<string, unknown>
+      const { blockId, at, focusedMinutes } = item as Record<string, unknown>
       if (typeof blockId !== 'string' || typeof at !== 'number' || !Number.isFinite(at)) return null
-      items.push({ blockId, at })
+      // A value the server would refuse is dropped, not the press: Done must never fail on it.
+      const minutes =
+        typeof focusedMinutes === 'number' && Number.isInteger(focusedMinutes) && focusedMinutes >= 1 && focusedMinutes <= 600
+          ? focusedMinutes
+          : undefined
+      items.push(minutes === undefined ? { blockId, at } : { blockId, at, focusedMinutes: minutes })
     }
     return items
   } catch {
@@ -83,7 +93,7 @@ function write(userId: string, items: PendingDone[], storage: Writer | undefined
     if (!storage) throw new Error('no storage')
     const key = pendingDoneKey(userId)
     if (items.length === 0) storage.removeItem(key)
-    else storage.setItem(key, JSON.stringify({ v: 1, items }))
+    else storage.setItem(key, JSON.stringify({ v: 2, items }))
     memory.delete(userId)
   } catch {
     memory.set(userId, items)
@@ -92,10 +102,17 @@ function write(userId: string, items: PendingDone[], storage: Writer | undefined
 }
 
 // The same block twice is one item (the first press); past the limit the oldest goes first.
-export function addPending(userId: string, blockId: string, at: number, storage: Writer | undefined = defaultStorage()): void {
+export function addPending(
+  userId: string,
+  blockId: string,
+  at: number,
+  focusedMinutes?: number,
+  storage: Writer | undefined = defaultStorage(),
+): void {
   const items = readPending(userId, storage)
   if (items.some((i) => i.blockId === blockId)) return
-  write(userId, [...items, { blockId, at }].slice(-MAX_PENDING_DONE), storage)
+  const item: PendingDone = focusedMinutes === undefined ? { blockId, at } : { blockId, at, focusedMinutes }
+  write(userId, [...items, item].slice(-MAX_PENDING_DONE), storage)
 }
 
 export function removePending(userId: string, blockId: string, storage: Writer | undefined = defaultStorage()): void {

@@ -98,6 +98,21 @@ describe('PendingDoneSync', () => {
     expect(screen.queryByRole('button', { name: en.common.undo })).not.toBeInTheDocument()
   })
 
+  it('sends the press time and the focused minutes; an old v 1 item sends the time only', async () => {
+    window.localStorage.setItem(
+      `archi.pendingDone.${UID}`,
+      JSON.stringify({ v: 1, items: [{ blockId: 'old', at: 1700000000000 }] }),
+    )
+    const at = Date.now() - 60_000
+    addPending(UID, 'b1', at, 42)
+    const fake = fakeServer()
+    harness(fake)
+
+    expect(await toastText(en.offline.doneSent(2))).toBeInTheDocument()
+    expect(fake.calls('POST', '/blocks/old/complete')[0]?.body).toEqual({ completed_at: new Date(1700000000000).toISOString() })
+    expect(fake.calls('POST', '/blocks/b1/complete')[0]?.body).toEqual({ completed_at: new Date(at).toISOString(), focused_minutes: 42 })
+  })
+
   it('sends at once when it mounts online with a waiting Done (a refresh after the network is back)', async () => {
     addPending(UID, 'b1', 1)
     const fake = fakeServer()

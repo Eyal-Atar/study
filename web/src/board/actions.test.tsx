@@ -105,6 +105,8 @@ describe('useBlockActions', () => {
     await ready('done/done/free')
     expect(screen.getByTestId('pending')).toHaveTextContent('true')
     expect(fake.calls('POST', '/blocks/block-1/complete')).toHaveLength(1)
+    // Done from the calendar knows no focus time: no body at all.
+    expect(fake.calls('POST', '/blocks/block-1/complete')[0]?.body).toBeUndefined()
 
     state.block = makeBlock({ status: 'done', state: 'done' })
     answer.resolve({

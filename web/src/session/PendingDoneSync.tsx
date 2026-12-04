@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApi } from '../api/ApiContext'
 import { ApiError } from '../api/client'
+import { completeBody } from '../board/actions'
 import { boardKey, useBoardUserId } from '../board/api'
 import { en } from '../i18n/en'
 import { useReadOnly } from '../offline/useReadOnly'
@@ -72,10 +73,11 @@ export function PendingDoneSync() {
     void (async () => {
       let sent = 0
       try {
-        for (const { blockId } of readPending(userId)) {
+        for (const { blockId, at, focusedMinutes } of readPending(userId)) {
           if (currentUser.current !== userId) break
           try {
-            await api.post(`/blocks/${encodeURIComponent(blockId)}/complete`)
+            // The press time is the completion time; the minutes go when the press came from a session.
+            await api.post(`/blocks/${encodeURIComponent(blockId)}/complete`, completeBody({ completedAt: at, focusedMinutes }))
             sent += 1
           } catch (error) {
             if (!(error instanceof ApiError && error.code === 'not_found')) break

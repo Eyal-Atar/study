@@ -42,7 +42,7 @@ describe('pendingDone', () => {
   it('adds an item in the documented shape, and reads it back', () => {
     addPending('u1', 'b1', 1000)
 
-    expect(stored('u1')).toEqual({ v: 1, items: [{ blockId: 'b1', at: 1000 }] })
+    expect(stored('u1')).toEqual({ v: 2, items: [{ blockId: 'b1', at: 1000 }] })
     expect(readPending('u1')).toEqual([{ blockId: 'b1', at: 1000 }])
     expect(readPending('u2')).toEqual([])
   })
@@ -79,8 +79,25 @@ describe('pendingDone', () => {
     expect(items.at(-1)).toEqual({ blockId: 'b50', at: 50 })
   })
 
+  it('keeps the focused minutes with the press, as v 2', () => {
+    addPending('u1', 'b1', 1000, 42)
+    addPending('u1', 'b2', 2000)
+    expect(stored('u1')).toEqual({ v: 2, items: [{ blockId: 'b1', at: 1000, focusedMinutes: 42 }, { blockId: 'b2', at: 2000 }] })
+    expect(readPending('u1')).toEqual([{ blockId: 'b1', at: 1000, focusedMinutes: 42 }, { blockId: 'b2', at: 2000 }])
+  })
+
+  it('a v 1 item already in storage is read, with no focused minutes', () => {
+    window.localStorage.setItem(pendingDoneKey('u1'), '{"v":1,"items":[{"blockId":"b1","at":1700000000000}]}')
+    expect(readPending('u1')).toEqual([{ blockId: 'b1', at: 1700000000000 }])
+  })
+
+  it('a focused-minutes value outside 1..600 is dropped, and the press is kept', () => {
+    window.localStorage.setItem(pendingDoneKey('u1'), '{"v":2,"items":[{"blockId":"b1","at":1,"focusedMinutes":0},{"blockId":"b2","at":2,"focusedMinutes":900}]}')
+    expect(readPending('u1')).toEqual([{ blockId: 'b1', at: 1 }, { blockId: 'b2', at: 2 }])
+  })
+
   it('a broken value is an empty queue, and is removed', () => {
-    for (const raw of ['{not json', '{"v":2,"items":[]}', '{"v":1,"items":[{"blockId":3,"at":1}]}', '{"v":1}', 'null']) {
+    for (const raw of ['{not json', '{"v":3,"items":[]}', '{"v":1,"items":[{"blockId":3,"at":1}]}', '{"v":1}', 'null']) {
       window.localStorage.setItem(pendingDoneKey('u1'), raw)
       expect(readPending('u1')).toEqual([])
       expect(window.localStorage.getItem(pendingDoneKey('u1'))).toBeNull()
@@ -97,8 +114,8 @@ describe('pendingDone', () => {
   })
 
   it('a storage that throws keeps the queue in memory until it is cleared', () => {
-    addPending('u9', 'b1', 1, blocked)
-    addPending('u9', 'b2', 2, blocked)
+    addPending('u9', 'b1', 1, undefined, blocked)
+    addPending('u9', 'b2', 2, undefined, blocked)
     expect(readPending('u9', blocked)).toEqual([
       { blockId: 'b1', at: 1 },
       { blockId: 'b2', at: 2 },

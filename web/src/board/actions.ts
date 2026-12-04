@@ -56,7 +56,9 @@ export interface DeferOptions {
 }
 
 export interface BlockActions {
-  complete(block: Block): void
+  // `extra` is what only the focus screen knows (S48 Task 9): whole minutes of focus (1..600) and when
+  // Done was pressed. Without it there is no body, and the server records no focus time.
+  complete(block: Block, extra?: CompleteExtra): void
   uncomplete(block: Block): void
   // Without `request`: POST /blocks/{id}/defer with no body, the next free place (S14).
   defer(block: Block, request?: DeferRequest, options?: DeferOptions): void
@@ -68,8 +70,14 @@ export interface BlockActions {
   skipping(blockId: string): boolean
 }
 
+export interface CompleteExtra {
+  focusedMinutes?: number
+  completedAt?: number
+}
+
 interface Vars {
   block: Block
+  extra?: CompleteExtra
   pinned?: boolean
   // What had the focus when the action started (focus.ts).
   origin?: Element | null
@@ -104,6 +112,16 @@ function skipKey(userId: string | null) {
 interface DeferContext {
   known: Set<string>
   today: string | undefined
+}
+
+// POST /blocks/{id}/complete takes only these two keys (the body forbids any other), and only those
+// that exist; no extra, no body.
+export function completeBody(extra: CompleteExtra | undefined): { focused_minutes?: number; completed_at?: string } | undefined {
+  if (extra === undefined) return undefined
+  const body: { focused_minutes?: number; completed_at?: string } = {}
+  if (extra.focusedMinutes !== undefined) body.focused_minutes = extra.focusedMinutes
+  if (extra.completedAt !== undefined) body.completed_at = new Date(extra.completedAt).toISOString()
+  return Object.keys(body).length === 0 ? undefined : body
 }
 
 function hasBlocks(data: unknown): data is { blocks: Block[] } {
@@ -225,7 +243,7 @@ export function useBlockActions(): BlockActions {
   // started the action is gone (a toast's undo outlives a route change).
   const completeMutation = useMutation<CompleteResult, ApiError, Vars, Snapshot>({
     mutationKey,
-    mutationFn: ({ block }) => api.post<CompleteResult>(`/blocks/${block.id}/complete`),
+    mutationFn: ({ block, extra }) => api.post<CompleteResult>(`/blocks/${block.id}/complete`, completeBody(extra)),
     onMutate: ({ block }) => patchBlock(block.id, (b) => ({ ...b, status: 'done', state: 'done' })),
     onError: (error, { block }, snapshot) => {
       dropXpOrigin(block.id)
@@ -383,8 +401,8 @@ export function useBlockActions(): BlockActions {
   const skipping = useCallback((blockId: string) => skippingIds.includes(blockId), [skippingIds])
 
   return {
-    complete: (block) => {
-      completeMutation.mutate(started(block))
+    complete: (block, extra) => {
+      completeMutation.mutate({ ...started(block), extra })
     },
     uncomplete: (block) => {
       uncompleteMutation.mutate(started(block))

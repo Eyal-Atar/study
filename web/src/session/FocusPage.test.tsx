@@ -227,6 +227,40 @@ describe('FocusPage, a block in focus', () => {
 })
 
 describe('FocusPage, Done', () => {
+  it('Done after 42 minutes of focus sends the minutes and nothing else', async () => {
+    writeSession(USER_ID, fullSession())
+    const { fake } = open([RUNNING, LATER])
+    await heading()
+    advance(42 * MINUTE)
+    await user.click(screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) }))
+    await waitFor(() => {
+      expect(fake.calls('POST', `/blocks/${RUNNING.id}/complete`)).toHaveLength(1)
+    })
+    expect(fake.calls('POST', `/blocks/${RUNNING.id}/complete`)[0]?.body).toEqual({ focused_minutes: 42 })
+  })
+
+  it('a session of 12 hours sends 600, the most the server takes', async () => {
+    writeSession(USER_ID, fullSession(NOW - 12 * 60 * MINUTE))
+    const { fake } = open([RUNNING, LATER])
+    await heading()
+    await user.click(screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) }))
+    await waitFor(() => {
+      expect(fake.calls('POST', `/blocks/${RUNNING.id}/complete`)).toHaveLength(1)
+    })
+    expect(fake.calls('POST', `/blocks/${RUNNING.id}/complete`)[0]?.body).toEqual({ focused_minutes: 600 })
+  })
+
+  it('a session started a moment ago sends 1, never 0', async () => {
+    writeSession(USER_ID, fullSession())
+    const { fake } = open([RUNNING, LATER])
+    await heading()
+    await user.click(screen.getByRole('button', { name: en.board.completeLabel(blockName(RUNNING)) }))
+    await waitFor(() => {
+      expect(fake.calls('POST', `/blocks/${RUNNING.id}/complete`)).toHaveLength(1)
+    })
+    expect(fake.calls('POST', `/blocks/${RUNNING.id}/complete`)[0]?.body).toEqual({ focused_minutes: 1 })
+  })
+
   it('without a break: one POST even for two presses, back to the calendar with the XP toast and Undo', async () => {
     writeSession(USER_ID, fullSession())
     const { fake, router } = open([RUNNING, LATER])
@@ -429,6 +463,7 @@ describe('FocusPage, without a network (S38, S56 Task 11)', () => {
     // The clock runs on (shouldAdvanceTime): the press is now, give or take the test's own steps.
     expect(readPending(USER_ID)[0]?.at).toBeGreaterThanOrEqual(NOW)
     expect(readPending(USER_ID)[0]?.at).toBeLessThanOrEqual(Date.now())
+    expect(readPending(USER_ID)[0]?.focusedMinutes).toBe(1)
     await waitFor(() => {
       expect(todayInCache(queryClient)?.blocks.find((b) => b.id === RUNNING.id)).toMatchObject({ status: 'done', state: 'done' })
     })
