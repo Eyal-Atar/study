@@ -137,6 +137,19 @@ describe('the scene manifest', () => {
     expect(findScene('next-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot' })
   })
 
+  // W04 Task 10: the focus screen with its clock, at its temporary address until Task 15.
+  it('requires the states of the new focus screen, in both languages, paused and with a long block', () => {
+    const route = '/next/focus/:blockId'
+    expect(REQUIRED_STATES[route]).toEqual(['data', 'loading', 'error', 'offline'])
+    for (const id of ['next-focus-en', 'next-focus-he', 'next-focus-paused-en', 'next-focus-long-en', 'next-focus-loading', 'next-focus-error', 'next-focus-offline']) {
+      expect(findScene(id), id).toMatchObject({ route, path: '/next/focus/n1', user: 'onboarded', full: false })
+    }
+    expect(findScene('next-focus-he')?.data).toContain('he')
+    expect(findScene('next-focus-paused-en')).toMatchObject({ act: 'pressPause' })
+    expect(findScene('next-focus-long-en')?.data).toContain('long-block')
+    expect(findScene('next-focus-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot' })
+  })
+
   // LocaleSync follows the profile: a Hebrew device with an English profile is put back to English.
   it('gives a signed-in Hebrew scene both the device language and the Hebrew profile', () => {
     const hebrew = SCENES.filter((s) => s.user !== 'signed-out' && (s.storage?.['whatsnext.locale'] === 'he' || s.data?.includes('he') === true))

@@ -33,6 +33,7 @@ import {
   StatusChip,
   Surface,
   TextButton,
+  TimerText,
   Wordmark,
   type CardTone,
   type SurfaceTone,
@@ -111,10 +112,11 @@ const TITLE_SIZES: readonly { px: number; size: string }[] = [
   { px: 52, size: 'text-wn-title' },
   { px: 64, size: 'text-wn-title-lg' },
 ]
-// The clock of the focus screen: the smaller one is for an hour or more, which is three characters longer.
-const TIMER_SIZES: readonly { px: number; size: string }[] = [
-  { px: 88, size: 'text-wn-timer-sm' },
-  { px: 112, size: 'text-wn-timer' },
+// The clock of the focus screen (TimerText), on ink where it is lime: the smaller one is for an hour or
+// more, which is three characters longer.
+const TIMERS: readonly { px: number; clock: string }[] = [
+  { px: 88, clock: '1:30:00' },
+  { px: 112, clock: '45:00' },
 ]
 // wrap-anywhere: at 200% one word of a title is wider than a phone, and breaks instead of widening the page.
 const DISPLAY = 'font-wn-display font-semibold tracking-wn-title wrap-anywhere'
@@ -392,11 +394,11 @@ export function GalleryPage() {
                 <p className={cx(size, DISPLAY)}>{words.next}</p>
               </TypeLine>
             ))}
-            {TIMER_SIZES.map(({ px, size }) => (
-              <TypeLine key={size} px={px}>
-                <p className={cx(size, DISPLAY, 'tabular-nums')}>
-                  <span dir="ltr">{formatTime(AT, locale, ZONE)}</span>
-                </p>
+            {TIMERS.map(({ px, clock }) => (
+              <TypeLine key={px} px={px}>
+                <Surface tone="ink" className="rounded-wn-row p-4">
+                  <TimerText>{clock}</TimerText>
+                </Surface>
               </TypeLine>
             ))}
             {/* The user's content cut to its place: a name that fits, a long one on one line and on

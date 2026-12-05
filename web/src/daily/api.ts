@@ -23,20 +23,28 @@ export function useNext(): UseQueryResult<Next, ApiError> {
 }
 
 // One write on a block; the board is refreshed when it settles. No toast: the error goes back to the
-// screen through the mutation.
+// screen through the mutation. The write stays pending until the refreshed board is here, so a screen
+// that holds its controls meanwhile lets them go over the new answer; with `wait: false` it is over
+// once the server answered, and the refresh goes on behind it.
 function useBlockWrite<V extends { blockId: string }>(
   path: (blockId: string) => string,
   body: (variables: V) => unknown,
+  { wait = true }: { wait?: boolean } = {},
 ): UseMutationResult<unknown, ApiError, V> {
   const api = useApi()
   const userId = useBoardUserId()
   const client = useQueryClient()
   return useMutation<unknown, ApiError, V>({
     mutationFn: (variables) => api.post<unknown>(path(variables.blockId), body(variables)),
-    onSettled: () => client.invalidateQueries({ queryKey: boardKey(userId) }),
+    onSettled: () => {
+      const refreshed = client.invalidateQueries({ queryKey: boardKey(userId) })
+      return wait ? refreshed : undefined
+    },
   })
 }
 
+// Done does not wait for the refresh: the focus screen leaves on the server's answer, and what comes
+// after is worked out from the answer of GET /next it already has (afterDone.ts).
 export function useComplete() {
   return useBlockWrite<{ blockId: string; focusedMinutes?: number; completedAt?: string }>(
     (id) => `/blocks/${id}/complete`,
@@ -46,6 +54,7 @@ export function useComplete() {
       if (completedAt !== undefined) body.completed_at = completedAt
       return body
     },
+    { wait: false },
   )
 }
 

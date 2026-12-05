@@ -172,6 +172,12 @@ export const ROW_CHECK: { bg: Token; icon: Token } = { bg: 'lime', icon: 'ink' }
 */
 export const DAY_MARK_SURFACES: readonly SurfaceTone[] = ['bg', 'surface', 'white', 'lilac', 'coral', 'blue']
 
+/**
+  The clock of the focus screen (TimerText): the one text of the kit in lime, and on ink alone. On
+  any other surface lime fails 4.5:1, so there the clock is the text colour of its surface.
+*/
+export const TIMER: Token = 'lime'
+
 export type TileTone = 'lime' | 'coral' | 'lilac' | 'blue' | 'ink'
 
 /** The icon tile of a notification card. */

@@ -154,4 +154,20 @@ describe('useFocusTimer', () => {
     })
     expect(window.localStorage.getItem(focusSessionKey(UID))).toBeNull()
   })
+
+  // W04 Task 10: the screen may still be drawn for a moment after Stop or Done.
+  it('after stop nothing writes the session back: not a toggle, and not a new render', () => {
+    const { result, rerender } = render()
+    advance(MIN)
+    act(() => {
+      result.current.stop()
+    })
+    act(() => {
+      result.current.toggle()
+    })
+    expect(result.current.paused).toBe(false)
+    rerender()
+    advance(MIN)
+    expect(window.localStorage.getItem(focusSessionKey(UID))).toBeNull()
+  })
 })

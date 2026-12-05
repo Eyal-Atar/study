@@ -86,6 +86,15 @@ describe('daily api', () => {
     expect(fake.calls('POST', '/blocks/b1/complete')[0]?.body).toEqual({})
   })
 
+  // W04 Task 10: the focus screen leaves on the server's answer to Done, not on the refresh after it.
+  it('complete is over once the server answered, while the refresh of the board is still out', async () => {
+    const { fake } = setup()
+    await waitFor(() => { expect(captured.seen).toBeDefined() })
+    fake.on('GET /next', () => new Promise(() => undefined))
+    await expect(actions().complete.mutateAsync({ blockId: 'b1' })).resolves.toEqual({})
+    await waitFor(() => { expect(fake.calls('GET', '/next')).toHaveLength(2) })
+  })
+
   it('defer posts to next and refreshes the board', async () => {
     const { fake, queryClient } = setup()
     await waitFor(() => { expect(captured.seen).toBeDefined() })

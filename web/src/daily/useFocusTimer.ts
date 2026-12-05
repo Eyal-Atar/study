@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBoardUserId } from '../board/api'
 import {
   clearSession,
@@ -35,14 +35,18 @@ function start(userId: string | null, block: Pick<NextBlock, 'id' | 'minutes'>):
 // tick once a second only redraws while it runs and the page is visible, and the page coming back
 // (visibilitychange, pageshow) reads the clock at once. At zero it stays at zero and does nothing.
 // The block is read once, on mount: a screen that can change blocks mounts it with key={block.id}.
+// stop() ends it for good: the kept session is removed, and no toggle or render writes it back.
 export function useFocusTimer(block: Pick<NextBlock, 'id' | 'minutes'>): FocusTimer {
   const userId = useBoardUserId()
   const [session, setSession] = useState(() => start(userId, block))
   const [now, setNow] = useState(() => Date.now())
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible')
 
+  // After stop the session is over: nothing writes it back, though the screen may be drawn a moment more.
+  const stopped = useRef(false)
+
   useEffect(() => {
-    if (userId !== null) writeSession(userId, session)
+    if (userId !== null && !stopped.current) writeSession(userId, session)
   }, [userId, session])
 
   useEffect(() => {
@@ -73,12 +77,14 @@ export function useFocusTimer(block: Pick<NextBlock, 'id' | 'minutes'>): FocusTi
   }, [ticking])
 
   const toggle = useCallback(() => {
+    if (stopped.current) return
     const at = Date.now()
     setSession((s) => (s.pausedAt === null ? pause(s, at) : resume(s, at)))
     setNow(at)
   }, [])
 
   const stop = useCallback(() => {
+    stopped.current = true
     if (userId !== null) clearSession(userId)
   }, [userId])
 

@@ -7,8 +7,10 @@ import { ProgressPage } from '../progress/ProgressPage'
 import { CalendarPage } from '../calendar/CalendarPage'
 import { CALENDAR_PATH } from '../calendar/calendarState'
 import { DailyFrame } from '../daily/DailyFrame'
+// The old focus screen keeps the plain names until Task 15 takes it out.
+import { FocusPage as DailyFocusPage } from '../daily/FocusPage'
 import { NextPage } from '../daily/NextPage'
-import { NEXT_PATH } from '../daily/paths'
+import { FOCUS_PATH as DAILY_FOCUS_PATH, NEXT_PATH } from '../daily/paths'
 import { AuthCallbackPage } from '../pages/AuthCallbackPage'
 import { LegalPage } from '../pages/LegalPage'
 import { LoginPage } from '../pages/LoginPage'
@@ -107,7 +109,13 @@ export const routes: RouteObject[] = [
                     ...onboardingRoutes,
                     // W04: the new daily screens, at temporary addresses beside the old ones until Task 15
                     // swaps them in. Their frame has no bar; AppShell goes bare for them.
-                    { Component: DailyFrame, children: [{ path: NEXT_PATH, Component: NextPage }] },
+                    {
+                      Component: DailyFrame,
+                      children: [
+                        { path: NEXT_PATH, Component: NextPage },
+                        { path: `${DAILY_FOCUS_PATH}/:blockId`, Component: DailyFocusPage },
+                      ],
+                    },
                   ],
                 },
                 ],

@@ -1,0 +1,410 @@
+import { onlineManager } from '@tanstack/react-query'
+import { act, screen, waitFor } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { en } from '../i18n/dict/en'
+import { LOCALE_STORAGE_KEY } from '../i18n/locales'
+import { expectNoAxeViolations } from '../test/axe'
+import { makeBlock, makeMe, makeToday, USER_ID } from '../test/boardFixtures'
+import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
+import { createFakeAuth, fakeSession } from '../test/fakeAuth'
+import { renderRoute } from '../test/renderRoute'
+import { focusSessionKey } from './focusSession'
+import { focusPath, NEXT_PATH } from './paths'
+import { readPending } from './pendingDone'
+import type { Next, NextBlock } from './types'
+
+// The focus screen (W04 Task 10) through the real routes and providers, against a fake server. The
+// clock is the wall clock, frozen at T0 and moved only by a test.
+
+const MIN = 60_000
+const T0 = Date.parse('2026-11-16T10:00:00Z')
+const TITLE = 'לתרגל מסלולים קצרים'
+const TITLE_B = 'חזרה: עצי חיפוש'
+
+function block(overrides: Partial<NextBlock> = {}): NextBlock {
+  return {
+    ...makeBlock({ id: 'b-a', task_title: TITLE, task_kind: 'practice', exam_name: 'אלגוריתמים' }),
+    minutes: 45,
+    days_to_exam: 51,
+    ...overrides,
+  }
+}
+
+const THEN = block({ id: 'b-b', task_title: TITLE_B, task_kind: 'review', minutes: 30 })
+
+function next(overrides: Partial<Next> = {}): Next {
+  return {
+    state: 'task',
+    date: '2026-11-16',
+    block: block(),
+    then: THEN,
+    move_to: null,
+    today: { total: 3, done: 0 },
+    week: { days: [{ date: '2026-11-16', done: 0 }], done: 0 },
+    ...overrides,
+  }
+}
+
+const COMPLETE = { method: 'POST', path: /^\/blocks\/[^/]+\/complete$/ } as const
+
+function open(blockId = 'b-a', setup: (fake: FakeApi) => void = () => undefined) {
+  const fake = createFakeApi().on('GET /me', makeMe()).on('GET /next', next()).on(COMPLETE, {})
+  setup(fake)
+  const rendered = renderRoute(focusPath(blockId), { auth: createFakeAuth(fakeSession({ id: USER_ID })), api: fake.api })
+  return { fake, ...rendered }
+}
+
+function hebrew(fake: FakeApi) {
+  fake.on('GET /me', { ...makeMe(), locale: 'he' })
+}
+
+function advance(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+const title = (name = TITLE) => screen.findByRole('heading', { level: 1, name })
+const line = (text: string) => screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === text)
+const stored = () => window.localStorage.getItem(focusSessionKey(USER_ID))
+const completes = (fake: FakeApi) => fake.calls('POST').filter((call) => COMPLETE.path.test(call.path))
+
+async function atNext(router: { state: { location: { pathname: string } } }) {
+  await waitFor(() => {
+    expect(router.state.location.pathname).toBe(NEXT_PATH)
+  })
+}
+
+let user: ReturnType<typeof userEvent.setup>
+
+beforeEach(() => {
+  window.localStorage.clear()
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: T0 })
+  user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  onlineManager.setOnline(true)
+  window.localStorage.clear()
+})
+
+describe('FocusPage, the clock', () => {
+  it('shows the time of the block, its title, what it is and the exam; a minute later, a minute less', async () => {
+    open()
+    expect(await title()).toHaveClass('font-wn-display', 'text-wn-heading', 'font-semibold')
+    expect(screen.getByText('45:00')).toBeInTheDocument()
+    expect(line('Practice · אלגוריתמים')).toBeInTheDocument()
+    expect(screen.getByText(en.focus.now)).toBeInTheDocument()
+    expect(screen.getByRole('timer')).toHaveTextContent('45 minutes left')
+    advance(MIN)
+    expect(screen.getByText('44:00')).toBeInTheDocument()
+    expect(screen.getByRole('timer')).toHaveTextContent('44 minutes left')
+  })
+
+  it('draws the clock in lime on the black screen, left to right, with the words for a screen reader beside it', async () => {
+    open()
+    await title()
+    const digits = screen.getByText('45:00')
+    expect(digits).toHaveAttribute('dir', 'ltr')
+    expect(digits).toHaveAttribute('aria-hidden', 'true')
+    expect(digits.parentElement).toHaveClass('text-wn-lime', 'text-wn-timer', 'tabular-nums')
+    expect(digits.closest('.bg-wn-ink')).not.toBeNull()
+    expect(screen.getByRole('timer')).toHaveClass('sr-only')
+  })
+
+  it('the minutes left are rounded up, so the last minute is "1 minute left"', async () => {
+    open('b-a', (fake) => fake.on('GET /next', next({ block: block({ minutes: 2 }) })))
+    await title()
+    advance(MIN + 20_000)
+    expect(screen.getByText('00:40')).toBeInTheDocument()
+    expect(screen.getByRole('timer')).toHaveTextContent('1 minute left')
+  })
+
+  it('at zero it stays at 00:00 and says nothing of minutes left', async () => {
+    open('b-a', (fake) => fake.on('GET /next', next({ block: block({ minutes: 1 }) })))
+    await title()
+    advance(MIN + 5000)
+    expect(screen.getByText('00:00')).toBeInTheDocument()
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    expect(screen.queryByText(/minutes? left/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.focus.done })).toBeEnabled()
+  })
+
+  it('a block of an hour and a half reads 1:30:00, a size down', async () => {
+    open('b-a', (fake) => fake.on('GET /next', next({ block: block({ minutes: 90 }) })))
+    await title()
+    expect(screen.getByText('1:30:00').parentElement).toHaveClass('text-wn-timer-sm')
+  })
+
+  it('Pause stops the clock and the button becomes Continue, which goes on from the same point', async () => {
+    open()
+    await title()
+    advance(MIN)
+    await user.click(screen.getByRole('button', { name: en.focus.pause }))
+    expect(screen.getByRole('button', { name: en.focus.resume })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: en.focus.pause })).not.toBeInTheDocument()
+    advance(10 * MIN)
+    expect(screen.getByText('44:00')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: en.focus.resume }))
+    expect(screen.getByRole('button', { name: en.focus.pause })).toBeInTheDocument()
+    advance(MIN)
+    expect(screen.getByText('43:00')).toBeInTheDocument()
+  })
+
+  it('a refresh in the middle goes on: mounted again three minutes in, it reads 42:00', async () => {
+    const first = open()
+    await title()
+    first.unmount()
+    vi.setSystemTime(T0 + 3 * MIN)
+    open()
+    await title()
+    expect(screen.getByText('42:00')).toBeInTheDocument()
+  })
+
+  it('stands alone: no bar of the old shell, and no top bar of the main screen', async () => {
+    open()
+    await title()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: en.common.add })).not.toBeInTheDocument()
+  })
+})
+
+describe('FocusPage, Stop', () => {
+  it('removes the session and goes back to the main screen', async () => {
+    const { router, fake } = open()
+    await title()
+    expect(stored()).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: en.focus.stop }))
+    await atNext(router)
+    expect(stored()).toBeNull()
+    expect(completes(fake)).toEqual([])
+    // Start on the main screen begins again from the whole block.
+    await user.click(await screen.findByRole('link', { name: en.next.start }))
+    await title()
+    expect(screen.getByText('45:00')).toBeInTheDocument()
+  })
+})
+
+describe('FocusPage, Done', () => {
+  it('with a network: sends the minutes of focus and the time of the press, then leaves', async () => {
+    const { router, fake } = open()
+    await title()
+    advance(10 * MIN)
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await atNext(router)
+    const calls = completes(fake)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.path).toBe('/blocks/b-a/complete')
+    const body = calls[0]?.body as { focused_minutes: number; completed_at: string }
+    expect(Object.keys(body).sort()).toEqual(['completed_at', 'focused_minutes'])
+    expect(body.focused_minutes).toBe(10)
+    expect(Math.abs(Date.parse(body.completed_at) - (T0 + 10 * MIN))).toBeLessThan(5000)
+    expect(stored()).toBeNull()
+    expect(readPending(USER_ID)).toEqual([])
+  })
+
+  it('holds the three controls while the request is out', async () => {
+    open('b-a', (fake) => fake.on(COMPLETE, () => new Promise(() => undefined)))
+    await title()
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: en.focus.done })).toBeDisabled()
+    })
+    expect(screen.getByRole('button', { name: en.focus.stop })).toBeDisabled()
+    expect(screen.getByRole('button', { name: en.focus.pause })).toBeDisabled()
+  })
+
+  it('a failure of the server keeps the screen, the session and the clock, and says so under the buttons', async () => {
+    const { router, fake } = open('b-a', (f) => f.on(COMPLETE, problem(500, 'internal_error')))
+    await title()
+    advance(MIN)
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    const note = (await screen.findByText(en.common.actionError)).closest('p')
+    expect(note).toHaveAttribute('role', 'status')
+    expect(router.state.location.pathname).toBe(focusPath('b-a'))
+    expect(completes(fake)).toHaveLength(1)
+    expect(stored()).not.toBeNull()
+    expect(readPending(USER_ID)).toEqual([])
+    expect(screen.getByRole('button', { name: en.focus.done })).toBeEnabled()
+    expect(screen.getByRole('button', { name: en.focus.pause })).toBeEnabled()
+    advance(MIN)
+    expect(screen.getByText('43:00')).toBeInTheDocument()
+    await expectNoAxeViolations()
+  })
+
+  it('without a network: the press is kept on the device, nothing is sent, and the screen leaves', async () => {
+    const { router, fake } = open()
+    await title()
+    advance(5 * MIN)
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await atNext(router)
+    const waiting = readPending(USER_ID)
+    expect(waiting).toHaveLength(1)
+    expect(waiting[0]).toMatchObject({ blockId: 'b-a', focusedMinutes: 5 })
+    expect(Math.abs((waiting[0]?.at ?? 0) - (T0 + 5 * MIN))).toBeLessThan(5000)
+    expect(completes(fake)).toEqual([])
+    expect(stored()).toBeNull()
+    // The main screen moved on to the block after it, with no answer from the server.
+    expect(await title(TITLE_B)).toBeInTheDocument()
+  })
+
+  it('a network that drops under the request: the press is kept on the device and the screen leaves', async () => {
+    const { router } = open('b-a', (fake) => fake.on(COMPLETE, problem(0, 'network')))
+    await title()
+    advance(5 * MIN)
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await atNext(router)
+    expect(readPending(USER_ID).map((item) => [item.blockId, item.focusedMinutes])).toEqual([['b-a', 5]])
+    expect(stored()).toBeNull()
+  })
+
+  it('the main screen shows the block after it at once, before the server answers again', async () => {
+    let pressed = false
+    // The refresh after Done never answers.
+    const { router } = open('b-a', (fake) => fake.on('GET /next', () => (pressed ? new Promise(() => undefined) : next())))
+    await title()
+    pressed = true
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await atNext(router)
+    expect(await title(TITLE_B)).toBeInTheDocument()
+  })
+})
+
+describe('FocusPage, which block', () => {
+  it('the block after the next one can be opened too', async () => {
+    open('b-b')
+    expect(await title(TITLE_B)).toBeInTheDocument()
+    expect(screen.getByText('30:00')).toBeInTheDocument()
+    expect(line('Review · אלגוריתמים')).toBeInTheDocument()
+  })
+
+  it('a block that GET /next does not hold is found in today, with the minutes of its own times', async () => {
+    const later = makeBlock({ id: 'b-c', task_title: 'גרפים', task_kind: 'learn', starts_at: '2026-11-16T15:00:00Z', ends_at: '2026-11-16T15:50:00Z' })
+    const { fake } = open('b-c', (f) => f.on('GET /today', makeToday([later])))
+    expect(await title('גרפים')).toBeInTheDocument()
+    expect(screen.getByText('50:00')).toBeInTheDocument()
+    advance(4 * MIN)
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await waitFor(() => {
+      expect(completes(fake)).toHaveLength(1)
+    })
+    expect(completes(fake)[0]).toMatchObject({ path: '/blocks/b-c/complete', body: { focused_minutes: 4 } })
+  })
+
+  it('today is not asked for a block that GET /next holds', async () => {
+    const { fake } = open()
+    await title()
+    expect(fake.calls('GET', '/today')).toEqual([])
+  })
+
+  it('a block that is already done sends back to the main screen, with no session', async () => {
+    const done = makeBlock({ id: 'b-d', status: 'done', state: 'done' })
+    const { router } = open('b-d', (fake) => fake.on('GET /today', makeToday([done])))
+    await atNext(router)
+    expect(stored()).toBeNull()
+  })
+
+  it('a block that does not exist sends back to the main screen', async () => {
+    const { router } = open('nope', (fake) => fake.on('GET /today', makeToday([])))
+    await atNext(router)
+    expect(stored()).toBeNull()
+  })
+
+  it('when nothing could be loaded it sends back to the main screen, which says so', async () => {
+    const { router } = open('b-a', (fake) => fake.on('GET /next', problem(500, 'internal_error')).on('GET /today', problem(500, 'internal_error')))
+    await atNext(router)
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.common.loadError)
+  })
+
+  it('while it loads: the black screen with a heading for screen readers, and no clock', async () => {
+    open('b-a', (fake) => fake.on('GET /next', () => new Promise(() => undefined)))
+    const heading = await screen.findByRole('heading', { level: 1, name: en.common.loading })
+    expect(heading).toHaveClass('sr-only')
+    expect(heading.closest('.bg-wn-ink')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: en.focus.done })).not.toBeInTheDocument()
+    expect(stored()).toBeNull()
+    await expectNoAxeViolations()
+  })
+
+  it('from one block to another: the second gets a clock of its own, and its own minutes are sent', async () => {
+    const { router, fake } = open()
+    await title()
+    advance(5 * MIN)
+    await act(async () => {
+      await router.navigate(focusPath('b-b'))
+    })
+    expect(await title(TITLE_B)).toBeInTheDocument()
+    expect(screen.getByText('30:00')).toBeInTheDocument()
+    expect(JSON.parse(stored() ?? '{}')).toMatchObject({ blockId: 'b-b' })
+    advance(2 * MIN)
+    expect(screen.getByText('28:00')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await waitFor(() => {
+      expect(completes(fake)).toHaveLength(1)
+    })
+    expect(completes(fake)[0]).toMatchObject({ path: '/blocks/b-b/complete', body: { focused_minutes: 2 } })
+  })
+
+  it('stays with its block when a later answer of GET /next no longer holds it', async () => {
+    let moved = false
+    const { fake } = open('b-a', (f) => f.on('GET /next', () => (moved ? next({ block: THEN, then: null }) : next())))
+    await title()
+    const before = fake.calls('GET', '/next').length
+    moved = true
+    // The refresh of every minute.
+    advance(MIN + 1000)
+    await waitFor(() => {
+      expect(fake.calls('GET', '/next').length).toBeGreaterThan(before)
+    })
+    advance(MIN)
+    expect(await title()).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.focus.done })).toBeInTheDocument()
+  })
+})
+
+describe('FocusPage, in Hebrew', () => {
+  beforeEach(() => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'he')
+  })
+
+  it('speaks Hebrew, right to left, and the clock stays left to right', async () => {
+    open('b-a', hebrew)
+    await title()
+    expect(document.documentElement).toHaveAttribute('dir', 'rtl')
+    expect(screen.getByText('עכשיו')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'לעצור' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'בוצע' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'הפסקה' })).toBeInTheDocument()
+    expect(screen.getByText('45:00')).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByRole('timer')).toHaveTextContent('נשארו 45 דקות')
+    expect(line('תרגול · אלגוריתמים')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'הפסקה' }))
+    expect(screen.getByRole('button', { name: 'להמשיך' })).toBeInTheDocument()
+    await expectNoAxeViolations()
+  })
+
+  it('a failed Done is said in Hebrew', async () => {
+    open('b-a', (fake) => {
+      hebrew(fake)
+      fake.on(COMPLETE, problem(500, 'internal_error'))
+    })
+    await title()
+    await user.click(screen.getByRole('button', { name: 'בוצע' }))
+    expect((await screen.findAllByRole('status')).some((el) => /[֐-׿]/.test(el.textContent))).toBe(true)
+    expect(screen.queryByText(en.common.actionError)).not.toBeInTheDocument()
+  })
+})
+
+describe('FocusPage, accessibility', () => {
+  it('has no axe violation, in English', async () => {
+    open()
+    await title()
+    await expectNoAxeViolations()
+  })
+})

@@ -260,6 +260,11 @@ export const ACTS: Record<string, Act> = {
     await page.click('[data-archi-anchor]')
     await openDialog(page)
   },
+  // The new focus screen (W04 Task 10): Pause, and the button under Done now reads Continue.
+  pressPause: async (page) => {
+    await page.getByRole('button', { name: 'Pause', exact: true }).click()
+    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor({ timeout: 5000 })
+  },
   // The gallery (W03): its language switch is pressed, from English to Hebrew. The option is named in
   // its own language, so the Hebrew word is on it in both languages. The press is on the pill a finger
   // meets: the radio itself is React Aria's hidden input, under the pill.

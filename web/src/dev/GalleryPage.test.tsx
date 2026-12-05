@@ -251,6 +251,15 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     for (const size of ['timer-sm', 'timer']) expect(section.querySelector(`.text-wn-${size} [dir=ltr]`), size).not.toBeNull()
   })
 
+  it('type: the two clocks are the kit’s TimerText on ink, in lime, from an hour and under it', () => {
+    const section = region(en.gallery.sections.type)
+    const clocks = [...section.querySelectorAll('.bg-wn-ink [data-wn-timer]')]
+    expect(clocks.map((clock) => clock.textContent)).toEqual(['1:30:00', '45:00'])
+    for (const clock of clocks) expect(clock).toHaveClass('text-wn-lime')
+    expect(clocks[0]).toHaveClass('text-wn-timer-sm')
+    expect(clocks[1]).toHaveClass('text-wn-timer')
+  })
+
   // What the screenshot of each language shows: a name cut to one line and to two, on the start edge of the screen.
   it('type: a short name, a long name cut to one line and a long name cut to two, through UserText', () => {
     const section = region(en.gallery.sections.type)

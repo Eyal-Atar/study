@@ -92,6 +92,8 @@ export const REQUIRED_STATES: Record<string, readonly StateKind[]> = {
   '/focus/:blockId': ['data', 'loading', 'error', 'offline'],
   // W04: the main screen at its temporary address. Its empty state (the day is done) comes with Task 8.
   '/next': ['data', 'loading', 'error', 'offline'],
+  // W04 Task 10: the focus screen with its clock, at its temporary address.
+  '/next/focus/:blockId': ['data', 'loading', 'error', 'offline'],
 }
 
 // The closure sheets this device already opened by itself (the shape of closure/seen.ts), so that none covers what a
@@ -128,6 +130,12 @@ function focus(id: string, state: StateKind, note: string, extra: Partial<Scene>
 function next(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
   const hebrew = extra.data?.includes('he') === true
   return scene(id, '/next', state, 'onboarded', note, { storage: { ...CALM, 'whatsnext.locale': hebrew ? 'he' : 'en' }, full: false, ...extra })
+}
+
+// A scene of the new focus screen (W04 Task 10), of n1, the next block of server/next.ts. The clock of the machine
+// stands still, so the screen shows the whole time of the block.
+function nextFocus(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
+  return { ...next(id, state, note, extra), route: '/next/focus/:blockId', path: '/next/focus/n1' }
 }
 
 export const SCENES: readonly Scene[] = [
@@ -435,6 +443,22 @@ export const SCENES: readonly Scene[] = [
   next('next-loading', 'loading', 'The main screen while it loads: the top bar alone.'),
   next('next-error', 'error', 'The main screen when it could not load.'),
   next('next-offline', 'offline', 'The main screen opened with no network, from the snapshot on the device.', { prepare: 'snapshot', ready: 'h1' }),
+
+  // The focus screen of the next block (W04 Task 10): black, the clock in lime.
+  nextFocus('next-focus-en', 'data', 'The focus screen: 45:00 in lime on black, the title, and Done on a lime button.'),
+  nextFocus('next-focus-he', 'data', 'The focus screen in Hebrew: the top row changes sides, the clock stays left to right.', { data: ['he'] }),
+  nextFocus('next-focus-paused-en', 'data', 'The focus screen after Pause: the button under Done reads Continue.', { act: 'pressPause' }),
+  nextFocus('next-focus-long-en', 'data', 'A block of 90 minutes: 1:30:00, a size down, inside the column.', { data: ['long-block'] }),
+  nextFocus('next-focus-loading', 'loading', 'The focus screen while it loads: the black screen alone.'),
+  // Nothing to focus on could be loaded, so the screen sends back to the main screen, which says so and offers to try again.
+  nextFocus('next-focus-error', 'error', 'The focus screen when nothing could be loaded: back on the main screen, with its error.'),
+  // The loading state has an h1 too, so the scene waits for the words of the clock. Nothing on this screen changes
+  // without a network (Done is kept on the device), so it has no offline line to wait for either: the clock is the mark.
+  nextFocus('next-focus-offline', 'offline', 'The focus screen opened with no network, from the snapshot: the clock runs and Done is kept on the device.', {
+    prepare: 'snapshot',
+    ready: '[role=timer]',
+    offlineReady: '[role=timer]',
+  }),
 ]
 
 export function shotUrl(scene: Scene): string {

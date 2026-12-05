@@ -15,6 +15,7 @@ import {
   SURFACES,
   TEXT,
   TILE_TONES,
+  TIMER,
   TOGGLE,
   type CardTone,
   type SurfaceTone,
@@ -373,6 +374,19 @@ describe('the day marks', () => {
     const rest = TONES.filter((tone) => !DAY_MARK_SURFACES.includes(tone))
     expect(rest).toEqual(['lime', 'ink'])
     for (const tone of rest) expect(colours(tone).size, tone).toBeLessThan(3)
+  })
+})
+
+// W04 Task 10: the clock of the focus screen is the one text in lime, and ink is the one surface
+// that can carry it (TimerText draws it in the text colour of any other surface).
+describe('the timer', () => {
+  it('is lime, and passes 4.5:1 on ink', () => {
+    expect(TIMER).toBe('lime')
+    expect(ratio(TIMER, SURFACES.ink.bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('could not be lime anywhere else: it fails 4.5:1 on every other surface', () => {
+    for (const tone of TONES.filter((t) => t !== 'ink')) expect(ratio(TIMER, SURFACES[tone].bg), tone).toBeLessThan(4.5)
   })
 })
 

@@ -7,6 +7,7 @@ import type { ShotContext } from './index.ts'
 // canvas (Main.dc.html). The canvas writes "Practice shortest paths" in English, but a task's title is the student's own
 // content and the AI writes it in Hebrew, so the fixture is Hebrew in both languages of the frame. Flags (scene.data):
 //   long-title   a title of three lines at the smaller size
+//   long-block   the block is 90 minutes long: the focus screen reads 1:30:00
 //   many         ten blocks today: the count is written in words, with no dots
 //   simulation   the block is a full practice exam (state 'simulation')
 //   missed       the 09:00 block went by without a mark and still fits today, at 18:00 (state 'missed')
@@ -63,6 +64,7 @@ function nextOf(has: (flag: string) => boolean): Next {
     const exam = block({ task_title: 'סימולציה: מועד א׳ 2025', task_kind: 'simulation', ends_at: at(15), minutes: 180, why: { code: 'simulation_spread' } })
     return { ...base, state: 'simulation', block: exam }
   }
+  if (has('long-block')) return { ...base, block: block({ ends_at: at(13, 30), minutes: 90 }) }
   if (has('long-title')) return { ...base, block: block({ task_title: LONG }) }
   if (has('many')) return { ...base, today: { total: 10, done: 0 } }
   return base
@@ -73,6 +75,8 @@ export function nextRoutes(ctx: ShotContext): void {
   if (scene.route !== '/next' && !scene.route.startsWith('/next/')) return
   fake
     .on('GET /next', () => nextOf(has))
+    // Done on the focus screen (W04 Task 10): the server takes it; the screen has already moved on.
+    .on({ method: 'POST', path: /^\/blocks\/[^/]+\/complete$/ }, () => ({}))
     // "Not now": the block moved; the screen asks again what is next.
     .on({ method: 'POST', path: /^\/blocks\/[^/]+\/defer$/ }, (): DeferResult => ({ blocks: [], version_id: 'v-defer-1' }))
 }
