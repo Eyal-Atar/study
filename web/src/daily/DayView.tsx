@@ -55,7 +55,8 @@ const minutesOf = (item: Item) => Math.round((Date.parse(item.endsAt) - Date.par
 
 // One item on the hours. It cannot be pressed (decision 14): what can be done with a block is done
 // on the main screen. Its place says when it is only to the eye, so it is one image whose name says
-// everything: the state, the title, the exam, the length and the hours.
+// everything: the state, the title, the exam, the length and the hours. It is drawn above the line of
+// now (z-1): the line stops at the edge of a block that is running, and never strikes its title.
 function DayItem({ item, first, tz }: { item: Item; first: number; tz: string }) {
   const t = useT()
   const { locale } = useAppLocale()
@@ -68,7 +69,7 @@ function DayItem({ item, first, tz }: { item: Item; first: number; tz: string })
   if (item.kind === 'busy') {
     const label = [t.calendar.busy, item.title === null ? null : isolate(item.title), range].filter((part) => part !== null).join(', ')
     return (
-      <div role="img" aria-label={label} data-day-item="" className="absolute start-13 end-0" style={style}>
+      <div role="img" aria-label={label} data-day-item="" className="absolute z-1 start-13 end-0" style={style}>
         <Surface tone="surface" className={SHAPE}>
           <div className="flex min-w-0 items-center">
             <MutedText className={`block truncate ${TITLE}`}>{item.title === null ? t.calendar.busy : <UserText truncate>{item.title}</UserText>}</MutedText>
@@ -84,7 +85,7 @@ function DayItem({ item, first, tz }: { item: Item; first: number; tz: string })
   const label = [state, isolate(block.task_title), isolate(block.exam_name), duration, range].filter((part) => part !== null).join(', ')
   const Icon = look === 'missed' ? WnReturnIcon : look === 'done' ? WnCheckIcon : null
   return (
-    <div role="img" aria-label={label} data-day-item="" className="absolute start-13 end-0" style={style}>
+    <div role="img" aria-label={label} data-day-item="" className="absolute z-1 start-13 end-0" style={style}>
       <Surface tone={TONE[look]} className={SHAPE}>
         <div className="flex min-w-0 items-center gap-1.5">
           {Icon === null ? null : <Icon size={14} className="shrink-0" />}
@@ -134,7 +135,8 @@ function DayHours({ date, items, tz, now }: { date: string; items: readonly Item
     const target = hours.current?.querySelector('[data-day-now] > *') ?? hours.current?.querySelector('[data-day-item]')
     if (target === null || target === undefined) return
     const top = openingScroll(Math.round(target.getBoundingClientRect().top + window.scrollY), window.innerHeight)
-    if (top !== null) window.scrollTo({ top, behavior: 'instant' })
+    // Back to the top when the page stays: a day chosen after a scroll, or a screen entered scrolled.
+    window.scrollTo({ top: top ?? 0, behavior: 'instant' })
   }, [date])
 
   const mark =

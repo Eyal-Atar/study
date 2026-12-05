@@ -67,11 +67,11 @@ export function nowTop(hour: number, grid: Pick<DayGrid, 'first' | 'rows'>): num
 
 // Where the page stands when a day opens. `at` is how far down the page the thing to see is (the
 // mark of "now" on today, the first item on another day), `windowHeight` the height of the window.
-// When it is in the first window with an hour under it, the page stays where it is (null), and the
-// date and the days stay in sight. Further down, the page moves so that it stands an hour under the
-// top of the window, as the canvas draws now.
+// When it is in the first window with three hours drawn under it, the page stays where it is (null),
+// and the date and the days stay in sight. Otherwise (what comes next would be below the window) the
+// page moves so that it stands an hour under the top of the window, as the canvas draws now.
 export function openingScroll(at: number, windowHeight: number): number | null {
-  if (at + HOUR <= windowHeight) return null
+  if (at + 3 * HOUR <= windowHeight) return null
   return at - HOUR
 }
 

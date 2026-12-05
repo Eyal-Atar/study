@@ -99,13 +99,15 @@ describe('dayGrid, on today', () => {
 
 describe('openingScroll', () => {
   // A phone of 844px. `at` is where the mark is from the top of the page.
-  it('leaves the page where it is when the mark, with an hour under it, is in the first window', () => {
+  it('leaves the page where it is when the mark, with three hours under it, is in the first window', () => {
     expect(openingScroll(460, 844)).toBeNull()
-    expect(openingScroll(790, 844)).toBeNull()
+    expect(openingScroll(682, 844)).toBeNull()
   })
 
-  it('puts the mark an hour under the top of the window when it is further down', () => {
-    expect(openingScroll(791, 844)).toBe(737)
+  it('puts the mark an hour under the top of the window when less than three hours are under it', () => {
+    expect(openingScroll(683, 844)).toBe(629)
+    // 17:20 on a phone of 844px: the block of 19:00 is inside the window.
+    expect(openingScroll(275 + 498, 844)).toBe(719)
     expect(openingScroll(932, 844)).toBe(878)
   })
 })

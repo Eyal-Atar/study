@@ -383,8 +383,37 @@ describe('CalendarPage, where a day opens', () => {
   it('stays at the top while now is in the first window: the date and the days stay in sight', async () => {
     open()
     await loaded()
-    // 15:20: the mark is 275 + 390 down the page, with more than an hour of the window under it.
-    expect(scrollTo).not.toHaveBeenCalled()
+    // 15:20: the mark is 275 + 390 down the page, with three hours of the window under it.
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
+  })
+
+  it('in the afternoon, with less than three hours under now, it moves so that what comes next is in the window', async () => {
+    vi.setSystemTime(new Date('2026-11-16T15:20:00Z'))
+    open()
+    await loaded()
+    // 17:20: the mark is 275 + 498 down the page; the page moves to an hour above it.
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 719, behavior: 'instant' })
+  })
+
+  it('goes back to the top when a day stays in the first window', async () => {
+    window.innerHeight = 400
+    open()
+    await loaded()
+    scrollTo.mockClear()
+    window.innerHeight = 2000
+    await user.click(screen.getByRole('button', { name: '18, all done' }))
+    await heading('Wednesday, 18 November')
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
+  })
+
+  it('draws the blocks above the line of now, so the line stops at the edge of a running block', async () => {
+    open()
+    await loaded()
+    const next = screen.getByRole('img', { name: (name) => name.startsWith(`${en.calendar.state.next}, `) })
+    expect(next).toHaveClass('z-1')
   })
 
   it('in the evening it opens on now, an hour under the top of the window, with no animation', async () => {

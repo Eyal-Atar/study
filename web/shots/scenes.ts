@@ -512,6 +512,10 @@ export const SCENES: readonly Scene[] = [
     data: ['evening'],
     clock: '2026-11-24T18:10:00Z',
   }),
+  nextCalendar('next-calendar-evening-he', 'data', 'The day calendar at 20:10 in Hebrew, right to left: the page opens on now, as in English.', {
+    data: ['evening', 'he'],
+    clock: '2026-11-24T18:10:00Z',
+  }),
 
   // The week list (W04 Task 13): ?view=list of the same route, the seven days from today.
   nextCalendar('next-week-en', 'data', 'The week list: today and six more days, the next block with the lime mark, a day of rest, a long title that wraps.', { path: WEEK_PATH }),
