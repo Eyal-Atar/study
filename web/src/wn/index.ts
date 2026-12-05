@@ -3,6 +3,7 @@
 // (sourceGuards.test.ts fails a file of daily/ that imports ./surfaces). cx is the one helper that
 // comes out of there, since it joins class names and knows no colour.
 export { DayDots, type DayDotsProps } from './DayDots'
+export { DayMark, type DayMarkProps } from './DayMark'
 export { IconButton, type IconButtonProps } from './IconButton'
 export { Label } from './Label'
 export { ListRow, type ActionTrailing, type CheckTrailing, type ListRowProps } from './ListRow'

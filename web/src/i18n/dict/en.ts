@@ -161,6 +161,7 @@ export const en = {
       segmented: 'View switch',
       notification: 'Notification',
       chip: 'Chip',
+      dayMark: 'Days of the week',
       icons: 'Icons',
       dates: 'Dates and times',
       type: 'Type',

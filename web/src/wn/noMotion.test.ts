@@ -110,7 +110,8 @@ describe('motion.css', () => {
 
   it('has the four classes, in the timings of the canvas', () => {
     const text = flat(safe)
-    expect(text).toContain('.wn-pop { animation: wn-pop 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both; }')
+    // The circle of the check starts at once; the circle of today in the row of the week waits (--delay).
+    expect(text).toContain('.wn-pop { animation: wn-pop 0.5s var(--delay, 0s) cubic-bezier(0.3, 1.4, 0.5, 1) both; }')
     expect(text).toContain('.wn-draw { stroke-dasharray: 30; animation: wn-draw 0.35s 0.3s ease-out both; }')
     expect(text).toContain('.wn-fly { animation: wn-fly var(--d, 0.7s) var(--delay, 0.15s) cubic-bezier(0.2, 0.7, 0.3, 1) both; }')
     expect(text).toContain('.wn-rise { animation: wn-rise 0.45s var(--delay, 0.25s) ease-out both; }')

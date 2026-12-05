@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
 import { WnArrowIcon, WnClockIcon } from '../ui/icons'
 import { DayDots } from './DayDots'
+import { DayMark } from './DayMark'
 import { Label } from './Label'
 import { ListRow } from './ListRow'
 import { MutedText } from './MutedText'
@@ -16,7 +17,7 @@ import { SecondaryButton } from './SecondaryButton'
 import { SegmentedToggle } from './SegmentedToggle'
 import { StatusChip } from './StatusChip'
 import { Surface } from './Surface'
-import { BG, CARD_CIRCLES, DOTS, SURFACES, TEXT, TILE_TONES, type CardTone, type SurfaceTone, type TileTone } from './surfaces'
+import { BG, CARD_CIRCLES, DAY_MARK_SURFACES, DOTS, ROW_CHECK, SURFACES, TEXT, TILE_TONES, type CardTone, type SurfaceTone, type TileTone } from './surfaces'
 
 function card(tone: CardTone) {
   return render(
@@ -127,6 +128,81 @@ describe('DayDots', () => {
   it('has no axe violations', async () => {
     const { container } = render(<DayDots current={1} total={3} label="2 of 3 today" />)
     await expectNoAxeViolations(container, { fragment: true })
+  })
+})
+
+describe('DayMark', () => {
+  const mark = (container: HTMLElement) => container.firstElementChild as HTMLElement
+
+  it('is a 36px circle that says nothing by itself: the row around it carries the name', () => {
+    const { container } = render(<DayMark when="past" done />)
+    expect(mark(container)).toHaveClass('flex', 'size-9', 'items-center', 'justify-center', 'rounded-full')
+    expect(mark(container)).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('today is lime, with a black check of 16px once something was done', () => {
+    const done = render(<DayMark when="today" done />)
+    expect(mark(done.container)).toHaveClass('bg-wn-lime', 'text-wn-ink')
+    expect(mark(done.container).querySelector('svg')).toHaveAttribute('width', '16')
+    done.unmount()
+    const open = render(<DayMark when="today" done={false} />)
+    expect(mark(open.container)).toHaveClass('bg-wn-lime')
+    expect(mark(open.container).querySelector('svg')).toBeNull()
+  })
+
+  it('a day with nothing done is a ring of 2px in the text colour: whole when it went by, dashed when it is ahead', () => {
+    const past = render(<DayMark when="past" done={false} />)
+    expect(mark(past.container)).toHaveClass('border-2', 'border-current', 'text-wn-ink')
+    expect(mark(past.container)).not.toHaveClass('border-dashed')
+    expect(mark(past.container).querySelector('svg')).toBeNull()
+    past.unmount()
+    const ahead = render(<DayMark when="ahead" done={false} />)
+    expect(mark(ahead.container)).toHaveClass('border-2', 'border-dashed', 'border-current', 'text-wn-ink')
+  })
+
+  it('a day other than today with something done is filled, with a check: also a day ahead that was done early', () => {
+    for (const when of ['past', 'ahead'] as const) {
+      const { container, unmount } = render(<DayMark when={when} done />)
+      expect(mark(container)).toHaveClass('bg-wn-ink', 'text-wn-white')
+      expect(mark(container)).not.toHaveClass('border-2')
+      expect(mark(container).querySelector('svg')).toHaveAttribute('width', '16')
+      unmount()
+    }
+  })
+
+  it.each(DAY_MARK_SURFACES)('on %s takes its colours from the tables', (tone) => {
+    const filled = render(
+      <Surface tone={tone}>
+        <DayMark when="past" done />
+      </Surface>,
+    )
+    const done = filled.container.querySelector('[aria-hidden="true"]')
+    expect(done?.className.split(' ')).toEqual(expect.arrayContaining([BG[SURFACES[tone].primary.bg], TEXT[SURFACES[tone].primary.text]]))
+    filled.unmount()
+    const today = render(
+      <Surface tone={tone}>
+        <DayMark when="today" done />
+      </Surface>,
+    )
+    expect(today.container.querySelector('[aria-hidden="true"]')?.className.split(' ')).toEqual(
+      expect.arrayContaining([BG[ROW_CHECK.bg], TEXT[ROW_CHECK.icon]]),
+    )
+    today.unmount()
+    const ring = render(
+      <Surface tone={tone}>
+        <DayMark when="ahead" done={false} />
+      </Surface>,
+    )
+    expect(ring.container.querySelector('[aria-hidden="true"]')?.className.split(' ')).toContain(TEXT[SURFACES[tone].text])
+  })
+
+  it('pop grows the circle in, after the wait it was given', () => {
+    const { container } = render(<DayMark when="today" done pop="0.9s" />)
+    expect(mark(container)).toHaveClass('wn-pop')
+    expect(mark(container).style.getPropertyValue('--delay')).toBe('0.9s')
+    const still = render(<DayMark when="today" done />)
+    expect(mark(still.container)).not.toHaveClass('wn-pop')
+    expect(mark(still.container).style.getPropertyValue('--delay')).toBe('')
   })
 })
 

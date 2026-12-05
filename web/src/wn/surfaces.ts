@@ -165,6 +165,13 @@ export const TOGGLE: { track: Token; selected: { bg: Token; text: Token }; rest:
 /** The "done" circle at the end of a list row. */
 export const ROW_CHECK: { bg: Token; icon: Token } = { bg: 'lime', icon: 'ink' }
 
+/**
+  The circle of one day of the week (DayMark) has no colours of its own: today is the lime and ink of
+  ROW_CHECK, a day that was done is the primary pair of its surface, and a ring is the text colour. On
+  lime and on ink two of the three would be one colour, so a row of days is drawn on these alone.
+*/
+export const DAY_MARK_SURFACES: readonly SurfaceTone[] = ['bg', 'surface', 'white', 'lilac', 'coral', 'blue']
+
 export type TileTone = 'lime' | 'coral' | 'lilac' | 'blue' | 'ink'
 
 /** The icon tile of a notification card. */

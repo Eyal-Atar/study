@@ -133,6 +133,44 @@ describe('NextPage, the next thing', () => {
   })
 })
 
+describe('NextPage, the other states', () => {
+  it('a missed block takes the place of the next thing', async () => {
+    open(next({ state: 'missed', block: block({ state: 'overdue' }), move_to: null }))
+    expect(await screen.findByRole('heading', { level: 1, name: en.missed.title(TITLE) })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: en.missed.doNow })).toHaveAttribute('href', focusPath('b-next'))
+    expect(screen.queryByRole('link', { name: en.next.start })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: en.next.notNow })).not.toBeInTheDocument()
+  })
+
+  it('a day with nothing left shows the quiet card, and under it the calendar alone', async () => {
+    open(next({ state: 'day_done', block: null, today: { total: 3, done: 3 }, week: { days: [{ date: '2026-11-16', done: 3 }], done: 3 } }))
+    expect(await screen.findByRole('heading', { level: 1, name: en.dayDone.title })).toBeInTheDocument()
+    expect(screen.getByText('3 things done today.')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'This week: done today.' })).toBeInTheDocument()
+    const calendar = screen.getByRole('link', { name: en.common.calendar })
+    expect(calendar).toHaveAttribute('href', calendarPath())
+    // It keeps the far side, where it sits in the other states.
+    expect(calendar.parentElement).toHaveClass('justify-end')
+    expect(calendar.parentElement?.children).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: en.next.notNow })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: en.next.start })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: en.common.add })).toBeInTheDocument()
+    await expectNoAxeViolations()
+  })
+
+  it('the day that is done speaks Hebrew too', async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'he')
+    open(next({ state: 'day_done', block: null, today: { total: 1, done: 1 }, week: { days: [{ date: '2026-11-16', done: 1 }], done: 1 } }), (fake) =>
+      fake.on('GET /me', { ...makeMe(), locale: 'he' }),
+    )
+    expect(await screen.findByRole('heading', { level: 1, name: he.dayDone.title })).toBeInTheDocument()
+    expect(screen.getByText('דבר אחד בוצע היום.')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'השבוע: בוצע היום.' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'יומן' })).toBeInTheDocument()
+    await expectNoAxeViolations()
+  })
+})
+
 describe('NextPage, in Hebrew', () => {
   it('speaks Hebrew, right to left', async () => {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, 'he')

@@ -8,6 +8,7 @@ import {
   CARD_CIRCLES,
   CHIP,
   CHIP_QUIET,
+  DAY_MARK_SURFACES,
   DOTS,
   FOCUS_VAR,
   ROW_CHECK,
@@ -345,6 +346,33 @@ describe('the day dots', () => {
   it('faint is a dot on the light surfaces alone', () => {
     const withFaint = TONES.filter((tone) => DOTS[tone].rest === 'faint' || DOTS[tone].current === 'faint')
     expect(withFaint).toEqual(['bg', 'surface', 'white'])
+  })
+})
+
+// W04: the circle of a day of the week (DayMark) has no table of its own. Today is the lime and ink of
+// the row check, a day that was done is the primary pair of its surface, and a ring is the text colour.
+// That reads as three different marks wherever lime is neither the surface nor its primary fill.
+describe('the day marks', () => {
+  const colours = (tone: SurfaceTone) => new Set([ROW_CHECK.bg, SURFACES[tone].primary.bg, SURFACES[tone].bg])
+
+  it('are for every surface but lime and ink', () => {
+    expect(DAY_MARK_SURFACES).toEqual(['bg', 'surface', 'white', 'lilac', 'coral', 'blue'])
+  })
+
+  it.each(DAY_MARK_SURFACES)('on %s today, a done day and the surface are three colours, and what carries meaning passes 3:1', (tone) => {
+    const s = SURFACES[tone]
+    expect(colours(tone).size).toBe(3)
+    expect(ratio(ROW_CHECK.icon, ROW_CHECK.bg)).toBeGreaterThanOrEqual(3)
+    expect(ratio(s.primary.text, s.primary.bg)).toBeGreaterThanOrEqual(3)
+    // The ring and the filled circle are seen on the surface.
+    expect(ratio(s.text, s.bg)).toBeGreaterThanOrEqual(3)
+    expect(ratio(s.primary.bg, s.bg)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('lime and ink are left out because two of the three would be one colour', () => {
+    const rest = TONES.filter((tone) => !DAY_MARK_SURFACES.includes(tone))
+    expect(rest).toEqual(['lime', 'ink'])
+    for (const tone of rest) expect(colours(tone).size, tone).toBeLessThan(3)
   })
 })
 

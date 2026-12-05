@@ -1,7 +1,9 @@
 import { useT } from '../i18n/LocaleProvider'
 import { useReadOnly } from '../offline/useReadOnly'
 import { DayDots, MutedText, SecondaryButton, TextButton } from '../wn'
-import { actionErrorKey, useDefer, useNext } from './api'
+import { actionErrorKey, useDefer, useNext, useReschedule } from './api'
+import { DayDoneCard } from './DayDoneCard'
+import { MissedCard } from './MissedCard'
 import { calendarPath } from './paths'
 import { Screen } from './Screen'
 import { StatusLine } from './StatusLine'
@@ -68,6 +70,66 @@ function TaskScreen({ next, block }: { next: Next; block: NextBlock }) {
   )
 }
 
+// The screen of a block that ended with no mark (state missed): the coral card takes the place of the
+// next thing, and under it "Tomorrow" and the calendar, with no dots. Both moves are one request
+// (reschedule); while it is out nothing can be pressed, and without a network neither can be asked.
+function MissedScreen({ next, block }: { next: Next; block: NextBlock }) {
+  const t = useT()
+  const readOnly = useReadOnly()
+  const reschedule = useReschedule()
+  const busy = reschedule.isPending
+  // The failure of a move belongs to the block it was pressed on, not to the one that came after.
+  const failed = reschedule.isError && reschedule.variables.blockId === block.id
+  return (
+    <Screen>
+      <TopBar />
+      <MissedCard
+        next={next}
+        block={block}
+        isDisabled={busy}
+        canMove={!readOnly}
+        onMoveToday={() => {
+          reschedule.mutate({ blockId: block.id, when: 'today' })
+        }}
+      />
+      {readOnly ? (
+        <StatusLine offline>{t.common.offline}</StatusLine>
+      ) : failed ? (
+        <StatusLine>{actionErrorKey(reschedule.error) === 'noRoom' ? t.next.noRoom : t.common.actionError}</StatusLine>
+      ) : null}
+      <div className="flex items-center justify-between px-1">
+        <TextButton
+          isDisabled={busy || readOnly}
+          onPress={() => {
+            reschedule.mutate({ blockId: block.id, when: 'tomorrow' })
+          }}
+        >
+          {t.missed.tomorrow}
+        </TextButton>
+        <TextButton to={calendarPath()} isDisabled={busy}>
+          {t.common.calendar}
+        </TextButton>
+      </div>
+    </Screen>
+  )
+}
+
+// The screen of a day with nothing left (state day_done): the quiet card, and the calendar alone
+// under it, at the far side where it sits on the other states.
+function DayDoneScreen({ next }: { next: Next }) {
+  const t = useT()
+  return (
+    <Screen>
+      <TopBar />
+      <DayDoneCard next={next} />
+      {useReadOnly() ? <StatusLine offline>{t.common.offline}</StatusLine> : null}
+      <div className="flex items-center justify-end px-1">
+        <TextButton to={calendarPath()}>{t.common.calendar}</TextButton>
+      </div>
+    </Screen>
+  )
+}
+
 // The main screen: the one next thing (W04). GET /next decides what it is; this draws it.
 // Loading draws the top bar alone, with no skeleton: the answer comes from the device snapshot or in
 // a moment from the server. An error with nothing to show offers to ask again; an error over an
@@ -105,11 +167,7 @@ export function NextPage() {
   }
 
   const { state, block } = next.data
-  if ((state === 'task' || state === 'simulation') && block !== null) return <TaskScreen next={next.data} block={block} />
-  // missed and day_done are drawn by W04 Task 8; until then the frame alone.
-  return (
-    <Screen>
-      <TopBar />
-    </Screen>
-  )
+  if (state === 'day_done' || block === null) return <DayDoneScreen next={next.data} />
+  if (state === 'missed') return <MissedScreen next={next.data} block={block} />
+  return <TaskScreen next={next.data} block={block} />
 }

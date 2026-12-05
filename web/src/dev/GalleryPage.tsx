@@ -21,6 +21,7 @@ import {
   IconButton,
   cx,
   DayDots,
+  DayMark,
   Label,
   ListRow,
   MutedText,
@@ -329,6 +330,21 @@ export function GalleryPage() {
             <Swatch tone="bg">
               <StatusChip quiet>{words.pastExams}</StatusChip>
             </Swatch>
+          </div>
+        </Section>
+
+        {/* The four circles of a day of the week, on the two surfaces that carry a row of them:
+            a day that was done, a day that went by, today, and a day still ahead. */}
+        <Section title={t.gallery.sections.dayMark}>
+          <div className={GRID}>
+            {(['surface', 'lilac'] as const).map((tone) => (
+              <Swatch key={tone} tone={tone} className="flex items-center justify-between">
+                <DayMark when="past" done />
+                <DayMark when="past" done={false} />
+                <DayMark when="today" done />
+                <DayMark when="ahead" done={false} />
+              </Swatch>
+            ))}
           </div>
         </Section>
 

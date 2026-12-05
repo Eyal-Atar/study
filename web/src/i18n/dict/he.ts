@@ -159,6 +159,7 @@ export const he: Dictionary = {
       segmented: 'מתג תצוגה',
       notification: 'התראה',
       chip: 'תגית',
+      dayMark: 'ימי השבוע',
       icons: 'אייקונים',
       dates: 'תאריך ושעה',
       type: 'כתב',

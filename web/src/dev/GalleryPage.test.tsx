@@ -72,14 +72,26 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     resetLanguage()
   })
 
+  it('shows the four circles of a day of the week, on grey and on lilac', () => {
+    const section = region(en.gallery.sections.dayMark)
+    for (const tone of ['surface', 'lilac']) {
+      const marks = section.querySelectorAll(`[data-tone="${tone}"] [aria-hidden="true"].size-9`)
+      expect(marks, tone).toHaveLength(4)
+      expect(marks[0]).toHaveClass('bg-wn-ink', 'text-wn-white')
+      expect(marks[1]).toHaveClass('border-2', 'border-current')
+      expect(marks[2]).toHaveClass('bg-wn-lime', 'text-wn-ink')
+      expect(marks[3]).toHaveClass('border-2', 'border-dashed')
+    }
+  })
+
   it('opens without signing in, with one h1', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(document.documentElement.lang).toBe('en')
     expect(document.documentElement.dir).toBe('ltr')
   })
 
-  it('has thirteen sections, each a named region with an h2', () => {
-    expect(SECTION_KEYS).toHaveLength(13)
+  it('has fourteen sections, each a named region with an h2', () => {
+    expect(SECTION_KEYS).toHaveLength(14)
     for (const key of SECTION_KEYS) {
       const title = en.gallery.sections[key]
       expect(within(region(title)).getByRole('heading', { level: 2, name: title }), key).toBeInTheDocument()
