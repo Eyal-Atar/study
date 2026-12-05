@@ -61,6 +61,7 @@ describe('afterDone', () => {
   it('leaves the week alone when today is not in it', () => {
     const next = makeNext({ date: '2026-12-20' })
     expect(afterDone(next, 'a').week.days).toEqual(next.week.days)
+    expect(afterDone(next, 'a').week.done).toBe(next.week.done)
   })
 })
 
@@ -89,5 +90,19 @@ describe('advanceNext', () => {
   it('returns the same object for a block that is not in it', () => {
     const next = makeNext()
     expect(advanceNext(next, 'other')).toBe(next)
+  })
+
+  it('when the block done is the one after, keeps the current block and clears the one after', () => {
+    const result = advanceNext(makeNext(), 'b')
+    expect(result.block?.id).toBe('a')
+    expect(result.then).toBeNull()
+    expect(result.today).toEqual({ total: 3, done: 2 })
+    expect(result.state).toBe('task')
+  })
+
+  it('on a missed block, doing the one after leaves no block and ends the day', () => {
+    const result = advanceNext(makeNext({ state: 'missed', move_to: '2026-12-06T16:00:00Z' }), 'b')
+    expect(result.block).toBeNull()
+    expect(result.state).toBe('day_done')
   })
 })

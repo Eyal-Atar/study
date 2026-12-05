@@ -1,8 +1,10 @@
+import { useEffect } from 'react'
 import { waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/client'
 import { makeBlock, renderBoard, USER_ID } from '../test/boardFixtures'
 import { createFakeApi, problem } from '../test/fakeApi'
+import { boardKey } from '../board/api'
 import { actionErrorKey, nextKey, useComplete, useDefer, useNext, useReschedule } from './api'
 import type { Next } from './types'
 
@@ -16,12 +18,26 @@ const NEXT: Next = {
   week: { days: [{ date: '2026-12-06', done: 0 }], done: 0 },
 }
 
-let actions: { complete: ReturnType<typeof useComplete>; defer: ReturnType<typeof useDefer>; reschedule: ReturnType<typeof useReschedule> }
-let seen: Next | undefined
+interface Captured {
+  seen?: Next
+  actions?: { complete: ReturnType<typeof useComplete>; defer: ReturnType<typeof useDefer>; reschedule: ReturnType<typeof useReschedule> }
+}
+const captured: Captured = {}
+
+function actions() {
+  if (!captured.actions) throw new Error('Probe has not rendered')
+  return captured.actions
+}
 
 function Probe() {
-  seen = useNext().data
-  actions = { complete: useComplete(), defer: useDefer(), reschedule: useReschedule() }
+  const next = useNext().data
+  const complete = useComplete()
+  const defer = useDefer()
+  const reschedule = useReschedule()
+  useEffect(() => {
+    captured.seen = next
+    captured.actions = { complete, defer, reschedule }
+  })
   return null
 }
 
@@ -33,6 +49,13 @@ function setup() {
   return { fake, ...rendered }
 }
 
+const OTHER_KEY = [...boardKey(USER_ID), 'today']
+
+// A second board query that nothing observes: it only shows whether the board was invalidated.
+function seedOther(queryClient: { setQueryData: (key: readonly unknown[], data: unknown) => unknown }) {
+  queryClient.setQueryData(OTHER_KEY, { seeded: true })
+}
+
 describe('daily api', () => {
   it('keys next under the board', () => {
     expect(nextKey('u')).toEqual(['board', 'u', 'next'])
@@ -40,48 +63,56 @@ describe('daily api', () => {
 
   it('useNext reads GET /next', async () => {
     const { fake, queryClient } = setup()
-    await waitFor(() => { expect(seen).toEqual(NEXT) })
+    await waitFor(() => { expect(captured.seen).toEqual(NEXT) })
     expect(fake.calls('GET', '/next')).toHaveLength(1)
     expect(queryClient.getQueryData(nextKey(USER_ID))).toEqual(NEXT)
   })
 
   it('complete posts the exact body and refreshes the board', async () => {
     const { fake, queryClient } = setup()
-    await waitFor(() => { expect(seen).toBeDefined() })
-    await actions.complete.mutateAsync({ blockId: 'b1', focusedMinutes: 25, completedAt: '2026-12-06T10:00:00Z' })
+    await waitFor(() => { expect(captured.seen).toBeDefined() })
+    seedOther(queryClient)
+    await actions().complete.mutateAsync({ blockId: 'b1', focusedMinutes: 25, completedAt: '2026-12-06T10:00:00Z' })
     expect(fake.calls('POST', '/blocks/b1/complete')[0]?.body).toEqual({ focused_minutes: 25, completed_at: '2026-12-06T10:00:00Z' })
     await waitFor(() => { expect(fake.calls('GET', '/next')).toHaveLength(2) })
     expect(queryClient.getQueryState(nextKey(USER_ID))?.isInvalidated).toBe(false)
+    expect(queryClient.getQueryState(OTHER_KEY)?.isInvalidated).toBe(true)
   })
 
   it('complete sends an empty body when it has nothing to say', async () => {
     const { fake } = setup()
-    await waitFor(() => { expect(seen).toBeDefined() })
-    await actions.complete.mutateAsync({ blockId: 'b1' })
+    await waitFor(() => { expect(captured.seen).toBeDefined() })
+    await actions().complete.mutateAsync({ blockId: 'b1' })
     expect(fake.calls('POST', '/blocks/b1/complete')[0]?.body).toEqual({})
   })
 
   it('defer posts to next and refreshes the board', async () => {
-    const { fake } = setup()
-    await waitFor(() => { expect(seen).toBeDefined() })
-    await actions.defer.mutateAsync({ blockId: 'b2' })
+    const { fake, queryClient } = setup()
+    await waitFor(() => { expect(captured.seen).toBeDefined() })
+    seedOther(queryClient)
+    await actions().defer.mutateAsync({ blockId: 'b2' })
     expect(fake.calls('POST', '/blocks/b2/defer')[0]?.body).toEqual({ to: 'next' })
     await waitFor(() => { expect(fake.calls('GET', '/next')).toHaveLength(2) })
+    expect(queryClient.getQueryState(OTHER_KEY)?.isInvalidated).toBe(true)
   })
 
-  it('reschedule posts today_only or tomorrow', async () => {
-    const { fake } = setup()
-    await waitFor(() => { expect(seen).toBeDefined() })
-    await actions.reschedule.mutateAsync({ blockId: 'b3', when: 'today' })
-    await actions.reschedule.mutateAsync({ blockId: 'b3', when: 'tomorrow' })
+  it('reschedule posts today_only or tomorrow and refreshes the board', async () => {
+    const { fake, queryClient } = setup()
+    await waitFor(() => { expect(captured.seen).toBeDefined() })
+    seedOther(queryClient)
+    await actions().reschedule.mutateAsync({ blockId: 'b3', when: 'today' })
+    await waitFor(() => { expect(fake.calls('GET', '/next')).toHaveLength(2) })
+    expect(queryClient.getQueryState(OTHER_KEY)?.isInvalidated).toBe(true)
+    await actions().reschedule.mutateAsync({ blockId: 'b3', when: 'tomorrow' })
     expect(fake.calls('POST', '/blocks/b3/reschedule').map((c) => c.body)).toEqual([{ today_only: true }, { tomorrow: true }])
+    await waitFor(() => { expect(fake.calls('GET', '/next')).toHaveLength(3) })
   })
 
   it('refreshes the board even when the write fails, and returns the error', async () => {
     const { fake } = setup()
     fake.on('POST /blocks/b4/defer', problem(409, 'placement_failed'))
-    await waitFor(() => { expect(seen).toBeDefined() })
-    await expect(actions.defer.mutateAsync({ blockId: 'b4' })).rejects.toBeInstanceOf(ApiError)
+    await waitFor(() => { expect(captured.seen).toBeDefined() })
+    await expect(actions().defer.mutateAsync({ blockId: 'b4' })).rejects.toBeInstanceOf(ApiError)
     await waitFor(() => { expect(fake.calls('GET', '/next')).toHaveLength(2) })
   })
 

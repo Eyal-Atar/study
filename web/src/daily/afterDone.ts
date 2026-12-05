@@ -9,9 +9,10 @@ export interface AfterDone {
 // What the done screen shows after `blockId` was marked done, worked out from the last answer of
 // GET /next so it needs no network.
 export function afterDone(next: Next, blockId: string): AfterDone {
+  const inWeek = next.week.days.some((day) => day.date === next.date)
   const week = {
     days: next.week.days.map((day) => (day.date === next.date ? { ...day, done: day.done + 1 } : day)),
-    done: next.week.done + 1,
+    done: next.week.done + (inWeek ? 1 : 0),
   }
   let then: NextBlock | null
   if (blockId === next.block?.id) then = next.then

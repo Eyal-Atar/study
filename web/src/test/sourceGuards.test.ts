@@ -330,26 +330,46 @@ describe('the daily screens', () => {
     'ui/icons/wn',
   ]
   const allowed = (target: string) =>
-    ALLOWED.some((a) => (a.endsWith('/') ? target.startsWith(a) : target === a || target.startsWith(`${a}.`) || target.startsWith(`${a}/`)))
+    ALLOWED.some((a) =>
+      a.endsWith('/') ? target === a.slice(0, -1) || target.startsWith(a) : target === a || target.startsWith(`${a}.`) || target.startsWith(`${a}/`),
+    )
   const IMPORT = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g
+  // Icons come only through ui/icons/wn, so lucide-react itself is out; other packages are skipped.
+  const violations = (fileName: string, text: string) => {
+    const bad: string[] = []
+    for (const match of text.matchAll(IMPORT)) {
+      const spec = match[1] ?? ''
+      if (spec === 'lucide-react' || spec.startsWith('lucide-react/')) {
+        bad.push(`${fileName}: ${spec}`)
+        continue
+      }
+      if (!spec.startsWith('.')) continue
+      const target = relative(SRC, join(SRC, dirname(fileName), spec)).split(sep).join('/')
+      if (target.startsWith('daily/')) continue
+      if (!allowed(target)) bad.push(`${fileName}: ${spec}`)
+    }
+    return bad
+  }
+  const DAILY = FILES.filter((file) => file.name.startsWith('daily/') && !/\.test\.tsx?$/.test(file.name))
 
   it('imports only from the allowed folders (tests aside)', () => {
-    const bad: string[] = []
-    for (const file of FILES) {
-      if (!file.name.startsWith('daily/') || /\.test\.tsx?$/.test(file.name)) continue
-      for (const match of file.text.matchAll(IMPORT)) {
-        const spec = match[1] ?? ''
-        if (!spec.startsWith('.')) continue
-        const target = relative(SRC, join(SRC, dirname(file.name), spec)).split(sep).join('/')
-        if (target.startsWith('daily/')) continue
-        if (!allowed(target)) bad.push(`${file.name}: ${spec}`)
-      }
-    }
-    expect(bad).toEqual([])
+    expect(DAILY.length).toBeGreaterThan(0)
+    expect(DAILY.map((file) => file.name)).toContain('daily/api.ts')
+    expect(DAILY.flatMap((file) => violations(file.name, file.text))).toEqual([])
+  })
+
+  it('the scan can fail: it flags a wrong folder and lucide-react, and accepts ../wn', () => {
+    expect(violations('daily/X.tsx', "import { a } from '../board/actions'")).toHaveLength(1)
+    expect(violations('daily/X.tsx', "import { Check } from 'lucide-react'")).toHaveLength(1)
+    expect(violations('daily/X.tsx', "import { Button } from '../wn'")).toEqual([])
+    expect(violations('daily/X.tsx', "import { useQuery } from '@tanstack/react-query'")).toEqual([])
   })
 
   it('the allowed list lets board/api in and board/actions out', () => {
     expect(allowed('board/api')).toBe(true)
+    expect(allowed('wn')).toBe(true)
+    expect(allowed('wn/Button')).toBe(true)
+    expect(allowed('wnx')).toBe(false)
     expect(allowed('board/actions')).toBe(false)
     expect(allowed('companion/lead')).toBe(false)
   })
