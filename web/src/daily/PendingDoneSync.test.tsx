@@ -107,20 +107,38 @@ describe('PendingDoneSync', () => {
     expect(fake.calls('POST', '/blocks/b1/complete')[0]?.body).toEqual({ completed_at: new Date(at).toISOString(), focused_minutes: 42 })
   })
 
-  it('a 422 sends the same item once more with no body, then goes on to the next', async () => {
+  it('a 422 sends the same item once more without completed_at (its minutes stay), then goes on to the next', async () => {
     addPending(UID, 'b1', Date.now() + 3_600_000, 30)
     addPending(UID, 'b2', Date.now() - 1000, 20)
     const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, (call: { path: string; body: unknown }) =>
-      call.path === '/blocks/b1/complete' && call.body !== undefined ? problem(422, 'validation_error') : {},
+      call.path === '/blocks/b1/complete' && typeof call.body === 'object' && call.body !== null && 'completed_at' in call.body
+        ? problem(422, 'validation_error')
+        : {},
     )
     harness(fake)
 
     await waitFor(() => {
       expect(onSent).toHaveBeenCalledWith(2)
     })
-    expect(fake.calls('POST', '/blocks/b1/complete').map((c) => c.body === undefined)).toEqual([false, true])
+    expect(fake.calls('POST', '/blocks/b1/complete').map((c) => c.body)).toEqual([
+      { completed_at: expect.any(String) as unknown, focused_minutes: 30 },
+      { focused_minutes: 30 },
+    ])
     expect(fake.calls('POST', '/blocks/b2/complete')).toHaveLength(1)
     expect(readPending(UID)).toEqual([])
+  })
+
+  it('a 422 on an item with no minutes is sent once more with no body', async () => {
+    addPending(UID, 'b1', Date.now() + 3_600_000)
+    const fake = createFakeApi().on({ method: 'POST', path: COMPLETE }, (call: { body: unknown }) =>
+      call.body === undefined ? {} : problem(422, 'validation_error'),
+    )
+    harness(fake)
+
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(1)
+    })
+    expect(fake.calls('POST', '/blocks/b1/complete').map((c) => c.body === undefined)).toEqual([false, true])
   })
 
   it('a 422 also with no body stops the queue and keeps the item', async () => {

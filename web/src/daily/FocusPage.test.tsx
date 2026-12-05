@@ -330,6 +330,35 @@ describe('FocusPage, Done', () => {
     await expectNoAxeViolations()
   })
 
+  // Final review M1: a device clock ahead of the server's by more than its tolerance makes the server
+  // refuse completed_at (422); Done is sent once more without it, with its minutes.
+  it('a 422 on the time of the press: sent once more without completed_at, and the done view comes', async () => {
+    const { fake } = open('b-a', (f) =>
+      f.on(COMPLETE, (call: { body: unknown }) =>
+        typeof call.body === 'object' && call.body !== null && 'completed_at' in call.body ? problem(422, 'validation_error') : {},
+      ),
+    )
+    await title()
+    advance(10 * MIN)
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await doneTitle()
+    expect(completes(fake).map((c) => c.body)).toEqual([
+      expect.objectContaining({ focused_minutes: 10, completed_at: expect.any(String) as unknown }),
+      { focused_minutes: 10 },
+    ])
+    expect(stored()).toBeNull()
+  })
+
+  it('a 422 the second time too: the screen stays and says so, after two tries', async () => {
+    const { fake } = open('b-a', (f) => f.on(COMPLETE, problem(422, 'validation_error')))
+    await title()
+    advance(MIN)
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    expect(await screen.findByText(en.common.actionError)).toBeInTheDocument()
+    expect(completes(fake)).toHaveLength(2)
+    expect(stored()).not.toBeNull()
+  })
+
   it('without a network: the press is kept on the device, nothing is sent, and the done view comes at once', async () => {
     const { router, fake } = open()
     await title()

@@ -4,13 +4,14 @@ import { useApi } from '../api/ApiContext'
 import { ApiError } from '../api/client'
 import { boardKey, useBoardUserId } from '../board/api'
 import { useReadOnly } from '../offline/useReadOnly'
+import { postComplete, type CompleteBody } from './postComplete'
 import { applyPending, readPending, removePending, usePendingCount, type PendingDone } from './pendingDone'
 
 // The body of POST /blocks/{id}/complete for one waiting press: the press time, and the minutes when
 // the press came from a session (the queue keeps only 1..600, the server's range).
 // A time no date can hold is left out, so the server uses its own now.
-function completeBody({ at, focusedMinutes }: PendingDone): { completed_at?: string; focused_minutes?: number } {
-  const body: { completed_at?: string; focused_minutes?: number } = {}
+function completeBody({ at, focusedMinutes }: PendingDone): CompleteBody {
+  const body: CompleteBody = {}
   if (Number.isFinite(new Date(at).getTime())) body.completed_at = new Date(at).toISOString()
   if (focusedMinutes !== undefined) body.focused_minutes = focusedMinutes
   return body
@@ -86,18 +87,12 @@ export function PendingDoneSync({ onSent }: { onSent: (count: number) => void })
         for (const item of readPending(userId)) {
           const { blockId } = item
           if (currentUser.current !== userId) break
-          const path = `/blocks/${encodeURIComponent(blockId)}/complete`
           try {
             // The press time is the completion time; the minutes go when the press came from a session.
-            try {
-              await api.post(path, completeBody(item))
-            } catch (error) {
-              // 422: a device clock ahead of the server's by more than its tolerance. Once more with
-              // no body, so the server's own now is used (this item loses its minutes); never for
-              // a network error or a 500, and a second failure stops the run as any other.
-              if (!(error instanceof ApiError && error.status === 422)) throw error
-              await api.post(path)
-            }
+            // A 422 (a device clock ahead of the server's by more than its tolerance) is sent once more
+            // without the time, so the server's own now is used (postComplete); never for a network
+            // error or a 500, and a second failure stops the run as any other.
+            await postComplete(api, blockId, completeBody(item))
             sent += 1
           } catch (error) {
             if (!(error instanceof ApiError && error.code === 'not_found')) break
