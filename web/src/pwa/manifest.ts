@@ -4,9 +4,9 @@ import { PRODUCT_NAME } from '../product.ts'
 // The web app manifest (decision 16). vite.config.ts hands it to VitePWA, which writes
 // dist/manifest.webmanifest and links it from index.html. A manifest cannot read CSS variables, so
 // the colours repeat --color-brand and --color-canvas (the page) of index.css; manifest.test.ts keeps
-// them equal. The icons are Archi's joy drawing on the canvas, written to public/icons by
-// `npm run icons` (shots/run/icons.ts), together with the favicons and the badge; run it again
-// when the drawing or the canvas colour changes.
+// them equal. The icons are the WhatsNext mark on lime, written to public/icons by
+// `npm run icons` (shots/run/icons.ts), together with the favicons and the badge. The colours here
+// are still those of the old palette until W03.
 export const manifest: Partial<ManifestOptions> = {
   name: PRODUCT_NAME,
   short_name: PRODUCT_NAME,

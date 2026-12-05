@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { MOOD_ART } from '../archie/moods'
 import { PRODUCT_NAME } from '../product'
 import { manifest } from './manifest'
 
@@ -24,21 +23,26 @@ function pngHeader(png: Buffer): { width: number; height: number; colorType: num
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20), colorType: png.readUInt8(25) }
 }
 
-// The alpha of the top left pixel of an 8-bit RGBA PNG: the IDAT chunks joined and inflated, then
-// the fourth byte after the filter byte of the first row. In the first row no filter changes the
-// first pixel (there is nothing to its left, and the row above counts as zeros), so the byte is
-// the alpha itself whatever the filter is.
-function firstPixelAlpha(png: Buffer): number {
+// The top left pixel [R, G, B, A] of an 8-bit RGBA PNG: the IDAT chunks joined and inflated, then
+// the bytes after the filter byte of the first row. In the first row no filter changes the
+// first pixel (there is nothing to its left, and the row above counts as zeros), so the bytes are
+// the pixel itself whatever the filter is.
+function firstPixel(png: Buffer): number[] {
   const data: Buffer[] = []
   for (let at = 8; at < png.length; ) {
     const length = png.readUInt32BE(at)
     if (png.toString('latin1', at + 4, at + 8) === 'IDAT') data.push(png.subarray(at + 8, at + 8 + length))
     at += 12 + length
   }
-  const alpha = inflateSync(Buffer.concat(data))[4]
-  if (alpha === undefined) throw new Error('the PNG has no pixels')
-  return alpha
+  // An RGB PNG (colour type 2, which Chrome writes for a fully opaque image) has no alpha byte:
+  // the fourth byte would be the next pixel, so the alpha is 255 by definition.
+  const bytes = inflateSync(Buffer.concat(data))
+  const rgb = [...bytes.subarray(1, 4)]
+  if (rgb.length < 3) throw new Error('the PNG has no pixels')
+  return pngHeader(png).colorType === 2 ? [...rgb, 255] : [...rgb, bytes[4] ?? -1]
 }
+
+const firstPixelAlpha = (png: Buffer): number => firstPixel(png)[3] ?? -1
 
 // The files `npm run icons` writes (shots/run/icons.ts), with the side their name declares.
 const FULL_ICONS = ['icon-192.png', 'icon-512.png', 'maskable-512.png', 'apple-touch-icon-180.png', 'favicon-32.png', 'favicon-48.png']
@@ -111,6 +115,12 @@ describe('manifest', () => {
   })
 
   // Android paints the badge in one colour, so only its shape counts: a silhouette on nothing.
+  it('the full icons are painted lime to the corner', () => {
+    for (const name of FULL_ICONS) {
+      expect(firstPixel(iconFile(name)), name).toEqual([0xc8, 0xf2, 0x50, 255])
+    }
+  })
+
   it('the badge is a shape on a transparent ground', () => {
     const png = iconFile('badge-96.png')
     expect(pngHeader(png).colorType).toBe(6)
@@ -121,14 +131,5 @@ describe('manifest', () => {
     const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8')
     expect(html).toContain('<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />')
     expect(html).toContain('<link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png" />')
-  })
-
-  // icons.ts runs under Node, which cannot import moods.ts (it imports the SVG files), so the
-  // script repeats the frame and the bust of joy; this keeps the copy equal to the source.
-  it('the icon script cuts the bust that moods.ts defines', () => {
-    const script = readFileSync(join(process.cwd(), 'shots/run/icons.ts'), 'utf8')
-    const { width, height, bust } = MOOD_ART.joy
-    expect(script).toContain(`const ART = { width: ${String(width)}, height: ${String(height)} }`)
-    expect(script).toContain(`const BUST = { x: ${String(bust.x)}, y: ${String(bust.y)}, size: ${String(bust.size)} }`)
   })
 })
