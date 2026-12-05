@@ -13,7 +13,7 @@ const PDI = String.fromCodePoint(0x2069)
 const EXAM = 'הסתברות'
 const NEXT = 'אלגוריתמים'
 const iso = (name: string) => `${FSI}${name}${PDI}`
-const { sheet, row, card, waiting, archived, moedB, list, exam, progress } = enClosure
+const { sheet, card, waiting, archived, moedB, list, exam, progress } = enClosure
 
 describe('enClosure: the binding sentences of the plan', () => {
   it.each([
@@ -25,7 +25,7 @@ describe('enClosure: the binding sentences of the plan', () => {
     ['sheet.keepOpen', sheet.keepOpen, 'Keep it open for a retake'],
     ['sheet.delete', sheet.delete, 'Delete it'],
     ['sheet.deleted', sheet.deleted(EXAM), `I’ve deleted ${iso(EXAM)}.`],
-    ['sheet.bloomed', sheet.bloomed(EXAM), `${iso(EXAM)} is in full bloom. I’ve moved it to your archive.`],
+    ['sheet.bloomed', sheet.bloomed(EXAM), `${iso(EXAM)} is closed. I’ve moved it to your archive.`],
     [
       'sheet.kept',
       sheet.kept(EXAM),
@@ -35,10 +35,6 @@ describe('enClosure: the binding sentences of the plan', () => {
     ['sheet.next', sheet.next(NEXT), `Tell me about ${iso(NEXT)}`],
     ['sheet.undone', sheet.undone(EXAM), `I put ${iso(EXAM)} back as it was.`],
     ['sheet.stale', sheet.stale, 'That exam changed in the meantime, so I looked again.'],
-    ['row.say', row.say(EXAM), `You made it through ${iso(EXAM)}. What should I do with it now?`],
-    ['row.sayMany', row.sayMany(2), 'You made it through 2 exams. What should I do with them now?'],
-    ['row.sayMany', row.sayMany(1), 'You made it through 1 exam. What should I do with it now?'],
-    ['row.open', row.open, 'Choose'],
     ['card.open', card.open, 'Choose'],
     ['waiting.say', waiting.say(EXAM), `${iso(EXAM)} is waiting for its retake.`],
     ['waiting.kept', waiting.kept(3, 17), 'I’m keeping its 3 files and 17 tasks for the retake.'],
@@ -48,7 +44,7 @@ describe('enClosure: the binding sentences of the plan', () => {
     ['waiting.plan', waiting.plan, 'Plan the retake'],
     ['waiting.done', waiting.done, 'Keep it as a memory'],
     ['waiting.delete', waiting.delete, 'Delete it'],
-    ['archived.say', archived.say(EXAM), `${iso(EXAM)} is in full bloom.`],
+    ['archived.say', archived.say(EXAM), `${iso(EXAM)} is closed.`],
     ['archived.closedOn', archived.closedOn('16 November 2026'), 'You closed it on 16 November 2026.'],
     ['moedB.title', moedB.title, 'When is the retake?'],
     ['moedB.date', moedB.date, 'Retake date'],
@@ -77,24 +73,14 @@ describe('enClosure: the binding sentences of the plan', () => {
     ['exam.moedALine', exam.moedALine('16 November 2026', 0), 'You first sat it on 16 November 2026 and got 0.'],
     ['progress.title', progress.title, 'Archive'],
     ['progress.closedOn', progress.closedOn('16 November 2026'), 'Closed on 16 November 2026'],
-    ['progress.summary', progress.summary('21 hours', 86), '21 hours studied, 86% of the plan'],
   ])('%s = "%s"', (_key, text, expected) => {
     expect(text).toBe(expected)
     expect(text).not.toMatch(/moed/i)
   })
 
-  it('the row of one exam says what the sheet says', () => {
-    expect(row.say(EXAM)).toBe(sheet.title(EXAM))
-  })
 })
 
 describe('enClosure: counts', () => {
-  it('the row counts the exams', () => {
-    expect(row.sayMany(2)).toBe('You made it through 2 exams. What should I do with them now?')
-    expect(row.sayMany(3)).toBe('You made it through 3 exams. What should I do with them now?')
-    expect(row.sayMany(1)).toBe('You made it through 1 exam. What should I do with it now?')
-  })
-
   it.each([
     [3, 17, 'I’m keeping its 3 files and 17 tasks for the retake.'],
     [0, 17, 'I’m keeping its 17 tasks for the retake.'],
@@ -136,12 +122,10 @@ const NAMED: [string, string][] = [
   ['sheet.deleted', sheet.deleted(EXAM)],
   ['sheet.next', sheet.next(EXAM)],
   ['sheet.undone', sheet.undone(EXAM)],
-  ['row.say', row.say(EXAM)],
   ['waiting.say', waiting.say(EXAM)],
   ['archived.say', archived.say(EXAM)],
   ['moedB.undone', moedB.undone(EXAM)],
   ['moedB.done', moedB.done(2, [EXAM])],
-  ['progress.retakeLabel', progress.retakeLabel(EXAM)],
 ]
 
 describe('enClosure: user content', () => {
@@ -165,9 +149,6 @@ const SENTENCES: [string, string][] = [
   ['sheet.deleted', sheet.deleted(EXAM)],
   ['sheet.undone', sheet.undone(EXAM)],
   ['sheet.stale', sheet.stale],
-  ['row.say', row.say(EXAM)],
-  ['row.sayMany', row.sayMany(2)],
-  ['row.sayMany', row.sayMany(1)],
   ['waiting.say', waiting.say(EXAM)],
   ['waiting.kept', waiting.kept(3, 17)],
   ['waiting.kept', waiting.kept(0, 17)],
@@ -195,7 +176,6 @@ const BUTTONS: [string, string][] = [
   ['sheet.delete', sheet.delete],
   ['sheet.haveDate', sheet.haveDate],
   ['sheet.next', sheet.next(EXAM)],
-  ['row.open', row.open],
   ['card.open', card.open],
   ['waiting.plan', waiting.plan],
   ['waiting.done', waiting.done],
@@ -218,8 +198,6 @@ const OTHERS: [string, string][] = [
   ['list.archive', list.archive],
   ['progress.title', progress.title],
   ['progress.closedOn', progress.closedOn('16 November 2026')],
-  ['progress.summary', progress.summary('21 hours', 86)],
-  ['progress.retake', progress.retake],
 ]
 
 const EMOJI = /[\p{Extended_Pictographic}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1FAFF}]|\u{FE0F}/u
@@ -261,8 +239,6 @@ describe('enClosure: Archi’s voice', () => {
       'sheet.deleted': [EXAM],
       'sheet.next': [EXAM],
       'sheet.undone': [EXAM],
-      'row.say': [EXAM],
-      'row.sayMany': [2],
       'waiting.say': [EXAM],
       'waiting.kept': [3, 17],
       'archived.say': [EXAM],
@@ -273,8 +249,6 @@ describe('enClosure: Archi’s voice', () => {
       'list.closedOn': ['16 Nov', '86% of the plan done'],
       'exam.moedALine': ['16 November 2026', 55],
       'progress.closedOn': ['16 November 2026'],
-      'progress.summary': ['21 hours', 86],
-      'progress.retakeLabel': [EXAM],
     }
     const functions = Object.entries(enClosure).flatMap(([group, values]) =>
       Object.entries(values as Record<string, unknown>)
@@ -315,8 +289,6 @@ const CLOSURE_ARGS: Record<string, unknown[]> = {
   'sheet.deleted': ['X'],
   'sheet.next': ['X'],
   'sheet.undone': ['X'],
-  'row.say': ['X'],
-  'row.sayMany': [2],
   'waiting.say': ['X'],
   'waiting.kept': [3, 17],
   'archived.say': ['X'],
@@ -327,8 +299,6 @@ const CLOSURE_ARGS: Record<string, unknown[]> = {
   'list.closedOn': ['16 Nov', '86% of the plan done'],
   'exam.moedALine': ['16 November 2026', 55],
   'progress.closedOn': ['16 November 2026'],
-  'progress.summary': ['21 hours', 86],
-  'progress.retakeLabel': ['X'],
 }
 
 describe('enClosure: the student never reads Moed (S45b)', () => {

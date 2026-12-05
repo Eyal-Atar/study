@@ -644,12 +644,9 @@ describe('BuildingStep', () => {
       expect(t.summary(46, null)).toBe('I placed 46 study blocks on your calendar.')
     })
 
-    // The gamification is gone: a job that gave XP shows no XP chip, and no chip about a garden.
-    it.each([
-      ['a job that gave XP', { first_plan_xp: 50 }],
-      ['a job with no XP', {}],
-    ])('%s: no chips under the plan', async (_name, extra) => {
-      const { fake } = server({ jobs: [doneJob(extra)] })
+    // The gamification is gone: no XP chip, and no chip about a garden.
+    it('no chips under the plan', async () => {
+      const { fake } = server({ jobs: [doneJob({})] })
       open(fake, '/onboarding/building?job=j1')
 
       await screen.findByRole('heading', { level: 1, name: en.building.doneTitle }, POLL)
@@ -657,8 +654,8 @@ describe('BuildingStep', () => {
       expect(document.querySelector('.bg-gold-soft, .bg-leaf-soft')).toBeNull()
     })
 
-    // W04 Task 16: the web no longer reads GET /progress, so a job that gave XP refreshes nothing more than one that did not.
-    it('refreshes me and never the progress, with or without the XP', async () => {
+    // W04 Task 16: the web no longer reads GET /progress, so a finished job refreshes me and never the progress.
+    it('refreshes me and never the progress', async () => {
       const spy = async (extra: Partial<GenerateResult>) => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
         const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
@@ -672,8 +669,6 @@ describe('BuildingStep', () => {
         view.unmount()
         return refreshed
       }
-      expect(await spy({ first_plan_xp: 50 })).toBe(false)
-      expect(await spy({ first_plan_xp: 0 })).toBe(false)
       expect(await spy({})).toBe(false)
     })
 

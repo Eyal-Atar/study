@@ -87,8 +87,7 @@ export function MaterialsStep() {
         </Card>
       )}
 
-      {/* After the files, where the prototype has it: the card is what he asked for, this is what to
-          know about it. The limits go with it. */}
+      {/* After the files: the card is what I ask for, this is what to know about it. The limits go with it. */}
       <Note>
         <p className="flex items-start gap-2">
           <Lock aria-hidden="true" size={16} strokeWidth={ICON_STROKE} className="mt-0.5 shrink-0" />

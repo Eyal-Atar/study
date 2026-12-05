@@ -9,7 +9,7 @@ import { Button } from '../ui/Button'
 import { ACTION_BAR, OnboardingLayout } from './OnboardingLayout'
 import { STEP_PATHS } from './steps'
 
-const QUESTION = 'What exams are we preparing for?'
+const QUESTION = 'Which exams are coming up?'
 
 // prefers-reduced-motion as the system answers it; every other query is false.
 function mockReducedMotion(reduce: boolean) {

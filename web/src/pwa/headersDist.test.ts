@@ -22,7 +22,7 @@ describe.skipIf(!freshBuild)('dist/_headers', () => {
     const headers = existsSync(distHeaders) ? readFileSync(distHeaders, 'utf8') : ''
     const scriptSrc = /script-src ([^;]*);/.exec(headers)?.[1] ?? ''
     const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter((m) => !/\ssrc=/.test(m[1] ?? ''))
-    // The boot fallback alone: the theme boot script is gone (W04 Task 18).
+    // The boot fallback alone. Adding an inline script to index.html means updating this count on purpose (the deploy workflow runs this test).
     expect(inline).toHaveLength(1)
     for (const match of inline) {
       const hash = createHash('sha256')

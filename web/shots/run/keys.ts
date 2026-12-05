@@ -146,8 +146,8 @@ interface PageState {
   //   (has-[:focus-visible] on the timeline). An ancestor shared with a sibling lights up for the sibling as well, so
   //   its ring does not say which of them has the focus, and it does not count for either;
   // - of its first 50 descendants, the ones that draw a line (an outline, a box-shadow, an SVG stroke): that, with
-  //   their visibility and opacity (the garden's ring is a child that becomes visible: garden.css .garden-ring). A
-  //   child that only fades or changes colour is not a ring.
+  //   their visibility and opacity (a ring drawn on a child that becomes visible). A child that only fades or
+  //   changes colour is not a ring.
   signature: (el: Element) => string
   // The focus is on the element or inside it: its style now is not its style at rest. The focus on another element
   // inside the same ancestor counts as rest: a ring drawn on an ancestor that both of them light up does not tell

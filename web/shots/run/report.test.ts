@@ -265,10 +265,6 @@ describe('formatZoomReport and zoomExitCode (S29 Task 5)', () => {
     expect(zoomExitCode([zoomRow({ actError: 'x', failing: true })], { strict: true })).toBe(1)
   })
 
-  it('names the theme in the table when it is not day only', () => {
-    expect(formatZoomReport([zoomRow({ theme: 'night' })], { ...meta, theme: 'night' })).toContain('| night/exams-data | phone-200 |')
-  })
-
   it('fails a strict run on overflow or a sheet outside without allowZoom', () => {
     expect(zoomExitCode([zoomRow({ overflowPx: 3, failing: true })], { strict: true })).toBe(1)
     expect(zoomExitCode([zoomRow({ overflowPx: 3, failing: true })], { strict: false })).toBe(0)

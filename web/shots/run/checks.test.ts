@@ -165,13 +165,6 @@ describe('documented touch targets (S58)', () => {
     expect(result.documented).toEqual([])
   })
 
-  it('the block exceptions follow the product minimum: 13px passes, 12px is small', () => {
-    expect(smallTargets([target({ w: 200, h: 13, exception: 'short-block' })]).documented).toHaveLength(1)
-    expect(smallTargets([target({ w: 200, h: 12, exception: 'short-block' })]).small).toHaveLength(1)
-    expect(smallTargets([target({ w: 24, h: 18, exception: 'block-check-reach' })]).documented).toHaveLength(1)
-    expect(smallTargets([target({ w: 24, h: 17, exception: 'block-check-reach' })]).small).toHaveLength(1)
-  })
-
   it('a marked target at its floor is documented', () => {
     expect(smallTargets([target({ w: 32, h: 44, exception: 'week-painter-cell' })]).documented).toHaveLength(1)
     expect(smallTargets([target({ w: 1, h: 1, exception: 'dialog-dismiss' })]).documented).toHaveLength(1)
@@ -187,8 +180,8 @@ describe('documented touch targets (S58)', () => {
     expect(smallTargets([target({ exception: 'date-segment' })]).documented).toEqual([])
   })
 
-  it('names every exception of the touch-target table in design-language section 12', () => {
-    expect(Object.keys(DOCUMENTED_TARGETS).sort()).toEqual(['block-check-reach', 'date-segment', 'dialog-dismiss', 'short-block', 'week-painter-cell'])
+  it('names every exception of the touch-target table', () => {
+    expect(Object.keys(DOCUMENTED_TARGETS).sort()).toEqual(['date-segment', 'dialog-dismiss', 'week-painter-cell'])
   })
 })
 

@@ -134,54 +134,12 @@ export interface ReplanPreview {
   warnings: string[]
 }
 
-// GET /exams returns ExamOut (id, name, exam_date, difficulty, created_at); the board needs the name.
-export interface ExamSummary {
-  id: string
-  name: string
-}
-
-// POST /blocks/{id}/complete and /uncomplete
-// S19: what one complete or uncomplete changed in XP, level and badges (api/app/schemas/progress.py).
-export interface ProgressChange {
-  xp_change: number
-  total_xp: number
-  level: number
-  level_up: boolean
-  badges_earned: string[]
-  badges_lost: string[]
-}
-
-export interface CompleteResult {
-  block: Block
-  task_status: string
-  // Absent only from an API older than S19.
-  progress?: ProgressChange
-}
-
 // POST /blocks/{id}/defer: the task's done blocks and its planned blocks that did not end yet.
 export interface DeferResult {
   blocks: Block[]
   version_id: string | null
 }
 
-// S18 GET /review: planned blocks that ended without a mark, of todo tasks, from the last 7 study days.
-export interface Review {
-  blocks: Block[]
-}
-
 // S18 POST /blocks/{id}/reschedule {today_only}: the task's done and live planned blocks, and the version.
 export type RescheduleResult = DeferResult
 
-// S18 POST /blocks/{id}/skip: the task is skipped, its open blocks are gone.
-export interface SkipResult {
-  task_status: string
-  version_id: string | null
-}
-
-// S18 GET /blocks/{id}/slots: every start on the local 15-minute grid the block can move to.
-export interface Slots {
-  study_date: string
-  day_starts_at: string | null
-  day_ends_at: string | null
-  slots: string[]
-}

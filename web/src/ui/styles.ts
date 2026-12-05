@@ -28,7 +28,7 @@ export const ICON_STROKE = 1.75
 // The look of a button, shared by Button (React Aria: data-hovered, data-pressed, data-disabled)
 // and ButtonLink (a router link: :hover, :active). Design language 5.3. The label is medium (500),
 // like the "Today" and the tabs of the prototype; semibold is for names and headings. The corners are
-// the 14px of the all-screens mockup's .btn (rounded-button), a little rounder than a field's 12px.
+// the 14px of the old design's .btn (rounded-button), a little rounder than a field's 12px.
 // The focus ring is not here: each variant brings its own (the inverse one differs).
 export const BUTTON_BASE =
   'inline-flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-button border px-4 text-small font-medium transition-colors duration-(--duration-fast)'

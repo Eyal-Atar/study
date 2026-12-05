@@ -1,9 +1,8 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useApi } from '../api/ApiContext'
-import { errorMessage, type ApiError } from '../api/client'
+import type { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { useToast } from '../ui/useToast'
-import type { ExamSummary, Plan, ReplanPreview, Today } from './types'
+import type { Plan, Today } from './types'
 
 // Every board query lives under ['board', userId], so one action refreshes "today" and "week" together,
 // and another user never sees a cached answer.
@@ -19,24 +18,9 @@ export function planKey(userId: string | null, from?: string, to?: string) {
 export function examsKey(userId: string | null) {
   return [...boardKey(userId), 'exams'] as const
 }
-export function reportKey(userId: string | null) {
-  return [...boardKey(userId), 'report'] as const
-}
-// S18: GET /review, under the board so every board action refreshes it.
-export function reviewKey(userId: string | null) {
-  return [...boardKey(userId), 'review'] as const
-}
-
 // The block state (upcoming, in_progress, overdue) is derived on the server from `now`, so an open
 // screen asks again every minute, and when the window regains focus (TanStack's default).
 const REFRESH_MS = 60_000
-
-// How long the review and the plan without a range stay in the cache after the last screen that
-// watched them left. Archi's sheet reads them from the cache on any screen (companion/lead.ts) and
-// trusts them for the day they were read on; only the calendar asks for them, and TanStack's default
-// (5 minutes) would drop them soon after the student left it, so he would ask "How can I help?"
-// while a review waits. A day covers that rule; the key, the request and the staleness are as before.
-export const LEAD_GC_MS = 24 * 60 * 60_000
 
 export function useBoardUserId(): string | null {
   const auth = useAuth()
@@ -82,50 +66,6 @@ export function usePlan(
     },
     enabled: enabled && userId !== null,
     refetchInterval: REFRESH_MS,
-    // The plan without a range is the one Archi's sheet reads (LEAD_GC_MS).
-    ...(from === undefined && to === undefined && saved && enabled ? { gcTime: LEAD_GC_MS } : {}),
     ...(keepPrevious ? { placeholderData: keepPreviousData } : {}),
-  })
-}
-
-export function useBoardExams(): UseQueryResult<ExamSummary[], ApiError> {
-  const api = useApi()
-  const userId = useBoardUserId()
-  return useQuery<ExamSummary[], ApiError>({
-    queryKey: examsKey(userId),
-    queryFn: ({ signal }) => api.get<ExamSummary[]>('/exams', { signal }),
-    enabled: userId !== null,
-  })
-}
-
-// Why tasks did not fit: only the replan preview runs the planner (GET /plan does not), and the
-// preview writes nothing. Run it only when there is something to explain.
-export function useReport(enabled: boolean): UseQueryResult<ReplanPreview, ApiError> {
-  const api = useApi()
-  const userId = useBoardUserId()
-  return useQuery<ReplanPreview, ApiError>({
-    queryKey: reportKey(userId),
-    queryFn: ({ signal }) => api.post<ReplanPreview>('/plan/replan', { preview: true }, { signal }),
-    enabled: enabled && userId !== null,
-  })
-}
-
-// PATCH /me {daily_study_minutes}. The board does not change by itself: a change of hours is global
-// and goes through a replan preview (spec 7.6 step 8), which the caller offers.
-export function useRaiseDailyMinutes(): UseMutationResult<unknown, ApiError, number> {
-  const api = useApi()
-  const userId = useBoardUserId()
-  const queryClient = useQueryClient()
-  const toast = useToast()
-  return useMutation<unknown, ApiError, number>({
-    mutationFn: (minutes) => api.patch('/me', { daily_study_minutes: minutes }),
-    onError: (error) => {
-      toast.show({ text: errorMessage(error), tone: 'error' })
-    },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: boardKey(userId) }),
-        queryClient.invalidateQueries({ queryKey: ['me', userId] }),
-      ]),
   })
 }

@@ -27,8 +27,6 @@ describe('en: counts', () => {
     ['replan.added', en.replan.added, 4, '4 new study blocks'],
     ['replan.removed', en.replan.removed, 1, '1 block comes off the calendar'],
     ['replan.removed', en.replan.removed, 2, '2 blocks come off the calendar'],
-    ['review.lead', en.review.lead, 1, '1 block went by without a mark. What happened with it?'],
-    ['review.lead', en.review.lead, 3, '3 blocks went by without a mark. What happened with them?'],
     ['exam.list.count', en.exam.list.count, 1, '1 exam'],
     ['exam.list.count', en.exam.list.count, 2, '2 exams'],
     ['exam.analysis.replaced', en.exam.analysis.replaced, 1, '1 task will be replaced'],
@@ -38,14 +36,6 @@ describe('en: counts', () => {
     ['exam.analysis.kept', en.exam.analysis.kept, 2, '2 tasks stay as they are'],
     ['exam.analysis.added', en.exam.analysis.added, 1, '1 new task'],
     ['exam.analysis.added', en.exam.analysis.added, 2, '2 new tasks'],
-    ['progress.streak.days', en.progress.streak.days, 1, '1 day'],
-    ['progress.streak.days', en.progress.streak.days, 5, '5 days'],
-    ['progress.level.blocksDone', en.progress.level.blocksDone, 0, 'No blocks done yet'],
-    ['progress.level.blocksDone', en.progress.level.blocksDone, 1, '1 block done'],
-    ['progress.level.blocksDone', en.progress.level.blocksDone, 12, '12 blocks done'],
-    ['progress.days.summary', (n: number) => en.progress.days.summary(n, 30), 0, 'No study days in the last 30 days yet.'],
-    ['progress.days.summary', (n: number) => en.progress.days.summary(n, 30), 1, '1 study day in the last 30 days.'],
-    ['progress.days.summary', (n: number) => en.progress.days.summary(n, 30), 9, '9 study days in the last 30 days.'],
     ['onboardingMaterials.ready', en.onboardingMaterials.ready, null, 'Ready'],
     ['onboardingMaterials.ready', en.onboardingMaterials.ready, 1, 'Ready, 1 page'],
     ['onboardingMaterials.ready', en.onboardingMaterials.ready, 12, 'Ready, 12 pages'],
@@ -62,18 +52,11 @@ describe('en: counts', () => {
     expect((fn as (n: number | null) => string)(arg as number | null)).toBe(expected)
   })
 
-  it('the progress chip names the streak and the level', () => {
-    expect(en.shell.progressChip(1, 4)).toBe('1-day streak, level 4')
-    expect(en.shell.progressChip(12, 4)).toBe('12-day streak, level 4')
-    expect(en.shell.progressChip(0, 1)).toBe('No streak yet, level 1')
-  })
-
   it('the file count of an exam names zero, one and many', () => {
     expect(en.exam.materials.count(0)).toBe('No files')
     expect(en.exam.materials.count(1)).toBe('1 file')
     expect(en.exam.materials.count(3)).toBe('3 files')
   })
-
 
   it('limits of files and sizes have a text with the number and one without', () => {
     expect(en.codes.file_too_large(20)).toContain('20 MB')
@@ -95,32 +78,15 @@ describe('en: counts', () => {
 
 describe('en: user content in a sentence', () => {
   it.each([
-  ])('%s isolates both the topic and the note', (_name, text) => {
-    expect(text).toBe(`${ISOLATED}: ${ISOLATED}`)
-  })
-
-  it.each([
     ['onboardingExams.deleteExam', en.onboardingExams.deleteExam(NAME), `Delete: ${ISOLATED}`],
     ['onboardingExams.deleted', en.onboardingExams.deleted(NAME), `Deleted ${ISOLATED}`],
     ['onboardingExams.restored', en.onboardingExams.restored(NAME), `Restored ${ISOLATED}`],
     ['onboardingMaterials.deleteNamed', en.onboardingMaterials.deleteNamed(NAME), `Delete: ${ISOLATED}`],
     ['onboardingMaterials.removeNamed', en.onboardingMaterials.removeNamed(NAME), `Remove: ${ISOLATED}`],
     ['onboardingMaterials.retryNamed', en.onboardingMaterials.retryNamed(NAME), `Try again: ${ISOLATED}`],
-    ['board.completeLabel', en.board.completeLabel(NAME), `Done: ${ISOLATED}`],
-    ['board.deferLabel', en.board.deferLabel(NAME), `Defer: ${ISOLATED}`],
-    ['board.pinLabel', en.board.pinLabel(NAME), `Lock: ${ISOLATED}`],
-    ['board.partName', en.board.partName(NAME, 'Part 1 of 2'), `${ISOLATED} (Part 1 of 2)`],
     ['report.shortfall', en.report.shortfall(NAME, '2 hours', null).slice(0, 40), `I’m 2 hours short for ${ISOLATED}`.slice(0, 40)],
   ])('%s wraps the name in an isolate', (_name, text, expected) => {
     expect(text).toBe(expected)
-  })
-
-  it('a name keeps its brackets and digit untouched inside the isolate', () => {
-    const text = en.board.completeLabel(NAME)
-    expect(text.startsWith(`Done: ${FSI}`)).toBe(true)
-    expect(text.endsWith(PDI)).toBe(true)
-    expect(text).toContain('(מועד ב׳)')
-    expect(text).toContain(' 1 ')
   })
 
   // Every function of en.ts that receives user content, with its arguments (NAME where the user
@@ -137,21 +103,6 @@ describe('en: user content in a sentence', () => {
     ['onboardingMaterials.deleteNamed', en.onboardingMaterials.deleteNamed, [NAME]],
     ['onboardingMaterials.deleted', en.onboardingMaterials.deleted, [NAME]],
     ['onboardingMaterials.deleteFailed', en.onboardingMaterials.deleteFailed, [NAME]],
-    ['board.completeLabel', en.board.completeLabel, [NAME]],
-    ['board.deferLabel', en.board.deferLabel, [NAME]],
-    ['board.pinLabel', en.board.pinLabel, [NAME]],
-    ['board.partName', en.board.partName, [NAME, 'Part 1 of 2']],
-    ['board.nextMeta', en.board.nextMeta, ['1.5 hours', NAME, 'Practice']],
-    ['board.uncompleteLabel', en.board.uncompleteLabel, [NAME]],
-    ['board.unpinLabel', en.board.unpinLabel, [NAME]],
-    ['board.report.task', en.board.report.task, [NAME, '1.5 hours']],
-    ['review.details', en.review.details, [NAME, 'Part 1 of 2']],
-    ['review.completeLabel', en.review.completeLabel, [NAME]],
-    ['review.moveTodayLabel', en.review.moveTodayLabel, [NAME]],
-    ['review.skipLabel', en.review.skipLabel, [NAME]],
-    ['review.skipped', en.review.skipped, [NAME]],
-    ['move.moveLabel', en.move.moveLabel, [NAME]],
-    ['move.dialogTitle', en.move.dialogTitle, [NAME]],
     ['exam.topics.editNamed', en.exam.topics.editNamed, [NAME]],
     ['exam.tasks.markDoneNamed', en.exam.tasks.markDoneNamed, [NAME]],
     ['exam.tasks.actionsNamed', en.exam.tasks.actionsNamed, [NAME]],
@@ -170,49 +121,14 @@ describe('en: user content in a sentence', () => {
   it('the function table above covers every isolate() call of en.ts', () => {
     const source = readFileSync(new URL('./en.ts', import.meta.url), 'utf8')
     const calls = source.split('\n').filter((line) => line.includes('${isolate(')).length
-    // The shortfall (two lines, one function) and the draft block's label (one line, two names) are tested apart.
-    const covered = NAMED.length + 2 /* the two shortfall lines */ + 1 /* calendar.building.draftBlockLabel */ + 1 /* board.draftMeta */
+    // The shortfall (two lines, one function) is tested apart.
+    const covered = NAMED.length + 2 /* the two shortfall lines */
     expect(calls).toBe(covered)
   })
 
-  // S59: the label of a draft block holds two pieces of user content, the task and the exam.
-  it('calendar.building.draftBlockLabel isolates the task and the exam, and leaves out an exam it does not know', () => {
-    const label = en.calendar.building.draftBlockLabel
-    expect(label(NAME, '09:00–10:00', 'Algebra', 'Learning')).toBe(`Draft: ${ISOLATED}, 09:00–10:00, ${FSI}Algebra${PDI}, Learning`)
-    expect(label('Integrals', '09:00–10:00', NAME, 'Learning')).toBe(`Draft: ${FSI}Integrals${PDI}, 09:00–10:00, ${ISOLATED}, Learning`)
-    expect(label(NAME, '09:00–10:00', null, 'Learning')).toBe(`Draft: ${ISOLATED}, 09:00–10:00, Learning`)
-  })
-
-  // The line under a draft block's title in its sheet: as board.nextMeta, and without an exam the list does not know.
-  it('board.draftMeta isolates the exam, and leaves out one it does not know', () => {
-    expect(en.board.draftMeta('1.5 hours', NAME, 'Practice')).toBe(en.board.nextMeta('1.5 hours', NAME, 'Practice'))
-    expect(en.board.draftMeta('1.5 hours', null, 'Practice')).toBe(', 1.5 hours. Practice')
-  })
-
-  it('calendar.building.writing names the days it has, and promises nothing when it has none', () => {
-    const writing = en.calendar.building.writing
-    expect(writing([])).toBe('I’m still writing your plan. Your first blocks will be here in a moment.')
-    expect(writing(['Wed, 25 Nov'])).toBe('I’m still writing your plan. I’ve started with Wed, 25 Nov, and I’m filling in the rest now.')
-    expect(writing(['Wed, 25 Nov', 'Thu, 26 Nov'])).toBe(
-      'I’m still writing your plan. I’ve started with Wed, 25 Nov and Thu, 26 Nov, and I’m filling in the rest now.',
-    )
-  })
-
-  it('calendar.building.changed counts one block and many', () => {
-    expect(en.calendar.building.changed(1)).toBe('I changed 1 block in your first days after my last check.')
-    expect(en.calendar.building.changed(3)).toBe('I changed 3 blocks in your first days after my last check.')
-  })
 })
 
-describe('en: a day inside a sentence', () => {
-  it('"Tomorrow" is lower case, a date keeps its capital', () => {
-    expect(en.board.deferred('Tomorrow', '14:00')).toBe('I moved it to tomorrow at 14:00.')
-    expect(en.board.deferred('Today', '09:00')).toBe('I moved it to today at 09:00.')
-    expect(en.board.deferred('Sun, 22 Nov', '14:00')).toBe('I moved it to Sun, 22 Nov at 14:00.')
-  })
-})
-
-// The prototype and the glossary (archi-voice.md) name the hours a student cannot study "busy time",
+// The old design and the glossary of the voice (design-language.md section 8) name the hours a student cannot study "busy time",
 // in the calendar and in the settings alike: no student-facing text says "commitment".
 describe('en: one word for busy time', () => {
   const literals = (source: string) => source.match(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g) ?? []
@@ -231,7 +147,7 @@ describe('en: one word for busy time', () => {
 })
 
 // S48 Task 10: the pace. The note of the exam screen says a rounded length ("about"), in the units of
-// archi-voice.md; the settings never show the planner's default pace, and never say the plan was changed.
+// design-language.md section 8; the settings never show the planner's default pace, and never say the plan was changed.
 describe('en: the usual pace', () => {
   it.each([
     [1, '5 min'],
@@ -296,7 +212,7 @@ describe('en: the usual pace', () => {
   })
 })
 
-// S29, the copy pass: a term of the glossary (archi-voice.md) has a capital only where a sentence or a label
+// S29, the copy pass: a term of the glossary of the voice (design-language.md section 8) has a capital only where a sentence or a label
 // starts, or where it names a type. Inside a sentence it is lower case: "your me time", "busy time".
 // S48 Task 15: the hour an exam starts. The form never names an hour of its own: when the question about the exam
 // comes is the server's to say (two hours after the start, or 19:00 with no start time).
@@ -382,54 +298,6 @@ describe('en: no dead key', () => {
     ['onboardingMaterials.kinds', 'onboarding/MaterialItem.tsx, exam/MaterialsSection.tsx: t.kinds[kind]'],
     ['onboardingSchedule.windows', 'onboarding/ScheduleStep.tsx, settings/PreferencesForm.tsx: t.windows[window]'],
   ]
-  // W04 Task 16 deleted the old daily screens, the gamification, the garden and the companion, and these keys
-  // lost their last reader with them. en.ts beyond the lines that joined the deleted files waits for Task 19,
-  // which deletes these keys and this list together. The list is exact: a key that is read again, or that is
-  // gone, fails the check below, so it cannot hide a new dead key.
-  const LEFT_FOR_TASK_19 = new Set([
-    'board.badgeEarned', 'board.complete', 'board.completeLabel', 'board.completed', 'board.defer', 'board.deferLabel', 'board.deferUndone',
-    'board.deferred', 'board.deferredSomewhere', 'board.draftMeta', 'board.extra', 'board.extraHint', 'board.levelUp', 'board.metaPart',
-    'board.nextMeta', 'board.part', 'board.partName', 'board.pin', 'board.pinLabel', 'board.pinnedDone', 'board.report.failed',
-    'board.report.loading', 'board.report.raise', 'board.report.raised', 'board.report.reason', 'board.report.task', 'board.report.tasks',
-    'board.report.title', 'board.states.done', 'board.states.in_progress', 'board.states.overdue', 'board.uncomplete',
-    'board.uncompleteLabel', 'board.uncompleted', 'board.unpin', 'board.unpinLabel', 'board.unpinnedDone', 'board.why.title',
-    'board.xpGained', 'board.xpLost', 'calendar.building.changed', 'calendar.building.draftBlockLabel', 'calendar.building.draftLabel',
-    'calendar.building.draftMeta', 'calendar.building.draftSheet', 'calendar.building.draftSheetTitle', 'calendar.building.pendingDay',
-    'calendar.building.ready', 'calendar.building.retry', 'calendar.building.seeSummary', 'calendar.building.stalled',
-    'calendar.building.summaryClose', 'calendar.building.writing', 'calendar.week', 'closure.progress.retake',
-    'closure.progress.retakeLabel', 'closure.progress.summary', 'closure.row.open', 'closure.row.say', 'closure.row.sayMany',
-    'move.cancelled', 'move.confirm', 'move.current', 'move.dialogLead', 'move.dialogTitle', 'move.empty', 'move.loadFailed',
-    'move.loading', 'move.move', 'move.moveLabel', 'move.moved', 'move.refused', 'move.slotsLabel', 'move.undone', 'offline.blockOnly',
-    'offline.doneQueued', 'offline.focusDone', 'progress.badges.earned', 'progress.badges.earnedOn', 'progress.badges.earnedTitle',
-    'progress.badges.groups.blocks', 'progress.badges.groups.first', 'progress.badges.groups.level', 'progress.badges.groups.streak',
-    'progress.badges.groups.xp', 'progress.badges.items.first_task.description', 'progress.badges.items.first_task.name',
-    'progress.badges.items.iron_will_10.description', 'progress.badges.items.iron_will_10.name',
-    'progress.badges.items.iron_will_100.description', 'progress.badges.items.iron_will_100.name',
-    'progress.badges.items.iron_will_14.description', 'progress.badges.items.iron_will_14.name',
-    'progress.badges.items.iron_will_30.description', 'progress.badges.items.iron_will_30.name',
-    'progress.badges.items.iron_will_7.description', 'progress.badges.items.iron_will_7.name',
-    'progress.badges.items.knowledge_seeker_10.description', 'progress.badges.items.knowledge_seeker_10.name',
-    'progress.badges.items.knowledge_seeker_20.description', 'progress.badges.items.knowledge_seeker_20.name',
-    'progress.badges.items.knowledge_seeker_25.description', 'progress.badges.items.knowledge_seeker_25.name',
-    'progress.badges.items.knowledge_seeker_5.description', 'progress.badges.items.knowledge_seeker_5.name',
-    'progress.badges.items.knowledge_seeker_50.description', 'progress.badges.items.knowledge_seeker_50.name',
-    'progress.badges.items.task_master_10.description', 'progress.badges.items.task_master_10.name',
-    'progress.badges.items.task_master_100.description', 'progress.badges.items.task_master_100.name',
-    'progress.badges.items.task_master_20.description', 'progress.badges.items.task_master_20.name',
-    'progress.badges.items.task_master_50.description', 'progress.badges.items.task_master_50.name',
-    'progress.badges.items.xp_1000.description', 'progress.badges.items.xp_1000.name', 'progress.badges.items.xp_10000.description',
-    'progress.badges.items.xp_10000.name', 'progress.badges.items.xp_5000.description', 'progress.badges.items.xp_5000.name',
-    'progress.badges.nextTitle', 'progress.badges.none', 'progress.badges.notEarned', 'progress.badges.progressTo',
-    'progress.badges.seeAll', 'progress.badges.summary', 'progress.badges.title', 'progress.badges.towards', 'progress.badges.unknown.name',
-    'progress.days.summary', 'progress.days.weekdayLetters', 'progress.level.barValue', 'progress.level.blocksDone', 'progress.level.level',
-    'progress.level.max', 'progress.level.title', 'progress.level.totalXp', 'progress.streak.current', 'progress.streak.days',
-    'progress.streak.keepGoing', 'progress.streak.longest', 'progress.streak.start', 'progress.streak.studiedToday',
-    'progress.streak.title', 'review.allDone', 'review.complete', 'review.completeLabel', 'review.details', 'review.lead',
-    'review.moveNext', 'review.moveToday', 'review.moveTodayLabel', 'review.moveUndone', 'review.moved', 'review.movedSomewhere',
-    'review.moving', 'review.skip', 'review.skipLabel', 'review.skipUndone', 'review.skipped', 'review.when', 'shell.progressChip',
-    'today.blocks', 'today.moreBlocks', 'today.next', 'today.nextAt', 'today.noBlocksToday', 'today.noTasks', 'today.noTasksHint',
-    'today.progress', 'today.progressLabel', 'today.toExams',
-  ])
   const isDynamic = (path: string[]) =>
     DYNAMIC.some(([section]) => path.join('.') === section || path.join('.').startsWith(`${section}.`))
 
@@ -477,13 +345,7 @@ describe('en: no dead key', () => {
       .filter((path) => !isDynamic(path))
       .filter((path) => !isRead(path))
       .map((path) => path.join('.'))
-    expect(dead.filter((key) => !LEFT_FOR_TASK_19.has(key))).toEqual([])
-  })
-
-  it('every key left for Task 19 is still in the dictionary and still unread', () => {
-    const all = new Set(leaves(en).map((path) => path.join('.')))
-    expect([...LEFT_FOR_TASK_19].filter((key) => !all.has(key))).toEqual([])
-    expect([...LEFT_FOR_TASK_19].filter((key) => isRead(key.split('.')))).toEqual([])
+    expect(dead).toEqual([])
   })
 
   it('the dynamic sections are still read by an index', () => {

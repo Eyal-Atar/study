@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import * as glyphs from './glyphs'
-import { ARCHI_ICONS, WN_ICONS, WnArrowIcon, WnBackIcon, WnCheckIcon } from './index'
+import { DRAWN_ICONS, WN_ICONS, WnArrowIcon, WnBackIcon, WnCheckIcon } from './index'
 
 interface ShapeSpec {
   tag: string
@@ -115,9 +115,9 @@ describe('the canvas line icon set (WN_ICONS)', () => {
     expect(ICONS).toHaveLength(13)
   })
 
-  it('leaves the Archi set untouched (still 26 icons)', () => {
-    expect(Object.keys(ARCHI_ICONS)).toHaveLength(26)
-    for (const name of NAMES) expect(ARCHI_ICONS).not.toHaveProperty(name)
+  it('leaves the older set untouched (21 icons, the garden icons gone)', () => {
+    expect(Object.keys(DRAWN_ICONS)).toHaveLength(21)
+    for (const name of NAMES) expect(DRAWN_ICONS).not.toHaveProperty(name)
   })
 
   it('has no name that glyphs.ts (lucide) also exports', () => {

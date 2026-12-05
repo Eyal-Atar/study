@@ -1,5 +1,5 @@
 import { en } from '../i18n/en'
-import { CircleAlert, XpSparkIcon, type IconType } from '../ui/icons'
+import { CircleAlert, Info, type IconType } from '../ui/icons'
 import { Note } from '../ui/Note'
 import { ICON_STROKE } from '../ui/styles'
 import type { FeasibilityEstimate } from './feasibility'
@@ -9,7 +9,7 @@ export type { FeasibilityEstimate } from './feasibility'
 // roomy is good news in a neutral note. tight and none need attention and are not a failure, so
 // they are a warning, never a danger. The icon's colour is one of the checked pairs of its fill.
 const LOOKS: Record<FeasibilityEstimate['level'], { tone: 'neutral' | 'warning'; icon: IconType; color: string }> = {
-  roomy: { tone: 'neutral', icon: XpSparkIcon, color: 'text-brand-strong' },
+  roomy: { tone: 'neutral', icon: Info, color: 'text-brand-strong' },
   tight: { tone: 'warning', icon: CircleAlert, color: 'text-warning' },
   none: { tone: 'warning', icon: CircleAlert, color: 'text-warning' },
 }
@@ -27,7 +27,7 @@ function sentence(estimate: FeasibilityEstimate): string {
   }
 }
 
-// Archi's live answer while the student fills in exams and hours (audit, guideline 9). The live
+// My live answer while the student fills in exams and hours (audit, guideline 9). The live
 // region is on the page from the start and stays the same element, empty without an estimate: a
 // screen reader announces a sentence that changes inside it, and would miss a region that
 // arrives together with its text.

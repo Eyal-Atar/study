@@ -22,10 +22,10 @@ export function useMounted() {
   return mounted
 }
 
-// The line under Archi's sentence of an exam that is over: how long the student studied and how much of
+// The line under the sentence of an exam that is over: how long the student studied and how much of
 // the plan is done (the sheet, the cards of the exam screen). None without a plan, and none when
 // nothing was studied or done: "You finished 0% of the plan" on the evening of the exam reads as a
-// grade, and Archi encourages without pressing (archi-voice.md 4).
+// grade, and the sheet encourages without pressing (design-language.md section 8).
 export function statsText(item: Pick<ClosureItem, 'studied_minutes' | 'tasks_total' | 'completion_percent'>): string | null {
   if (item.tasks_total === 0) return null
   if (item.studied_minutes <= 0 && item.completion_percent === 0) return null

@@ -11,12 +11,7 @@ const ALL: [string, string][] = [
   ['notice', enOffline.notice('11:20')],
   ['noticeNoTime', enOffline.noticeNoTime],
   ['announce', enOffline.announce],
-  ['blockOnly', enOffline.blockOnly],
   ['notSaved', enOffline.notSaved],
-  ['focusDone', enOffline.focusDone],
-  ['doneQueued', enOffline.doneQueued],
-  ['doneSent(1)', enOffline.doneSent(1)],
-  ['doneSent(3)', enOffline.doneSent(3)],
 ]
 
 describe('enOffline', () => {
@@ -24,7 +19,7 @@ describe('enOffline', () => {
     expect(en.offline).toBe(enOffline)
   })
 
-  it('the notice is the sentence of the prototype, with the time it is given', () => {
+  it('the notice is the sentence the notice shows, with the time it is given', () => {
     expect(enOffline.notice('11:20')).toBe(
       `You${APOSTROPHE}re offline. I${APOSTROPHE}m showing your calendar as of 11:20. You can act again once the connection is back.`,
     )
@@ -34,17 +29,9 @@ describe('enOffline', () => {
   it('every other text is exactly the plan’s', () => {
     expect(enOffline.noticeNoTime).toBe(`You${APOSTROPHE}re offline. You can act again once the connection is back.`)
     expect(enOffline.announce).toBe(`You${APOSTROPHE}re offline. Your calendar is read only until the connection is back.`)
-    expect(enOffline.blockOnly).toBe(`You${APOSTROPHE}re offline, so I can only show this block for now.`)
     expect(enOffline.notSaved).toBe(
       `I don${APOSTROPHE}t have this saved on your device. I${APOSTROPHE}ll load it once the connection is back.`,
     )
-    // S56 Task 11: Done on the focus screen works offline and is sent later.
-    expect(enOffline.focusDone).toBe(
-      `You${APOSTROPHE}re offline. If you mark this done, I${APOSTROPHE}ll send it once the connection is back.`,
-    )
-    expect(enOffline.doneQueued).toBe(`You${APOSTROPHE}re offline, so I${APOSTROPHE}ll send this Done once the connection is back.`)
-    expect(enOffline.doneSent(1)).toBe('I sent the block you marked done while offline.')
-    expect(enOffline.doneSent(2)).toBe('I sent the 2 blocks you marked done while offline.')
   })
 
   it.each(ALL)('%s is a calm sentence in the first person: a full stop, no "!", no straight apostrophe, Archi is not the subject', (_, text) => {

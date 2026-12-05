@@ -32,7 +32,7 @@ export const enClosure = {
     keepOpen: 'Keep it open for a retake',
     delete: 'Delete it',
     deleted: (name: string) => `I’ve deleted ${isolate(name)}.`,
-    bloomed: (name: string) => `${isolate(name)} is in full bloom. I’ve moved it to your archive.`,
+    bloomed: (name: string) => `${isolate(name)} is closed. I’ve moved it to your archive.`,
     kept: (name: string) =>
       `I’ll keep everything for ${isolate(name)} safe and quiet. When you know the retake date, tell me and I’ll plan a focused round.`,
     haveDate: 'I have the date',
@@ -41,13 +41,6 @@ export const enClosure = {
     undone: (name: string) => `I put ${isolate(name)} back as it was.`,
     // A 409 invalid_state: the exam was closed elsewhere, or its date changed.
     stale: 'That exam changed in the meantime, so I looked again.',
-  },
-  // The closure row of the calendar banner.
-  row: {
-    say: madeIt,
-    sayMany: (count: number) =>
-      `You made it through ${plural(count, 'exam', 'exams')}. What should I do with ${count === 1 ? 'it' : 'them'} now?`,
-    open: 'Choose',
   },
   // The card on the exam screen of a pending exam.
   card: {
@@ -69,7 +62,7 @@ export const enClosure = {
   },
   // The card on the exam screen of a closed exam.
   archived: {
-    say: (name: string) => `${isolate(name)} is in full bloom.`,
+    say: (name: string) => `${isolate(name)} is closed.`,
     // date: '16 November 2026'. The student closed it: Archi never closes an exam by himself.
     closedOn: (date: string) => `You closed it on ${date}.`,
   },
@@ -125,10 +118,5 @@ export const enClosure = {
   progress: {
     title: 'Archive',
     closedOn: (date: string) => `Closed on ${date}`,
-    // The button of a done exam of the first sitting: opens it for a retake (S56).
-    retake: 'Retake',
-    retakeLabel: (name: string) => `Retake: ${isolate(name)}`,
-    // studied from durationText.
-    summary: (studied: string, percent: number) => `${studied} studied, ${String(percent)}% of the plan`,
   },
 } as const

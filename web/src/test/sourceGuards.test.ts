@@ -2,11 +2,13 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// The three language rules of S39 (docs/design/design-language.md, section 8),
-// checked on the source itself, so a later scope cannot bring back what S39 removed:
-// 1. the product speaks English: no Hebrew letter outside tests and sample user content;
+// The rules of WhatsNext's voice (docs/design/design-language.md, section 8) and of its source,
+// checked on the source itself, so a later scope cannot bring back what was removed:
+// 1. Hebrew belongs to the Hebrew dictionary, the tests and sample user content; the old screens' text is English;
 // 2. no emoji anywhere: an icon is a component of ui/icons;
-// 3. the character is gone (W04 Task 17): no dictionary string names Archi.
+// 3. the product speaks in the first person: no string of an English dictionary names Archi, or says
+//    "the app will" or "the system has";
+// 4. no file points at a document that was deleted in the pivot.
 
 const SRC = join(process.cwd(), 'src')
 
@@ -81,6 +83,35 @@ describe('the language rules of the source', () => {
     }
   })
 
+  // The first person: I speak, so no sentence has "the app" or "the system" as the one who acts.
+  // The old dictionaries (i18n/en*.ts) and the new one (i18n/dict/en.ts) are both read.
+  const THIRD_PERSON = /\bthe (app|system) (will|has|can)\b/i
+  it('no string of an English dictionary says "the app will" or "the system has": I speak', () => {
+    const texts = FILES.filter((file) => /^i18n\/(dict\/)?en[A-Za-z]*\.ts$/.test(file.name))
+    expect(texts.map((file) => file.name)).toEqual(expect.arrayContaining(['i18n/en.ts', 'i18n/dict/en.ts']))
+    for (const file of texts) {
+      const strings = file.text.replace(/^\s*\/\/.*$/gm, '')
+      expect(linesWith(strings, THIRD_PERSON), file.name).toEqual([])
+    }
+  })
+
+  it('the third-person pattern catches what it is for', () => {
+    expect(THIRD_PERSON.test('The app will build your plan')).toBe(true)
+    expect(THIRD_PERSON.test('the system has moved it')).toBe(true)
+    expect(THIRD_PERSON.test('the app can help')).toBe(true)
+    expect(THIRD_PERSON.test('I will build your plan')).toBe(false)
+    expect(THIRD_PERSON.test('open the app when you are ready')).toBe(false)
+  })
+
+  // The documents of the Archi era were deleted in the pivot (W01): a comment or a test name that points
+  // at one points at nothing. The pieces are joined so that this file is not its own offender.
+  it('no file names a document that was deleted in the pivot', () => {
+    const gone = [['archi', 'voice.md'].join('-'), ['all-screens', 'mockup'].join(' '), ['section', '12'].join(' ')]
+    const self = (file: string) => file === 'test/sourceGuards.test.ts'
+    for (const phrase of gone) expect(offenders(new RegExp(phrase.replace(/[.]/g, '\\.')), self), phrase).toEqual([])
+    expect(new RegExp(gone[0] ?? '').test('see archi-voice.md 4')).toBe(true)
+  })
+
   // W04 Task 18: one colour set. The evening theme, its switch and its boot script are gone, and nothing
   // may name them again (this file builds the words in pieces so that it is not its own offender).
   it('has no theme folder, no data-theme attribute and no dusk in src or index.html', () => {
@@ -150,7 +181,7 @@ const VOICE: [string, RegExp][] = [
 ]
 const voiceBreaks = (text: string) => VOICE.filter(([, pattern]) => pattern.test(text)).map(([name]) => name)
 
-// The sentences where Archi and the student really do something together (planning, talking), by
+// The sentences where I and the student really do something together (planning, talking), by
 // file, key and the words that carry the we. A new one needs a reason here. The four there lived in
 // the calendar and the companion, deleted with them in W04 Task 16.
 const SHARED_WE: [string, string, string][] = []
@@ -402,6 +433,28 @@ describe('the daily screens', () => {
     expect(DAILY.length).toBeGreaterThan(0)
     expect(DAILY.map((file) => file.name)).toContain('daily/api.ts')
     expect(DAILY.flatMap((file) => violations(file.name, file.text))).toEqual([])
+  })
+
+  // The import guard sees imports only. A screen that types a kit colour class by hand (bg-wn-lime on its
+  // own element) skips Surface and the table in wn/surfaces.ts, and no import shows it. The names are the
+  // colour tokens of wn/wn.css; text-wn-body and the like are sizes, font-wn-* is a font, and neither matches.
+  const KIT_COLOURS = 'bg|ink-raised|ink|muted|surface|line|lime|lilac|coral|blue|white|on-ink-muted|faint'
+  const HAND_COLOUR = new RegExp(
+    `(?<![\\w-])(?:text|bg|border|ring|fill|stroke|from|to|via|divide|outline|decoration|shadow|accent|caret)(?:-[xytblrse])?-wn-(?:${KIT_COLOURS})(?![\\w-])`,
+  )
+
+  it('no daily file types a kit colour class by hand', () => {
+    const found = DAILY.flatMap((file) => linesWith(file.text, HAND_COLOUR).map((line) => `${file.name}:${line}`))
+    expect(found).toEqual([])
+  })
+
+  it('the colour scan can fail: it flags a colour, and passes a size, a font and a radius', () => {
+    for (const bad of ['bg-wn-lime', 'text-wn-ink', 'border-wn-line', 'md:text-wn-muted', 'ring-wn-blue', 'border-t-wn-faint', 'text-wn-on-ink-muted', 'bg-wn-ink-raised']) {
+      expect(HAND_COLOUR.test(`className="p-2 ${bad} flex"`), bad).toBe(true)
+    }
+    for (const ok of ['text-wn-body', 'text-wn-title-lg', 'font-wn-display', 'rounded-wn-card', 'tracking-wn-label', 'text-wn-timer-sm', 'text-wn-label']) {
+      expect(HAND_COLOUR.test(`className="${ok}"`), ok).toBe(false)
+    }
   })
 
   it('the scan can fail: it flags a wrong folder and lucide-react, and accepts ../wn', () => {

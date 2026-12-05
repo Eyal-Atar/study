@@ -294,7 +294,7 @@ function Frame({
   )
 }
 
-// The card that holds the news (the sentence, the summary and the chips are PlanSummary.tsx's).
+// The card that holds the news (the sentence and the summary are PlanSummary.tsx's).
 function Ready({
   result,
   exams,

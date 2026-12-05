@@ -26,9 +26,6 @@ export interface DialogProps {
   // The actions row: the primary Button first (it sits at the start side and grows, with
   // className="flex-1"), then the others.
   footer?: ReactNode
-  // A picture (Archi) standing on the top edge of the sheet at the start side, outside the box
-  // that scrolls, so it is never cut by it. Decorative: hidden from assistive technology.
-  figure?: ReactNode
   // Where the title sits. center: the celebration sheets only (S56). The close button keeps its
   // place at the end, and a spacer as wide as it balances the start side, so the title is centred
   // on the sheet.
@@ -66,12 +63,10 @@ const OVERLAY =
 // space, and the safe area stays inside the box, under the last control.
 // The height limit is 85% of the same visual viewport (the variable is inherited from the overlay):
 // 85dvh ignores the keyboard, and would push the top of a long sheet off the screen.
-// The shape (what the eye sees) and the box that scrolls are one element, unless the dialog has a
-// figure: then the shape is the frame the figure stands on, and the box that scrolls is inside it.
-// With no figure the skirt is a border of the box that scrolls, so below md its cap grows by the
-// skirt (SKIRT_CAP): the part on the screen is still 85% of the visible viewport.
-// The element that rises carries data-sheet, so what stands in it can wait for the spring (the hop
-// of Archi, archie.css).
+// The shape (what the eye sees) and the box that scrolls are one element. The skirt is a border of the
+// box that scrolls, so below md its cap grows by the skirt (SKIRT_CAP): the part on the screen is still
+// 85% of the visible viewport. The element that rises carries data-sheet, so what stands in it can tell
+// it is in a sheet.
 const SHAPE =
   'w-full rounded-t-sheet bg-surface shadow-sheet max-md:-mb-6 max-md:border-b-[1.5rem] max-md:border-surface md:max-w-md md:rounded-card md:border md:border-line md:shadow-overlay transition-[translate,opacity] duration-(--duration-spring) ease-(--ease-spring) md:duration-(--duration-slow) md:ease-standard data-[entering]:translate-y-full data-[entering]:opacity-0 md:data-[entering]:translate-y-2 data-[exiting]:translate-y-2 data-[exiting]:opacity-0 data-[exiting]:duration-(--duration-slow) data-[exiting]:ease-standard'
 // The limit also leaves free what a toast at the top of the screen takes (S29, bug 17): --toast-reserve
@@ -84,9 +79,8 @@ const SCROLLER =
 const SKIRT_CAP =
   'max-md:max-h-[min(calc(var(--visual-viewport-height)*0.85_+_1.5rem),calc(var(--visual-viewport-height)_-_var(--toast-reserve,0px)_+_1.5rem))]'
 const MODAL = cx(SCROLLER, SHAPE, SKIRT_CAP)
-const FIGURE = 'pointer-events-none absolute bottom-full start-4'
 
-// The handle at the top of the sheet (38x5, the .grab of the prototype). It only draws: the sheet
+// The handle at the top of the sheet (38x5). It only draws: the sheet
 // is not dragged, it closes with its close button, Escape or a press on the scrim, so the handle is
 // hidden from assistive technology, and it is not there on the window of md.
 const GRAB = 'mx-auto mt-2.5 h-[5px] w-[38px] rounded-full bg-line md:hidden'
@@ -105,7 +99,6 @@ export function Dialog({
   onSubmit,
   children,
   footer,
-  figure,
   titleAlign = 'start',
   fixedEnglish = false,
 }: DialogProps) {
@@ -184,18 +177,9 @@ export function Dialog({
       isKeyboardDismissDisabled={isKeyboardDismissDisabled}
       className={OVERLAY}
     >
-      {figure === undefined ? (
-        <Modal data-sheet="" className={MODAL}>
-          {sheet}
-        </Modal>
-      ) : (
-        <Modal data-sheet="" className={cx(SHAPE, 'relative')}>
-          <div aria-hidden="true" className={FIGURE}>
-            {figure}
-          </div>
-          <div className={cx(SCROLLER, 'rounded-[inherit]')}>{sheet}</div>
-        </Modal>
-      )}
+      <Modal data-sheet="" className={MODAL}>
+        {sheet}
+      </Modal>
     </ModalOverlay>
   )
 }

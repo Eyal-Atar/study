@@ -10,7 +10,7 @@ import { createFakeStorage } from '../test/fakeStorage'
 import { INTL_LOCALE, LOCALE_STORAGE_KEY } from './locales'
 import { LocaleProvider, useAppLocale, useT, type AppLocaleState } from './LocaleProvider'
 
-// A device storage behind getItem / setItem, as the provider uses it (the pattern of ThemeProvider.test).
+// A device storage behind getItem / setItem, as the provider uses it.
 function memoryStorage(initial?: string, { throwOnWrite = false } = {}) {
   const map = new Map<string, string>()
   if (initial !== undefined) map.set(LOCALE_STORAGE_KEY, initial)
@@ -37,7 +37,7 @@ interface Seen {
   back?: string
 }
 
-// A component that records what the hooks give, into `seen` (made per test, like ThemeProvider.test).
+// A component that records what the hooks give, into `seen` (made per test).
 function grabber() {
   const seen: Seen = {}
   function Grab() {

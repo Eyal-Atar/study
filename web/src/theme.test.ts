@@ -146,8 +146,6 @@ const TOKENS = [
   '--shadow-sheet',
   '--spacing-topbar',
   '--spacing-bottombar',
-  '--spacing-anchor-clear',
-  '--spacing-anchor-clear-lg',
   '--font-sans',
   '--font-weight-medium',
   '--font-weight-bold',
@@ -183,7 +181,7 @@ const TOKENS = [
   '--ease-spring',
 ]
 
-// The values aligned to the all-screens mockup (S31 decisions 25-27): the exam shades, the quiet
+// The values aligned to the old design (until W08) (S31 decisions 25-27): the exam shades, the quiet
 // fill, the toast, the new field and gold tokens, the corners and the height of the top bar.
 const VALUES: [string, string][] = [
   ['--color-exam-0', '#6b7a2f'], ['--color-exam-0-soft', '#eef0d9'], ['--color-exam-0-line', '#c9cf9c'],

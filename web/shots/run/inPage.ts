@@ -39,7 +39,7 @@ export interface TargetFact extends Size {
   // A link inside a sentence (WCAG 2.5.8 exception).
   inline: boolean
   disabled: boolean
-  // A touch-target exception of design-language section 12: data-touch-exception on the element, or the
+  // A documented touch-target exception (DOCUMENTED_TARGETS in checks.ts): data-touch-exception on the element, or the
   // name given to a library's hidden element recognised by its structure (null otherwise).
   exception: string | null
 }
@@ -49,7 +49,7 @@ export interface TextFact {
   size: number
   family: string
   weight: number
-  // The value of data-scale-exception on the element itself (null when unmarked): a size the design language documents (section 12).
+  // The value of data-scale-exception on the element itself (null when unmarked): a size documented in checks.ts (DOCUMENTED).
   exception: string | null
 }
 

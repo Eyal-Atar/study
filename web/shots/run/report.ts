@@ -22,10 +22,10 @@ export interface ShotRow {
   overflow: Overflow
   smallTargets: SmallTarget[]
   inlineLinks: SmallTarget[]
-  // Small targets marked as a touch-target exception of design-language section 12: never a failure.
+  // Small targets marked as a documented touch-target exception (checks.ts): never a failure.
   documentedTargets: DocumentedTarget[]
   offScale: OffScaleSize[]
-  // Sizes marked data-scale-exception: documented in design-language section 12, never a failure.
+  // Sizes marked data-scale-exception: documented in checks.ts, never a failure.
   documented: OffScaleSize[]
   contrast: ContrastScan
   // axe violations that fail a strict run, and the ones the scene allows (with the reason in `why`).
@@ -215,7 +215,7 @@ export function zoomExitCode(rows: readonly ZoomRow[], options: { strict: boolea
 }
 
 export function formatZoomReport(rows: readonly ZoomRow[], meta: ReportMeta): string {
-  const name = (r: ZoomRow) => (meta.theme === 'day' ? r.scene : `${r.theme}/${r.scene}`)
+  const name = (r: ZoomRow) => r.scene
   const verdict = (r: ZoomRow) => (r.error !== null ? 'failed' : r.allowed !== null ? 'allowed' : r.actError !== null ? 'act failed' : r.failing ? 'fail' : 'ok')
   const lines: string[] = [
     '# Zoom report',

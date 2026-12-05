@@ -7,7 +7,7 @@ export interface SmallTarget extends Size {
   disabled: boolean
 }
 
-// A small target the design language documents (section 12, touch-target exceptions): the name it carries.
+// A small target that is a documented touch-target exception (the table below): the name it carries.
 export interface DocumentedTarget extends SmallTarget {
   name: string
 }
@@ -26,17 +26,13 @@ export interface Overflow {
   elements: string[]
 }
 
-// The touch-target exceptions of design-language section 12, by the name an element carries in
+// The touch-target exceptions, documented here and nowhere else, by the name an element carries in
 // data-touch-exception (or that collectPageFacts gives the library's hidden Dismiss button). Each entry mirrors
 // a row of that table and holds the minimum the row justifies, like DOCUMENTED for text: a marked target below
 // its floor on an axis is a small target. A name not listed here counts as a small target.
 export const DOCUMENTED_TARGETS: Record<string, { w?: number; h?: number }> = {
   // commitments/WeekPainter.tsx: a cell on a phone narrower than 390
   'week-painter-cell': { h: 44, w: 32 },
-  // calendar/CalendarBlock.tsx: the Done of a short block between two neighbours
-  'block-check-reach': { h: 18 },
-  // calendar/CalendarBlock.tsx: the body of a block shorter than 44px (a back-to-back 20 minute block is 17px on a phone and 13px on a computer: TimeGrid raises a block to MIN_BLOCK_PX, 24, only as far as the next item)
-  'short-block': { h: 13 },
   // ui/DatePicker.tsx, ui/TimeField.tsx: a date or time segment; the field is 44px
   'date-segment': { h: 24 },
   // React Aria: the hidden 1x1 Dismiss button of a dialog
@@ -100,7 +96,7 @@ export function offScaleText(texts: readonly TextFact[]): OffScaleSize[] {
   return [...bySize.values()].sort((a, b) => a.size - b.size)
 }
 
-// The texts that sit outside the scale on purpose: marked data-scale-exception, listed in design-language section 12.
+// The texts that sit outside the scale on purpose: marked data-scale-exception, listed in DOCUMENTED below.
 export function documentedExceptions(texts: readonly TextFact[]): OffScaleSize[] {
   const bySize = new Map<number, OffScaleSize>()
   for (const t of texts) {

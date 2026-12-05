@@ -72,12 +72,6 @@ export function hourIn(tz: string, at: Date = new Date()): number {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(at))
 }
 
-// The name of the review of earlier blocks, by the hour of the profile's clock: "Morning review"
-// until noon, "Earlier blocks" after it (S29 decision D). What it asks stays the same sentence.
-export function reviewTitle(hour: number): string {
-  return hour < 12 ? en.review.title : en.review.titleLater
-}
-
 function parts(date: string): [number, number, number] {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number)
   return [y, m, d]

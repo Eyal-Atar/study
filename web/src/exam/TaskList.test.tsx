@@ -650,7 +650,7 @@ describe('TaskList rounds and Extra (S47)', () => {
   it('shows the label of a final review and Extra in the details line of an optional task', async () => {
     await openRounds()
     expect(row('חזרה מסכמת')).toHaveTextContent(`${t.kinds.final_review}, ${t.minutes(45)}`)
-    expect(row('חזרה מסכמת')).not.toHaveTextContent(en.board.extra)
+    expect(row('חזרה מסכמת')).not.toHaveTextContent('Extra')
     expect(row('שליפה 2')).toHaveTextContent(`${en.board.withExtra(t.kinds.recall)}, ${t.minutes(60)}`)
     const { container } = render(<KIND_ICON.final_review />)
     expect(row('חזרה מסכמת').querySelector('svg')?.innerHTML).toBe(container.querySelector('svg')?.innerHTML)

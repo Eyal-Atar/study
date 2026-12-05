@@ -163,8 +163,6 @@ export interface GenerateResult {
     // S59: how many blocks the draft had and how many of them the final plan kept. Absent from an older job.
     preview?: { blocks: number; kept: number }
   }
-  // 50 only in the job that gave the first plan's XP; absent in jobs from before S34, read as 0.
-  first_plan_xp?: number
 }
 
 export interface UnscheduledTask {

@@ -11,7 +11,7 @@ import { Switch } from './Switch'
 import { TextField } from './TextField'
 import { TimeField } from './TimeField'
 
-// The all-screens mockup draws a place to type or to choose in white (.field, .opt), so it stands
+// The old design (until W08) draws a place to type or to choose in white (.field, .opt), so it stands
 // out of the surface around it (S31 decision 26): bg-field, with the line-strong border that makes
 // a field a field, and the 12px corners of a control (decision 27). A choice card carries its own
 // text, so its border is the quiet line, like .opt (the screenshots of S31: line-strong was heavy).

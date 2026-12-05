@@ -68,7 +68,7 @@
   /* Cards, fields, menus, the top bar: anything that sits on the page. */
   --color-surface: #f8f7f0;
   /* A quiet fill inside a surface: a neutral badge, a note, a hovered row, the rail of the
-     segmented switch (the --soft of the all-screens mockup). */
+     segmented switch (the --soft of the old design (until W08)). */
   --color-surface-muted: #e6e7d8;
   /* The empty track of a progress bar: surface-muted, as its own token. */
   --color-track: #e6e7d8;
@@ -140,7 +140,7 @@
 
   /* The colour of an exam. Eight earthy hues, each with three tokens: -N is the strong colour (a
      stripe, a dot, the card of the next task, with white text on it), -N-soft is the fill of a
-     block, and -N-line is its border. The first four are the ones of the all-screens mockup, in its
+     block, and -N-line is its border. The first four are the ones of the old design (until W08), in its
      order (S31 decision 25); the olive differs from the brand in hue (yellowish against the leaf),
      and none is the brand green, so "done" stays recognisable. The order keeps near hues apart.
      The API gives every exam an index 0-7 and ui/examColor.ts turns it into these classes. */
@@ -225,10 +225,10 @@
   --text-small--line-height: 1.4;
   --text-caption: 0.75rem;
   --text-caption--line-height: 1.35;
-  /* The focus timer: a documented exception to the five sizes, design-language 3 and 12. */
+  /* The focus timer: a documented exception to the five sizes, documented in shots/run/checks.ts. */
   --text-timer: 2.75rem;
   --text-timer--line-height: 1;
-  /* The number of the Stepper (36px, the prototype's hours question): a documented exception, design-language section 3 and 12. */
+  /* The number of the Stepper (36px, the prototype's hours question): a documented exception (checks.ts DOCUMENTED). */
   --text-stepper: 2.25rem;
   --text-stepper--line-height: 1;
 
@@ -246,16 +246,9 @@
      phone. */
   --spacing-topbar: 3.75rem;
   --spacing-bottombar: 3.5rem;
-  /* What every scrolling area keeps under its end below lg, so the last row can scroll clear of Archi's
-     anchor: the bottom bar (3.5rem), his 3.5rem on it, and half a rem of air. The toast stands at the
-     same height. */
-  --spacing-anchor-clear: 7.5rem;
-  /* The same from lg, where he stands on the bottom edge of the window: his 4.5rem (72px), lifted
-     0.25rem, and half a rem of air. */
-  --spacing-anchor-clear-lg: 5.25rem;
 
   /* ---- Corners ---- */
-  /* The corners of the all-screens mockup (S31 decision 27): 6px for a badge, 12px for a field
+  /* The corners of the old design (until W08) (S31 decision 27): 6px for a badge, 12px for a field
      (.field), 14px for a button (.btn), 18px for a card (.card), 24px for the bottom sheet of a
      phone (.sheet). */
   --radius-badge: 0.375rem;

@@ -266,7 +266,7 @@ describe('WeekPainter', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
   })
 
-  it('marks each cell as the documented touch-target exception of design-language section 12 (S58)', () => {
+  it('marks each cell as a documented touch-target exception (S58)', () => {
     render(<Harness />)
     expect(cell(0, 10)).toHaveAttribute('data-touch-exception', 'week-painter-cell')
   })

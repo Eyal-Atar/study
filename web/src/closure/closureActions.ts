@@ -11,17 +11,16 @@ import { en } from '../i18n/en'
 import { examsKey, materialsKey, planKey, todayKey } from '../onboarding/api'
 import type { ExamDeleteResponse } from '../onboarding/types'
 import { UNDO_TIMEOUT_MS, useToast } from '../ui/useToast'
-import { emitBloom, rethrowLater } from './bloomEvents'
+import { rethrowLater } from './rethrowLater'
 import type { MoedBErrors } from './moedBForm'
 import { moedBDoneStatus } from './sheetParts'
 import type { ClosureItem, CloseResult, MoedBBody, MoedBResult, Outcome } from './types'
 
 // The actions on an exam that has passed (S45, S45b), four of them: close it ("Keep it as a memory" /
-// "Keep it open for a retake"), delete it ("Delete it": DELETE /exams/{id}, which never blooms: the
-// bloom is S33's, for done alone), open its retake (POST /exams/{id}/moed-b builds the new plan in the
+// "Keep it open for a retake"), delete it ("Delete it": DELETE /exams/{id}), open its retake (POST /exams/{id}/moed-b builds the new plan in the
 // same request), and Undo any of them.
 //
-// The callbacks live on the mutations, not on mutate() (the pattern of calendar/splitActions.ts), so
+// The callbacks live on the mutations, not on mutate(), so
 // the toast of "Keep it as a memory" or "Delete it" on the exam screen, and its Undo, still work once
 // that screen is gone. The handlers a
 // caller passes travel in the variables and run from there too: the sheet checks itself whether it is
@@ -65,7 +64,7 @@ export interface ClosureActions {
   close(item: ExamRef, outcome: Outcome, handlers?: CloseHandlers): void
   // "Keep it as a memory" from the exam screen: close done with a toast and its Undo.
   finish(item: ExamRef): void
-  // "Delete it": DELETE /exams/{id}. No bloom.
+  // "Delete it": DELETE /exams/{id}.
   remove(item: ExamRef, handlers?: DeleteHandlers): void
   openMoedB(examId: string, body: MoedBBody, handlers?: MoedBHandlers): void
   // name: the exam's, for the toast when no handler shows the answer.
@@ -236,7 +235,6 @@ export function useClosureActions(): ClosureActions {
     mutationKey: closeKey(userId),
     mutationFn: ({ item, outcome }) => api.post<CloseResult>(`/exams/${item.exam_id}/close`, { outcome }),
     onSuccess: (result, { item, outcome, handlers, finish }) => {
-      if (outcome === 'done' && result.event !== null) emitBloom(result.event)
       const shown = callHandler(() => handlers?.onSuccess?.(result))
       // finish (the exam screen) has only the toast.
       if (shown && !finish) return
@@ -267,7 +265,6 @@ export function useClosureActions(): ClosureActions {
     onSuccess: (answer, { item, handlers }) => {
       // The exam's materials go with it: no polling of a list that is gone (as useDeleteExam does).
       queryClient.removeQueries({ queryKey: materialsKey(userId, item.exam_id) })
-      // No emitBloom: a deleted exam does not bloom.
       if (callHandler(() => handlers?.onSuccess?.(answer.version_id))) return
       const name = item.exam_name
       if (answer.version_id !== null) undoToast(s.deleted(name), answer.version_id, 'delete', name)

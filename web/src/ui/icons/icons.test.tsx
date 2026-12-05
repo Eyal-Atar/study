@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { ARCHI_ICONS, DAYPART_ICON, KIND_ICON } from './index'
+import { DRAWN_ICONS, DAYPART_ICON, KIND_ICON } from './index'
 
-const ICONS = Object.entries(ARCHI_ICONS)
+const ICONS = Object.entries(DRAWN_ICONS)
 
 function svgOf(container: HTMLElement): SVGSVGElement {
   const svg = container.querySelector('svg')
@@ -10,9 +10,9 @@ function svgOf(container: HTMLElement): SVGSVGElement {
   return svg
 }
 
-describe('the Archi icon set', () => {
+describe('the drawn icon set', () => {
   it('lists every custom icon under its own name', () => {
-    expect(ICONS.length).toBeGreaterThanOrEqual(26)
+    expect(ICONS.length).toBeGreaterThanOrEqual(21)
     for (const [name] of ICONS) expect(name).toMatch(/^[A-Z][A-Za-z]+Icon$/)
   })
 
@@ -54,9 +54,9 @@ describe('the Archi icon set', () => {
     })
 
     it('is an image with an accessible name when it has a label', () => {
-      const { container } = render(<Icon label="Streak" />)
+      const { container } = render(<Icon label="Tea" />)
       const svg = svgOf(container)
-      expect(screen.getByRole('img', { name: 'Streak' })).toBe(svg)
+      expect(screen.getByRole('img', { name: 'Tea' })).toBe(svg)
       expect(svg).not.toHaveAttribute('aria-hidden')
     })
 
@@ -79,7 +79,7 @@ describe('the Archi icon set', () => {
     expect(Object.keys(KIND_ICON).sort()).toEqual(
       ['custom', 'final_review', 'learn', 'practice', 'recall', 'review', 'simulation', 'simulation_review'],
     )
-    for (const Icon of Object.values(KIND_ICON)) expect(Object.values(ARCHI_ICONS)).toContain(Icon)
+    for (const Icon of Object.values(KIND_ICON)) expect(Object.values(DRAWN_ICONS)).toContain(Icon)
   })
 
   it('tells learning, practice, review and a simulation apart', () => {
@@ -89,8 +89,8 @@ describe('the Archi icon set', () => {
 
   // S47: a recall and a final review are not a review, and each kind has a drawing of its own.
   it('gives a recall and a final review their own icons, and no two kinds share one', () => {
-    expect(KIND_ICON.recall).toBe(ARCHI_ICONS.RecallIcon)
-    expect(KIND_ICON.final_review).toBe(ARCHI_ICONS.FinalReviewIcon)
+    expect(KIND_ICON.recall).toBe(DRAWN_ICONS.RecallIcon)
+    expect(KIND_ICON.final_review).toBe(DRAWN_ICONS.FinalReviewIcon)
     expect(new Set(Object.values(KIND_ICON)).size).toBe(8)
     const markup = (Icon: (typeof KIND_ICON)['learn']) => render(<Icon />).container.innerHTML
     const drawings = Object.values(KIND_ICON).map(markup)
@@ -100,6 +100,6 @@ describe('the Archi icon set', () => {
   it('has an icon for each of the four parts of the day', () => {
     expect(Object.keys(DAYPART_ICON).sort()).toEqual(['afternoon', 'evening', 'morning', 'night'])
     expect(new Set(Object.values(DAYPART_ICON)).size).toBe(4)
-    for (const Icon of Object.values(DAYPART_ICON)) expect(Object.values(ARCHI_ICONS)).toContain(Icon)
+    for (const Icon of Object.values(DAYPART_ICON)) expect(Object.values(DRAWN_ICONS)).toContain(Icon)
   })
 })

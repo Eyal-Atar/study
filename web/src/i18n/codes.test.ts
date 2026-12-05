@@ -14,10 +14,10 @@ const CODES = [
   'ai_no_credit', 'ai_quota_exceeded', 'nothing_to_analyze', 'materials_processing',
   'unauthenticated', 'not_found', 'validation_error', 'database_unavailable', 'plan_conflict', 'stale_plan',
   'placement_failed', 'invalid_state', 'nothing_to_undo', 'exam_in_past', 'network', 'timeout',
-  'slot_busy', 'event_in_past', 'too_many_events', 'not_after_starts_at', 'too_long', 'nothing_to_place',
-  'no_free_time', 'too_many_commitments', 'too_short', 'range_too_long', 'already_applied', 'job_not_ready',
+  'slot_busy', 'no_time_today', 'slot_taken', 'outside_day',
+  'too_many_commitments', 'too_short', 'range_too_long', 'already_applied', 'job_not_ready',
   'timetable_unreadable', 'timetable_invalid', 'too_many_pages',
-  'no_split_offer', 'rate_limited',
+  'rate_limited',
   // S47: an extra task that did not fit.
   'optional_no_time',
 ]
@@ -36,10 +36,6 @@ describe('codeText', () => {
 
   it('rate_limited asks for a few seconds, in the first person (S21)', () => {
     expect(codeText('rate_limited')).toBe('You’re going a bit fast for me. Give me a few seconds and try again.')
-  })
-
-  it('no_split_offer speaks in the first person', () => {
-    expect(codeText('no_split_offer')).toBe('I don’t have a split to offer for this task right now.')
   })
 
   // S58 Task 16 (E2): the same words as the generic text beside the "Try again" button.

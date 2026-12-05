@@ -33,7 +33,7 @@ export interface Closures {
   waiting: ClosureItem[]
 }
 
-// The garden's full bloom: shown once, when an exam closes done. It gives no XP.
+// The event the server still sends when an exam closes done. Nothing on the web reads it.
 export interface BloomEvent {
   kind: 'course_bloomed'
   exam_id: string

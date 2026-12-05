@@ -10,7 +10,6 @@ import { enOffline } from './enOffline'
 import { enOnboardingFlow } from './enOnboardingFlow'
 import { enPwa } from './enPwa'
 import { enSettingsScreen } from './enSettingsScreen'
-import { inSentence } from './locale'
 
 // Every text the user reads or hears, in the voice of design-language.md section 8: the app speaks
 // in the first person, short, and addresses the user as "you". Never "WhatsNext will", never the
@@ -20,13 +19,10 @@ import { inSentence } from './locale'
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${String(n)} ${many}`)
 
-// The rounds of a recall (en.board.why.recall_round): the planner has four.
-const RECALL_ORDINALS: readonly string[] = ['first', 'second', 'third', 'fourth']
-
-// A count of days: "1 day", "5 days". Shared by the progress board and the progress chip.
+// A count of days: "1 day", "5 days".
 const dayCount = (n: number) => plural(n, 'day', 'days')
 
-// The word that marks an extra task (board.extra), also the end of board.withExtra.
+// The word that marks an extra task, the end of board.withExtra.
 const EXTRA = 'Extra'
 
 export const en = {
@@ -66,48 +62,6 @@ export const en = {
     // S26
     skipToContent: 'Skip to content',
     profile: 'Profile',
-    // S31: the name of the progress chip in the header, a link to the progress board.
-    progressChip: (streak: number, level: number) =>
-      streak === 0 ? `No streak yet, level ${String(level)}` : `${String(streak)}-day streak, level ${String(level)}`,
-  },
-  // S31: the switch of the calendar between the day and the week.
-  calendar: {
-    view: 'View',
-    day: 'Day',
-    week: 'Week',
-    // S59: the calendar while the first plan is still being built. The student is brought here as soon as
-    // a draft of the first study days exists; the rest of the plan arrives a little later.
-    building: {
-      // My row above the calendar, while I write. `days` are the draft's study days as short dates
-      // ('Wed, 25 Nov'). It does not promise whole days: the final plan adds blocks to them.
-      writing: (days: readonly string[]) => {
-        const [first, second] = days
-        if (first === undefined) return 'I’m still writing your plan. Your first blocks will be here in a moment.'
-        const started = second === undefined ? first : `${first} and ${second}`
-        return `I’m still writing your plan. I’ve started with ${started}, and I’m filling in the rest now.`
-      },
-      // My row, when I could not reach my work on the plan for about half a minute. I keep trying;
-      // the button asks me again at once.
-      stalled: 'I can’t reach my work on your plan right now. I’m still trying, and you can ask me to try again.',
-      retry: 'Retry',
-      // On a day after the draft's days, in the place its blocks will take.
-      pendingDay: 'I’m still writing this day.',
-      // On a draft block, and the start of its accessible name.
-      draftLabel: 'Draft',
-      draftMeta: (range: string) => `Draft, ${range}`,
-      // The task and the exam are user content. An exam the list does not know is left out.
-      draftBlockLabel: (title: string, range: string, exam: string | null, kind: string) =>
-        `Draft: ${isolate(title)}, ${range}${exam === null ? '' : `, ${isolate(exam)}`}, ${kind}`,
-      draftSheetTitle: 'Draft block',
-      draftSheet: 'I’m still checking this block. You can mark it once your plan is ready.',
-      // My row once the final plan is on the calendar, and the button that opens its summary.
-      ready: 'Your plan is ready.',
-      seeSummary: 'See what I built',
-      // Only when the final plan moved or dropped blocks of the draft.
-      changed: (count: number) =>
-        `I changed ${count === 1 ? '1 block' : `${String(count)} blocks`} in your first days after my last check.`,
-      summaryClose: 'Back to my calendar',
-    },
   },
   login: {
     google: 'Continue with Google',
@@ -202,12 +156,6 @@ export const en = {
     // banner. W04 Task 16 deleted the calendar's codes file (enCalendarCodes.ts) with the calendar; its
     // codes moved here word for word, since the server can still send them and codeText reads them here.
     slot_busy: 'That time overlaps busy time in your calendar.',
-    event_in_past: 'That time has already passed.',
-    too_many_events: 'You have too many upcoming events. Delete one to add another.',
-    not_after_starts_at: 'The end time needs to come after the start time.',
-    too_long: 'Busy time can be up to 14 days long.',
-    nothing_to_place: 'I don’t have a task I can bring forward right now.',
-    no_free_time: 'That time is already taken in your calendar.',
     too_many_commitments: (limit: number | null) =>
       limit === null
         ? 'You’ve reached the limit of weekly busy times. Delete one to add another.'
@@ -219,8 +167,6 @@ export const en = {
     timetable_unreadable: 'I couldn’t read a timetable in that file. Try a sharper photo or a PDF.',
     timetable_invalid: 'I couldn’t make sense of that timetable. Try again, or add your busy times by hand.',
     too_many_pages: 'That PDF has too many pages. Send me only the page with your timetable.',
-    // S44: the task has no offer now (split or dismissed, a deferral undone, a block done or started, or the bites no longer fit).
-    no_split_offer: 'I don’t have a split to offer for this task right now.',
     // Push reminders (S16)
     push_endpoint_invalid: 'This browser gave me a reminder address I can’t use. Try a different browser.',
     // Rate limiting (S21)
@@ -406,75 +352,7 @@ export const en = {
       recall: 'Recall',
       final_review: 'Final review',
     },
-    // S47: a task that adds to the plan and is the first to go when time is short. Text after the kind in
-    // the details line ("Algorithms, Recall, Extra"), never a Badge: it is not a state (design language 5.5).
-    extra: EXTRA,
     withExtra: (kind: string) => `${kind}, ${EXTRA}`,
-    // Under the block's card in its sheet, when the task is extra.
-    extraHint: 'Extra tasks add to your plan, and I let them go first when time gets short.',
-    // S47: why the block is on its day, in its sheet: a small heading and one sentence, by the code of
-    // the planner (WhyCode). No sentence names the task or its topic: the title is right above it.
-    why: {
-      title: 'Why this day',
-      phase_learn: 'I put the material itself early, so there’s time to practise it before the exam.',
-      phase_practice: 'I put practice after the learning, while there’s still time to work on what it turns up.',
-      phase_final: 'I keep final reviews close to the exam, so the material is fresh when you sit it.',
-      // days: since the round before it (since the learning, for the first), or null when that is not known.
-      recall_round: (round: number, days: number | null) => {
-        const ordinal = RECALL_ORDINALS[round - 1]
-        if (ordinal === undefined) return 'This is a recall of something you’ve already learned.'
-        const before = round === 1 ? 'the learning' : `the ${RECALL_ORDINALS[round - 2] ?? 'last'}`
-        if (days === null) return `This is your ${ordinal} recall.`
-        if (days <= 0) return `This is your ${ordinal} recall, on the same day as ${before}.`
-        return `This is your ${ordinal} recall, ${plural(days, 'day', 'days')} after ${before}.`
-      },
-      simulation_spread: 'I keep simulations to one a day, after you’ve been through the material.',
-      after_simulation: 'I put this soon after its simulation, while your answers are still fresh.',
-      catch_up: 'A block for this went by, so I found it a new spot.',
-      // layer: 3 is an extra recall, 2 any other extra task, 4 is kept for a later scope. One sentence for
-      // them all: the Extra mark and its hint are right above it, so it does not say "extra" again.
-      // It still takes the layer, so a screen passes it and a layer can get words of its own here alone.
-      optional_layer: ((): string => 'I had room for this one here.') as (layer: number) => string,
-    },
-    states: {
-      in_progress: 'Now',
-      overdue: 'Overdue',
-      done: 'Done',
-    },
-    part: (index: number, count: number) => `Part ${String(index)} of ${String(count)}`,
-    // blockName (blockName.ts): two parts of one task on one day must not share a button name.
-    partName: (title: string, part: string) => `${isolate(title)} (${part})`,
-    // The details of a block's card (calendar/BlockCard), after the time range: ", 1.5 hours.
-    // Algorithms, Learning". Commas and full stops, never a middle dot (design language 5.2).
-    nextMeta: (duration: string, exam: string, kind: string) => `, ${duration}. ${isolate(exam)}, ${kind}`,
-    // S59: the same line for a block of the draft, whose exam the list may not know.
-    draftMeta: (duration: string, exam: string | null, kind: string) =>
-      `, ${duration}. ${exam === null ? '' : `${isolate(exam)}, `}${kind}`,
-    // A split task adds its part to either line: ". Part 1 of 2".
-    metaPart: (part: string) => `. ${part}`,
-    complete: 'Done',
-    uncomplete: 'Mark as not done',
-    defer: 'Defer',
-    pin: 'Lock',
-    unpin: 'Unlock',
-    // Every list has several "Done" buttons, so the accessible name says which task.
-    completeLabel: (title: string) => `Done: ${isolate(title)}`,
-    uncompleteLabel: (title: string) => `Mark as not done: ${isolate(title)}`,
-    deferLabel: (title: string) => `Defer: ${isolate(title)}`,
-    pinLabel: (title: string) => `Lock: ${isolate(title)}`,
-    unpinLabel: (title: string) => `Unlock: ${isolate(title)}`,
-    completed: 'Marked as done',
-    uncompleted: 'Marked as not done',
-    // S18: what the "done" toast adds from S19's progress, joined to the text above with ". ".
-    xpGained: (xp: number) => `+${String(xp)} XP`,
-    xpLost: (xp: number) => `−${String(xp)} XP`,
-    levelUp: (level: number) => `You reached level ${String(level)}`,
-    badgeEarned: (names: string) => `New badge: ${names}`,
-    pinnedDone: 'Locked in place',
-    unpinnedDone: 'Unlocked',
-    deferred: (day: string, time: string) => `I moved it to ${inSentence(day)} at ${time}.`,
-    deferredSomewhere: 'I deferred the task.',
-    deferUndone: 'Deferral undone',
     today: 'Today',
     tomorrow: 'Tomorrow',
     yesterday: 'Yesterday',
@@ -487,89 +365,9 @@ export const en = {
     hours: (n: number) => plural(n, 'hour', 'hours'),
     hoursAndMinutes: (hours: string, minutes: number) => `${hours} ${String(minutes)} min`,
     report: {
-      title: 'What didn’t fit',
-      loading: 'Checking why…',
-      failed: 'I couldn’t check why these tasks didn’t fit.',
-      tasks: 'Tasks that didn’t fit',
-      task: (title: string, duration: string) => `${isolate(title)} (${duration})`,
-      // After the task, when the preview said why: "Chapter 3 (1.5 hours): There isn't enough time before the exam."
-      reason: (reason: string) => `: ${reason}`,
-      raise: (duration: string) => `Raise to ${duration} a day`,
-      raised: (duration: string) => `Your daily study time is now ${duration}. You can ask me to replan your calendar.`,
       // S47: a quiet line under the list, for the extra tasks that did not fit either (they are not in the list).
       extraLeft: (count: number) => `${plural(count, 'extra task', 'extra tasks')} didn’t fit either, and that’s fine.`,
     },
-  },
-  // S14
-  today: {
-    title: 'Today',
-    progressLabel: 'Today’s progress',
-    progress: (done: number, total: number) => `${String(done)} of ${plural(total, 'minute', 'minutes')}`,
-    next: 'Up next',
-    // The next block when it is on a later day: "Tomorrow, 09:00".
-    nextAt: (day: string, time: string) => `${day}, ${time}`,
-    blocks: 'Today’s blocks',
-    // Today's list when the next block (today's) has its own card above it.
-    moreBlocks: 'Later today',
-    // A line above the next block when it is on a later day.
-    noBlocksToday: 'No blocks today.',
-    // The empty screen: a title, one line, and a link to the exams screen (S27 decision 11).
-    noTasks: 'Your calendar is empty',
-    noTasksHint: 'I build it from your exams and their materials.',
-    toExams: 'Go to exams',
-  },
-  // S18: the morning review card (web/src/today/ReviewCard.tsx).
-  review: {
-    title: 'Morning review',
-    // The same card from 12:00 on the profile's clock (reviewTitle, board/time.ts): "Morning" at
-    // seven in the evening reads as a mistake (S29 decision D).
-    titleLater: 'Earlier blocks',
-    lead: (count: number) =>
-      count === 1
-        ? '1 block went by without a mark. What happened with it?'
-        : `${String(count)} blocks went by without a mark. What happened with them?`,
-    // After the last block was handled, until the screen is left: the heading keeps the focus.
-    allDone: 'That’s every past block sorted.',
-    // "Yesterday, 14:00–15:00".
-    when: (day: string) => `${day}, `,
-    // After the time range, on the same line: ". Probability" or ". Probability. Part 1 of 2".
-    details: (exam: string, part: string | null) => `. ${isolate(exam)}${part === null ? '' : `. ${part}`}`,
-    complete: 'Done',
-    moveToday: 'Move to today',
-    moving: 'Moving…',
-    skip: 'Skip',
-    // Every row has the same three buttons, so the accessible name says which block (and which part).
-    completeLabel: (name: string) => `Done: ${isolate(name)}`,
-    moveTodayLabel: (name: string) => `Move to today: ${isolate(name)}`,
-    skipLabel: (name: string) => `Skip: ${isolate(name)}`,
-    moved: (day: string, time: string) => `I moved it to ${inSentence(day)} at ${time}.`,
-    movedSomewhere: 'I moved the task.',
-    moveUndone: 'Move undone',
-    // The action of the no_time_today toast: POST reschedule {today_only: false}.
-    moveNext: 'Next free spot',
-    skipped: (title: string) => `Skipped ${isolate(title)}`,
-    skipUndone: 'Skip undone',
-  },
-  // S18: moving a block within its day: drag, keyboard and the "move" dialog.
-  move: {
-    // The action on a block (its menu), next to "Defer" and "Lock".
-    move: 'Move',
-    moveLabel: (name: string) => `Move: ${isolate(name)}`,
-    moved: (time: string) => `I moved it to ${time} and locked it.`,
-    undone: 'Move undone',
-    // MoveDialog: the times on the 15-minute grid the block can move to (GET /blocks/{id}/slots).
-    dialogTitle: (name: string) => `Move ${isolate(name)}`,
-    dialogLead: 'Pick a free time on the same day. I’ll lock the block at its new time.',
-    // Before the block's current time range.
-    current: 'Current time: ',
-    slotsLabel: 'Free times',
-    loading: 'Looking for free times…',
-    loadFailed: 'I couldn’t load the free times.',
-    empty: 'There’s no other free time that day.',
-    confirm: 'Move',
-    cancelled: 'Move cancelled. The block stays where it was.',
-    // The live region after a release on a time the block cannot take (the toast says why).
-    refused: 'The block went back to its place.',
   },
   // S15: the exams list and the exam screen (Task 6); analysis and materials (Task 7).
   exam: {
@@ -882,79 +680,4 @@ export const en = {
   pwa: enPwa,
   // S38: without a network, the read-only state; texts in enOffline.ts.
   offline: enOffline,
-  // S19: the progress board (web/src/progress).
-  progress: {
-    title: 'Progress',
-    // Numbers are formatted by the caller (progress/format.ts), so 10000 reads "10,000".
-    level: {
-      title: 'Level',
-      level: (level: number) => `Level ${String(level)}`,
-      totalXp: (xp: string) => `${xp} XP in total`,
-      barValue: (done: string, total: string) => `${done} of ${total} XP`,
-      max: 'This is the highest level.',
-      blocksDone: (count: number) =>
-        count === 0 ? 'No blocks done yet' : count === 1 ? '1 block done' : `${String(count)} blocks done`,
-    },
-    streak: {
-      title: 'Study streak',
-      current: 'Current streak',
-      longest: 'Longest streak',
-      days: dayCount,
-      start: 'Today is a good day to start.',
-      studiedToday: 'You studied today.',
-      keepGoing: 'One block today keeps your streak going.',
-    },
-    days: {
-      summary: (studied: number, total: number) =>
-        studied === 0
-          ? `No study days in the last ${String(total)} days yet.`
-          : `${plural(studied, 'study day', 'study days')} in the last ${String(total)} days.`,
-      // Sunday first, as Date.getUTCDay() counts.
-      weekdayLetters: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
-    },
-    badges: {
-      title: 'Badges',
-      summary: (earned: number, total: number) => `${String(earned)} of ${String(total)} earned`,
-      earnedOn: (date: string) => `Earned on ${date}`,
-      // An earned badge whose date is missing.
-      earned: 'Earned',
-      notEarned: 'Not earned yet',
-      towards: (current: string, threshold: string) => `${current} of ${threshold}`,
-      earnedTitle: 'Earned',
-      nextTitle: 'Next up',
-      seeAll: (total: number) => `See all ${String(total)} badges`,
-      none: 'No badges yet. I’ll set a stone in your garden for each one you earn.',
-      progressTo: (name: string) => `Progress to ${name}`,
-      groups: {
-        first: 'Getting started',
-        blocks: 'Blocks done',
-        streak: 'Study streak',
-        level: 'Levels',
-        xp: 'XP',
-      },
-      // By badge key (api/app/domain/gamification): a name and a short line on what earns it.
-      items: {
-        first_task: { name: 'First step', description: 'Your first block done' },
-        task_master_10: { name: '10 blocks', description: '10 study blocks done' },
-        task_master_20: { name: '20 blocks', description: '20 study blocks done' },
-        task_master_50: { name: '50 blocks', description: '50 study blocks done' },
-        task_master_100: { name: '100 blocks', description: '100 study blocks done' },
-        iron_will_7: { name: 'A week straight', description: 'A 7-day study streak' },
-        iron_will_10: { name: '10 days straight', description: 'A 10-day study streak' },
-        iron_will_14: { name: 'Two weeks straight', description: 'A 14-day study streak' },
-        iron_will_30: { name: '30 days straight', description: 'A 30-day study streak' },
-        iron_will_100: { name: '100 days straight', description: 'A 100-day study streak' },
-        knowledge_seeker_5: { name: 'Level 5', description: 'Level 5 reached' },
-        knowledge_seeker_10: { name: 'Level 10', description: 'Level 10 reached' },
-        knowledge_seeker_20: { name: 'Level 20', description: 'Level 20 reached' },
-        knowledge_seeker_25: { name: 'Level 25', description: 'Level 25 reached' },
-        knowledge_seeker_50: { name: 'Level 50', description: 'The highest level reached' },
-        xp_1000: { name: '1,000 XP', description: '1,000 XP in total' },
-        xp_5000: { name: '5,000 XP', description: '5,000 XP in total' },
-        xp_10000: { name: '10,000 XP', description: '10,000 XP in total' },
-      },
-      // A key the web does not know yet (a newer API): shown by its threshold.
-      unknown: { name: 'Badge' },
-    },
-  },
 } as const

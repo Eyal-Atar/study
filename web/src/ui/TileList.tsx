@@ -10,7 +10,7 @@ export interface TileListProps {
 
 // A list that sits right on the canvas of the page (S34 decision 10): the topics of the exam screen.
 // ListRow is a flat row for a list inside a surface, and on the canvas it is swallowed; a TileRow
-// is the .card of the all-screens mockup, a white tile with a quiet line. The tiles space
+// is the .card of the old design (until W08), a white tile with a quiet line. The tiles space
 // themselves (8px), like the rows of a List.
 // role="list" is explicit: Safari drops the list role of a <ul> without bullets.
 export function TileList({ 'aria-label': label, children, className }: TileListProps) {

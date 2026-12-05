@@ -8,11 +8,11 @@ function sha256(text: string): string {
   return `sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}`
 }
 
-const THEME = "document.documentElement.dataset.theme='day'"
+const SAMPLE = "document.documentElement.dataset.sample='one'"
 const FALLBACK = '\n      (function () { var texts = {"title":"Hmm"} })()\n    '
 const HTML = `<!doctype html>
 <html><head>
-<script>${THEME}</script>
+<script>${SAMPLE}</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <script type="module" crossorigin src="/assets/index-abc.js"></script>
 </head><body><div id="root"></div>
@@ -21,12 +21,12 @@ const HTML = `<!doctype html>
 
 describe('inlineScriptHashes', () => {
   it('hashes the exact text of every <script> without src, in order', async () => {
-    expect(await inlineScriptHashes(HTML)).toEqual([sha256(THEME), sha256(FALLBACK)])
+    expect(await inlineScriptHashes(HTML)).toEqual([sha256(SAMPLE), sha256(FALLBACK)])
   })
 
   it('changes when one character of a script changes', async () => {
-    const [before] = await inlineScriptHashes(`<script>${THEME}</script>`)
-    const [after] = await inlineScriptHashes(`<script>${THEME.replace('day', 'dax')}</script>`)
+    const [before] = await inlineScriptHashes(`<script>${SAMPLE}</script>`)
+    const [after] = await inlineScriptHashes(`<script>${SAMPLE.replace('one', 'two')}</script>`)
     expect(before).not.toBe(after)
   })
 
@@ -36,7 +36,7 @@ describe('inlineScriptHashes', () => {
   })
 
   it('counts an inline script with attributes but no src', async () => {
-    expect(await inlineScriptHashes(`<script type="module">${THEME}</script>`)).toEqual([sha256(THEME)])
+    expect(await inlineScriptHashes(`<script type="module">${SAMPLE}</script>`)).toEqual([sha256(SAMPLE)])
   })
 })
 
@@ -51,7 +51,7 @@ describe('buildHeaders', () => {
     expect(text).toBe(
       [
         '/*',
-        `  Content-Security-Policy: default-src 'self'; script-src 'self' '${sha256(THEME)}' '${sha256(FALLBACK)}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://studyflow-api.fly.dev https://abcd.supabase.co https://o123.ingest.de.sentry.io; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests`,
+        `  Content-Security-Policy: default-src 'self'; script-src 'self' '${sha256(SAMPLE)}' '${sha256(FALLBACK)}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://studyflow-api.fly.dev https://abcd.supabase.co https://o123.ingest.de.sentry.io; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests`,
         '  Strict-Transport-Security: max-age=31536000',
         '  X-Content-Type-Options: nosniff',
         '  Referrer-Policy: strict-origin-when-cross-origin',

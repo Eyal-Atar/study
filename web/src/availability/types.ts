@@ -1,7 +1,5 @@
-// Availability as the API returns it (S35: api/app/schemas/commitments.py, busy_events.py,
-// free_time.py, timetables.py, plan.py BusyOut, blocks.py DeferRequest). Times of day are "HH:MM"
+// Availability as the API returns it (api/app/schemas/commitments.py, timetables.py, plan.py BusyOut). Times of day are "HH:MM"
 // on the profile's wall clock; instants are UTC ISO strings; dates are "YYYY-MM-DD" local dates.
-import type { Block } from '../board/types'
 
 export type CommitmentKind = 'work' | 'class' | 'other'
 
@@ -52,40 +50,6 @@ export interface CommitmentDeleteResponse {
   plan_affected: boolean
 }
 
-// A one-off busy event ("Busy" on the calendar), UTC instants on whole minutes, at most 14 days.
-export interface BusyEvent {
-  id: string
-  title: string | null
-  starts_at: string
-  ends_at: string
-  created_at: string
-}
-
-export interface BusyEventInput {
-  title?: string | null
-  starts_at: string
-  ends_at: string
-}
-
-export type BusyEventPatch = Partial<BusyEventInput>
-
-// A task whose minutes found no new place after an event released its blocks.
-export interface UnplacedTask {
-  task_id: string
-  minutes: number
-  reason: string
-}
-
-// POST and PATCH /busy-events. Adding an event (or moving it) releases the overlapping blocks and
-// places their tasks again; version_id undoes it all with POST /plan/undo (null when only the title
-// changed). `blocks` are the live blocks of the tasks that moved.
-export interface BusyEventWriteResponse {
-  event: BusyEvent
-  blocks: Block[]
-  unplaced: UnplacedTask[]
-  version_id: string | null
-}
-
 // Taken time on the calendar, in GET /plan and GET /today: one occurrence of a commitment, or an
 // event. Drawn under the study blocks (grey, hatched).
 export interface BusyItem {
@@ -96,23 +60,6 @@ export interface BusyItem {
   starts_at: string
   ends_at: string
 }
-
-// POST /plan/free-time: "I have time now". 30–480 minutes from now; the next tasks move into it,
-// pinned. Failure codes: nothing_to_place, no_free_time (409).
-export interface FreeTimeResponse {
-  session_starts_at: string
-  session_ends_at: string
-  placed_task_ids: string[]
-  blocks: Block[]
-  version_id: string | null
-}
-
-// POST /blocks/{id}/defer. "next": the next free place (as before); "tomorrow": from the start of
-// the next study day; "at": a time from GET /blocks/{id}/slots?date=, pinned.
-export type DeferRequest =
-  | { to?: 'next'; not_before?: string | null }
-  | { to: 'tomorrow' }
-  | { to: 'at'; starts_at: string }
 
 // POST /timetables: after uploading the file to the materials bucket at
 // `${userId}/timetables/${id}` (id a fresh UUID). Poll GET /jobs/{job_id}.

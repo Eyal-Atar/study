@@ -13,7 +13,6 @@ import { makeBlock, makeMe, makePlan, makeToday, renderBoard, USER_ID } from '..
 import { makeClosureItem, makeCloseResult, makeDeleteResult, makeMoedBResult } from '../test/closureFixtures'
 import { createFakeApi, problem, type Reply } from '../test/fakeApi'
 import { useClosures } from './api'
-import { onBloom, rethrowLater } from './bloomEvents'
 import {
   useClosureActions,
   type CloseFailure,
@@ -22,11 +21,12 @@ import {
   type MoedBFailure,
   type UndoFailure,
 } from './closureActions'
+import { rethrowLater } from './rethrowLater'
 import { moedBDoneStatus } from './sheetParts'
-import type { BloomEvent, CloseResult, MoedBBody, MoedBResult } from './types'
+import type { CloseResult, MoedBBody, MoedBResult } from './types'
 
 // A handler that throws: its error is thrown again outside the action; here it is only recorded.
-vi.mock('./bloomEvents', async (original) => ({ ...(await original<typeof import('./bloomEvents')>()), rethrowLater: vi.fn() }))
+vi.mock('./rethrowLater', () => ({ rethrowLater: vi.fn() }))
 
 const c = en.closure
 const ITEM = makeClosureItem()
@@ -145,29 +145,17 @@ function counts(fake: ReturnType<typeof createFakeApi>) {
   return Object.fromEntries(['/closures', '/exams', '/today', TASKS_PATH].map((p) => [p, fake.calls('GET', p).length]))
 }
 
-function blooms() {
-  const events: BloomEvent[] = []
-  const off = onBloom((event) => {
-    events.push(event)
-  })
-  return { events, off }
-}
-
-let bloom: ReturnType<typeof blooms>
-
 beforeEach(() => {
   vi.mocked(rethrowLater).mockClear()
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.setSystemTime(new Date('2026-11-23T18:00:00Z'))
-  bloom = blooms()
 })
 afterEach(() => {
-  bloom.off()
   vi.useRealTimers()
 })
 
 describe('useClosureActions close', () => {
-  it('posts the outcome, hands the answer to onSuccess and blooms once', async () => {
+  it('posts the outcome, hands the answer to onSuccess', async () => {
     const { fake } = setup()
     await ready(fake)
     const onSuccess = vi.fn<(r: CloseResult) => boolean>(() => true)
@@ -179,10 +167,9 @@ describe('useClosureActions close', () => {
     })
     expect(fake.calls('POST', CLOSE_PATH).map((x) => x.body)).toEqual([{ outcome: 'done' }])
     expect(onSuccess).toHaveBeenCalledWith(makeCloseResult())
-    expect(bloom.events).toEqual([makeCloseResult().event])
   })
 
-  it('does not bloom for moed_b, for an answer without an event, or for a failure', async () => {
+  it('hands moed_b, an answer without an event, and a failure to their handlers', async () => {
     const { fake } = setup({ close: makeCloseResult({ event: null }) })
     await ready(fake)
     const done = vi.fn(() => true)
@@ -217,7 +204,6 @@ describe('useClosureActions close', () => {
       expect(onError).toHaveBeenCalledTimes(1)
     })
     expect(onError).toHaveBeenCalledWith({ kind: 'error', message: errorMessage(problem(500, 'internal')) })
-    expect(bloom.events).toEqual([])
     // The sheet shows the error itself: no toast.
     expect(screen.queryByText(errorMessage(problem(500, 'internal')))).not.toBeInTheDocument()
   })
@@ -242,7 +228,6 @@ describe('useClosureActions close', () => {
       expect(onSuccess).toHaveBeenCalledTimes(1)
     })
     expect(fake.calls('POST', CLOSE_PATH)).toHaveLength(1)
-    expect(bloom.events).toHaveLength(1)
   })
 
   it('closing(examId) is true only while the POST waits', async () => {
@@ -326,7 +311,6 @@ describe('useClosureActions close', () => {
     await waitFor(() => {
       expect(onSuccess).toHaveBeenCalledTimes(1)
     })
-    expect(bloom.events).toHaveLength(1)
   })
 })
 
@@ -339,7 +323,6 @@ describe('useClosureActions finish', () => {
     })
     expect(await screen.findByText(c.sheet.bloomed(ITEM.exam_name))).toBeInTheDocument()
     expect(fake.calls('POST', CLOSE_PATH).map((x) => x.body)).toEqual([{ outcome: 'done' }])
-    expect(bloom.events).toEqual([makeCloseResult().event])
     act(() => {
       unmountCaller()
     })
@@ -348,8 +331,6 @@ describe('useClosureActions finish', () => {
     expect(await screen.findByText(c.sheet.undone(ITEM.exam_name))).toBeInTheDocument()
     expect(fake.calls('POST', '/plan/undo').map((x) => x.body)).toEqual([{ version_id: 'version-1' }])
     await refreshed(fake, before)
-    // Undo never blooms (nor takes a bloom back with an event).
-    expect(bloom.events).toHaveLength(1)
   })
 
   it('a failed Undo says why in a toast', async () => {
@@ -374,7 +355,6 @@ describe('useClosureActions finish', () => {
       actions.finish(ITEM)
     })
     expect(await screen.findByText(c.sheet.stale)).toBeInTheDocument()
-    expect(bloom.events).toEqual([])
   })
 })
 
@@ -392,7 +372,6 @@ describe('useClosureActions openMoedB', () => {
     expect(fake.calls('POST', MOED_B_PATH).map((x) => x.body)).toEqual([BODY])
     // No simulation among the tasks: the round starts with one default practice exam.
     expect(onSuccess).toHaveBeenCalledWith(makeMoedBResult(), 1)
-    expect(bloom.events).toEqual([])
   })
 
   it('counts the simulations of sitting 1 in any status, at most two, never their reviews', async () => {
@@ -602,7 +581,7 @@ describe('useClosureActions when the caller did not show the answer', () => {
   const gone = () => false
   const shown = () => true
 
-  it('a close of done: the bloom toast with its Undo, which puts it back in a toast', async () => {
+  it('a close of done: the toast with its Undo, which puts it back in a toast', async () => {
     const { fake } = setup()
     await ready(fake)
     act(() => {
@@ -771,7 +750,6 @@ describe('useClosureActions openMoedB, more failures', () => {
   })
 })
 
-// S45b Task 3: "Delete it" for an exam that has passed. No bloom; the toast with its Undo lives on the
 // mutation, as a close's does.
 describe('useClosureActions remove', () => {
   it('sends one DELETE for two presses in the same tick', async () => {
@@ -878,7 +856,6 @@ describe('useClosureActions remove', () => {
     await user().click(screen.getByRole('button', { name: en.common.undo }))
     expect(await screen.findByText(c.sheet.undone('הסתברות'))).toBeInTheDocument()
     expect(fake.calls('POST', '/plan/undo').map((x) => x.body)).toEqual([{ version_id: 'v-del' }])
-    expect(bloom.events).toEqual([])
   })
 
   it('a handler that did not show it: the same toast with its Undo', async () => {
@@ -915,19 +892,6 @@ describe('useClosureActions remove', () => {
     })
     expect(await screen.findByText(c.sheet.deleted('הסתברות'))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: en.common.undo })).not.toBeInTheDocument()
-  })
-
-  it('never blooms', async () => {
-    const { fake } = setup()
-    await ready(fake)
-    const onSuccess = vi.fn(() => true)
-    act(() => {
-      actions.remove(ITEM, { onSuccess })
-    })
-    await waitFor(() => {
-      expect(onSuccess).toHaveBeenCalledTimes(1)
-    })
-    expect(bloom.events).toEqual([])
   })
 
   it('refreshes every read a close refreshes, and lets the exam’s materials go', async () => {
@@ -1000,6 +964,5 @@ describe('useClosureActions remove', () => {
       actions.remove(ITEM, { onError: () => false })
     })
     expect(await screen.findAllByText(errorMessage(failure))).toHaveLength(1)
-    expect(bloom.events).toEqual([])
   })
 })

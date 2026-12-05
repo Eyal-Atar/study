@@ -22,8 +22,9 @@ function job(overrides: Partial<Job<GenerateResult>>): Job<GenerateResult> {
   }
 }
 
-// The result of the build: both exams analysed, 34 blocks placed. `xp` is the first plan's XP.
-function result(xp: number, ids: string[]): GenerateResult {
+// The result of the build: both exams analysed, 34 blocks placed. `xp` is the first plan's XP: the server still
+// sends it (first_plan_xp), so the mock does too, though the web no longer reads it.
+function result(xp: number, ids: string[]): GenerateResult & { first_plan_xp: number } {
   return {
     exams: ids.map((id, i) => ({
       exam_id: id,

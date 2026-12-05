@@ -31,7 +31,7 @@ describe('FeasibilityNote', () => {
     expect(region).toBeEmptyDOMElement()
   })
 
-  it('roomy: the sentence about the first exam, in a neutral note, with a decorative spark', () => {
+  it('roomy: the sentence about the first exam, in a neutral note, with a neutral decorative info icon', () => {
     render(<FeasibilityNote estimate={ROOMY} />)
     const region = screen.getByRole('status')
     expect(region).toHaveTextContent(t.roomy(ROOMY.firstExamMinutes, ROOMY.firstExamName))
@@ -41,6 +41,7 @@ describe('FeasibilityNote', () => {
     const icons = note.querySelectorAll('svg')
     expect(icons).toHaveLength(1)
     expect(icons[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(icons[0]).toHaveClass('lucide-info')
     expect(icons[0]).not.toHaveClass('lucide-circle-alert')
   })
 

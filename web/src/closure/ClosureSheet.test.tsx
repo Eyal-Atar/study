@@ -204,7 +204,7 @@ describe('ClosureSheet: the decision', () => {
     expect(after.closest('[role="dialog"]')?.querySelector('[data-mood], img')).toBeNull()
   })
 
-  it('Keep it as a memory closes done; the sheet holds while it waits, then blooms', async () => {
+  it('Keep it as a memory closes done; the sheet holds while it waits, then shows the closed state', async () => {
     const reply = later<CloseResult>()
     const { fake, onClose } = setup({ close: () => reply.promise })
     const u = user()

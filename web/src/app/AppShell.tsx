@@ -50,8 +50,7 @@ function destinationClass({ isActive }: { isActive: boolean }) {
 // toasts. Screens render inside <main>, which already has the page gutter and width.
 // The top bar spans the screen (the prototype's .topbar): the logo, the navigation (from lg) and the
 // profile menu. Below lg it is a thin header of the logo and the profile (the prototype's .ph-top),
-// and the navigation is the bar at the bottom. W04 Task 16 took out the progress chip, Archi's anchor
-// and the frame requests of the old calendar (full bleed, its own phone header, the bare focus screen). The break is lg and not md: the redesign's computer
+// and the navigation is the bar at the bottom. The break is lg and not md: the redesign's computer
 // layout starts at 1024px (S31 decision 9).
 // ReplanOfferProvider: any screen can offer a replan (useReplanOffer); TimezoneSync keeps the
 // profile's timezone in step with the browser (spec 7.3); PushSync sends this browser's push
@@ -133,8 +132,8 @@ export function AppShell() {
             // no ring: the screen takes the focus after a navigation (tabIndex -1), it is not a control.
             'mx-auto w-full max-w-3xl px-page py-section outline-none',
             // Below lg the end of the screen clears the bottom bar and a section's space under it, which
-            // also clears the action bar of the onboarding (68px and the safe area). Archi's anchor, whose
-            // room this was until W04 Task 16, is gone. From lg there is no bar at the bottom.
+            // also clears the action bar of the onboarding (68px and the safe area). From lg there is no
+            // bar at the bottom.
             'pb-[calc(var(--spacing-bottombar)+var(--spacing-section)+env(safe-area-inset-bottom))] lg:pb-12',
             // The onboarding has no top bar (S58 O9) to keep its first row clear of the notch of
             // an installed app, so its <main> does, above the section's own space.

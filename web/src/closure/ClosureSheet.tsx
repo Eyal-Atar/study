@@ -12,7 +12,7 @@ import type { ClosureItem, Outcome } from './types'
 // The closure sheet (S45, S45b): on the evening of an exam Archi asks what to do with it now, with
 // three answers. "Keep it as a memory" closes it and puts it in the archive; "Keep it open for a
 // retake" keeps its materials quietly (Moed A only), and "I have the date" plans the retake in the same
-// sheet; "Delete it" deletes the exam, without a confirmation and without a bloom. Every decision has
+// sheet; "Delete it" deletes the exam, without a confirmation. Every decision has
 // its Undo here, while the sheet is open.
 //
 // The sheet is a local state machine:
