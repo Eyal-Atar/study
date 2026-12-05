@@ -26,9 +26,9 @@ const HAS_LETTER = String.raw`/[A-Za-z\u0590-\u05FF]/`
 // Attributes whose value the user reads, or hears from a screen reader.
 const TEXT_ATTRIBUTE = String.raw`JSXAttribute[name.name=/^(alt|aria-label|aria-description|placeholder|title)$/]`
 
-const TEXT_MESSAGE = 'UI text lives in src/i18n/en.ts. Add a key there and render it, for example <p>{en.tagline}</p>.'
+const TEXT_MESSAGE = 'UI text lives in the dictionaries (src/i18n/dict for new screens, src/i18n/en.ts for old ones). Add a key there and render it, for example <p>{en.tagline}</p>.'
 const TEXT_ATTRIBUTE_MESSAGE =
-  'UI text lives in src/i18n/en.ts. Add a key there and pass it, for example aria-label={en.tagline}.'
+  'UI text lives in the dictionaries (src/i18n/dict for new screens, src/i18n/en.ts for old ones). Add a key there and pass it, for example aria-label={en.tagline}.'
 
 const LOGICAL_CLASS_MESSAGE =
   'Layout follows the direction of the text, and user content can be right-to-left. Use a logical Tailwind class: ms-/me-, ps-/pe-, start-/end-, text-start/text-end, float-start/float-end, border-s/border-e, rounded-s/rounded-e, rounded-ss/-se/-es/-ee, scroll-ms-/scroll-pe-. bg-, object- and origin- have no logical form: use a value without a side, like bg-center or origin-top.'

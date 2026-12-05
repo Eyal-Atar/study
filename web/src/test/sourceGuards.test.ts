@@ -25,7 +25,10 @@ const FILES = filesUnder(SRC).map((path) => ({ name: name(path), text: readFileS
 // data that stand for it keep theirs. Product text never does.
 const SAMPLE_USER_CONTENT = new Set(['dev/sampleContent.ts'])
 const mayHoldHebrew = (file: string) =>
-  /\.test\.tsx?$/.test(file) || file.startsWith('test/') || SAMPLE_USER_CONTENT.has(file)
+  /\.test\.tsx?$/.test(file) ||
+  file.startsWith('test/') ||
+  SAMPLE_USER_CONTENT.has(file) ||
+  /^i18n\/dict\/he[A-Za-z]*\.ts$/.test(file)
 
 const HEBREW = /[֐-׿יִ-ﭏ]/
 // Every pictograph, the dingbats (the check mark and the cross among them), the miscellaneous
@@ -51,8 +54,15 @@ function offenders(pattern: RegExp, skip: (file: string) => boolean = () => fals
 }
 
 describe('the language rules of the source', () => {
-  it('has no Hebrew letter outside tests and sample user content', () => {
+  it('has no Hebrew letter outside the Hebrew dictionary, tests and sample user content', () => {
     expect(offenders(HEBREW, mayHoldHebrew)).toEqual([])
+  })
+
+  it('the Hebrew allowance is the Hebrew dictionary alone', () => {
+    expect(mayHoldHebrew('i18n/dict/he.ts')).toBe(true)
+    for (const file of ['i18n/dict/en.ts', 'i18n/en.ts', 'wn/PrimaryButton.tsx', 'i18n/dict/index.ts', 'i18n/hebrew.ts']) {
+      expect(mayHoldHebrew(file), file).toBe(false)
+    }
   })
 
   it('has no emoji, in code, text, comments or tests', () => {
@@ -195,6 +205,25 @@ describe('the voice of the dictionary', () => {
       const shared = literalsOf(source?.text ?? '').filter((item) => item.key === key && item.text.includes(words))
       expect(shared.length, `${file} ${key} ${words}`).toBeGreaterThan(0)
     }
+  })
+})
+
+// W03: the new dictionaries (i18n/dict) keep the same voice, in both languages.
+const NEW_DICTIONARIES = FILES.filter((file) => /^i18n\/dict\/(en|he)[A-Za-z]*\.ts$/.test(file.name) && !file.name.endsWith('.test.ts'))
+const NEW_VOICE: RegExp[] = [/!(\s|$)/, /\.\.\./, /\b(Oops|Awesome|successfully)\b/i, /כל הכבוד/]
+
+describe('the voice of the new dictionaries', () => {
+  it('the guard reads both new dictionaries', () => {
+    expect(NEW_DICTIONARIES.map((file) => file.name)).toEqual(expect.arrayContaining(['i18n/dict/en.ts', 'i18n/dict/he.ts']))
+  })
+
+  it('no text exclaims, trails off or gushes', () => {
+    const found = NEW_DICTIONARIES.flatMap((file) =>
+      literalsOf(file.text)
+        .filter((item) => NEW_VOICE.some((pattern) => pattern.test(item.text)))
+        .map((item) => `${file.name}:${String(item.line)} ${item.text.slice(0, 70)}`),
+    )
+    expect(found).toEqual([])
   })
 })
 
