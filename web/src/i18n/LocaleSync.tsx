@@ -55,9 +55,10 @@ export function LocaleSync() {
 }
 
 // The language switch a screen calls (the language screen is W05). True when the language changed.
-// Signed in, the profile is updated optimistically and PATCH /me {locale} sent; if it fails the cache
-// goes back, and LocaleSync's "the profile wins" brings the language back with it. Signed in but read
-// only, nothing changes and it says false.
+// Signed in, the profile is updated optimistically and PATCH /me {locale} sent. If it fails, the cache
+// goes back to the profile's value: with a profile that had no language (null), the chosen language stays
+// and LocaleSync retries the PATCH; with a profile that had one, the profile wins and brings the previous
+// language back. Signed in but read only, nothing changes and it says false.
 // eslint-disable-next-line react-refresh/only-export-components
 export function useChangeLocale(): (next: Locale) => boolean {
   const userId = useUserId()
