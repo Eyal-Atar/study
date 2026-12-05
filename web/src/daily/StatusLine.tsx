@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react'
-import { useSurface } from '../wn'
-import { cx, SURFACES, TEXT } from '../wn/surfaces'
+import { MutedText } from '../wn'
 
 // One quiet line above the bottom row of a screen: no network, or an action that did not go through.
 // A status, so a screen reader hears it when it appears. Its colour is the secondary text of the
-// surface it sits on, read from the kit's table like every other colour.
+// surface it sits on (MutedText). px-2: it starts where the words of the text button under it start,
+// 4px of the row and 4px of the button into the column.
 export function StatusLine({ children, offline = false }: { children: ReactNode; offline?: boolean }) {
-  const { muted } = SURFACES[useSurface()]
   return (
     // data-offline-notice: the mark the screenshot machine waits for after it cuts the network.
-    <p role="status" className={cx('px-1 text-wn-small', TEXT[muted])} {...(offline ? { 'data-offline-notice': '' } : {})}>
-      {children}
+    <p role="status" className="px-2 text-wn-small" {...(offline ? { 'data-offline-notice': '' } : {})}>
+      <MutedText>{children}</MutedText>
     </p>
   )
 }

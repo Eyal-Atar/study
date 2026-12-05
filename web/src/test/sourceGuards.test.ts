@@ -337,6 +337,9 @@ describe('the daily screens', () => {
   // screens, and Task 16 does not delete them.
   const FRAME = 'daily/DailyFrame.tsx'
   const FRAME_SERVICES = ['app/TimezoneSync', 'app/useRouteFocus', 'notifications/PushSync']
+  // The colour tables of the kit: wn/ is allowed, this one file of it is not. A screen takes a
+  // component from wn/index.ts and does not pick a colour by hand.
+  const KIT_TABLES = /^wn\/surfaces(\.tsx?)?$/
   const IMPORT = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g
   // Icons come only through ui/icons/wn, so lucide-react itself is out; other packages are skipped.
   const violations = (fileName: string, text: string) => {
@@ -349,6 +352,10 @@ describe('the daily screens', () => {
       }
       if (!spec.startsWith('.')) continue
       const target = relative(SRC, join(SRC, dirname(fileName), spec)).split(sep).join('/')
+      if (KIT_TABLES.test(target)) {
+        bad.push(`${fileName}: ${spec}`)
+        continue
+      }
       if (target.startsWith('daily/')) continue
       if (fileName === FRAME && FRAME_SERVICES.includes(target)) continue
       if (!allowed(target)) bad.push(`${fileName}: ${spec}`)
@@ -368,6 +375,18 @@ describe('the daily screens', () => {
     expect(violations('daily/X.tsx', "import { Check } from 'lucide-react'")).toHaveLength(1)
     expect(violations('daily/X.tsx', "import { Button } from '../wn'")).toEqual([])
     expect(violations('daily/X.tsx', "import { useQuery } from '@tanstack/react-query'")).toEqual([])
+  })
+
+  // The kit's colour tables are for the kit and its tests: a screen takes a component from wn/index.ts
+  // and never picks a colour by hand.
+  it('a daily file cannot reach the colour tables of the kit, by any spelling of the path', () => {
+    expect(violations('daily/X.tsx', "import { BG } from '../wn/surfaces'")).toHaveLength(1)
+    expect(violations('daily/X.tsx', "import { BG } from '../wn/surfaces.ts'")).toHaveLength(1)
+    expect(violations('daily/deep/X.tsx', "import { TEXT } from '../../wn/surfaces'")).toHaveLength(1)
+    expect(violations('daily/X.tsx', "const m = await import('../wn/surfaces')")).toHaveLength(1)
+    expect(violations('daily/X.tsx', "import { Surface } from '../wn/Surface'")).toEqual([])
+    expect(violations('daily/X.tsx', "import { MutedText, DayDots, cx } from '../wn'")).toEqual([])
+    expect(violations('daily/X.tsx', "import { MutedText } from '../wn/index'")).toEqual([])
   })
 
   it('lets the frame, and only the frame, import the shell services', () => {

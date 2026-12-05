@@ -3,7 +3,7 @@ import { EVENING_ISO, NOW_ISO, ZONE } from './clock.ts'
 import type { RouteObject } from 'react-router'
 import { routes } from '../src/app/routes'
 import { ACTS, parseAct } from './run/acts.ts'
-import { REQUIRED_STATES, SCENES, findScene, shotUrl, type Scene } from './scenes.ts'
+import { REQUIRED_STATES, SCENES, findScene, shotUrl, snapshotSourceId, type Scene } from './scenes.ts'
 
 // The full pattern of every route of routes.tsx: children join their parent's path, a route without a path
 // passes the parent's on, and an index route is its parent's path (or '/').
@@ -175,5 +175,22 @@ describe('the scene manifest', () => {
 
   it('writes every note as a sentence', () => {
     for (const s of SCENES) expect(s.note, s.id).toMatch(/\S.*\.$/)
+  })
+})
+
+describe('the scene that writes the snapshot of an offline scene', () => {
+  it('is the main screen for every daily route, and the calendar for the rest', () => {
+    expect(snapshotSourceId('/next')).toBe('next-data-en')
+    expect(snapshotSourceId('/next/focus/:blockId')).toBe('next-data-en')
+    expect(snapshotSourceId('/next/calendar')).toBe('next-data-en')
+    expect(snapshotSourceId('/calendar')).toBe('calendar-data')
+    expect(snapshotSourceId('/exams')).toBe('calendar-data')
+    // A route that only starts with the same letters is not a daily screen.
+    expect(snapshotSourceId('/nextdoor')).toBe('calendar-data')
+  })
+
+  it('names two scenes that exist', () => {
+    expect(findScene(snapshotSourceId('/next'))).toBeDefined()
+    expect(findScene(snapshotSourceId('/calendar'))).toBeDefined()
   })
 })

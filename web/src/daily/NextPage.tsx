@@ -1,7 +1,6 @@
 import { useT } from '../i18n/LocaleProvider'
 import { useReadOnly } from '../offline/useReadOnly'
-import { SecondaryButton, TextButton, useSurface } from '../wn'
-import { BG, cx, SURFACES, TEXT } from '../wn/surfaces'
+import { DayDots, MutedText, SecondaryButton, TextButton } from '../wn'
 import { actionErrorKey, useDefer, useNext } from './api'
 import { calendarPath } from './paths'
 import { Screen } from './Screen'
@@ -14,24 +13,22 @@ import type { Next, NextBlock } from './types'
 // is written in words instead.
 const MAX_DOTS = 8
 
-// Where today stands: a dot for every block of the day, the current one drawn long. The order is the
-// order of the day in both languages (dir="ltr"), as on the canvas.
-function DayDots({ today }: { today: Next['today'] }) {
+// Where today stands: a dot for every block of the day, the current one drawn long (DayDots of the
+// kit), or the same in words when the day is too long for dots.
+function TodayCount({ today }: { today: Next['today'] }) {
   const t = useT()
-  const { muted } = SURFACES[useSurface()]
   const current = today.done
   // A day whose count is behind the block on screen still shows that block as one of its dots.
   const total = Math.max(today.total, current + 1)
   const label = t.next.count(current + 1, total)
-  if (total > MAX_DOTS) return <p className={cx('text-wn-small', TEXT[muted])}>{label}</p>
-  return (
-    <div dir="ltr" role="img" aria-label={label} className="flex items-center gap-1.5">
-      {Array.from({ length: total }, (_, index) => (
-        // The dots of a day are told apart by place alone.
-        <div key={index} className={cx('h-1.5 rounded-full', index === current ? cx('w-5.5', BG.ink) : cx('w-1.5', BG.faint))} />
-      ))}
-    </div>
-  )
+  if (total > MAX_DOTS) {
+    return (
+      <p className="text-wn-small">
+        <MutedText>{label}</MutedText>
+      </p>
+    )
+  }
+  return <DayDots current={current} total={total} label={label} />
 }
 
 // The screen of a block to do now (state task or simulation): the card, and under it the quiet ways
@@ -62,7 +59,7 @@ function TaskScreen({ next, block }: { next: Next; block: NextBlock }) {
         >
           {t.next.notNow}
         </TextButton>
-        <DayDots today={next.today} />
+        <TodayCount today={next.today} />
         <TextButton to={calendarPath()} isDisabled={busy}>
           {t.common.calendar}
         </TextButton>
@@ -85,7 +82,7 @@ export function NextPage() {
         <Screen>
           <TopBar />
           {/* An alert: the failure is read out when it appears, as on every other screen of the app. */}
-          <div role="alert" className="flex flex-col gap-5 px-1 pt-5">
+          <div role="alert" className="flex flex-col gap-5 pt-5">
             {/* The h1 of this state: the screen has no other title to give a screen reader. */}
             <h1 className="text-wn-lead font-medium">{t.common.loadError}</h1>
             <SecondaryButton

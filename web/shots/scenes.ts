@@ -436,6 +436,13 @@ export function shotUrl(scene: Scene): string {
   return `${scene.path}${scene.path.includes('?') ? '&' : '?'}${SHOT_PARAM}=${encodeURIComponent(scene.id)}`
 }
 
+// The scene whose visit leaves the device snapshot that an offline scene of this route starts from.
+// A daily screen (W04: /next and everything under it) starts from a visit to the main screen: the
+// calendar does not ask GET /next, so its snapshot would leave a daily screen loading for ever.
+export function snapshotSourceId(route: string): string {
+  return route === '/next' || route.startsWith('/next/') ? 'next-data-en' : 'calendar-data'
+}
+
 export function findScene(id: string | null): Scene | undefined {
   if (id === null) return undefined
   return SCENES.find((scene) => scene.id === id)

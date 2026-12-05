@@ -139,6 +139,22 @@ export const CHIP_QUIET: Partial<Record<SurfaceTone, { bg: Token; text: Token }>
   white: { bg: 'surface', text: 'muted' },
 }
 
+/**
+  The dots of a day (DayDots). The current one is the text colour of its surface, so it is seen on ink
+  too. The others are decoration: faint on the light surfaces, and elsewhere a colour that stands 3:1
+  apart from the current one. muted on ink is a dot here, never a text (contrast.test.ts).
+*/
+export const DOTS: Record<SurfaceTone, { current: Token; rest: Token }> = {
+  bg: { current: 'ink', rest: 'faint' },
+  surface: { current: 'ink', rest: 'faint' },
+  white: { current: 'ink', rest: 'faint' },
+  lime: { current: 'ink', rest: 'white' },
+  lilac: { current: 'ink', rest: 'white' },
+  coral: { current: 'ink', rest: 'white' },
+  blue: { current: 'white', rest: 'ink' },
+  ink: { current: 'white', rest: 'muted' },
+}
+
 /** The segmented toggle, for the bg and white surfaces: a grey track, the chosen option white on ink. */
 export const TOGGLE: { track: Token; selected: { bg: Token; text: Token }; rest: Token } = {
   track: 'surface',

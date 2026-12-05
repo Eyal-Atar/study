@@ -5,8 +5,10 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
 import { WnArrowIcon, WnClockIcon } from '../ui/icons'
+import { DayDots } from './DayDots'
 import { Label } from './Label'
 import { ListRow } from './ListRow'
+import { MutedText } from './MutedText'
 import { NextCard } from './NextCard'
 import { NotificationCard } from './NotificationCard'
 import { PrimaryButton } from './PrimaryButton'
@@ -14,7 +16,7 @@ import { SecondaryButton } from './SecondaryButton'
 import { SegmentedToggle } from './SegmentedToggle'
 import { StatusChip } from './StatusChip'
 import { Surface } from './Surface'
-import { BG, CARD_CIRCLES, TEXT, TILE_TONES, type CardTone, type TileTone } from './surfaces'
+import { BG, CARD_CIRCLES, DOTS, SURFACES, TEXT, TILE_TONES, type CardTone, type SurfaceTone, type TileTone } from './surfaces'
 
 function card(tone: CardTone) {
   return render(
@@ -34,6 +36,97 @@ describe('Label', () => {
     const el = screen.getByText('Next')
     expect(el.tagName).toBe('SPAN')
     expect(el).toHaveClass('text-wn-label', 'font-semibold', 'tracking-wn-label', 'uppercase')
+  })
+})
+
+const SURFACE_TONES = Object.keys(SURFACES) as SurfaceTone[]
+
+describe('MutedText', () => {
+  it('with no surface around is a span in the grey of the page, with no size of its own', () => {
+    render(<MutedText>No connection.</MutedText>)
+    const el = screen.getByText('No connection.')
+    expect(el.tagName).toBe('SPAN')
+    expect(el.className).toBe('text-wn-muted')
+  })
+
+  it.each(SURFACE_TONES)('on %s takes the secondary text colour of the table', (tone) => {
+    render(
+      <Surface tone={tone}>
+        <MutedText>secondary</MutedText>
+      </Surface>,
+    )
+    expect(screen.getByText('secondary').className).toBe(TEXT[SURFACES[tone].muted])
+  })
+
+  it('is grey on the light surfaces, the text colour on a colour, and the grey of ink on ink', () => {
+    const classOn = (tone: SurfaceTone) => {
+      const { unmount } = render(
+        <Surface tone={tone}>
+          <MutedText>secondary</MutedText>
+        </Surface>,
+      )
+      const name = screen.getByText('secondary').className
+      unmount()
+      return name
+    }
+    expect(classOn('white')).toBe('text-wn-muted')
+    expect(classOn('lime')).toBe('text-wn-ink')
+    expect(classOn('blue')).toBe('text-wn-white')
+    expect(classOn('ink')).toBe('text-wn-on-ink-muted')
+  })
+
+  it('takes a className of the screen', () => {
+    render(<MutedText className="tabular-nums">3 of 9</MutedText>)
+    expect(screen.getByText('3 of 9')).toHaveClass('text-wn-muted', 'tabular-nums')
+  })
+})
+
+describe('DayDots', () => {
+  it('is one image with the name it was given, a dot for each, the current one long', () => {
+    render(<DayDots current={1} total={3} label="2 of 3 today" />)
+    const dots = screen.getByRole('img', { name: '2 of 3 today' })
+    expect(dots).toHaveClass('flex', 'items-center', 'gap-1.5')
+    expect(dots.children).toHaveLength(3)
+    expect(dots.children[1]).toHaveClass('h-1.5', 'w-5.5', 'rounded-full')
+    expect(dots.children[0]).toHaveClass('h-1.5', 'w-1.5', 'rounded-full')
+    expect(dots.children[2]).toHaveClass('h-1.5', 'w-1.5', 'rounded-full')
+  })
+
+  it('keeps the order of the day in both languages', () => {
+    render(
+      <div dir="rtl">
+        <DayDots current={0} total={2} label="1 מתוך 2 היום" />
+      </div>,
+    )
+    expect(screen.getByRole('img', { name: '1 מתוך 2 היום' })).toHaveAttribute('dir', 'ltr')
+  })
+
+  it.each(SURFACE_TONES)('on %s takes its two colours from the table', (tone) => {
+    render(
+      <Surface tone={tone}>
+        <DayDots current={1} total={3} label="dots" />
+      </Surface>,
+    )
+    const dots = screen.getByRole('img', { name: 'dots' })
+    expect(dots.children[1]?.className.split(' ')).toContain(BG[DOTS[tone].current])
+    expect(dots.children[0]?.className.split(' ')).toContain(BG[DOTS[tone].rest])
+    expect(dots.children[0]?.className.split(' ')).not.toContain(BG[DOTS[tone].current])
+  })
+
+  it('on ink the current dot is white, not the ink of the surface', () => {
+    render(
+      <Surface tone="ink">
+        <DayDots current={0} total={2} label="dots" />
+      </Surface>,
+    )
+    const dots = screen.getByRole('img', { name: 'dots' })
+    expect(dots.children[0]).toHaveClass('bg-wn-white')
+    expect(dots.children[0]).not.toHaveClass('bg-wn-ink')
+  })
+
+  it('has no axe violations', async () => {
+    const { container } = render(<DayDots current={1} total={3} label="2 of 3 today" />)
+    await expectNoAxeViolations(container, { fragment: true })
   })
 })
 

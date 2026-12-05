@@ -14,7 +14,7 @@ import { NOW_ISO, ZONE } from '../clock.ts'
 import { THEME_STORAGE_KEY } from '../../src/theme/theme.ts'
 import { SNAPSHOT_KEY } from '../../src/offline/snapshot.ts'
 import { SHOTS_PORT, shotsPort } from '../port.ts'
-import { SCENES, THEMES, VIEWPORTS, findScene, shotUrl, type Scene, type Theme, type Viewport } from '../scenes.ts'
+import { SCENES, THEMES, VIEWPORTS, findScene, shotUrl, snapshotSourceId, type Scene, type Theme, type Viewport } from '../scenes.ts'
 import { USAGE, parseArgs, type ShotArgs } from './args.ts'
 import { ACTS, parseAct } from './acts.ts'
 import { animationsDone, fail, launchChrome, sleep } from './browser.ts'
@@ -133,11 +133,12 @@ async function newShotContext(browser: Browser, { scene, viewport, theme, snapsh
   return context
 }
 
-// The snapshot that a visit to the calendar leaves on the device, in the same viewport and theme: the page is ready,
-// and then more than WRITE_DELAY_MS (1 s) passes so that the snapshot is written.
-// A scene of the daily screens (W04) starts from a visit to the main screen instead: the calendar does not ask GET /next.
+// The snapshot that a visit leaves on the device, in the same viewport and theme: the page is ready, and then more
+// than WRITE_DELAY_MS (1 s) passes so that the snapshot is written. The visit is to the calendar, or, for a scene of
+// the daily screens (W04: /next and every route under it, the focus screen and the new calendar too), to the main
+// screen: snapshotSourceId in scenes.ts chooses and says why.
 async function snapshotOf(browser: Browser, target: Scene, viewport: Viewport, theme: Theme): Promise<string> {
-  const sourceId = target.route === '/next' ? 'next-data-en' : 'calendar-data'
+  const sourceId = snapshotSourceId(target.route)
   const source = findScene(sourceId)
   if (source === undefined) throw new Error(`SNAPSHOT MISSING: no ${sourceId} scene to write it`)
   const context = await newShotContext(browser, { scene: { ...source, clock: target.clock }, viewport, theme })

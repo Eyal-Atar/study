@@ -8,6 +8,7 @@ import {
   CARD_CIRCLES,
   CHIP,
   CHIP_QUIET,
+  DOTS,
   FOCUS_VAR,
   ROW_CHECK,
   SURFACES,
@@ -311,6 +312,39 @@ describe('the faint decoration colour', () => {
 
   it('is no circle of the next card, which text crosses', () => {
     for (const circles of Object.values(CARD_CIRCLES)) for (const circle of circles) expect(circle.color).not.toBe('faint')
+  })
+})
+
+// W04: the dots of a day are a graphic, not a text. The current one carries the meaning, so it passes
+// 3:1 on its surface and against the others; the others are decoration and need only be seen.
+describe('the day dots', () => {
+  it('are ink among faint on the light surfaces, and keep to the text colour of every other surface', () => {
+    expect(DOTS).toEqual({
+      bg: { current: 'ink', rest: 'faint' },
+      surface: { current: 'ink', rest: 'faint' },
+      white: { current: 'ink', rest: 'faint' },
+      lime: { current: 'ink', rest: 'white' },
+      lilac: { current: 'ink', rest: 'white' },
+      coral: { current: 'ink', rest: 'white' },
+      blue: { current: 'white', rest: 'ink' },
+      ink: { current: 'white', rest: 'muted' },
+    })
+  })
+
+  it.each(TONES)('on %s the current dot is the text colour of the surface and passes 3:1', (tone) => {
+    expect(DOTS[tone].current).toBe(SURFACES[tone].text)
+    expect(ratio(DOTS[tone].current, SURFACES[tone].bg)).toBeGreaterThanOrEqual(3)
+  })
+
+  it.each(TONES)('on %s the current dot is told from the others by colour too (3:1), and the others are seen', (tone) => {
+    expect(ratio(DOTS[tone].current, DOTS[tone].rest)).toBeGreaterThanOrEqual(3)
+    expect(DOTS[tone].rest).not.toBe(SURFACES[tone].bg)
+    expect(ratio(DOTS[tone].rest, SURFACES[tone].bg)).toBeGreaterThanOrEqual(1.25)
+  })
+
+  it('faint is a dot on the light surfaces alone', () => {
+    const withFaint = TONES.filter((tone) => DOTS[tone].rest === 'faint' || DOTS[tone].current === 'faint')
+    expect(withFaint).toEqual(['bg', 'surface', 'white'])
   })
 })
 

@@ -3,6 +3,8 @@
 export const NEXT_PATH = '/next'
 export const FOCUS_PATH = '/next/focus'
 export const CALENDAR_PATH = '/next/calendar'
+// Where "add something" leads until the add screen is built (W05): the exams, in the old shell.
+export const ADD_PATH = '/exams'
 
 export function focusPath(blockId: string): string {
   return `${FOCUS_PATH}/${encodeURIComponent(blockId)}`

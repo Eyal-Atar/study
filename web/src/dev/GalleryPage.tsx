@@ -19,8 +19,11 @@ import {
 import { UserText } from '../ui/UserText'
 import {
   IconButton,
+  cx,
+  DayDots,
   Label,
   ListRow,
+  MutedText,
   NextCard,
   NotificationCard,
   PrimaryButton,
@@ -29,15 +32,11 @@ import {
   StatusChip,
   Surface,
   TextButton,
-  useSurface,
   Wordmark,
   type CardTone,
   type SurfaceTone,
   type TileTone,
 } from '../wn'
-// The colour table itself, for the one thing no component of the kit does: a bare line of secondary
-// text on each surface. A screen never imports it; this page is the kit's own.
-import { cx, SURFACES, TEXT } from '../wn/surfaces'
 import { sample } from './sampleContent'
 
 // The gallery of the WhatsNext kit (W03): every new component on every surface it may sit on, with a
@@ -60,11 +59,6 @@ function Swatch({ tone, className, children }: { tone: SurfaceTone; className?: 
       </Surface>
     </div>
   )
-}
-
-/** Secondary text in the colour its surface allows: grey on the light ones, the text colour on a colour. */
-function MutedLine({ children }: { children: ReactNode }) {
-  return <p className={cx('text-wn-body', TEXT[SURFACES[useSurface()].muted])}>{children}</p>
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -171,7 +165,13 @@ export function GalleryPage() {
             {TONES.map((tone) => (
               <Swatch key={tone} tone={tone} className="flex h-full flex-col gap-1">
                 <p className="text-wn-lead-sm font-semibold">{words.primaryText}</p>
-                <MutedLine>{words.mutedText}</MutedLine>
+                <p className="text-wn-body">
+                  <MutedText>{words.mutedText}</MutedText>
+                </p>
+                {/* The dots of a day on every surface: the current one is seen on ink and on blue too. */}
+                <div className="mt-auto pt-2">
+                  <DayDots current={1} total={3} label={t.next.count(2, 3)} />
+                </div>
               </Swatch>
             ))}
           </div>

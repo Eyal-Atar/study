@@ -10,7 +10,7 @@ import { makeBlock, makeMe, USER_ID } from '../test/boardFixtures'
 import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
-import { calendarPath, focusPath, NEXT_PATH } from './paths'
+import { ADD_PATH, calendarPath, focusPath, NEXT_PATH } from './paths'
 import type { Next, NextBlock } from './types'
 
 // The main screen (W04 Task 7) through the real routes and providers, against a fake server.
@@ -67,7 +67,9 @@ describe('NextPage, the next thing', () => {
     expect(screen.getByText('Next')).toBeInTheDocument()
     expect(screen.getByText('45 min')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.common.calendar })).toHaveAttribute('href', calendarPath())
-    expect(screen.getByRole('link', { name: en.common.add })).toHaveAttribute('href', '/exams')
+    // Until the add screen is built (W05) the plus leads to the exams, and paths.ts is where that is written.
+    expect(ADD_PATH).toBe('/exams')
+    expect(screen.getByRole('link', { name: en.common.add })).toHaveAttribute('href', ADD_PATH)
   })
 
   it('stands alone: no navigation bar of the old shell around it', async () => {
@@ -193,8 +195,11 @@ describe('NextPage, "Not now"', () => {
     open(next(), (f) => f.on('POST /blocks/b-next/defer', problem(409, 'placement_failed')))
     await title()
     await user.click(screen.getByRole('button', { name: en.next.notNow }))
-    const note = await screen.findByText(en.next.noRoom)
+    const note = (await screen.findByText(en.next.noRoom)).closest('p')
     expect(note).toHaveAttribute('role', 'status')
+    // It starts where the words of "Not now" start: 8px into the column (4px of the row, 4px of the button).
+    expect(note).toHaveClass('px-2')
+    expect(note).not.toHaveClass('px-1')
     await expectNoAxeViolations()
   })
 
@@ -243,6 +248,8 @@ describe('NextPage, loading and error', () => {
     const { fake } = open(next(), (f) => f.on('GET /next', () => (fail ? problem(500, 'internal_error') : next())))
     expect(await screen.findByRole('heading', { level: 1, name: en.common.loadError })).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent(en.common.loadError)
+    // The words and the button start at the edge of the column, like the card of the other states.
+    expect(screen.getByRole('alert').className).not.toMatch(/\bp[xse]-/)
     expect(screen.getByRole('link', { name: en.common.add })).toBeInTheDocument()
     await expectNoAxeViolations()
     const before = fake.calls('GET', '/next').length
