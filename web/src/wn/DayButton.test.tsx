@@ -55,15 +55,20 @@ describe('DayButton', () => {
     expect(dot(screen.getByRole('button', { name: 'chosen' }))).toHaveClass('bg-wn-white')
   })
 
-  it('today has a lime dot, chosen or not', () => {
-    render(
-      <>
-        <DayButton letter="F" day={4} selected dot="today" name="chosen" onPress={() => undefined} />
-        <DayButton letter="F" day={4} selected={false} dot="today" name="other" onPress={() => undefined} />
-      </>,
-    )
-    expect(dot(screen.getByRole('button', { name: 'chosen' }))).toHaveClass('bg-wn-lime')
-    expect(dot(screen.getByRole('button', { name: 'other' }))).toHaveClass('bg-wn-lime')
+  it('today has a lime dot when it is the chosen day', () => {
+    render(<DayButton letter="F" day={4} selected dot="today" name="chosen" onPress={() => undefined} />)
+    const mark = dot(screen.getByRole('button', { name: 'chosen' }))
+    expect(mark).toHaveClass('bg-wn-lime')
+    expect(mark.className).not.toMatch(/\bborder/)
+  })
+
+  // Lime on the page is about 1.2:1 and cannot be seen. So today, when another day is chosen, is a
+  // ring in ink of the same 6px: hollow, where the dot of a day that is all done is full.
+  it('today has a hollow ring in ink when another day is chosen', () => {
+    render(<DayButton letter="F" day={4} selected={false} dot="today" name="other" onPress={() => undefined} />)
+    const mark = dot(screen.getByRole('button', { name: 'other' }))
+    expect(mark).toHaveClass('size-1.5', 'rounded-full', 'border-[1.5px]', 'border-current', 'text-wn-ink')
+    expect(mark.className).not.toMatch(/\bbg-/)
   })
 
   it('is named by words of its own, with no aria-label: the letter and the number are for the eye alone', () => {

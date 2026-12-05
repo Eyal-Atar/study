@@ -130,6 +130,8 @@ export const he: Dictionary = {
     now: (time: string) => `עכשיו, ${time}`,
     busy: 'תפוס',
     empty: 'אין שום דבר מתוכנן.',
+    // בלי רשת, כשהשבוע הזה עוד לא נפתח במכשיר: אין עותק שמור להציג.
+    offlineUnsaved: 'אין חיבור, ואין לי תוכנית שמורה לשבוע הזה.',
     state: {
       next: 'הבא',
       done: 'בוצע',

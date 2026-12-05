@@ -56,7 +56,11 @@ function DayCalendar({ week, today, selected, now }: { week: string[]; today: st
           void navigate(calendarPath(date === today ? {} : { date }), { replace: true })
         }}
       />
-      {readOnly ? <StatusLine offline>{t.common.offline}</StatusLine> : null}
+      {readOnly ? (
+        // With no network the saved week is shown. A week that was never opened on this device has
+        // nothing saved: the line says that, and nothing under it waits for an answer.
+        <StatusLine offline>{plan.data === undefined ? t.calendar.offlineUnsaved : t.common.offline}</StatusLine>
+      ) : null}
       {plan.data !== undefined ? (
         <DayView date={selected} blocks={plan.data.blocks} busy={plan.data.busy} nextId={nextId} tz={tz} now={selected === today ? now : null} />
       ) : plan.isError ? (
@@ -71,7 +75,7 @@ function DayCalendar({ week, today, selected, now }: { week: string[]; today: st
             {t.common.retry}
           </SecondaryButton>
         </div>
-      ) : (
+      ) : readOnly ? null : (
         <p className="sr-only">{t.common.loading}</p>
       )}
     </Screen>

@@ -1,12 +1,12 @@
-import type { CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { Block, Plan } from '../board/types'
 import { isolate, ltr } from '../i18n/bidi'
 import { formatTime, formatTimeRange } from '../i18n/format'
 import { useAppLocale, useT } from '../i18n/LocaleProvider'
 import { WnCheckIcon, WnReturnIcon } from '../ui/icons/wn'
 import { UserText } from '../ui/UserText'
-import { MutedText, Rule, Surface } from '../wn'
-import { boxOf, dayGrid, HOUR, hoursOf, nowTop, type Span } from './dayGeometry'
+import { MutedText, NowLine, Rule, Surface } from '../wn'
+import { boxOf, dayGrid, HOUR, hoursOf, nowTop, openingScroll, type Span } from './dayGeometry'
 
 type Busy = Plan['busy'][number]
 
@@ -68,7 +68,7 @@ function DayItem({ item, first, tz }: { item: Item; first: number; tz: string })
   if (item.kind === 'busy') {
     const label = [t.calendar.busy, item.title === null ? null : isolate(item.title), range].filter((part) => part !== null).join(', ')
     return (
-      <div role="img" aria-label={label} className="absolute start-13 end-0" style={style}>
+      <div role="img" aria-label={label} data-day-item="" className="absolute start-13 end-0" style={style}>
         <Surface tone="surface" className={SHAPE}>
           <div className="flex min-w-0 items-center">
             <MutedText className={`block truncate ${TITLE}`}>{item.title === null ? t.calendar.busy : <UserText truncate>{item.title}</UserText>}</MutedText>
@@ -84,7 +84,7 @@ function DayItem({ item, first, tz }: { item: Item; first: number; tz: string })
   const label = [state, isolate(block.task_title), isolate(block.exam_name), duration, range].filter((part) => part !== null).join(', ')
   const Icon = look === 'missed' ? WnReturnIcon : look === 'done' ? WnCheckIcon : null
   return (
-    <div role="img" aria-label={label} className="absolute start-13 end-0" style={style}>
+    <div role="img" aria-label={label} data-day-item="" className="absolute start-13 end-0" style={style}>
       <Surface tone={TONE[look]} className={SHAPE}>
         <div className="flex min-w-0 items-center gap-1.5">
           {Icon === null ? null : <Icon size={14} className="shrink-0" />}
@@ -105,24 +105,53 @@ function DayItem({ item, first, tz }: { item: Item; first: number; tz: string })
 }
 
 // One day on its hours, as on the canvas (Calendar.dc.html): a line for every hour with its label
-// at the start side, the items of the day from 52px in to the far edge, and over them the mark of
+// at the start side, the items of the day from 52px in to the far edge, and among them the mark of
 // "now" when the day is today (`now`). The hours are a scale for the eye and say nothing to a screen
-// reader: every item names its own hours. A day with nothing on it says so in place of the hours.
-export function DayView({ date, blocks, busy, nextId, tz, now }: { date: string; blocks: readonly Block[]; busy: readonly Busy[]; nextId: string | undefined; tz: string; now: Date | null }) {
+// reader: every item names its own hours. So the items are a list in the order of their hours, and
+// "now" is one of its items, in its place between what was and what is ahead.
+function DayHours({ date, items, tz, now }: { date: string; items: readonly Item[]; tz: string; now: Date | null }) {
   const t = useT()
   const { locale } = useAppLocale()
-  const items = itemsOf(date, blocks, busy, nextId, tz)
-  if (items.length === 0) {
-    return (
-      <p className="px-1 text-wn-lead">
-        <MutedText>{t.calendar.empty}</MutedText>
-      </p>
+  const nowHours = now === null ? null : hoursOf(now, date, tz)
+  const grid = dayGrid(
+    items.map((item) => item.span),
+    nowHours ?? undefined,
+  )
+  const nowAt = nowHours === null ? null : nowTop(nowHours, grid)
+  // How many items come before now in the order of reading: those that started already.
+  const before = nowHours === null ? 0 : items.filter((item) => item.span.start <= nowHours).length
+
+  // Where the page stands when the day opens: on now when the day is today, on its first item on
+  // another day (openingScroll). At once, with no animation: the one motion of the app is "done".
+  // Once for a day: when the screen opens and when a day is chosen, and not when the minute changes.
+  // The place is read from the page itself, so the top part above the hours can be any height.
+  const hours = useRef<HTMLDivElement>(null)
+  const opened = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    // Once for a day, also when the effect itself runs twice (StrictMode).
+    if (opened.current === date) return
+    opened.current = date
+    const target = hours.current?.querySelector('[data-day-now] > *') ?? hours.current?.querySelector('[data-day-item]')
+    if (target === null || target === undefined) return
+    const top = openingScroll(Math.round(target.getBoundingClientRect().top + window.scrollY), window.innerHeight)
+    if (top !== null) window.scrollTo({ top, behavior: 'instant' })
+  }, [date])
+
+  const mark =
+    now === null || nowAt === null ? null : (
+      <div key="now" role="listitem" data-day-now="">
+        {/* start-9.5: 38px in, so the dot stands on the edge of the labels, as on the canvas. */}
+        <NowLine label={t.calendar.now(ltr(formatTime(now, locale, tz)))} className="absolute start-9.5 end-0" style={{ top: nowAt }} />
+      </div>
     )
-  }
-  const grid = dayGrid(items.map((item) => item.span))
-  const nowAt = now === null ? null : nowTop(hoursOf(now, date, tz), grid)
+  const entries = items.map((item) => (
+    <div key={item.key} role="listitem">
+      <DayItem item={item} first={grid.first} tz={tz} />
+    </div>
+  ))
+
   return (
-    <div data-day-view="" className="relative shrink-0" style={{ height: grid.height }}>
+    <div ref={hours} data-day-view="" className="relative shrink-0" style={{ height: grid.height }}>
       <div aria-hidden="true">
         {grid.hours.map((hour, index) => (
           // The hours of a day are told apart by place alone (an hour comes twice in a day that runs past midnight).
@@ -137,16 +166,23 @@ export function DayView({ date, blocks, busy, nextId, tz, now }: { date: string;
           </div>
         ))}
       </div>
-      {items.map((item) => (
-        <DayItem key={item.key} item={item} first={grid.first} tz={tz} />
-      ))}
-      {now === null || nowAt === null ? null : (
-        // start-9.5: 38px in, so the dot stands on the edge of the labels, as on the canvas.
-        <div role="img" aria-label={t.calendar.now(ltr(formatTime(now, locale, tz)))} className="absolute start-9.5 end-0 flex items-center" style={{ top: nowAt }}>
-          <div className="size-3 rounded-full bg-current" />
-          <div className="h-0.5 flex-1 bg-current" />
-        </div>
-      )}
+      {/* The list has no box of its own: its items are placed on the hours above. Now comes last in
+          the source of what stands at its time, so it is drawn over an item that it crosses. */}
+      <div role="list">{[...entries.slice(0, before), mark, ...entries.slice(before)]}</div>
     </div>
   )
+}
+
+// A day with nothing on it says so in place of the hours.
+export function DayView({ date, blocks, busy, nextId, tz, now }: { date: string; blocks: readonly Block[]; busy: readonly Busy[]; nextId: string | undefined; tz: string; now: Date | null }) {
+  const t = useT()
+  const items = itemsOf(date, blocks, busy, nextId, tz)
+  if (items.length === 0) {
+    return (
+      <p className="px-1 text-wn-lead">
+        <MutedText>{t.calendar.empty}</MutedText>
+      </p>
+    )
+  }
+  return <DayHours date={date} items={items} tz={tz} now={now} />
 }

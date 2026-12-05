@@ -9,6 +9,8 @@ const FIRST_HOUR = 8
 const MIN_ROWS = 10
 // The mark of "now" is a 12px dot: its middle sits on the time.
 const NOW_MARK = 12
+// The lowest box that holds one line of a title: the height of half an hour on the canvas.
+const MIN_BOX = 24
 
 export interface Span {
   start: number
@@ -26,10 +28,18 @@ export interface DayGrid {
 }
 
 // The hours a day draws: from the earlier of 08:00 and the hour its first item starts in, to the end
-// of its last item rounded up to the hour, and ten rows at least.
-export function dayGrid(spans: readonly Span[]): DayGrid {
-  const first = Math.max(0, Math.min(FIRST_HOUR, ...spans.map((span) => Math.floor(span.start))))
-  const last = Math.max(first, ...spans.map((span) => Math.ceil(span.end)))
+// of its last item rounded up to the hour, and ten rows at least. On today the hour of now (`now`,
+// in hours) is one of them too, with a whole row under it: the mark of "now" is always drawn, before
+// the first item and after the last one alike.
+export function dayGrid(spans: readonly Span[], now?: number): DayGrid {
+  const starts = spans.map((span) => Math.floor(span.start))
+  const ends = spans.map((span) => Math.ceil(span.end))
+  if (now !== undefined) {
+    starts.push(Math.floor(now))
+    ends.push(Math.floor(now) + 1)
+  }
+  const first = Math.max(0, Math.min(FIRST_HOUR, ...starts))
+  const last = Math.max(first, ...ends)
   const rows = Math.max(MIN_ROWS, last - first)
   return { first, rows, height: rows * HOUR, hours: Array.from({ length: rows }, (_, index) => (first + index) % 24) }
 }
@@ -42,9 +52,10 @@ export interface Box {
 }
 
 // The box of an item: 1px under the line of its start, and 3px short of its length, so two items in
-// a row keep a gap between them.
+// a row keep a gap between them. Never lower than MIN_BOX: an item under 25 minutes is drawn as
+// high as half an hour, or its title would be cut.
 export function boxOf(span: Span, first: number): Box {
-  const height = Math.round((span.end - span.start) * HOUR) - 3
+  const height = Math.max(MIN_BOX, Math.round((span.end - span.start) * HOUR) - 3)
   return { top: Math.round((span.start - first) * HOUR + 1), height, tall: height >= 38 }
 }
 
@@ -52,6 +63,16 @@ export function boxOf(span: Span, first: number): Box {
 export function nowTop(hour: number, grid: Pick<DayGrid, 'first' | 'rows'>): number | null {
   if (hour < grid.first || hour > grid.first + grid.rows) return null
   return Math.round((hour - grid.first) * HOUR) - NOW_MARK / 2
+}
+
+// Where the page stands when a day opens. `at` is how far down the page the thing to see is (the
+// mark of "now" on today, the first item on another day), `windowHeight` the height of the window.
+// When it is in the first window with an hour under it, the page stays where it is (null), and the
+// date and the days stay in sight. Further down, the page moves so that it stands an hour under the
+// top of the window, as the canvas draws now.
+export function openingScroll(at: number, windowHeight: number): number | null {
+  if (at + HOUR <= windowHeight) return null
+  return at - HOUR
 }
 
 const parts = new Map<string, Intl.DateTimeFormat>()

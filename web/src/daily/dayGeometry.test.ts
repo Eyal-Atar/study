@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boxOf, dayGrid, HOUR, hoursOf, nowTop } from './dayGeometry'
+import { boxOf, dayGrid, HOUR, hoursOf, nowTop, openingScroll } from './dayGeometry'
 
 // The geometry of the day view (W04 Task 12), against the numbers of the canvas (Calendar.dc.html).
 
@@ -15,6 +15,13 @@ describe('boxOf', () => {
 
   it('two hours of busy time from the first hour start 1px under its line', () => {
     expect(boxOf({ start: 12, end: 14 }, 12)).toEqual({ top: 1, height: 105, tall: true })
+  })
+
+  // Under 25 minutes the height of the time itself cuts the title (20 minutes are 15px, a line is 17).
+  it('is never drawn lower than 24px, so the title of a short block is not cut', () => {
+    expect(boxOf({ start: 21, end: 21 + 20 / 60 }, 12)).toEqual({ top: 487, height: 24, tall: false })
+    expect(boxOf({ start: 9, end: 9 + 10 / 60 }, 8)).toEqual({ top: 55, height: 24, tall: false })
+    expect(boxOf({ start: 9, end: 9 + 25 / 60 }, 8).height).toBe(24)
   })
 })
 
@@ -56,6 +63,50 @@ describe('dayGrid', () => {
     const grid = dayGrid([{ start: 23, end: 25.5 }])
     expect(grid.rows).toBe(18)
     expect(grid.hours.slice(-3)).toEqual([23, 0, 1])
+  })
+})
+
+describe('dayGrid, on today', () => {
+  it('goes on to the hour of now when the last item ended before it', () => {
+    const grid = dayGrid([{ start: 9, end: 9.75 }, { start: 16, end: 16.75 }], 20 + 10 / 60)
+    expect(grid).toMatchObject({ first: 8, rows: 13 })
+    expect(grid.hours.at(-1)).toBe(20)
+    expect(nowTop(20 + 10 / 60, grid)).toBe(651)
+  })
+
+  it('starts at the hour of now when it is before the first item and before 08:00', () => {
+    const grid = dayGrid([{ start: 9, end: 9.75 }], 6.5)
+    expect(grid).toMatchObject({ first: 6, rows: 10 })
+    expect(nowTop(6.5, grid)).toBe(21)
+  })
+
+  it('keeps a whole row under now when now is on the hour', () => {
+    const grid = dayGrid([{ start: 9, end: 10 }], 22)
+    expect(grid.rows).toBe(15)
+    expect(grid.hours.at(-1)).toBe(22)
+  })
+
+  it('always draws now: every hour of the day is inside the hours it gives', () => {
+    const spans = [{ start: 10, end: 11 }, { start: 14, end: 15.5 }]
+    for (let hour = 0; hour < 24; hour += 0.25) expect(nowTop(hour, dayGrid(spans, hour)), String(hour)).not.toBeNull()
+  })
+
+  it('changes nothing when now is inside the hours of the items', () => {
+    const spans = [{ start: 12, end: 14 }, { start: 20, end: 20.5 }]
+    expect(dayGrid(spans, 15 + 20 / 60)).toEqual(dayGrid(spans))
+  })
+})
+
+describe('openingScroll', () => {
+  // A phone of 844px. `at` is where the mark is from the top of the page.
+  it('leaves the page where it is when the mark, with an hour under it, is in the first window', () => {
+    expect(openingScroll(460, 844)).toBeNull()
+    expect(openingScroll(790, 844)).toBeNull()
+  })
+
+  it('puts the mark an hour under the top of the window when it is further down', () => {
+    expect(openingScroll(791, 844)).toBe(737)
+    expect(openingScroll(932, 844)).toBe(878)
   })
 })
 

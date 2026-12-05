@@ -177,18 +177,20 @@ export const DAY_MARK_SURFACES: readonly SurfaceTone[] = ['bg', 'surface', 'whit
   One day of the calendar's strip (DayButton), in the values of the canvas (Calendar.dc.html): the
   chosen day is white on ink, the others are the text colour on the page. `done` is the dot of a day
   whose blocks are all done (the canvas draws it ink; on the chosen day that would be ink on ink, so
-  there it is white). `today` is the dot of today while it is not done: lime, which the canvas draws
-  on the chosen day. On the page itself lime is a faint mark, so the name of the button says "Today".
+  there it is white). `today` is the mark of today while it is not done. On the chosen day it is the
+  lime dot of the canvas. When another day is chosen the canvas has no picture of it, and lime on the
+  page is about 1.2:1: there it is a ring in ink, hollow, so it is not the full dot of `done`.
 */
 export const DAY_BUTTON: {
-  selected: { bg: Token; text: Token; done: Token }
-  rest: { text: Token; done: Token }
-  today: Token
+  selected: { bg: Token; text: Token; done: Token; today: Token }
+  rest: { text: Token; done: Token; today: Token }
 } = {
-  selected: { bg: 'ink', text: 'white', done: 'white' },
-  rest: { text: 'ink', done: 'ink' },
-  today: 'lime',
+  selected: { bg: 'ink', text: 'white', done: 'white', today: 'lime' },
+  rest: { text: 'ink', done: 'ink', today: 'ink' },
 }
+
+/** The mark of "now" on the hours of the calendar (NowLine), on the page: a dot and a line in ink. */
+export const NOW_LINE: Token = 'ink'
 
 /**
   The mark in front of a line of the week list (ListMark), on the page: the next block is lime in a ring of

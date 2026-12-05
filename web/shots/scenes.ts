@@ -31,6 +31,8 @@ export interface Scene {
   act?: string
   // 'snapshot': the page opens offline from the device snapshot that a calendar-data visit wrote (shoot.ts).
   prepare?: 'snapshot'
+  // With prepare: the id of the scene whose visit writes that snapshot, when it is not the one of the route (snapshotSourceId).
+  snapshotFrom?: string
   // A selector that says the page is ready; default: the page's text stopped changing.
   ready?: string
   // State offline: a selector that says the page went offline; default: the shell's [data-offline-notice].
@@ -490,8 +492,26 @@ export const SCENES: readonly Scene[] = [
   nextCalendar('next-calendar-empty-en', 'empty', 'A day with nothing on it: the days of the week, and one grey line.'),
   nextCalendar('next-calendar-loading', 'loading', 'The day calendar while the week loads: the top row, the date and the days.'),
   nextCalendar('next-calendar-error', 'error', 'The day calendar when the week could not load.'),
-  // No snapshot: the visit that writes it (the main screen) never asks for the week. The page loads, then loses the network.
-  nextCalendar('next-calendar-offline', 'offline', 'The day calendar after the browser went offline: the saved week, and a line that says so.'),
+  // Opened with no network, from the snapshot of a visit to the calendar itself: the week it saved comes back.
+  nextCalendar('next-calendar-offline', 'offline', 'The day calendar opened with no network, from the snapshot on the device: the saved week, and a line that says so.', {
+    prepare: 'snapshot',
+    ready: '[data-day-view]',
+  }),
+  // The snapshot of a visit to the main screen: it holds no week, as on a phone that did not open the calendar this week.
+  nextCalendar('next-calendar-offline-unsaved', 'offline', 'The day calendar opened with no network and no saved week: the days, and one line that says so.', {
+    prepare: 'snapshot',
+    snapshotFrom: 'next-data-en',
+    ready: 'h1',
+  }),
+  // Wednesday, the day after TODAY (clock.ts): today keeps its ring in the days of the week.
+  nextCalendar('next-calendar-other-day-en', 'data', 'The day calendar with another day chosen: Wednesday on ink, and today with a ring in ink.', {
+    path: '/next/calendar?date=2026-11-25',
+  }),
+  // 20:10 in Jerusalem. Not EVENING_ISO: that is the hour of the closure sheets of the old calendar.
+  nextCalendar('next-calendar-evening-en', 'data', 'The day calendar at 20:10: the page opens on now, an hour under the top, with the next block and a block of 20 minutes.', {
+    data: ['evening'],
+    clock: '2026-11-24T18:10:00Z',
+  }),
 
   // The week list (W04 Task 13): ?view=list of the same route, the seven days from today.
   nextCalendar('next-week-en', 'data', 'The week list: today and six more days, the next block with the lime mark, a day of rest, a long title that wraps.', { path: WEEK_PATH }),
@@ -506,8 +526,11 @@ export function shotUrl(scene: Scene): string {
 
 // The scene whose visit leaves the device snapshot that an offline scene of this route starts from.
 // A daily screen (W04: /next and everything under it) starts from a visit to the main screen: the
-// calendar does not ask GET /next, so its snapshot would leave a daily screen loading for ever.
+// old calendar does not ask GET /next, so its snapshot would leave a daily screen loading for ever.
+// The new calendar starts from a visit to itself: only that saves the week it shows (and GET /next
+// with it). A scene that needs another start names it itself (snapshotFrom).
 export function snapshotSourceId(route: string): string {
+  if (route === '/next/calendar') return 'next-calendar-en'
   return route === '/next' || route.startsWith('/next/') ? 'next-data-en' : 'calendar-data'
 }
 

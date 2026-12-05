@@ -172,10 +172,28 @@ describe('the scene manifest', () => {
     expect(findScene('next-calendar-he')?.storage).toMatchObject({ 'whatsnext.locale': 'he' })
     expect(findScene('next-calendar-missed-en')?.data).toContain('missed')
     expect(findScene('next-calendar-empty-en')).toMatchObject({ state: 'empty' })
-    // The visit that writes the snapshot (the main screen) never asks for the week, so this scene loads
-    // with a network and loses it afterwards.
-    expect(findScene('next-calendar-offline')).toMatchObject({ state: 'offline' })
-    expect(findScene('next-calendar-offline')?.prepare).toBeUndefined()
+    // Opened with no network, from the snapshot that a visit to the calendar itself left: the saved week comes back.
+    expect(findScene('next-calendar-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot', ready: '[data-day-view]' })
+    expect(findScene('next-calendar-offline')?.snapshotFrom).toBeUndefined()
+  })
+
+  // The fix round of W04 Task 12.
+  it('has the day calendar with another day chosen, in the evening, and with no saved week', () => {
+    const route = '/next/calendar'
+    // Wednesday 25 Nov, the day after TODAY: today is not the chosen day.
+    expect(findScene('next-calendar-other-day-en')).toMatchObject({ route, path: '/next/calendar?date=2026-11-25', state: 'data', user: 'onboarded', full: true })
+    // 20:10 in Jerusalem: the page opens on now, and the day has a block of 20 minutes.
+    expect(findScene('next-calendar-evening-en')).toMatchObject({ route, path: route, state: 'data', clock: '2026-11-24T18:10:00Z', full: true })
+    expect(findScene('next-calendar-evening-en')?.data).toContain('evening')
+    // The snapshot of a visit to the main screen holds no week.
+    expect(findScene('next-calendar-offline-unsaved')).toMatchObject({ route, path: route, state: 'offline', prepare: 'snapshot', snapshotFrom: 'next-data-en' })
+  })
+
+  it('names a scene that exists wherever a scene says whose snapshot it starts from', () => {
+    for (const s of SCENES.filter((x) => x.snapshotFrom !== undefined)) {
+      expect(s.prepare, s.id).toBe('snapshot')
+      expect(findScene(s.snapshotFrom ?? ''), s.id).toMatchObject({ state: 'data' })
+    }
   })
 
   it('has the three scenes of the week list, on the calendar route with ?view=list', () => {
@@ -230,18 +248,20 @@ describe('the scene manifest', () => {
 })
 
 describe('the scene that writes the snapshot of an offline scene', () => {
-  it('is the main screen for every daily route, and the calendar for the rest', () => {
+  it('is the main screen for a daily route, the day calendar for the new calendar, and the calendar for the rest', () => {
     expect(snapshotSourceId('/next')).toBe('next-data-en')
     expect(snapshotSourceId('/next/focus/:blockId')).toBe('next-data-en')
-    expect(snapshotSourceId('/next/calendar')).toBe('next-data-en')
+    // The week is saved only by a visit to the calendar itself (it asks GET /next too).
+    expect(snapshotSourceId('/next/calendar')).toBe('next-calendar-en')
     expect(snapshotSourceId('/calendar')).toBe('calendar-data')
     expect(snapshotSourceId('/exams')).toBe('calendar-data')
     // A route that only starts with the same letters is not a daily screen.
     expect(snapshotSourceId('/nextdoor')).toBe('calendar-data')
   })
 
-  it('names two scenes that exist', () => {
+  it('names three scenes that exist', () => {
     expect(findScene(snapshotSourceId('/next'))).toBeDefined()
+    expect(findScene(snapshotSourceId('/next/calendar'))).toBeDefined()
     expect(findScene(snapshotSourceId('/calendar'))).toBeDefined()
   })
 })

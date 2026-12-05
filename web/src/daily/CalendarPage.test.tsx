@@ -133,6 +133,21 @@ describe('CalendarPage, the day', () => {
     expect(dot(4)?.className).not.toMatch(/bg-wn-/)
   })
 
+  it('today keeps a mark that can be seen when another day is chosen: a ring in ink, not lime on the page', async () => {
+    open()
+    await loaded()
+    await user.click(screen.getByRole('button', { name: '17' }))
+    await heading('Tuesday, 17 November')
+    const today = screen.getByRole('button', { name: 'Today, 16' })
+    expect(today).toHaveAttribute('aria-pressed', 'false')
+    const mark = today.querySelector('.size-1\\.5')
+    expect(mark).toHaveClass('border-[1.5px]', 'border-current', 'text-wn-ink')
+    expect(mark?.className).not.toMatch(/bg-wn-/)
+    // The full dot of a day that is all done is another thing.
+    expect(screen.getByRole('button', { name: '18, all done' }).querySelector('.size-1\\.5')?.className).not.toMatch(/border/)
+    await expectNoAxeViolations()
+  })
+
   it('today with every block done is "all done", with the white dot of the chosen day', async () => {
     open(calendarPath(), (fake) => {
       fake.on({ method: 'GET', path: /^\/plan/ }, makePlan([DONE, GONE])).on('GET /next', nextOf(null))
@@ -282,6 +297,48 @@ describe('CalendarPage, the blocks of a day', () => {
     expect(screen.queryByRole('img', { name: en.calendar.now(ltr('15:20')) })).not.toBeInTheDocument()
   })
 
+  it('marks now after the last item too: the hours go on to the hour of now', async () => {
+    // 21:30, and the last thing of the day ended at 17:45.
+    vi.setSystemTime(new Date('2026-11-16T19:30:00Z'))
+    open(calendarPath(), (fake) => fake.on({ method: 'GET', path: /^\/plan/ }, makePlan(BLOCKS, { from: '2026-11-15', to: '2026-11-21' })))
+    await loaded()
+    expect(screen.getByText('21:00')).toBeInTheDocument()
+    expect(screen.queryByText('22:00')).not.toBeInTheDocument()
+    // 21:30 from 08:00 is 729px; the 12px dot has its middle on it.
+    expect(screen.getByRole('img', { name: en.calendar.now(ltr('21:30')) })).toHaveStyle({ top: '723px' })
+  })
+
+  it('marks now before the first item too: the hours start at the hour of now', async () => {
+    // 06:30, and the first thing of the day is at 09:00.
+    vi.setSystemTime(new Date('2026-11-16T04:30:00Z'))
+    open()
+    await loaded()
+    expect(screen.getByText('6:00')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: en.calendar.now(ltr('06:30')) })).toHaveStyle({ top: '21px' })
+  })
+
+  it('is a list in the order of the hours, with now in its place between the items', async () => {
+    open()
+    await loaded()
+    const list = screen.getByRole('list')
+    const names = within(list)
+      .getAllByRole('listitem')
+      .map((item) => within(item).getByRole('img').getAttribute('aria-label') ?? '')
+    expect(names.map((name) => name.split(',')[0])).toEqual([
+      en.calendar.state.done,
+      en.calendar.state.missed,
+      en.calendar.busy,
+      'Now',
+      en.calendar.state.next,
+      // The planned block has no word for its state: its name starts with its title (cut here at its own comma).
+      iso(LONG).split(',')[0],
+      en.calendar.busy,
+    ])
+    expect(names[3]).toBe(en.calendar.now(ltr('15:20')))
+    // Every item of the list is a direct child of it.
+    for (const item of within(list).getAllByRole('listitem')) expect(item.parentElement).toBe(list)
+  })
+
   it('a day with nothing on it says so, in place of the hours', async () => {
     open()
     await loaded()
@@ -299,6 +356,86 @@ describe('CalendarPage, the blocks of a day', () => {
     open()
     await loaded()
     await expectNoAxeViolations()
+  })
+})
+
+// Where the page stands when a day opens. jsdom lays nothing out, so every box is given the place its
+// own `top` says, under a top part of 275px (the top row, the date and the days of a phone).
+describe('CalendarPage, where a day opens', () => {
+  const TOP_PART = 275
+  const scrollTo = vi.fn<(options: ScrollToOptions) => void>()
+
+  beforeEach(() => {
+    scrollTo.mockClear()
+    vi.spyOn(window, 'scrollTo').mockImplementation(scrollTo as unknown as typeof window.scrollTo)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = TOP_PART + (Number.parseFloat(this.style.top) || 0)
+      return { top, bottom: top, left: 0, right: 0, x: 0, y: top, width: 0, height: 0, toJSON: () => ({}) }
+    })
+    window.innerHeight = 844
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    window.innerHeight = 768
+  })
+
+  it('stays at the top while now is in the first window: the date and the days stay in sight', async () => {
+    open()
+    await loaded()
+    // 15:20: the mark is 275 + 390 down the page, with more than an hour of the window under it.
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('in the evening it opens on now, an hour under the top of the window, with no animation', async () => {
+    vi.setSystemTime(new Date('2026-11-16T19:30:00Z'))
+    open()
+    await loaded()
+    // 21:30: the mark is 275 + 723 down the page; the page moves to an hour above it.
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 944, behavior: 'instant' })
+  })
+
+  it('does not move again when the minute changes', async () => {
+    vi.setSystemTime(new Date('2026-11-16T19:30:00Z'))
+    open()
+    await loaded()
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(new Date('2026-11-16T19:31:00Z'))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(await screen.findByRole('img', { name: en.calendar.now(ltr('21:31')) })).toBeInTheDocument()
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('another day opens on its first item, and a day with nothing on it moves nothing', async () => {
+    // A low window: the block of Wednesday at 11:00 (275 + 163 down the page) is under its first window.
+    window.innerHeight = 400
+    open()
+    await loaded()
+    scrollTo.mockClear()
+    await user.click(screen.getByRole('button', { name: '18, all done' }))
+    await heading('Wednesday, 18 November')
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 384, behavior: 'instant' })
+    scrollTo.mockClear()
+    await user.click(screen.getByRole('button', { name: '19' }))
+    await heading('Thursday, 19 November')
+    expect(scrollTo).not.toHaveBeenCalled()
+    // Back on today: on now again.
+    await user.click(screen.getByRole('button', { name: 'Today, 16' }))
+    await heading('Monday, 16 November')
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 611, behavior: 'instant' })
+  })
+
+  it('a day that opens from the address opens on its first item', async () => {
+    window.innerHeight = 400
+    open(calendarPath({ date: '2026-11-18' }))
+    await heading('Wednesday, 18 November')
+    await screen.findByRole('img', { name: (name) => name.startsWith(`${en.calendar.state.done}, `) })
+    expect(scrollTo).toHaveBeenCalledWith({ top: 384, behavior: 'instant' })
   })
 })
 
@@ -405,6 +542,28 @@ describe('CalendarPage, loading, error and no network', () => {
     expect(notice).toHaveTextContent(en.common.offline)
     expect(notice).toHaveAttribute('role', 'status')
     expect(block(`${en.calendar.state.next}, `)).toBeInTheDocument()
+    await expectNoAxeViolations()
+  })
+
+  it('with no network and no saved week: one line that says so, and nothing that looks like loading', async () => {
+    // The week never arrives, as on a phone that opens the calendar for the first time this week with no reception.
+    open(calendarPath(), (fake) => fake.on({ method: 'GET', path: /^\/plan/ }, () => new Promise(() => undefined)))
+    await heading('Monday, 16 November')
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    const notice = await waitFor(() => {
+      const found = document.querySelector('[data-offline-notice]')
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(notice).toHaveTextContent(en.calendar.offlineUnsaved)
+    expect(notice).toHaveAttribute('role', 'status')
+    expect(en.calendar.offlineUnsaved).toBe('No connection, and I have no saved plan for this week.')
+    expect(he.calendar.offlineUnsaved).toBe('אין חיבור, ואין לי תוכנית שמורה לשבוע הזה.')
+    expect(screen.queryByText(en.common.offline)).not.toBeInTheDocument()
+    expect(screen.queryByText(en.common.loading)).not.toBeInTheDocument()
+    expect(days()).toHaveLength(7)
     await expectNoAxeViolations()
   })
 })

@@ -13,6 +13,7 @@ import {
   DAY_MARK_SURFACES,
   DOTS,
   FOCUS_VAR,
+  NOW_LINE,
   ROW_CHECK,
   SURFACES,
   TEXT,
@@ -384,9 +385,8 @@ describe('the day marks', () => {
 describe('the day button', () => {
   it('is white on ink when chosen and the text colour of the page otherwise', () => {
     expect(DAY_BUTTON).toEqual({
-      selected: { bg: 'ink', text: 'white', done: 'white' },
-      rest: { text: 'ink', done: 'ink' },
-      today: 'lime',
+      selected: { bg: 'ink', text: 'white', done: 'white', today: 'lime' },
+      rest: { text: 'ink', done: 'ink', today: 'ink' },
     })
     expect(DAY_BUTTON.rest.text).toBe(SURFACES.bg.text)
   })
@@ -401,11 +401,19 @@ describe('the day button', () => {
     expect(ratio(DAY_BUTTON.rest.done, SURFACES.bg.bg)).toBeGreaterThanOrEqual(3)
   })
 
-  // The canvas draws today chosen, lime on ink. On the page itself lime is a faint mark (the canvas
-  // has no such state): there the name of the button is what says "Today".
-  it('the lime dot of today passes 3:1 on the chosen day, and is decoration on the page', () => {
-    expect(ratio(DAY_BUTTON.today, DAY_BUTTON.selected.bg)).toBeGreaterThanOrEqual(3)
-    expect(ratio(DAY_BUTTON.today, SURFACES.bg.bg)).toBeLessThan(3)
+  // The canvas draws today chosen, lime on ink. It has no picture of today when another day is
+  // chosen, and lime on the page is about 1.2:1: there today is a ring in ink.
+  it('the mark of today passes 3:1 on its button, chosen and not', () => {
+    expect(ratio(DAY_BUTTON.selected.today, DAY_BUTTON.selected.bg)).toBeGreaterThanOrEqual(3)
+    expect(ratio(DAY_BUTTON.rest.today, SURFACES.bg.bg)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+// W04 Task 12: the mark of "now" on the hours of the calendar (NowLine), on the page.
+describe('the line of now', () => {
+  it('is ink, and passes 3:1 on the page', () => {
+    expect(NOW_LINE).toBe('ink')
+    expect(ratio(NOW_LINE, SURFACES.bg.bg)).toBeGreaterThanOrEqual(3)
   })
 })
 

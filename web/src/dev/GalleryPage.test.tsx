@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { ltr } from '../i18n/bidi'
 import type { Dictionary } from '../i18n/dict'
 import { en } from '../i18n/dict/en'
 import { he } from '../i18n/dict/he'
@@ -84,17 +85,22 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     }
   })
 
-  it('shows the days of the calendar on the page: a day all done, the chosen day, today not chosen, a plain day, over an hour line', () => {
+  it('shows the days of the calendar on the page: a day all done, the chosen day, today not chosen, a plain day, over an hour line and the line of now', () => {
     const section = region(en.gallery.sections.dayButton)
     const days = within(section).getAllByRole('button')
     expect(days.map((day) => day.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false', 'true'])
     expect(days[0]?.querySelector('.size-1\\.5')).toHaveClass('bg-wn-ink')
     expect(days[1]).toHaveClass('bg-wn-ink', 'text-wn-white')
     expect(days[1]?.querySelector('.size-1\\.5')).toHaveClass('bg-wn-lime')
-    expect(days[2]?.querySelector('.size-1\\.5')).toHaveClass('bg-wn-lime')
-    expect(days[3]?.querySelector('.size-1\\.5')?.className).not.toMatch(/bg-wn-/)
+    // Today when another day is chosen: a ring in ink, not the lime that the page cannot show.
+    expect(days[2]?.querySelector('.size-1\\.5')).toHaveClass('border-[1.5px]', 'border-current', 'text-wn-ink')
+    expect(days[2]?.querySelector('.size-1\\.5')?.className).not.toMatch(/bg-wn-/)
+    expect(days[3]?.querySelector('.size-1\\.5')?.className).not.toMatch(/bg-wn-|border/)
     expect(days[4]?.querySelector('.size-1\\.5')).toHaveClass('bg-wn-white')
     expect(section.querySelector('[data-tone="bg"] [aria-hidden="true"].h-px')).toHaveClass('bg-wn-line')
+    const now = within(section).getByRole('img', { name: en.calendar.now(ltr('15:20')) })
+    expect(now.children[0]).toHaveClass('size-3', 'rounded-full', 'bg-wn-ink')
+    expect(now.children[1]).toHaveClass('h-0.5', 'bg-wn-ink')
   })
 
   it('shows the two marks of the week list on the page: the next one lime in ink, the others a faint ring', () => {

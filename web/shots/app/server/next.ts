@@ -14,6 +14,8 @@ import type { ShotContext } from './index.ts'
 //   missed       the 09:00 block went by without a mark and still fits today, at 18:00 (state 'missed')
 //   missed-full  the same, with no room left today (move_to is null)
 //   day-done     nothing is left today (state 'day_done')
+//   evening      the day calendar late in the day (the scene's clock is 20:10): the blocks of 16:00 and 17:15 are done,
+//                the block of 20:00 is the next one, and after it comes a block of 20 minutes at 21:00
 // The day calendar (/next/calendar, W04 Task 12) reads the week from GET /plan, and there the next block is at 16:00:
 // the day of the canvas (Calendar.dc.html), with a block that was done at 09:00 before it. With 'missed' the 09:00
 // block is the one that went by, and the done one is at 10:15. A scene in state 'empty' has a week with nothing on it.
@@ -96,23 +98,28 @@ function planned(id: string, offset: number, hours: number, minutes: number, len
 
 const DONE = { status: 'done', state: 'done' } as const
 const PROBABILITY = { exam_id: 'e1', exam_name: 'הסתברות', exam_color_index: 0 } as const
+const CALENDAR_EVENING = planned('c-evening', 0, 20, 0, 30, { ...PROBABILITY, task_title: 'לעבור על תרגול 7', task_kind: 'review' })
 
-function calendarBlocks(missed: boolean): Block[] {
+function calendarBlocks(missed: boolean, evening: boolean): Block[] {
   const morning = missed
     ? [
         planned('n0', 0, 9, 0, 45, { state: 'overdue' }),
         planned('c-done', 0, 10, 15, 30, { ...DONE, ...PROBABILITY, task_title: 'לקרוא את שקפי הרצאה 8', task_kind: 'learn' }),
       ]
     : [planned('c-done', 0, 9, 0, 45, { ...DONE, ...PROBABILITY, task_title: 'לקרוא את שקפי הרצאה 8', task_kind: 'learn' })]
+  // In the evening what was planned for the afternoon is done.
+  const afternoon = evening ? DONE : {}
   return [
     planned('c-sun-1', -2, 10, 0, 60, { ...DONE, task_title: 'פרק 3: גרפים', task_kind: 'learn' }),
     planned('c-sun-2', -2, 16, 0, 45, { ...DONE, ...PROBABILITY, task_title: 'תרגול: התפלגות בינומית' }),
     planned('c-mon-1', -1, 11, 0, 45, { ...DONE, task_title: 'תרגול: BFS ו-DFS' }),
     ...morning,
-    CALENDAR_NEXT,
+    { ...CALENDAR_NEXT, ...afternoon },
     // A long name in half an hour: one line, cut at its own end.
-    planned('c-long', 0, 17, 15, 30, { ...PROBABILITY, task_title: LONG }),
-    planned('c-evening', 0, 20, 0, 30, { ...PROBABILITY, task_title: 'לעבור על תרגול 7', task_kind: 'review' }),
+    planned('c-long', 0, 17, 15, 30, { ...PROBABILITY, ...afternoon, task_title: LONG }),
+    CALENDAR_EVENING,
+    // 20 minutes: drawn as high as half an hour, so its title is whole.
+    ...(evening ? [planned('c-short', 0, 21, 0, 20, { task_title: 'שינון: הגדרות של גרפים', task_kind: 'review' })] : []),
     planned('c-wed', 1, 10, 0, 60, { task_title: 'חזרה: עצי חיפוש', task_kind: 'review' }),
     planned('c-thu', 2, 18, 0, 90, { ...PROBABILITY, task_title: 'סימולציה קצרה: משתנים מקריים' }),
     planned('c-fri', 3, 9, 30, 45, { task_title: 'לתרגל זרימה ברשתות' }),
@@ -121,7 +128,7 @@ function calendarBlocks(missed: boolean): Block[] {
 
 function calendarRoutes({ scene, has, fake }: ShotContext): void {
   const empty = scene.state === 'empty'
-  const blocks = empty ? [] : calendarBlocks(has('missed'))
+  const blocks = empty ? [] : calendarBlocks(has('missed'), has('evening'))
   // Busy from the student's own calendar, with no name: 12:00 to 14:00 today.
   const busy: Plan['busy'] = empty ? [] : [{ source: 'event', id: 'ev-busy', title: null, kind: null, starts_at: at(12), ends_at: at(14) }]
   const base = nextOf(has)
@@ -129,7 +136,9 @@ function calendarRoutes({ scene, has, fake }: ShotContext): void {
     ? { ...base, state: 'day_done', block: null, then: null, today: { total: 0, done: 0 } }
     : has('missed')
       ? base
-      : { ...base, block: CALENDAR_NEXT, then: null, today: { total: 4, done: 1 }, week: week(1) }
+      : has('evening')
+        ? { ...base, block: { ...CALENDAR_EVENING, minutes: 30, days_to_exam: 30 }, then: null, today: { total: 5, done: 3 }, week: week(3) }
+        : { ...base, block: CALENDAR_NEXT, then: null, today: { total: 4, done: 1 }, week: week(1) }
   fake
     .on('GET /next', () => nextNow)
     // Without a range the server shows seven days from today (the list of the week, Task 13).

@@ -130,6 +130,8 @@ export const en = {
     now: (time: string) => `Now, ${time}`,
     busy: 'Busy',
     empty: 'Nothing planned.',
+    // With no network, when this week was never opened on this device: there is nothing saved to show.
+    offlineUnsaved: 'No connection, and I have no saved plan for this week.',
     state: {
       next: 'Next',
       done: 'Done',

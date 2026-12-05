@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { GALLERY_PATH } from '../app/routes'
+import { ltr } from '../i18n/bidi'
 import { dictionaries } from '../i18n/dict'
 import { formatDate, formatDay, formatDayLong, formatTime, formatTimeRange } from '../i18n/format'
 import { useAppLocale, useT } from '../i18n/LocaleProvider'
@@ -30,6 +31,7 @@ import {
   MutedText,
   NextCard,
   NotificationCard,
+  NowLine,
   PrimaryButton,
   Rule,
   SecondaryButton,
@@ -371,7 +373,7 @@ export function GalleryPage() {
 
         {/* The days of the calendar's strip, on the page where the calendar draws them: a day all done,
             the chosen day (today, not done yet), today when another day is chosen, a plain day, and a
-            chosen day that is all done. Under them, the line of an hour. */}
+            chosen day that is all done. Under them, the line of an hour and the mark of "now". */}
         <Section title={t.gallery.sections.dayButton}>
           <Swatch tone="bg" className="flex flex-col gap-4">
             <div className="grid grid-cols-5 gap-1">
@@ -388,6 +390,7 @@ export function GalleryPage() {
               ))}
             </div>
             <Rule />
+            <NowLine label={t.calendar.now(ltr('15:20'))} />
           </Swatch>
         </Section>
 
