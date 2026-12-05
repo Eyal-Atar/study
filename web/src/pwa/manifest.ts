@@ -12,8 +12,10 @@ export const manifest: Partial<ManifestOptions> = {
   lang: 'en',
   dir: 'ltr',
   display: 'standalone',
-  // S31 made /calendar the home, but start_url stays /today: /today redirects to it, and changing
-  // start_url without an id would make the installed app a different app (decision 13).
+  // start_url stays /today, which redirects to the main screen (/). The manifest has no id, so the
+  // installed app is known by its start_url, and changing it would make an installed app a different
+  // app (decision 13). The way to move it: first add id: '/today' in one release, and only in a later
+  // release change start_url (W09).
   start_url: '/today',
   scope: '/',
   theme_color: '#C8F250',
