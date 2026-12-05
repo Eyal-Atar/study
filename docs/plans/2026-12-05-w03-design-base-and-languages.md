@@ -10,6 +10,14 @@
 
 ---
 
+## החלטות אייל (5.12.2026, לפני המימוש)
+
+- **שאלה 4:** `theme_color` ו-`background_color` הם **ליים `#C8F250`** (לא `#FAFAF8`). Task 11 כתוב לפי זה.
+- **שאלה 9:** שלושת הצבעים מהקנבס (`#FFFFFF`, `#A9A9AE`, `#1F1F22`) נכנסים כטוקנים רשמיים, וההיתר ל-`#5E5E63` על לבן מאושר. Task 12 מוסיף אותם ל-`design-language.md`.
+- **שאלה 10:** לחיצה בשקיפות 0.85, disabled בשקיפות 0.4, בלי hover. מאושר.
+- **שאלה 9, מסך הסימולציה:** התווית בכרטיס הכחול מוגבלת ל-148px רוחב ונשברת לשתי שורות; העיגול לא זז. מאושר.
+- **מה עבר מ-W01 (סוף `w01-final-review.md`):** צבעי ה-manifest והמשפט "still those of the old palette until W03" ב-`web/src/pwa/manifest.ts` נכנסים ל-Task 11. הלוגו באותיות קטנות נבנה כ-`Wordmark` ב-Task 8, ו-`app/Logo.tsx` הישן לא משתנה. שאר הפריטים (הערות "all-screens mockup", הפניות ל-`archi-voice.md` ב-`en.test.ts`, חיזוק `THIRD_PERSON`) נוגעים בקבצים ישנים שהתוכנית מקפיאה, ולכן עוברים ל-W04.
+
 ## שאלות למנהל
 
 מה שבקוד או בקנבס לא תואם להנחיות. התוכנית כבר כתובה לפי ברירת המחדל שמסומנת "נבחר". אם תרצה אחרת, השינוי מקומי למשימה שמצוינת.
@@ -760,7 +768,7 @@ ALTER TABLE app.profiles DROP CONSTRAINT profiles_locale_check, DROP COLUMN loca
 
 ### Task 11: צבעי ה-manifest ו-`index.html`
 
-**מודל:** `haiku`. שלושה ערכי צבע ושתי בדיקות.
+**מודל:** `haiku`. שלושה ערכי צבע ושתי בדיקות. **לפי החלטת אייל: ליים `#C8F250`, לא `#FAFAF8`.**
 
 **תלות:** Task 3 (הבדיקה קוראת את `wn/wn.css`).
 
@@ -776,14 +784,14 @@ ALTER TABLE app.profiles DROP CONSTRAINT profiles_locale_check, DROP COLUMN loca
 **הבדיקה שנכתבת קודם** (`manifest.test.ts`):
 
 - קוראים גם את `../wn/wn.css` מהדיסק, עם פונקציה `wnColor(name)` שמחפשת `--color-wn-<name>: #rrggbb`.
-- `takes its colours from the theme` הופך ל-`takes its colours from the WhatsNext tokens`: `manifest.theme_color` ו-`manifest.background_color` שווים שניהם ל-`wnColor('bg')` (השוואה באותיות קטנות).
-- `index.html takes the same brand colour` הופך ל-`index.html takes the WhatsNext colours`: התוכן של `<meta name="theme-color">` שווה ל-`wnColor('bg')`, ו-`/background:(#[0-9a-fA-F]{6});color:#fff/` ב-`index.html` נותן את `wnColor('ink')`.
+- `takes its colours from the theme` הופך ל-`takes its colours from the WhatsNext tokens`: `manifest.theme_color` ו-`manifest.background_color` שווים שניהם ל-`wnColor('lime')` (השוואה באותיות קטנות).
+- `index.html takes the same brand colour` הופך ל-`index.html takes the WhatsNext colours`: התוכן של `<meta name="theme-color">` שווה ל-`wnColor('lime')`, ו-`/background:(#[0-9a-fA-F]{6});color:#fff/` ב-`index.html` נותן את `wnColor('ink')`.
 - שאר הבדיקות בקובץ (האייקונים, כולל מה ש-W01 הוסיף) לא משתנות. הפונקציה `color()` שקוראת את `index.css` נמחקת אם אף בדיקה לא משתמשת בה עוד.
 
 **השינוי:**
 
-- `manifest.ts`: `theme_color: '#FAFAF8'`, `background_color: '#FAFAF8'`. ההערה מעל האובייקט אומרת: הצבעים חוזרים על `--color-wn-bg` שב-`wn/wn.css`, ו-`manifest.test.ts` שומר שהם שווים. `lang`, `dir`, `start_url` והאייקונים לא משתנים.
-- `index.html`: שורה 8 הופכת ל-`<meta name="theme-color" content="#FAFAF8" />`, וההערה מעליה ל-`Equal to --color-wn-bg and to theme_color in src/pwa/manifest.ts. The theme boot below still overwrites it with the old theme's colour until W04.` בכפתור הטעינה מחדש של מסך הקריסה (שורה 56): `background:#4f7a3a` הופך ל-`background:#0B0B0C`. שום דבר אחר בקובץ, ובפרט לא שני הסקריפטים (ה-hash שלהם ב-CSP מחושב ב-build ומתעדכן לבד).
+- `manifest.ts`: `theme_color: '#C8F250'`, `background_color: '#C8F250'`. ההערה מעל האובייקט אומרת: הצבעים חוזרים על `--color-wn-lime` שב-`wn/wn.css` (מוחקים את המשפט "still those of the old palette until W03"), ו-`manifest.test.ts` שומר שהם שווים. `lang`, `dir`, `start_url` והאייקונים לא משתנים.
+- `index.html`: שורה 8 הופכת ל-`<meta name="theme-color" content="#C8F250" />`, וההערה מעליה ל-`Equal to --color-wn-lime and to theme_color in src/pwa/manifest.ts. The theme boot below still overwrites it with the old theme's colour until W04.` בכפתור הטעינה מחדש של מסך הקריסה (שורה 56): `background:#4f7a3a` הופך ל-`background:#0B0B0C`. שום דבר אחר בקובץ, ובפרט לא שני הסקריפטים (ה-hash שלהם ב-CSP מחושב ב-build ומתעדכן לבד).
 
 **פקודות הוכחה** (מתוך `web/`): `npm test -- src/pwa src/theme`, אחר כך `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`.
 
@@ -791,7 +799,7 @@ ALTER TABLE app.profiles DROP CONSTRAINT profiles_locale_check, DROP COLUMN loca
 
 - `grep -n "4f7a3a\|eef0e4" web/src/pwa/manifest.ts web/index.html` ריק.
 - `web/src/theme/theme.test.ts` ו-`themeBoot.test.ts` ירוקות בלי שינוי.
-- `web/dist/manifest.webmanifest` מכיל `"theme_color":"#FAFAF8"` ו-`"background_color":"#FAFAF8"`.
+- `web/dist/manifest.webmanifest` מכיל `"theme_color":"#C8F250"` ו-`"background_color":"#C8F250"`.
 
 ---
 
@@ -813,7 +821,7 @@ ALTER TABLE app.profiles DROP CONSTRAINT profiles_locale_check, DROP COLUMN loca
 
 **השינוי:**
 
-- `design-language.md`: הפסקה בשורה 5 ("הקוד עוד לא מיושר…") מוחלפת ב: הערכה החדשה נמצאת ב-`web/src/wn/` (טוקנים ב-`wn.css`, טבלת המשטחים ב-`surfaces.ts`), האייקונים ב-`web/src/ui/icons/wn.tsx`, והגלריה ב-`/dev/gallery`; הטוקנים והרכיבים של Archi עדיין ב-`index.css` וב-`web/src/ui/` ונמחקים ב-W04. לסעיף 2 מוסיפים את שלושת הצבעים שבאו מהקנבס (`#FFFFFF`, `#A9A9AE`, `#1F1F22`) ואת ההיתר ל-`#5E5E63` על לבן, **רק אם המנהל אישר את שאלה 9**. לסעיף 5 מוסיפים שורה: צבעי כל רכיב נקבעים לפי המשטח שהוא יושב עליו (`Surface`). לסעיף 7 מוסיפים: השפה נשמרת במכשיר (`whatsnext.locale`) ובפרופיל (`profiles.locale`); הטקסטים ב-`web/src/i18n/dict/`.
+- `design-language.md`: הפסקה בשורה 5 ("הקוד עוד לא מיושר…") מוחלפת ב: הערכה החדשה נמצאת ב-`web/src/wn/` (טוקנים ב-`wn.css`, טבלת המשטחים ב-`surfaces.ts`), האייקונים ב-`web/src/ui/icons/wn.tsx`, והגלריה ב-`/dev/gallery`; הטוקנים והרכיבים של Archi עדיין ב-`index.css` וב-`web/src/ui/` ונמחקים ב-W04. לסעיף 2 מוסיפים את שלושת הצבעים שבאו מהקנבס (`#FFFFFF`, `#A9A9AE`, `#1F1F22`) ואת ההיתר ל-`#5E5E63` על לבן, (אייל אישר את שאלה 9). לסעיף 5 מוסיפים שורה: צבעי כל רכיב נקבעים לפי המשטח שהוא יושב עליו (`Surface`). לסעיף 7 מוסיפים: השפה נשמרת במכשיר (`whatsnext.locale`) ובפרופיל (`profiles.locale`); הטקסטים ב-`web/src/i18n/dict/`.
 - מסמך השרת: בסעיף 7.4, לשורת `profiles` מוסיפים `locale` (`'he'` / `'en'` / NULL, W03: NULL עד שנבחרה שפה). בסעיף 7.7, ל-`GET`/`PATCH /me` מוסיפים שורה: `locale` מוחזר תמיד, מתקבל ב-PATCH כ-`'he'` או `'en'`, ולא משפיע על התוכנית.
 - `production.md`: פסקה "**מיגרציה 0023 (W03, שפת הממשק: `profiles.locale`)**" בסגנון של 0021 ו-0022: `migrate` רץ ראשון; עמודה nullable עם CHECK; `UPDATE` אחד שכותב `'en'` לכל הפרופילים הקיימים (טבלה קטנה, נעילה קצרה); אין טבלה חדשה ואין RLS חדש; API ישן לא קורא את העמודה; אתר חדש מול שרת ישן עובד, כי `locale` חסר נקרא כ"לא ידוע" ושום PATCH לא נשלח בלי בחירה במכשיר; **הכיוון ההפוך:** `PATCH /me {locale}` מקוד חדש בלי 0023 מחזיר 500; ה-downgrade חסום בייצור.
 - `web/shots/README.md`: שורה: הגלריה של הערכה החדשה מצולמת ב-`npm run shots -- --filter gallery` (שלושה scenes, שתי שפות), וה-route שלה קיים רק ב-build של הצילומים וב-dev.
