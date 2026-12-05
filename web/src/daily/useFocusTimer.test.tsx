@@ -1,0 +1,157 @@
+import { act, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthContext } from '../auth/AuthContext'
+import { fakeSession } from '../test/fakeAuth'
+import { focusSessionKey, newSession, readSession, writeSession } from './focusSession'
+import { useFocusTimer } from './useFocusTimer'
+
+// The focus clock as a hook (W04 Task 9): it keeps its session on the device and reads the wall clock.
+
+const UID = 'user-a'
+const MIN = 60_000
+const T0 = Date.parse('2026-12-06T10:00:00Z')
+const block = { id: 'b1', minutes: 45 }
+
+let visibility: DocumentVisibilityState = 'visible'
+
+function wrapper({ children }: { children: ReactNode }) {
+  return (
+    <AuthContext
+      value={{
+        status: 'signed_in',
+        session: fakeSession({ id: UID }),
+        signInWithGoogle: () => Promise.resolve(),
+        signOut: () => Promise.resolve(),
+      }}
+    >
+      {children}
+    </AuthContext>
+  )
+}
+
+const render = (b: { id: string; minutes: number } = block) => renderHook(() => useFocusTimer(b), { wrapper })
+
+function advance(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+beforeEach(() => {
+  window.localStorage.clear()
+  vi.useFakeTimers({ now: T0 })
+  visibility = 'visible'
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  delete (document as { visibilityState?: unknown }).visibilityState
+  window.localStorage.clear()
+})
+
+describe('useFocusTimer', () => {
+  it('starts a session for the block, keeps it on the device, and ticks once a second', () => {
+    const { result } = render()
+    expect(result.current.remainingMs).toBe(45 * MIN)
+    expect(result.current.paused).toBe(false)
+    expect(readSession(UID, T0)?.blockId).toBe('b1')
+    advance(1000)
+    expect(result.current.remainingMs).toBe(45 * MIN - 1000)
+    advance(9000)
+    expect(result.current.remainingMs).toBe(45 * MIN - 10_000)
+  })
+
+  it('goes on from the kept session after it mounts again', () => {
+    const first = render()
+    advance(10 * MIN)
+    first.unmount()
+    vi.setSystemTime(T0 + 15 * MIN)
+    const { result } = render()
+    expect(result.current.remainingMs).toBe(30 * MIN)
+  })
+
+  it('a kept session of another block, or an old one, is replaced by a new one', () => {
+    writeSession(UID, newSession({ id: 'other', minutes: 30 }, T0 - 5 * MIN))
+    const { result, unmount } = render()
+    expect(result.current.remainingMs).toBe(45 * MIN)
+    expect(readSession(UID, T0)?.blockId).toBe('b1')
+    unmount()
+
+    writeSession(UID, newSession(block, T0 - 13 * 60 * MIN))
+    expect(render().result.current.remainingMs).toBe(45 * MIN)
+  })
+
+  it('takes the wall clock at once when the page shows again after five minutes away', () => {
+    const { result } = render()
+    visibility = 'hidden'
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    // A locked phone runs no timers: the clock jumps with no tick.
+    vi.setSystemTime(T0 + 5 * MIN)
+    visibility = 'visible'
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(result.current.remainingMs).toBe(40 * MIN)
+  })
+
+  it('pageshow also takes the wall clock', () => {
+    const { result } = render()
+    vi.setSystemTime(T0 + 7 * MIN)
+    act(() => {
+      window.dispatchEvent(new Event('pageshow'))
+    })
+    expect(result.current.remainingMs).toBe(38 * MIN)
+  })
+
+  it('no tick while the page is hidden', () => {
+    const { result } = render()
+    visibility = 'hidden'
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    advance(5000)
+    expect(result.current.remainingMs).toBe(45 * MIN)
+  })
+
+  it('a pause stops the timer and the clock; toggle again goes on from there, and the pause is kept', () => {
+    const { result, unmount } = render()
+    advance(MIN)
+    act(() => {
+      result.current.toggle()
+    })
+    expect(result.current.paused).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    advance(10 * MIN)
+    expect(result.current.remainingMs).toBe(44 * MIN)
+    expect(readSession(UID, Date.now())?.pausedAt).toBe(T0 + MIN)
+
+    act(() => {
+      result.current.toggle()
+    })
+    expect(result.current.paused).toBe(false)
+    advance(MIN)
+    expect(result.current.remainingMs).toBe(43 * MIN)
+    expect(result.current.focusedMinutes()).toBe(2)
+    unmount()
+  })
+
+  it('stays at zero at the end, with nothing done by itself', () => {
+    const { result } = render({ id: 'b1', minutes: 1 })
+    advance(2 * MIN)
+    expect(result.current.remainingMs).toBe(0)
+    expect(readSession(UID, Date.now())).not.toBeNull()
+  })
+
+  it('stop removes the kept session', () => {
+    const { result } = render()
+    act(() => {
+      result.current.stop()
+    })
+    expect(window.localStorage.getItem(focusSessionKey(UID))).toBeNull()
+  })
+})

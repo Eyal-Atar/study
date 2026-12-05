@@ -3,7 +3,7 @@ import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clearInbox } from '../celebrate/inbox'
 import { clearSnapshot, readSnapshotOwner, startSnapshot } from '../offline/snapshot'
-import { clearPending } from '../session/pendingDone'
+import { clearPending } from '../daily/pendingDone'
 import { AUTH_CALLBACK_PATH, AuthContext, type AuthState, type AuthValue } from './AuthContext'
 import type { AuthClient } from './supabase'
 

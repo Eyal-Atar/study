@@ -1,5 +1,11 @@
+import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { addPending, clearPending, MAX_PENDING_DONE, pendingDoneKey, readPending, removePending } from './pendingDone'
+import { planKey, todayKey } from '../board/api'
+import type { Plan, Today } from '../board/types'
+import { makeBlock, makePlan, makeToday } from '../test/boardFixtures'
+import { nextKey } from './api'
+import { addPending, applyPending, clearPending, MAX_PENDING_DONE, pendingDoneKey, readPending, removePending } from './pendingDone'
+import type { Next, NextBlock } from './types'
 
 // The queue of Done presses made on the focus screen without a network (S56 Task 11), on the device.
 
@@ -134,5 +140,57 @@ describe('pendingDone', () => {
 
     clearPending('u9', blocked)
     expect(readPending('u9', blocked)).toEqual([])
+  })
+})
+
+describe('applyPending', () => {
+  const UID = 'user-a'
+  const nb = (id: string): NextBlock => ({ ...makeBlock({ id }), minutes: 60, days_to_exam: 5 })
+  const next = (): Next => ({
+    state: 'task',
+    date: '2026-11-16',
+    block: nb('a'),
+    then: nb('b'),
+    move_to: null,
+    today: { total: 2, done: 0 },
+    week: { days: [{ date: '2026-11-16', done: 0 }], done: 0 },
+  })
+
+  it('a waiting press marks its block done in the cache of today, and moves the minutes', () => {
+    const client = new QueryClient()
+    client.setQueryData(todayKey(UID), makeToday([makeBlock({ id: 'a' }), makeBlock({ id: 'b' })], { planned_minutes: 120 }))
+    client.setQueryData(planKey(UID, '2026-11-16', '2026-11-22'), makePlan([makeBlock({ id: 'a' })]))
+    addPending(UID, 'a', 1)
+    applyPending(client, UID)
+    const today = client.getQueryData<Today>(todayKey(UID))
+    expect(today?.blocks.map((b) => [b.id, b.status, b.state])).toEqual([
+      ['a', 'done', 'done'],
+      ['b', 'planned', 'upcoming'],
+    ])
+    expect(today?.planned_minutes).toBe(60)
+    expect(today?.done_minutes).toBe(60)
+    expect(client.getQueryData<Plan>(planKey(UID, '2026-11-16', '2026-11-22'))?.blocks[0]?.status).toBe('done')
+  })
+
+  it('a waiting press moves the cache of next on to the block after, once', () => {
+    const client = new QueryClient()
+    client.setQueryData(nextKey(UID), next())
+    addPending(UID, 'a', 1)
+    applyPending(client, UID)
+    const after = client.getQueryData<Next>(nextKey(UID))
+    expect(after?.block?.id).toBe('b')
+    expect(after?.today.done).toBe(1)
+    expect(after?.week.done).toBe(1)
+    // A second call (the next cache event) changes nothing more.
+    applyPending(client, UID)
+    expect(client.getQueryData<Next>(nextKey(UID))).toBe(after)
+  })
+
+  it('with nothing waiting, next is left as it is', () => {
+    const client = new QueryClient()
+    const before = next()
+    client.setQueryData(nextKey(UID), before)
+    applyPending(client, UID)
+    expect(client.getQueryData<Next>(nextKey(UID))).toBe(before)
   })
 })

@@ -2,13 +2,22 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApi } from '../api/ApiContext'
 import { ApiError } from '../api/client'
-import { completeBody } from '../board/actions'
 import { boardKey, useBoardUserId } from '../board/api'
 import { en } from '../i18n/en'
 import { useReadOnly } from '../offline/useReadOnly'
 import { progressKey } from '../progress/api'
 import { useToast } from '../ui/useToast'
-import { applyPending, readPending, removePending, usePendingCount } from './pendingDone'
+import { applyPending, readPending, removePending, usePendingCount, type PendingDone } from '../daily/pendingDone'
+
+// The body of POST /blocks/{id}/complete for one waiting press: the press time, and the minutes when
+// the press came from a session (the queue keeps only 1..600, the server's range).
+// A time no date can hold is left out, so the server uses its own now.
+function completeBody({ at, focusedMinutes }: PendingDone): { completed_at?: string; focused_minutes?: number } {
+  const body: { completed_at?: string; focused_minutes?: number } = {}
+  if (Number.isFinite(new Date(at).getTime())) body.completed_at = new Date(at).toISOString()
+  if (focusedMinutes !== undefined) body.focused_minutes = focusedMinutes
+  return body
+}
 
 // Sends the Done presses kept on the device without a network (S56 Task 11), once writes work again:
 // a network and a session. One at a time and in order; the server's complete is idempotent, and a
@@ -73,13 +82,14 @@ export function PendingDoneSync() {
     void (async () => {
       let sent = 0
       try {
-        for (const { blockId, at, focusedMinutes } of readPending(userId)) {
+        for (const item of readPending(userId)) {
+          const { blockId } = item
           if (currentUser.current !== userId) break
           const path = `/blocks/${encodeURIComponent(blockId)}/complete`
           try {
             // The press time is the completion time; the minutes go when the press came from a session.
             try {
-              await api.post(path, completeBody({ completedAt: at, focusedMinutes }))
+              await api.post(path, completeBody(item))
             } catch (error) {
               // 422: a device clock ahead of the server's by more than its tolerance. Once more with
               // no body, so the server's own now is used (this item loses its minutes); never for

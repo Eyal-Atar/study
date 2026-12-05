@@ -1,8 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useSyncExternalStore } from 'react'
-import { replaceBlock } from '../board/actions'
 import { boardKey, useBoardUserId } from '../board/api'
 import type { Block } from '../board/types'
+import { advanceNext } from './afterDone'
+import { nextKey } from './api'
+import type { Next } from './types'
 
 // The one write that waits for the network (S56, Eyal's decision of 29.11): Done on the focus screen
 // without a network is kept here, on the device, and PendingDoneSync sends it once the connection is
@@ -136,26 +138,57 @@ export function clearPending(userId: string, storage: Pick<Storage, 'removeItem'
   notify()
 }
 
-function markDone(block: Block): Block {
-  return { ...block, status: 'done', state: 'done' }
+function minutesOf(block: Block): number {
+  return Math.round((Date.parse(block.ends_at) - Date.parse(block.starts_at)) / 60_000)
+}
+
+// One board answer with the waiting blocks done. GET /today also carries minutes, which move from
+// planned to done with each block. The same object back when nothing in it waits and is not done.
+function markWaitingDone(data: { blocks: Block[] }, waiting: Set<string>): object {
+  let moved = 0
+  const blocks = data.blocks.map((block): Block => {
+    if (!waiting.has(block.id) || block.status === 'done') return block
+    if (block.status === 'planned') moved += minutesOf(block)
+    return { ...block, status: 'done', state: 'done' }
+  })
+  if (blocks.every((block, i) => block === data.blocks[i])) return data
+  const r = data as { planned_minutes?: unknown; done_minutes?: unknown }
+  const done = blocks.reduce((sum, b, i) => sum + (b !== data.blocks[i] ? minutesOf(b) : 0), 0)
+  if (typeof r.planned_minutes !== 'number' || typeof r.done_minutes !== 'number') return { ...data, blocks }
+  return {
+    ...data,
+    blocks,
+    planned_minutes: Math.max(0, r.planned_minutes - moved),
+    done_minutes: Math.max(0, r.done_minutes + done),
+  }
+}
+
+function isNext(data: unknown): data is Next {
+  return typeof data === 'object' && data !== null && 'state' in data && 'today' in data && 'week' in data
 }
 
 // Every board answer in the cache shows the waiting blocks done: a snapshot restored while auth is
-// offline (when no snapshot is written, so the Done in it is still planned), and a today or plan
-// answer that comes before the queue is sent. Only a query with a waiting block not yet done is
-// written, so calling it from a cache listener does not loop; its time stays, so its staleness does.
+// offline (when no snapshot is written, so the Done in it is still planned), and a today, plan or
+// next answer that comes before the queue is sent. GET /next moves on past each waiting block
+// (advanceNext), which takes it out of the answer, so a second call changes nothing. Only a query
+// that changes is written, so calling it from a cache listener does not loop; its time stays, so
+// its staleness does.
 export function applyPending(client: QueryClient, userId: string): void {
   const waiting = new Set(readPending(userId).map((i) => i.blockId))
   if (waiting.size === 0) return
   for (const query of client.getQueryCache().findAll({ queryKey: boardKey(userId) })) {
     const before: unknown = query.state.data
     if (typeof before !== 'object' || before === null || !Array.isArray((before as { blocks?: unknown }).blocks)) continue
-    let data = before
-    for (const block of (before as { blocks: Block[] }).blocks) {
-      if (waiting.has(block.id) && block.status !== 'done') data = replaceBlock(data, block.id, markDone) as object
-    }
+    const data = markWaitingDone(before as { blocks: Block[] }, waiting)
     if (data !== before) client.setQueryData(query.queryKey, data, { updatedAt: query.state.dataUpdatedAt })
   }
+  const key = nextKey(userId)
+  const state = client.getQueryState(key)
+  const before: unknown = client.getQueryData(key)
+  if (!isNext(before)) return
+  let next = before
+  for (const id of waiting) next = advanceNext(next, id)
+  if (next !== before) client.setQueryData(key, next, { updatedAt: state?.dataUpdatedAt })
 }
 
 // How many Done presses of the signed-in user wait for the network; follows other tabs too.

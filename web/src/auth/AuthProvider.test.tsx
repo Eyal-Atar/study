@@ -9,7 +9,7 @@ import { createFakeStorage } from '../test/fakeStorage'
 import { emitCompleted } from '../board/xpEvents'
 import { takeEvents, useCelebrationInbox } from '../celebrate/inbox'
 import { readSnapshotOwner, restoreSnapshot, SNAPSHOT_KEY, WRITE_DELAY_MS } from '../offline/snapshot'
-import { pendingDoneKey } from '../session/pendingDone'
+import { pendingDoneKey } from '../daily/pendingDone'
 import { useAuth } from './AuthContext'
 import type { AuthClient } from './supabase'
 

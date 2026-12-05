@@ -13,7 +13,7 @@ import { makeBlock, USER_ID } from '../test/boardFixtures'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
 import { FIVE_MINUTES_MS, focusPath, focusStorageKey, type FocusSession } from './focusSession'
-import { readPending } from './pendingDone'
+import { readPending } from '../daily/pendingDone'
 
 // The whole way in (S42 Task 5): the calendar, the block's sheet, the focus screen, and back, through
 // the real routes and a fake server. The clock is frozen at CAL_NOW (11:25 in Jerusalem).

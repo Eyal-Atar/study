@@ -13,7 +13,7 @@ import { makeBlock, makeToday, USER_ID } from '../test/boardFixtures'
 import { problem } from '../test/fakeApi'
 import { focusView, type FocusViewInput } from './focusView'
 import { FIVE_MINUTES_MS, focusPath, focusStorageKey, writeSession, type FocusSession } from './focusSession'
-import { readPending } from './pendingDone'
+import { readPending } from '../daily/pendingDone'
 import { expectNoAxeViolations } from '../test/axe'
 
 // The focus screen (S42 Task 4) through the real routes, the real shell and a fake server. The clock

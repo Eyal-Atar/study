@@ -13,7 +13,7 @@ import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
 import { fakeSession } from '../test/fakeAuth'
 import { makeBlock, makePlan, makeToday } from '../test/boardFixtures'
 import { ToastProvider, ToastRegion } from '../ui/toast'
-import { addPending, readPending } from './pendingDone'
+import { addPending, readPending } from '../daily/pendingDone'
 import { PendingDoneSync } from './PendingDoneSync'
 
 // The sender of the Done presses kept on the device without a network (S56 Task 11).
