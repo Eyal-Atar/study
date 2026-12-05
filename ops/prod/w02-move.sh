@@ -31,6 +31,9 @@
 #
 # Written for /bin/bash 3.2 (macOS) so shellcheck can check it.
 set -euo pipefail
+# Tracing is forbidden here: under bash -x every command line, including the ones that hold the
+# fetched secret lines, would be printed. So it is switched off even if the caller asked for it.
+set +x
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
@@ -80,22 +83,34 @@ require_site() {
     || die "NEW_SITE לא בתבנית https://<name>.pages.dev (בלי / בסוף): $NEW_SITE"
 }
 
-# app_exists <name>: is the app in `fly apps list --json`?
-app_exists() {
-  fly apps list --json | python3 -c '
+# in_app_list <apps-json> <name>: prints yes or no. Fails (non-zero) if the JSON cannot be read,
+# so that "could not ask" is never taken for "the app does not exist".
+in_app_list() {
+  printf '%s' "$1" | python3 -c '
 import json, sys
 name = sys.argv[1]
 apps = json.load(sys.stdin) or []
-sys.exit(0 if any((a.get("Name") or a.get("name")) == name for a in apps) else 1)' "$1"
+print("yes" if any((a.get("Name") or a.get("name")) == name for a in apps) else "no")' "$2"
 }
 
-# started_count <app>: how many machines of the app are in state "started".
+# started_count <app>: how many machines of the app are in state "started". Fails (non-zero) if
+# fly or the JSON fails; callers must stop then, never treat it as a number.
 started_count() {
-  fly status -a "$1" --json | python3 -c '
+  local json
+  json="$(fly status -a "$1" --json)" || return 1
+  printf '%s' "$json" | python3 -c '
 import json, sys
 d = json.load(sys.stdin) or {}
 ms = d.get("Machines") or d.get("machines") or []
 print(sum(1 for m in ms if (m.get("state") or m.get("State")) == "started"))'
+}
+
+# started_or_die <app>: started_count, or stop the script with a clear message.
+started_or_die() {
+  local n
+  n="$(started_count "$1")" || die "לא הצלחתי לבדוק את המכונות של $1 (fly status)"
+  [[ "$n" =~ ^[0-9]+$ ]] || die "תשובה לא צפויה מ-fly status על $1"
+  printf '%s' "$n"
 }
 
 # fetch_env <old-app> <keys> <required>: puts the NAME=VALUE lines of the allowed keys from the
@@ -107,7 +122,8 @@ fetch_env() {
   pattern="^($(printf '%s' "$keys" | tr ' ' '|'))="
   FETCHED="$(fly ssh console -a "$app" -q -C printenv | tr -d '\r' | { grep -E "$pattern" || true; })" \
     || die "לא הצלחתי לקרוא את הסביבה של $app (fly ssh console)"
-  names=" $(printf '%s\n' "$FETCHED" | cut -d= -f1 | tr '\n' ' ') "
+  # Only names with a non-empty value count as present: NAME= is missing.
+  names=" $(printf '%s\n' "$FETCHED" | { grep -E '^[A-Z_]+=.' || true; } | cut -d= -f1 | tr '\n' ' ') "
   for name in $required; do
     case "$names" in *" $name "*) ;; *) missing="$missing $name" ;; esac
   done
@@ -123,24 +139,27 @@ fetch_env() {
 # to_import: NAME=VALUE lines on stdin -> NAME="VALUE" lines, the format of `fly secrets import`.
 to_import() { sed 's/^\([A-Z_]*\)=\(.*\)$/\1="\2"/'; }
 
-# stage <new-app> <lines>: pipes the lines into the app's staged secrets.
+# stage <new-app> <lines>: pipes the lines into the app's staged secrets. Only the exit code of
+# fly is kept: its stdout and stderr are dropped, since an error message could quote a value.
 stage() {
-  printf '%s\n' "$2" | fly secrets import --stage -a "$1" > /dev/null \
-    || die "שמירת הסודות ב-$1 נכשלה"
+  printf '%s\n' "$2" | fly secrets import --stage -a "$1" > /dev/null 2>&1 \
+    || die "שמירת הסודות ב-$1 נכשלה (הפלט של fly מוסתר כי הוא עלול להכיל ערכים; לבדוק עם fly secrets list -a $1)"
   ok "הסודות נשמרו ב-$1 (stage, ייכנסו בפריסה הבאה)"
 }
 
 names_of() { printf '%s\n' "$1" | cut -d= -f1 | tr '\n' ' '; }
 
 cmd_prepare() {
-  local lines api_names worker_names app var
+  local lines api_names worker_names app var apps_json found n
   require_site
   fly auth whoami > /dev/null 2>&1 || die "fly לא מחובר: להריץ fly auth login"
   gh auth status > /dev/null 2>&1 || die "gh לא מחובר: להריץ gh auth login"
 
   step "1. האפליקציות החדשות ב-Fly"
+  apps_json="$(fly apps list --json)" || die "לא הצלחתי לקרוא את רשימת האפליקציות (fly apps list). לבדוק חיבור ו-fly auth whoami"
   for app in "$NEW_API_APP" "$NEW_WORKER_APP"; do
-    if app_exists "$app"; then
+    found="$(in_app_list "$apps_json" "$app")" || die "לא הצלחתי לקרוא את רשימת האפליקציות של fly"
+    if [ "$found" = yes ]; then
       ok "$app כבר קיימת"
     elif fly apps create "$app" > /dev/null; then
       ok "$app נוצרה"
@@ -160,7 +179,8 @@ CORS_ORIGINS='[\"$NEW_SITE\"]'"
   unset lines
 
   step "3. הסודות של ה-worker ($OLD_WORKER_APP ← $NEW_WORKER_APP)"
-  if [ "$(started_count "$OLD_WORKER_APP")" -lt 1 ]; then
+  n="$(started_or_die "$OLD_WORKER_APP")" || exit 1
+  if [ "$n" -lt 1 ]; then
     bad "ל-$OLD_WORKER_APP אין מכונה שרצה, ולכן אין ממנה סודות להעתיק."
     printf 'להפעיל אותה ולהריץ שוב:\n  fly scale count worker=1 --app %s\n' "$OLD_WORKER_APP" >&2
     exit 1

@@ -35,6 +35,7 @@ args=" $* "
 case "$args" in
   *" auth whoami "*) echo "someone@example.com" ;;
   *" apps list "*)
+    if [ "${STUB_APPS_LIST_FAIL:-0}" = 1 ]; then echo "Error: not authenticated" >&2; exit 1; fi
     if [ "${STUB_APPS_EXIST:-0}" = 1 ]; then
       echo '[{"Name":"studyflow-api"},{"Name":"studyflow-worker"},{"Name":"whatsnext-api"},{"Name":"whatsnext-worker"}]'
     else
@@ -49,6 +50,8 @@ case "$args" in
       echo 'SUPABASE_URL=https://ref.supabase.co'
     fi
     echo 'SENTRY_DSN=https://FAKE-DSN@o1.ingest.de.sentry.io/2'
+    echo 'SUPABASE_URL_X=FAKE-x'
+    echo 'RATE_LIMIT_IP_PER_MINUTE=60'
     echo 'CORS_ORIGINS=["https://old.example"]'
     echo 'SENTRY_ENVIRONMENT=production'
     echo 'SENTRY_RELEASE=abc'
@@ -69,18 +72,25 @@ case "$args" in
       'AI_MODEL_ANALYSIS=claude-sonnet-5-5' \
       'FLY_REGION=lhr'; do
       [ "${line%%=*}" = "${STUB_WORKER_DROP:-}" ] && continue
+      [ "${line%%=*}" = "${STUB_WORKER_EMPTY:-}" ] && line="${line%%=*}="
       if [ "${STUB_WORKER_BADVAL:-0}" = 1 ] && [ "${line%%=*}" = VAPID_SUBJECT ]; then
         line='VAPID_SUBJECT=mailto:FAKE-back\slash'
       fi
       printf '%s\n' "$line"
     done ;;
   *" status "*)
+    [ "${STUB_STATUS_FAIL:-0}" = 1 ] && { echo "Error: unavailable" >&2; exit 1; }
     if [ "${STUB_WORKER_STARTED:-1}" = 1 ]; then
       echo '{"Name":"studyflow-worker","Machines":[{"id":"m1","state":"started"}]}'
     else
       echo '{"Name":"studyflow-worker","Machines":[{"id":"m1","state":"stopped"}]}'
     fi ;;
-  *" secrets import "*) cat > "$STUB_DIR/stdin.$n.log" ;;
+  *" secrets import "*)
+    # Like a careless error message, this stub echoes what it got to stderr: the script must
+    # not let that reach the screen.
+    cat > "$STUB_DIR/stdin.$n.log"
+    cat "$STUB_DIR/stdin.$n.log" >&2
+    [ "${STUB_IMPORT_FAIL:-0}" = 1 ] && exit 1 ;;
 esac
 exit 0
 EOF
@@ -164,10 +174,12 @@ expected_api="$(printf '%s\n' \
   'DATABASE_URL="postgresql://studyflow_api.ref:FAKE-DBPW@host:5432/postgres"' \
   'SUPABASE_URL="https://ref.supabase.co"' \
   'SENTRY_DSN="https://FAKE-DSN@o1.ingest.de.sentry.io/2"' \
+  'RATE_LIMIT_IP_PER_MINUTE="60"' \
   "CORS_ORIGINS='[\"$SITE\"]'")"
 check "API import stdin is exactly the allowlist and the new CORS" "$expected_api" "$api_in"
 check "API import stdin has no carriage return" 0 "$(printf '%s' "$api_in" | tr -cd '\r' | wc -c | tr -d ' ')"
 check "API import stdin has no excluded names" 0 "$(printf '%s\n' "$api_in" | grep -cE '^(SENTRY_ENVIRONMENT|SENTRY_RELEASE|CLIENT_IP_HEADER|FLY_[A-Z_]*|PATH|HOME)=' || true)"
+check "API import stdin has no SUPABASE_URL_X (prefix of an allowed name)" 0 "$(printf '%s\n' "$api_in" | grep -c 'SUPABASE_URL_X' || true)"
 check "API import stdin has no old CORS origin" 0 "$(printf '%s\n' "$api_in" | grep -c 'old.example' || true)"
 
 # ---------- 6. worker secrets: the allowlist only ----------
@@ -215,6 +227,35 @@ check "stopped old worker: no ssh to the worker" 0 "$(called 'ssh console -a stu
 check "stopped old worker: no worker import" 0 "$(called 'secrets import --stage -a whatsnext-worker')"
 check "stopped old worker: prints the scale command" 1 "$(printf '%s\n' "$out$err" | grep -c -F 'fly scale count worker=1 --app studyflow-worker' || true)"
 check "stopped old worker: does not run fly scale" 0 "$(called '^fly scale')"
+
+check "prepare: no fly secrets call goes to an old app" 0 "$(printf '%s\n' "$calls_all" | grep -cE '^fly secrets .*studyflow-' || true)"
+
+# ---------- review fixes ----------
+# A failed import stops, and what the tool printed on stderr does not reach the screen.
+run prepare NEW_SITE="$SITE" STUB_IMPORT_FAIL=1
+check "a failed secrets import exits non-zero" yes "$(nonzero "$rc")"
+check "a failed secrets import prints no fake value" 0 "$(printf '%s\n' "$out$err" | grep -c FAKE- || true)"
+# A failing fly status must not count as "the old worker is running" (fail closed).
+run prepare NEW_SITE="$SITE" STUB_STATUS_FAIL=1
+check "a failing fly status exits non-zero" yes "$(nonzero "$rc")"
+check "a failing fly status: no ssh to the worker" 0 "$(called 'ssh console -a studyflow-worker')"
+check "a failing fly status: no worker import" 0 "$(called 'secrets import --stage -a whatsnext-worker')"
+# A failing fly apps list is not "the app is missing": stop, create nothing, no -2 advice.
+run prepare NEW_SITE="$SITE" STUB_APPS_LIST_FAIL=1
+check "a failing fly apps list exits non-zero" yes "$(nonzero "$rc")"
+check "a failing fly apps list creates no app" 0 "$(called 'apps create')"
+check "a failing fly apps list gives no -2 advice" 0 "$(printf '%s\n' "$out$err" | grep -c -- '-2' || true)"
+check "a failing fly apps list imports nothing" 0 "$(called 'secrets import')"
+# A required name with an empty value counts as missing.
+run prepare NEW_SITE="$SITE" STUB_WORKER_EMPTY=VAPID_SUBJECT
+check "an empty required value exits non-zero" yes "$(nonzero "$rc")"
+check "an empty required value prints the name" 1 "$(printf '%s\n' "$out$err" | grep -c 'VAPID_SUBJECT' || true)"
+check "an empty required value: no worker import" 0 "$(called 'secrets import --stage -a whatsnext-worker')"
+# Tracing is switched off inside the script, so bash -x cannot print values.
+rm -f "$tmp"/calls.log "$tmp"/stdin.*.log; : > "$log"
+env STUB_DIR="$tmp" W02_SLEEP=0 PATH="$stubs:$PATH" NEW_SITE="$SITE" /bin/bash -x "$script" prepare \
+  > "$tmp/out" 2> "$tmp/err" < /dev/null || true
+check "bash -x prints no fake value" 0 "$(cat "$tmp/out" "$tmp/err" | grep -c FAKE- || true)"
 
 # ---------- 11. prepare never touches GitHub or the old side ----------
 check "prepare never sets a gh secret, gh variable, scales or deploys" 0 \
