@@ -81,7 +81,27 @@ const TONES: Record<NonNullable<Content['options']['tone']>, { icon: IconType | 
 const TOAST_RESERVE = '--toast-reserve'
 const RESERVE_AIR_PX = 8
 
-export function ToastRegion({ lifted = false }: { lifted?: boolean }) {
+// label and closeLabel: the region's name and the close button's, by default the old dictionary's
+// English; the daily frame passes the words of the new dictionary, in the user's language, and the kit's
+// font as a className (W04 Task 15). React Aria draws the region in a portal on <body>, so a wrapper
+// around it would not reach it.
+// placement 'under-top-bar' (the daily frame): the stack rests just under the top row of the daily
+// screens (its 44px buttons and the 1.75rem above them, plus air: 5rem), over the top of the card or the
+// title, where nothing is pressed; at the bottom it would cover the main button or the row under it.
+// While a modal Dialog is open it moves to the top like any other stack.
+export function ToastRegion({
+  lifted = false,
+  label = en.common.notifications,
+  closeLabel = en.common.close,
+  className,
+  placement = 'bottom',
+}: {
+  lifted?: boolean
+  label?: string
+  closeLabel?: string
+  className?: string
+  placement?: 'bottom' | 'under-top-bar'
+}) {
   const { queue } = useToastContext()
   const top = useModalOpen()
   // A state and not a ref: React Aria renders the region only while there is a toast.
@@ -100,17 +120,23 @@ export function ToastRegion({ lifted = false }: { lifted?: boolean }) {
       root.style.removeProperty(TOAST_RESERVE)
     }
   }, [top, region])
-  const bottom = lifted ? 'bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))] lg:bottom-4' : 'bottom-[calc(env(safe-area-inset-bottom)+6rem)] lg:bottom-4'
+  const underTopBar = placement === 'under-top-bar'
+  const rest = underTopBar
+    ? 'top-[calc(env(safe-area-inset-top)+5rem)]'
+    : lifted
+      ? 'bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))] lg:bottom-4'
+      : 'bottom-[calc(env(safe-area-inset-bottom)+6rem)] lg:bottom-4'
   return (
     <AriaToastRegion
       ref={setRegion}
       queue={queue}
-      aria-label={en.common.notifications}
-      data-placement={top ? 'top' : 'bottom'}
+      aria-label={label}
+      data-placement={top ? 'top' : underTopBar ? 'under-top-bar' : 'bottom'}
       className={cx(
         // no ring: the region is a landmark for the queue, not a control; each toast button has its ring.
         'fixed inset-x-4 z-[60] mx-auto flex max-w-md flex-col gap-2 outline-none',
-        top ? 'top-[calc(env(safe-area-inset-top)+1rem)]' : bottom,
+        top ? 'top-[calc(env(safe-area-inset-top)+1rem)]' : rest,
+        className,
       )}
     >
       {({ toast }) => {
@@ -147,7 +173,7 @@ export function ToastRegion({ lifted = false }: { lifted?: boolean }) {
               )}
               {/* slot="close": React Aria's toast wires the press to closing this toast. The negative
                   margin lets the 44px target sit in the padding of the toast. */}
-              <IconButton slot="close" variant="inverse" aria-label={en.common.close} className="-me-2">
+              <IconButton slot="close" variant="inverse" aria-label={closeLabel} className="-me-2">
                 <X aria-hidden="true" size={18} strokeWidth={ICON_STROKE} />
               </IconButton>
             </div>

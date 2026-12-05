@@ -367,7 +367,7 @@ export const en = {
     someFailed: 'I couldn’t analyse some of your exams. I built the plan from the rest, and you can try again later.',
     gapsTitle: 'Topics with no material',
     unscheduled: (count: number) => (count === 1 ? '1 task didn’t fit.' : `${String(count)} tasks didn’t fit.`),
-    toToday: 'Go to my calendar',
+    toToday: 'See what’s next',
     failedTitle: 'I couldn’t build your plan',
     scheduleAnalyzed: 'Schedule what’s already analysed',
     replanReason: 'I can place the tasks of the exams I’ve already analysed on your calendar.',

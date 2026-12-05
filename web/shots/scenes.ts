@@ -1,4 +1,4 @@
-import { EVENING_ISO } from './clock.ts'
+import { EVENING_ISO, NOW_ISO } from './clock.ts'
 
 // The manifest of the screenshot machine: every scene is one screen in one state, shot in each theme and
 // viewport. Data only (no DOM, no Node): the browser harness (shots/app) and the runner (shots/run) both read it.
@@ -278,6 +278,13 @@ export const SCENES: readonly Scene[] = [
   // ---- The daily screens (W04, server/next.ts) ----
   next('next-data-en', 'data', 'The main screen: the next thing on its lime card, in English.'),
   next('next-data-he', 'data', 'The main screen in Hebrew, right to left: the circles and the arrow change sides.', { data: ['he'] }),
+  // W04 Task 15 review: a Done kept on the device without a network is sent when the page opens, and the "sent" toast of
+  // the daily frame shows in Hebrew, in the kit's font, where the region of the frame puts it.
+  next('next-sent-toast-he', 'data', 'The main screen in Hebrew with the toast that says the Done kept offline was sent.', {
+    data: ['he'],
+    storage: { 'whatsnext.locale': 'he', 'archi.pendingDone.user-a': JSON.stringify({ v: 2, items: [{ blockId: 'n0', at: Date.parse(NOW_ISO) }] }) },
+    ready: '[data-placement] [role=alertdialog]',
+  }),
   next('next-long-title-he', 'data', 'A long title, a size down: it stays inside the card and above the button.', { data: ['he', 'long-title'] }),
   next('next-many-en', 'data', 'Ten blocks today: the count is written in words instead of dots.', { data: ['many'] }),
   next('next-simulation-en', 'data', 'A full practice exam as the next thing: the same lime card until W07.', { data: ['simulation'] }),

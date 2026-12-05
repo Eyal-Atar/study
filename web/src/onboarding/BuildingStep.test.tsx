@@ -365,7 +365,7 @@ describe('BuildingStep', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
   })
 
-  it('done: a summary with every exam, the failed one with its reason, the shortfalls, and "Go to my calendar"', async () => {
+  it('done: a summary with every exam, the failed one with its reason, the shortfalls, and "See what’s next"', async () => {
     const user = userEvent.setup()
     const result = resultFixture(
       { unscheduled_count: 3, shortfalls: [{ exam_id: 'e1', minutes: 240, daily_minutes: 300 }], warnings: [] },
@@ -405,7 +405,8 @@ describe('BuildingStep', () => {
     // The failed exam is marked by an icon and the words, not only by the red.
     expect(physics).toHaveTextContent(en.building.examFailed)
     expect(physics?.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
-    // "Go to my calendar" is the only primary button of the summary.
+    // "See what’s next" (it leads to the main screen) is the only primary button of the summary.
+    expect(en.building.toToday).toBe('See what’s next')
     expect(screen.getAllByRole('button').filter((button) => button.classList.contains('bg-brand'))).toHaveLength(1)
     // A partial failure is not a silent success.
     expect(screen.getByText(en.building.someFailed)).toBeInTheDocument()
@@ -422,7 +423,11 @@ describe('BuildingStep', () => {
       expect(router.state.location.pathname).toBe('/')
     })
     expect(fake.calls('GET', '/me').length).toBeGreaterThan(meReads)
-    expect(await screen.findByRole('heading', { level: 1, name: FIRST })).toBeInTheDocument()
+    // From the old shell to the daily frame: the focus goes to the title of the main screen, not to <body>.
+    const heading = await screen.findByRole('heading', { level: 1, name: FIRST })
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
   })
 
   it('a failure card holds its buttons, the one that goes on first and primary', async () => {

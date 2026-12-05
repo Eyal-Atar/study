@@ -4,6 +4,7 @@ import { useMe } from '../api/me'
 import { splitUnscheduled } from './splitUnscheduled'
 import { codeText, shortfallText, unscheduledText } from '../i18n/codes'
 import { en } from '../i18n/en'
+import { LegacyEnglish } from '../i18n/LegacyEnglish'
 import { useExams, useReplanApply, useReplanPreview } from '../onboarding/api'
 import type { ReplanPreview } from '../onboarding/types'
 import { Button } from '../ui/Button'
@@ -214,7 +215,10 @@ function PreviewSummary({ preview }: { preview: ReplanPreview }) {
   )
 }
 
-// One offer for the whole signed-in app (AppShell): useReplanOffer().offer(reason) opens it.
+// One offer per frame (AppShell, and DailyLayout for the daily screens): useReplanOffer().offer(reason)
+// opens it. The dialog is old and English, so while it is open the page is English and LTR (LegacyEnglish),
+// also when the daily frame behind it is Hebrew; it comes back when the dialog closes. Under AppShell,
+// already locked, the lock nests and changes nothing.
 export function ReplanOfferProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<{ open: boolean; reasonText: string | undefined }>({
     open: false,
@@ -231,13 +235,15 @@ export function ReplanOfferProvider({ children }: { children: ReactNode }) {
   return (
     <ReplanOfferContext value={api}>
       {children}
-      <ReplanOffer
-        isOpen={state.open}
-        reasonText={state.reasonText}
-        onClose={() => {
-          setState({ open: false, reasonText: undefined })
-        }}
-      />
+      <LegacyEnglish active={state.open}>
+        <ReplanOffer
+          isOpen={state.open}
+          reasonText={state.reasonText}
+          onClose={() => {
+            setState({ open: false, reasonText: undefined })
+          }}
+        />
+      </LegacyEnglish>
     </ReplanOfferContext>
   )
 }

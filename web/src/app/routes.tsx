@@ -22,6 +22,7 @@ import { DailyLayout } from './DailyLayout'
 import { ProgressRedirect, TodayRedirect, WeekRedirect } from './legacyRedirects'
 import { DoneSender } from './DoneSender'
 import { OnboardingGate } from './OnboardingGate'
+import { RouteFocusScope } from './RouteFocusScope'
 
 // Old addresses, kept as redirects to the daily screens (legacyRedirects.tsx).
 export const TODAY_PATH = '/today'
@@ -83,6 +84,8 @@ export const routes: RouteObject[] = [
       //     of both frames.
       //   OnboardingGate: reads GET /me (LocaleSync needs it under every signed-in route), sends a user
       //     without a plan to the onboarding, and one with a plan away from it.
+      //   RouteFocusScope: remembers the pathname the focus was last moved for, above both frames, so a
+      //     move from one frame to the other still takes the focus to the title of the new screen.
       //   DailyLayout: the new daily screens, in their own frame, in the user's language.
       //   AppShell: the old screens that stay until W05, in the old shell, English and LTR.
       {
@@ -95,27 +98,32 @@ export const routes: RouteObject[] = [
                 Component: OnboardingGate,
                 children: [
                   {
-                    Component: DailyLayout,
+                    Component: RouteFocusScope,
                     children: [
-                      { path: NEXT_PATH, Component: NextPage },
-                      { path: `${FOCUS_PATH}/:blockId`, Component: FocusPage },
-                      { path: CALENDAR_PATH, Component: CalendarPage },
+                      {
+                        Component: DailyLayout,
+                        children: [
+                          { path: NEXT_PATH, Component: NextPage },
+                          { path: `${FOCUS_PATH}/:blockId`, Component: FocusPage },
+                          { path: CALENDAR_PATH, Component: CalendarPage },
+                        ],
+                      },
+                      {
+                        Component: AppShell,
+                        children: [
+                          { path: EXAMS_PATH, Component: ExamsPage },
+                          { path: `${EXAMS_PATH}/:examId`, Component: ExamPage },
+                          { path: SETTINGS_PATH, Component: SettingsPage },
+                          { path: DELETE_ACCOUNT_PATH, Component: DeleteAccountPage },
+                          ...onboardingRoutes,
+                        ],
+                      },
+                      // Inside the gate: a user without a plan goes from /today straight to the onboarding.
+                      { path: TODAY_PATH, Component: TodayRedirect },
+                      { path: WEEK_PATH, Component: WeekRedirect },
+                      { path: PROGRESS_PATH, Component: ProgressRedirect },
                     ],
                   },
-                  {
-                    Component: AppShell,
-                    children: [
-                      { path: EXAMS_PATH, Component: ExamsPage },
-                      { path: `${EXAMS_PATH}/:examId`, Component: ExamPage },
-                      { path: SETTINGS_PATH, Component: SettingsPage },
-                      { path: DELETE_ACCOUNT_PATH, Component: DeleteAccountPage },
-                      ...onboardingRoutes,
-                    ],
-                  },
-                  // Inside the gate: a user without a plan goes from /today straight to the onboarding.
-                  { path: TODAY_PATH, Component: TodayRedirect },
-                  { path: WEEK_PATH, Component: WeekRedirect },
-                  { path: PROGRESS_PATH, Component: ProgressRedirect },
                 ],
               },
             ],

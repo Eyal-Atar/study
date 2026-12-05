@@ -19,6 +19,7 @@ import { DailyLayout } from './DailyLayout'
 import { DoneSender } from './DoneSender'
 import { OnboardingGate } from './OnboardingGate'
 import { EXAMS_PATH, routes, SETTINGS_PATH } from './routes'
+import { RouteFocusScope } from './RouteFocusScope'
 
 // W04 Task 15: the new daily screens hold the final addresses, in their own frame; the old screens
 // that stay (the exams, the settings, the onboarding) are in the old shell.
@@ -254,6 +255,13 @@ describe('the tree of the signed-in routes', () => {
     expect(sender?.children?.[0]?.Component).toBe(OnboardingGate)
   })
 
+  // The memory of the route focus is shared by both frames, so it sits above them, once.
+  it('RouteFocusScope is the only child of OnboardingGate', () => {
+    const gate = signedIn().children?.[0]?.children?.[0]
+    expect(gate?.children).toHaveLength(1)
+    expect(gate?.children?.[0]?.Component).toBe(RouteFocusScope)
+  })
+
   it('the daily screens are in the daily frame and the old screens in the old shell, never both', () => {
     const all = leaves(signedIn().children ?? [])
     const frameOf = (path: string) => {
@@ -327,7 +335,108 @@ describe('the offline Done sender on the real routes', () => {
       expect(fake.calls('POST', '/blocks/b1/complete')).toHaveLength(1)
     })
     expect(readPending(USER_ID)).toEqual([])
-    expect(screen.getAllByRole('region', { name: en.common.notifications })).toHaveLength(1)
+    expect(screen.getAllByRole('region', { name: dict.toast.region })).toHaveLength(1)
     expect(screen.getAllByText(dict.offline.doneSent(1))).toHaveLength(1)
+  })
+})
+
+// W04 Task 15 review (I1): the two frames are siblings, so a move between them mounts a new frame. The
+// focus still goes to the title of the new screen, and a first load still moves nothing.
+describe('the focus across the two frames', () => {
+  it('a first load moves nothing', async () => {
+    open('/')
+
+    expect(await title()).not.toHaveFocus()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('the plus on the main screen moves the focus to the title of the exams', async () => {
+    const user = userEvent.setup()
+    open('/')
+    await title()
+
+    await user.click(screen.getByRole('link', { name: dict.common.add }))
+    const heading = await screen.findByRole('heading', { level: 1, name: en.exam.list.title })
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
+  })
+
+  it('"Next" in the old shell moves the focus to the title of the main screen', async () => {
+    const user = userEvent.setup()
+    open(EXAMS_PATH)
+
+    const nav = within(await screen.findByRole('navigation', { name: en.shell.mainNav }))
+    await user.click(nav.getByRole('link', { name: en.shell.next }))
+    const heading = await title()
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
+  })
+})
+
+// W04 Task 15 review (M5, I2): a Hebrew user on the real routes.
+describe('a Hebrew user moving between the two frames', () => {
+  const hebrew = () => server({ ...makeMe(), locale: 'he' })
+
+  it('/ → /exams → /: English and left to right on the exams, Hebrew and right to left back home', async () => {
+    const user = userEvent.setup()
+    open('/', hebrew())
+    expect(await screen.findByRole('link', { name: he.next.start })).toBeInTheDocument()
+    expect(document.documentElement).toHaveAttribute('lang', 'he')
+
+    await user.click(screen.getByRole('link', { name: he.common.add }))
+    const nav = within(await screen.findByRole('navigation', { name: en.shell.mainNav }))
+    expect(document.documentElement).toHaveAttribute('lang', 'en')
+    expect(document.documentElement).toHaveAttribute('dir', 'ltr')
+
+    await user.click(nav.getByRole('link', { name: en.shell.next }))
+    expect(await screen.findByRole('link', { name: he.next.start })).toBeInTheDocument()
+    expect(document.documentElement).toHaveAttribute('lang', 'he')
+    expect(document.documentElement).toHaveAttribute('dir', 'rtl')
+  })
+
+  it('the toast region of the daily frame is named in Hebrew, and is in the font of the new kit', async () => {
+    const fake = hebrew().on({ method: 'POST', path: /^\/blocks\/[^/]+\/complete$/ }, {})
+    open('/', fake)
+    expect(await screen.findByRole('link', { name: he.next.start })).toBeInTheDocument()
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    addPending(USER_ID, 'b1', 1)
+    act(() => {
+      onlineManager.setOnline(true)
+    })
+
+    const toast = await screen.findByText(he.offline.doneSent(1))
+    const region = screen.getByRole('region', { name: he.toast.region })
+    expect(region).toContainElement(toast)
+    expect(within(region).getByRole('button', { name: he.toast.close })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: en.common.notifications })).not.toBeInTheDocument()
+    expect(region.closest('.font-wn-sans')).not.toBeNull()
+    // Under the top row, clear of the main button and the row under it.
+    expect(region).toHaveAttribute('data-placement', 'under-top-bar')
+  })
+
+  it('the old replan dialog, opened from the Hebrew main screen, turns the page English and left to right while it is open', async () => {
+    const user = userEvent.setup()
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...real.call(this), timeZone: 'Pacific/Auckland' }
+    })
+    const fake = hebrew().on('PATCH /me', { ...makeMe('Pacific/Auckland'), locale: 'he', plan_affected: true })
+    open('/', fake)
+
+    await user.click(await screen.findByRole('button', { name: he.timezone.showChange }))
+    const dialog = await screen.findByRole('dialog', { name: en.replan.title })
+    expect(document.documentElement).toHaveAttribute('lang', 'en')
+    expect(document.documentElement).toHaveAttribute('dir', 'ltr')
+
+    await user.click(within(dialog).getByRole('button', { name: en.replan.notNow }))
+    await waitFor(() => {
+      expect(document.documentElement).toHaveAttribute('lang', 'he')
+    })
+    expect(document.documentElement).toHaveAttribute('dir', 'rtl')
   })
 })

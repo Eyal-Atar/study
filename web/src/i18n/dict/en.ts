@@ -147,7 +147,7 @@ export const en = {
   // Without a network (W04 Task 9b): said once the Done presses kept offline were sent.
   offline: {
     // Said once to a screen reader when the network goes (the daily frame's OfflineAnnouncer).
-    announce: 'You’re offline. Your calendar is read only until the connection is back.',
+    announce: 'No connection. You can still mark a task done, and I’ll send it when the connection is back.',
     doneSent: (n: number) =>
       n === 1 ? 'I sent the block you marked done while offline.' : `I sent the ${String(n)} blocks you marked done while offline.`,
   },
@@ -156,6 +156,12 @@ export const en = {
   timezone: {
     changed: 'I updated your time zone to match this device. It’s worth replanning your calendar so your blocks match local time.',
     showChange: 'Show the change',
+  },
+  // The toast region of the daily frame (DailyLayout): its name for a screen reader, and the close button
+  // of each toast.
+  toast: {
+    region: 'Notifications',
+    close: 'Close',
   },
   // The gallery of the kit (/dev/gallery, W03): the page of every new component, and the gate of the
   // scope. The samples are the words of the canvas, so the components are seen with real text.

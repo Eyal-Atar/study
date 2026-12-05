@@ -366,4 +366,67 @@ describe('toast', () => {
     expect(region).toHaveAttribute('data-placement', 'bottom')
     expect(region).toHaveClass(...bottom)
   })
+
+  // W04 Task 15 review: the daily frame names the region and the close button in the user's language,
+  // gives the region the kit's font, and keeps the stack under its top bar, clear of the buttons at the bottom.
+  describe('in the daily frame', () => {
+    function daily(withSheet: ReactNode = null) {
+      const holder: { api?: ToastApi } = {}
+      function Grab() {
+        const api = useToast()
+        useEffect(() => {
+          holder.api = api
+        }, [api])
+        return null
+      }
+      render(
+        <ToastProvider>
+          <Grab />
+          {withSheet}
+          <ToastRegion label="הודעות" closeLabel="לסגור" className="font-wn-sans" placement="under-top-bar" />
+        </ToastProvider>,
+      )
+      if (holder.api === undefined) throw new Error('no toast api')
+      return holder.api
+    }
+    const UNDER_TOP_BAR = 'top-[calc(env(safe-area-inset-top)+5rem)]'
+
+    it('the region and the close button take the names they are given, and the region its class', () => {
+      const toast = daily()
+      act(() => {
+        toast.show({ text: 'נשלח' })
+      })
+      const region = screen.getByRole('region', { name: 'הודעות' })
+      expect(within(region).getByRole('button', { name: 'לסגור' })).toBeInTheDocument()
+      expect(region).toHaveClass('font-wn-sans')
+      expect(screen.queryByRole('region', { name: en.common.notifications })).not.toBeInTheDocument()
+    })
+
+    it('under the top bar, the stack sits below it and never at the bottom', () => {
+      const toast = daily()
+      act(() => {
+        toast.show({ text: 'נשלח' })
+      })
+      const region = screen.getByRole('region', { name: 'הודעות' })
+      expect(region).toHaveAttribute('data-placement', 'under-top-bar')
+      expect(region).toHaveClass(UNDER_TOP_BAR)
+      expect(region).not.toHaveClass(BOTTOM[0] as string)
+      expect(region).not.toHaveClass(TOP)
+    })
+
+    it('while a sheet is open it goes to the top as everywhere, and back under the top bar after it', () => {
+      const toast = daily(<Sheet />)
+      act(() => {
+        toast.show({ text: 'נשלח', timeoutMs: 60_000 })
+      })
+      const region = screen.getByRole('region', { name: 'הודעות', hidden: true })
+      expect(region).toHaveAttribute('data-placement', 'top')
+      expect(region).toHaveClass(TOP)
+      act(() => {
+        sheet.close?.()
+      })
+      expect(region).toHaveAttribute('data-placement', 'under-top-bar')
+      expect(region).toHaveClass(UNDER_TOP_BAR)
+    })
+  })
 })

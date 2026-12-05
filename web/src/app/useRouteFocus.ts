@@ -1,10 +1,13 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useContext, useEffect, useRef, useState, type RefObject } from 'react'
 import { NavigationType, useLocation, useNavigationType } from 'react-router'
+import { createRouteFocusMemory, RouteFocusMemoryContext } from './routeFocusMemory'
 
 // In a single-page app a move between screens loads no page: a screen reader announces nothing,
 // and the focus stays on the link that was pressed, in the navigation. After a navigation the user
 // started, this moves the focus to the h1 of the new screen (to <main> while the screen has none
-// yet), so the title is read and the next Tab starts in the content.
+// yet), so the title is read and the next Tab starts in the content. A screen that is still loading
+// has a title of its own (the main screen's sr-only "Loading"); when the loaded screen replaces it and
+// the focus, gone with it, has fallen to <body>, the focus goes once to the new title.
 //
 // The focus does not move:
 // - on the first render, where nothing was pressed;
@@ -22,13 +25,18 @@ export function useRouteFocus(main: RefObject<HTMLElement | null>): void {
   const focusTitle = isRecord(state) && state.focusTitle === true
   const keepFocus = isRecord(state) && state.keepFocus === true
   const navigationType = useNavigationType()
-  // The pathname the focus was last decided for. It starts as the first one, so the first render
-  // (and the second run of the effect under StrictMode) does nothing.
-  const handled = useRef(pathname)
+  // The pathname the focus was last decided for: the scope's, shared by both frames, or (a frame
+  // rendered alone, in a test) one of its own. It starts as the first one, so the first render (and
+  // the second run of the effect under StrictMode) does nothing.
+  const [own] = useState(() => createRouteFocusMemory(pathname))
+  const memory = useContext(RouteFocusMemoryContext) ?? own
+  // The watch for the loading title of the last navigation, stopped by the next one.
+  const follow = useRef<MutationObserver | null>(null)
 
   useEffect(() => {
-    if (handled.current === pathname) return
-    handled.current = pathname
+    if (!memory.claim(pathname)) return
+    follow.current?.disconnect()
+    follow.current = null
     // Only on the push that asked for it: Back or Forward to that entry is the user's own move, and
     // its state is still there.
     if (keepFocus && navigationType === NavigationType.Push) return
@@ -43,12 +51,30 @@ export function useRouteFocus(main: RefObject<HTMLElement | null>): void {
       container.focus(options)
       return
     }
-    // An h1 is not a control: focusable from code, never a Tab stop.
-    if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1')
-    heading.focus(options)
+    focusHeading(heading, options)
+    // Not stopped by the effect's cleanup: under StrictMode a frame that mounts with this navigation runs
+    // the effect twice, and the second run returns above. It ends by itself after one move, or with the
+    // next navigation, or with its container.
+    if (typeof MutationObserver === 'undefined') return
+    const observer = new MutationObserver(() => {
+      if (heading.isConnected) return
+      observer.disconnect()
+      // The user moved the focus on in the meantime: it stays where they put it.
+      if (document.activeElement !== null && document.activeElement !== document.body) return
+      const next = container.querySelector('h1')
+      if (next !== null) focusHeading(next, options)
+    })
+    observer.observe(container, { childList: true, subtree: true })
+    follow.current = observer
     // focusTitle and keepFocus change only with a navigation, and the effect decides once per
     // pathname anyway.
-  }, [pathname, navigationType, focusTitle, keepFocus, main])
+  }, [pathname, navigationType, focusTitle, keepFocus, main, memory])
+}
+
+// An h1 is not a control: focusable from code, never a Tab stop.
+function focusHeading(heading: HTMLElement, options: FocusOptions): void {
+  if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1')
+  heading.focus(options)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

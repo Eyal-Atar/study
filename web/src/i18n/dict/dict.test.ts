@@ -159,18 +159,25 @@ describe('the daily screens: durations and counts', () => {
     expect([1, 3].map((n) => he.offline.doneSent(n))).toEqual(['שלחתי את המשימה שסימנת בלי רשת.', 'שלחתי את 3 המשימות שסימנת בלי רשת.'])
   })
 
-  // W04 Task 15: the services of the daily frame. The English is the old shell's, word for word.
+  // W04 Task 15: the services of the daily frame. Done still works offline (it is queued), and the main
+  // screen is not a calendar, so the announcement says what can still be done.
   it('offline.announce and timezone, in both languages', () => {
-    expect(en.offline.announce).toBe('You’re offline. Your calendar is read only until the connection is back.')
-    expect(he.offline.announce).toBe('אין חיבור. היומן לקריאה בלבד עד שהחיבור יחזור.')
+    expect(en.offline.announce).toBe('No connection. You can still mark a task done, and I’ll send it when the connection is back.')
+    expect(he.offline.announce).toBe('אין חיבור. אפשר לסמן בוצע, ואשלח כשהחיבור יחזור.')
     expect(en.timezone).toEqual({
       changed: 'I updated your time zone to match this device. It’s worth replanning your calendar so your blocks match local time.',
       showChange: 'Show the change',
     })
     expect(he.timezone).toEqual({
-      changed: 'עדכנתי את אזור הזמן לפי המכשיר הזה. כדאי לתכנן מחדש, כדי שהמשימות יתאימו לשעה המקומית.',
+      changed: 'עדכנתי את אזור הזמן לפי המכשיר הזה. כדאי לתכנן מחדש כדי שהמשימות יתאימו לשעה המקומית.',
       showChange: 'להציג את השינוי',
     })
+  })
+
+  // W04 Task 15 review: the toast region of the daily frame is named in the user's language.
+  it('toast.region and toast.close, in both languages', () => {
+    expect(en.toast).toEqual({ region: 'Notifications', close: 'Close' })
+    expect(he.toast).toEqual({ region: 'הודעות', close: 'לסגור' })
   })
 
   it('calendar.now and week.today', () => {
