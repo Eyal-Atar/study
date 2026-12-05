@@ -140,7 +140,9 @@ describe('LocaleSync: the rules', () => {
     const { client } = open(fake)
     await loaded(fake)
     expect(fake.calls('PATCH', '/me')).toEqual([{ method: 'PATCH', path: '/me', body: { locale: 'he' } }])
-    expect(client.getQueryData<MePatchResponse>(meKey('user-a'))).toMatchObject({ locale: 'he', plan_affected: false })
+    const cached = client.getQueryData<Me>(meKey('user-a'))
+    expect(cached).toMatchObject({ locale: 'he' })
+    expect(cached).not.toHaveProperty('plan_affected')
     expect(shown()).toBe('he')
 
     // Another read of the profile, and another render: no second PATCH.

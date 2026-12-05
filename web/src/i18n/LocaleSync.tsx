@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useApi } from '../api/ApiContext'
-import { meKey, useUserId, type Me, type MePatchResponse } from '../api/me'
+import { meKey, toMe, useUserId, type Me, type MePatchResponse } from '../api/me'
 import { useReadOnly } from '../offline/useReadOnly'
 import type { Locale } from './locales'
 import { useAppLocale } from './LocaleProvider'
@@ -45,7 +45,7 @@ export function LocaleSync() {
     sent.current.add(userId)
     api.patch<MePatchResponse>('/me', { locale: choice }).then(
       (answer) => {
-        queryClient.setQueryData(meKey(userId), answer)
+        queryClient.setQueryData<Me>(meKey(userId), toMe(answer))
       },
       () => undefined,
     )
@@ -82,7 +82,7 @@ export function useChangeLocale(): (next: Locale) => boolean {
       setLocale(next)
       api.patch<MePatchResponse>('/me', { locale: next }).then(
         (answer) => {
-          queryClient.setQueryData(key, answer)
+          queryClient.setQueryData<Me>(key, toMe(answer))
         },
         () => {
           if (previous !== undefined) queryClient.setQueryData<Me>(key, previous)

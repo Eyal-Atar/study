@@ -250,6 +250,25 @@ describe('mutations', () => {
     })
   })
 
+  it('useUpdateMe keeps locale and pace in the me cache', async () => {
+    const pace = { percent: 75, preferred_window: 'evening' as const }
+    const fake = createFakeApi()
+      .on('GET /me', me)
+      .on('PATCH /me', (call: { body: unknown }) => ({ ...me, locale: 'he', pace, ...(call.body as object), plan_affected: true }))
+    const { wrapper, queryClient } = setup(fake)
+    const { result } = renderHook(() => ({ me: useMe(), update: useUpdateMe() }), { wrapper })
+    await waitFor(() => {
+      expect(result.current.me.isSuccess).toBe(true)
+    })
+
+    await act(() => result.current.update.mutateAsync({ daily_study_minutes: 180 }))
+
+    const cached = queryClient.getQueryData<Me>(meKey('user-a'))
+    expect(cached?.locale).toBe('he')
+    expect(cached?.pace).toEqual(pace)
+    expect(cached).not.toHaveProperty('plan_affected')
+  })
+
   it('useDeleteMaterial deletes and refetches the materials', async () => {
     let list = [material('m1', 'ready')]
     const fake = createFakeApi()

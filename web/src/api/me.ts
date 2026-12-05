@@ -65,6 +65,14 @@ export interface MePatchResponse extends Me {
   plan_affected: boolean
 }
 
+// The profile part of a PATCH /me answer: everything but plan_affected. A rest, so a new profile
+// field can never be left out of the me cache.
+export function toMe(answer: MePatchResponse): Me {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the rest needs the name to drop it
+  const { plan_affected, ...me } = answer
+  return me
+}
+
 // The id of the signed-in user, or null. Every query key holds it, so a different user never sees a cached answer.
 export function useUserId(): string | null {
   const auth = useAuth()

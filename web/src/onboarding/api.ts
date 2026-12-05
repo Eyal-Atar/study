@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
 import { useApi } from '../api/ApiContext'
 import type { ApiError } from '../api/client'
-import { meKey, useUserId, type Me, type MePatch, type MePatchResponse } from '../api/me'
+import { meKey, toMe, useUserId, type Me, type MePatch, type MePatchResponse } from '../api/me'
 import { boardKey } from '../board/api'
 import type {
   Exam,
@@ -97,26 +97,6 @@ export function useUndo(): UseMutationResult<UndoResponse, ApiError, string> {
         invalidatePlan(queryClient, userId),
       ]),
   })
-}
-
-// The profile part of a PATCH /me answer, without plan_affected.
-function toMe(answer: MePatchResponse): Me {
-  return {
-    id: answer.id,
-    email: answer.email,
-    display_name: answer.display_name,
-    timezone: answer.timezone,
-    wake_time: answer.wake_time,
-    sleep_time: answer.sleep_time,
-    daily_study_minutes: answer.daily_study_minutes,
-    study_windows: answer.study_windows,
-    rest_days_before_exam: answer.rest_days_before_exam,
-    notify_lead_minutes: answer.notify_lead_minutes,
-    study_start_delay_minutes: answer.study_start_delay_minutes,
-    hobby_start: answer.hobby_start,
-    hobby_minutes: answer.hobby_minutes,
-    onboarding_completed_at: answer.onboarding_completed_at,
-  }
 }
 
 // PATCH /me. The answer is the whole profile, so it replaces the me cache without another GET.
