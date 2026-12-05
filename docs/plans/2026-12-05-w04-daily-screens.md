@@ -519,7 +519,7 @@ NextBlock = כל השדות של BlockOut (schemas/plan.py) + "minutes": int + "
   - היום: רקע ליים, וי שחור (`WnCheckIcon`, 16) כש-`done > 0`.
   - יום עבר עם `done > 0`: רקע שחור, וי לבן.
   - יום עבר בלי: טבעת של 2 פיקסלים בצבע הטקסט.
-  - יום עתידי: טבעת מקווקוות של 2 פיקסלים.
+  - יום עתידי: טבעת מקווקוות של 2 פיקסלים. (בפועל, `DayMark` מצייר יום עתידי עם `done > 0` מלא, כמו יום שעבר, כדי שהעיגול יסכים עם ה-`aria-label`; מקווקוות רק כשלא בוצע בו דבר.)
 - `popToday`: העיגול של היום מקבל `wn-pop` עם השהיה של 0.9 שניות (למסך הסיום).
 - מתחת לרשת: ‏`t.done.weekCount(week.done)` ב-`text-wn-body`.
 
@@ -717,7 +717,7 @@ SESSION_MAX_AGE_MS = 43_200_000                 // סשן ישן מזה נקרא
 - `dayGeometry.test.ts`: הערכים של הקנבס (בלוק ב-16:00 באורך 45 דקות כשהשעה הראשונה 12: ‏`top = 217`, ‏`height = 38`; בלוק של חצי שעה: `height = 24`, בלי שורה שנייה); יום שמתחיל ב-07:00; יום שנגמר ב-23:30; לפחות עשר שורות.
 - `CalendarPage.test.tsx`: הכותרת של היום; שבעה כפתורי יום, הנבחר `aria-pressed`; לחיצה על יום מחליפה כותרת וכתובת; ארבעת מצבי הבלוק עם ה-`aria-label` שלהם; זמן תפוס בלי שם; קו "עכשיו" רק היום; יום ריק; בעברית (כותרת עברית, אותיות ימים עבריות, שעות משמאל לימין); המתג מחליף ל-`?view=list`; axe בשתי השפות.
 
-**צילומים:** `next-calendar-en`, `next-calendar-he`, `next-calendar-empty-en`, `next-calendar-loading`, `next-calendar-error`, `next-calendar-offline`. הנתונים: זמן תפוס 12:00 עד 14:00, שלושה בלוקים ב-16:00, 17:15 ו-20:00, ובלוק `done` ב-09:00.
+**צילומים:** `next-calendar-en`, `next-calendar-he`, `next-calendar-empty-en`, `next-calendar-loading`, `next-calendar-error`, `next-calendar-offline`. (בפועל השמות הם `calendar-*`, ונוספו אחרי הסקירות: `calendar-missed-en`, `calendar-offline-unsaved` (בלי שבוע שמור), `calendar-other-day-en` (יום אחר נבחר), `calendar-evening-en` ו-`calendar-evening-he` (20:10, עם בלוק של 20 דקות). הרשימה המלאה: `web/shots/README.md`.) הנתונים: זמן תפוס 12:00 עד 14:00, שלושה בלוקים ב-16:00, 17:15 ו-20:00, ובלוק `done` ב-09:00.
 
 **פקודות:** מ-`web/`: `npm test`, `npm run lint`, `npm run typecheck`, `npm run shots -- --filter next-calendar`.
 
