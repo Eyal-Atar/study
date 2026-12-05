@@ -36,7 +36,7 @@ describe('sign out and the push subscription', () => {
       auth.emit('SIGNED_OUT', null)
       return Promise.resolve({ error: null })
     })
-    const { router } = renderRoute('/today', { auth, api: pushServer().api, vapidPublicKey: VAPID_KEY })
+    const { router } = renderRoute('/exams', { auth, api: pushServer().api, vapidPublicKey: VAPID_KEY })
 
     await signOutFromMenu(user)
 
@@ -52,7 +52,7 @@ describe('sign out and the push subscription', () => {
     push = installFakePush({ permission: 'granted', subscribedWith: VAPID_KEY })
     push.current()?.unsubscribe.mockImplementation(() => new Promise<boolean>(() => undefined))
     const auth = createFakeAuth(fakeSession())
-    renderRoute('/today', { auth, api: pushServer().api, vapidPublicKey: VAPID_KEY })
+    renderRoute('/exams', { auth, api: pushServer().api, vapidPublicKey: VAPID_KEY })
 
     await signOutFromMenu(user)
     expect(auth.signOut).not.toHaveBeenCalled()
@@ -65,7 +65,7 @@ describe('sign out and the push subscription', () => {
     push = installFakePush({ permission: 'granted', subscribedWith: VAPID_KEY })
     push.current()?.unsubscribe.mockImplementation(() => Promise.reject(new Error('boom')))
     const auth = createFakeAuth(fakeSession())
-    renderRoute('/today', { auth, api: pushServer().api, vapidPublicKey: VAPID_KEY })
+    renderRoute('/exams', { auth, api: pushServer().api, vapidPublicKey: VAPID_KEY })
 
     await signOutFromMenu(user)
     await waitFor(() => {

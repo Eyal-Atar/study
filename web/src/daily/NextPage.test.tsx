@@ -274,9 +274,10 @@ describe('NextPage, without a network', () => {
 describe('NextPage, loading and error', () => {
   it('while it loads: the top bar and a heading for screen readers, no skeleton', async () => {
     open(next(), (f) => f.on('GET /next', () => new Promise(() => undefined)))
-    const heading = await screen.findByRole('heading', { level: 1, name: en.common.loading })
+    // The screen's own top row: the gate's screen while GET /me loads has a "Loading" heading too.
+    expect(await screen.findByRole('link', { name: en.common.add })).toBeInTheDocument()
+    const heading = screen.getByRole('heading', { level: 1, name: en.common.loading })
     expect(heading).toHaveClass('sr-only')
-    expect(screen.getByRole('link', { name: en.common.add })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: en.next.start })).not.toBeInTheDocument()
     await expectNoAxeViolations()
   })

@@ -23,6 +23,8 @@ import {
 import { clearMarkedCells, markedCells, setMarkedCells } from './markedHours'
 import { STEP_PATHS } from './steps'
 import type { Job, GenerateResult, Material } from './types'
+import type { Next } from '../daily/types'
+import { makeBlock } from '../test/boardFixtures'
 import { expectNoAxeViolations } from '../test/axe'
 
 // The poll is every 2 seconds, so a test that waits for a second answer waits a little longer.
@@ -46,6 +48,18 @@ function material(status: Material['ingest_status']): Material {
   }
 }
 
+// The first block of the new plan: the new main screen (/) shows it once the onboarding is over.
+const FIRST = 'פרק 1: גבולות'
+const NEXT: Next = {
+  state: 'task',
+  date: '2026-11-16',
+  block: { ...makeBlock({ id: 'b1', task_title: FIRST }), minutes: 45, days_to_exam: 30 },
+  then: null,
+  move_to: null,
+  today: { total: 1, done: 0 },
+  week: { days: [{ date: '2026-11-16', done: 0 }], done: 0 },
+}
+
 // me is not onboarded until `done` is set, like the API after the first plan is written.
 function server({ jobs = [jobFixture()] }: { jobs?: Job<GenerateResult>[] } = {}) {
   const state = { done: false, jobCalls: 0 }
@@ -55,6 +69,7 @@ function server({ jobs = [jobFixture()] }: { jobs?: Job<GenerateResult>[] } = {}
     .on('GET /exams/e1/materials', [])
     .on('GET /exams/e2/materials', [])
     .on('POST /plans/generate', { job_id: 'j1', created: true })
+    .on('GET /next', NEXT)
     .on({ method: 'GET', path: /^\/jobs\// }, () => {
       const job = jobs[Math.min(state.jobCalls++, jobs.length - 1)] ?? jobFixture()
       if (job.status === 'done') state.done = true
@@ -246,33 +261,34 @@ describe('BuildingStep', () => {
     })
   })
 
-  describe('the draft (S59)', () => {
-    it('a running job with a draft takes the student to the calendar and leaves the flag', async () => {
+  // S59 moved the student to the calendar once a draft of the first days came. That calendar is gone
+  // (W04 Task 15): the student stays here until the job ends, whatever the job says about a draft.
+  describe('the draft (S59), which no longer moves anyone', () => {
+    it('a running job with a draft stays on the building screen, and leaves no flag', async () => {
       const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 30, preview_expected: true, preview: jobPreviewFixture() })] })
       const { router } = open(fake, '/onboarding/building?job=j1')
 
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe('/calendar')
-      })
-      expect(sessionStorage.getItem('studyflow:onboarding-moved:user-a')).toBe('j1')
+      expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(router.state.location.pathname).toBe('/onboarding/building')
+      expect(sessionStorage.getItem('studyflow:onboarding-moved:user-a')).toBeNull()
       expect(sessionStorage.getItem(JOB_KEY)).toBe('j1')
     })
 
-    it('a job that has no draft yet stays on the progress screen, then moves when the draft comes', async () => {
+    it('a draft that comes on a later read does not move the student either, and the summary comes at the end', async () => {
       const { fake } = server({
         jobs: [
           jobFixture({ stage: 'analyzing', percent: 20, preview_expected: true }),
           jobFixture({ stage: 'analyzing', percent: 40, preview_expected: true, preview: jobPreviewFixture() }),
+          jobFixture({ status: 'done', percent: 100, preview_expected: true, result: resultFixture({ blocks: 46 }) }),
         ],
       })
       const { router } = open(fake, '/onboarding/building?job=j1')
 
       expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: en.building.doneTitle }, { timeout: 6000 })).toBeInTheDocument()
       expect(router.state.location.pathname).toBe('/onboarding/building')
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe('/calendar')
-      }, POLL)
-    })
+    }, 10_000)
 
     it('a job that ends before any draft came shows "Your plan is ready" as today', async () => {
       const { fake } = server({
@@ -288,35 +304,12 @@ describe('BuildingStep', () => {
       expect(sessionStorage.getItem('studyflow:onboarding-moved:user-a')).toBeNull()
     })
 
-    // S59 Task 14: the server decides whether a draft will come (preview_expected); the sentence that
-    // promises the move to the calendar is said only then.
-    it('says I will take the student to the calendar only when the server expects a draft', async () => {
+    it('never promises to take the student to the calendar, also when the server expects a draft', async () => {
       const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 20, preview_expected: true })] })
-      open(fake, '/onboarding/building?job=j1')
-      expect(await screen.findByText(en.building.toCalendarSoon)).toBeInTheDocument()
-    })
-
-    it.each([
-      ['not decided yet', null],
-      ['no draft will come (the nearest exam is close)', false],
-    ])('does not promise the calendar when %s', async (_name, expected) => {
-      const { fake } = server({ jobs: [jobFixture({ stage: 'analyzing', percent: 20, preview_expected: expected })] })
       open(fake, '/onboarding/building?job=j1')
       expect(await screen.findByRole('progressbar')).toBeInTheDocument()
       await screen.findByText(en.building.stages.analyzing)
-      expect(screen.queryByText(en.building.toCalendarSoon)).not.toBeInTheDocument()
-    })
-
-    it('takes the promise back when the server says no draft will come after all', async () => {
-      const { fake } = server()
-      let expected = true
-      fake.on({ method: 'GET', path: /^\/jobs\// }, () => jobFixture({ stage: 'analyzing', percent: 20, preview_expected: expected }))
-      open(fake, '/onboarding/building?job=j1')
-      expect(await screen.findByText(en.building.toCalendarSoon)).toBeInTheDocument()
-      expected = false
-      await waitFor(() => {
-        expect(screen.queryByText(en.building.toCalendarSoon)).not.toBeInTheDocument()
-      }, POLL)
+      expect(screen.queryByText(/take you to your calendar/)).not.toBeInTheDocument()
     })
 
     it('a draft that comes with a done job does not take the student away from the ready screen', async () => {
@@ -426,10 +419,10 @@ describe('BuildingStep', () => {
     const meReads = fake.calls('GET', '/me').length
     await user.click(screen.getByRole('button', { name: en.building.toToday }))
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/calendar')
+      expect(router.state.location.pathname).toBe('/')
     })
     expect(fake.calls('GET', '/me').length).toBeGreaterThan(meReads)
-    expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: FIRST })).toBeInTheDocument()
   })
 
   it('a failure card holds its buttons, the one that goes on first and primary', async () => {
@@ -469,7 +462,7 @@ describe('BuildingStep', () => {
     expect(screen.queryByRole('button', { name: en.common.retry })).not.toBeInTheDocument()
   })
 
-  it('409 nothing_to_analyze opens ReplanOffer, and applying it goes to the calendar', async () => {
+  it('409 nothing_to_analyze opens ReplanOffer, and applying it goes to the main screen', async () => {
     const user = userEvent.setup()
     const { fake, state } = server()
     fake.on('POST /plans/generate', () => problem(409, 'nothing_to_analyze'))
@@ -486,7 +479,7 @@ describe('BuildingStep', () => {
 
     await user.click(await within(dialog).findByRole('button', { name: en.replan.confirm }))
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/calendar')
+      expect(router.state.location.pathname).toBe('/')
     })
     expect(fake.calls('POST', '/plan/replan').at(-1)?.body).toEqual({ preview: false, basis: 'b1' })
   })
@@ -571,7 +564,7 @@ describe('BuildingStep', () => {
     expect(fake.calls('POST', '/plan/replan')).toHaveLength(0)
   })
 
-  it('applying the offer after nothing_to_analyze shows "Calendar updated" on the calendar', async () => {
+  it('applying the offer after nothing_to_analyze shows "Calendar updated" on the main screen', async () => {
     const user = userEvent.setup()
     const { fake, state } = server()
     fake.on('POST /plans/generate', () => problem(409, 'nothing_to_analyze'))
@@ -585,7 +578,7 @@ describe('BuildingStep', () => {
     const dialog = await screen.findByRole('dialog', { name: en.replan.title })
     await user.click(await within(dialog).findByRole('button', { name: en.replan.confirm }))
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/calendar')
+      expect(router.state.location.pathname).toBe('/')
     })
     expect(await screen.findByText(en.replan.applied)).toBeInTheDocument()
   })

@@ -159,6 +159,20 @@ describe('the daily screens: durations and counts', () => {
     expect([1, 3].map((n) => he.offline.doneSent(n))).toEqual(['שלחתי את המשימה שסימנת בלי רשת.', 'שלחתי את 3 המשימות שסימנת בלי רשת.'])
   })
 
+  // W04 Task 15: the services of the daily frame. The English is the old shell's, word for word.
+  it('offline.announce and timezone, in both languages', () => {
+    expect(en.offline.announce).toBe('You’re offline. Your calendar is read only until the connection is back.')
+    expect(he.offline.announce).toBe('אין חיבור. היומן לקריאה בלבד עד שהחיבור יחזור.')
+    expect(en.timezone).toEqual({
+      changed: 'I updated your time zone to match this device. It’s worth replanning your calendar so your blocks match local time.',
+      showChange: 'Show the change',
+    })
+    expect(he.timezone).toEqual({
+      changed: 'עדכנתי את אזור הזמן לפי המכשיר הזה. כדאי לתכנן מחדש, כדי שהמשימות יתאימו לשעה המקומית.',
+      showChange: 'להציג את השינוי',
+    })
+  })
+
   it('calendar.now and week.today', () => {
     expect(en.calendar.now('15:20')).toBe('Now, 15:20')
     expect(he.calendar.now('15:20')).toBe('עכשיו, 15:20')

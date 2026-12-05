@@ -71,13 +71,11 @@ export const en = {
   shell: {
     signOut: 'Sign out',
     mainNav: 'Main navigation',
-    // S31: the calendar is the home destination (it replaced "today" and "week").
-    calendar: 'Calendar',
+    // W04 Task 15: the first destination, the new main screen (it replaced the calendar and the progress).
+    next: 'Next',
     // S15
     exams: 'Exams',
     settings: 'Settings',
-    // S19
-    progress: 'Progress',
     // S26
     skipToContent: 'Skip to content',
     profile: 'Profile',
@@ -370,9 +368,6 @@ export const en = {
     gapsTitle: 'Topics with no material',
     unscheduled: (count: number) => (count === 1 ? '1 task didn’t fit.' : `${String(count)} tasks didn’t fit.`),
     toToday: 'Go to my calendar',
-    // S59: said only when the server expects a draft of the first days (Job.preview_expected). No count of
-    // days, and not "full days": the draft may hold one day, and the final plan adds blocks to them.
-    toCalendarSoon: 'I’ll take you to your calendar as soon as your first days are under way.',
     failedTitle: 'I couldn’t build your plan',
     scheduleAnalyzed: 'Schedule what’s already analysed',
     replanReason: 'I can place the tasks of the exams I’ve already analysed on your calendar.',

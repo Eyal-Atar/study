@@ -594,9 +594,13 @@ describe('FocusPage, which block', () => {
 
   it('while it loads: the black screen with a heading for screen readers, and no clock', async () => {
     open('b-a', (fake) => fake.on('GET /next', () => new Promise(() => undefined)))
-    const heading = await screen.findByRole('heading', { level: 1, name: en.common.loading })
+    // The screen's own heading, on black: the gate's screen while GET /me loads has a "Loading" heading too.
+    const heading = await waitFor(() => {
+      const found = screen.getByRole('heading', { level: 1, name: en.common.loading })
+      expect(found.closest('.bg-wn-ink')).not.toBeNull()
+      return found
+    })
     expect(heading).toHaveClass('sr-only')
-    expect(heading.closest('.bg-wn-ink')).not.toBeNull()
     expect(screen.queryByRole('button', { name: en.focus.done })).not.toBeInTheDocument()
     expect(stored()).toBeNull()
     await expectNoAxeViolations()

@@ -90,9 +90,9 @@ describe('TimezoneSync', () => {
   it('the same zone sends nothing', async () => {
     browserIn('Asia/Jerusalem')
     const fake = server({ completedAt: COMPLETED_AT, planAffected: true })
-    open(fake, '/today')
+    open(fake, '/exams')
 
-    expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: en.exam.list.title })).toBeInTheDocument()
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(fake.calls('PATCH', '/me')).toHaveLength(0)
   })

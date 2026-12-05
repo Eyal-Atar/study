@@ -1,8 +1,8 @@
-// The addresses of the daily screens. Temporary until W04 Task 15 moves them; this is the only file
-// in daily/ that writes a path as a string.
-export const NEXT_PATH = '/next'
-export const FOCUS_PATH = '/next/focus'
-export const CALENDAR_PATH = '/next/calendar'
+// The addresses of the daily screens, the home of the app since W04 Task 15. This is the only file in
+// daily/ that writes a path as a string.
+export const NEXT_PATH = '/'
+export const FOCUS_PATH = '/focus'
+export const CALENDAR_PATH = '/calendar'
 // Where "add something" leads until the add screen is built (W05): the exams, in the old shell.
 export const ADD_PATH = '/exams'
 

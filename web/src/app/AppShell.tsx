@@ -1,9 +1,8 @@
-import { CalendarDays, FileText, SproutIcon, type IconType } from '../ui/icons'
+import { CalendarClock, FileText, type IconType } from '../ui/icons'
 import { useRef, useState, type MouseEvent } from 'react'
-import { NavLink, Outlet, useLocation, useMatch } from 'react-router'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { useCelebrationInbox } from '../celebrate/inbox'
 import { ArchiCompanion } from '../companion/ArchiCompanion'
-import { NEXT_PATH } from '../daily/paths'
 import { hasAnchor } from '../companion/screenOf'
 import { useArchiShownInContent } from '../companion/contentArchi'
 import { useBloomListener } from '../garden/bloomPlay'
@@ -14,7 +13,6 @@ import { PushSync } from '../notifications/PushSync'
 import { OfflineAnnouncer } from '../offline/OfflineAnnouncer'
 import { OfflineNotice } from '../offline/OfflineNotice'
 import { ReplanOfferProvider } from '../plan/ReplanOffer'
-import { FOCUS_PATH } from '../session/focusSession'
 import { cx, FOCUS_RING_NATIVE, ICON_STROKE } from '../ui/styles'
 import { ToastRegion } from '../ui/toast'
 import { Logo } from './Logo'
@@ -25,15 +23,13 @@ import { ShellToolbarSlot } from './ShellToolbar'
 import { TimezoneSync } from './TimezoneSync'
 import { useRouteFocus } from './useRouteFocus'
 
-// The three destinations of the redesign (S31): the calendar, the exams and the progress. Settings
-// and sign out are not destinations: they live in the profile menu. The paths are literals because
-// routes.tsx imports this file. The calendar is current also on ?view=day and ?date=: NavLink
-// compares the pathname only. The progress is Archi's sprout, the leaf of the mockup's bottom bar
-// (decision 29).
-const DESTINATIONS: readonly { to: string; label: string; icon: IconType }[] = [
-  { to: '/calendar', label: en.shell.calendar, icon: CalendarDays },
+// Two destinations since W04 Task 15: the new main screen, which stands in its own frame outside this
+// shell, and the exams. Settings and sign out are not destinations: they live in the profile menu. The
+// paths are literals because routes.tsx imports this file. `end` on '/': NavLink matches by prefix, and
+// every path starts with '/', so the main screen would be current on every screen of the shell.
+const DESTINATIONS: readonly { to: string; label: string; icon: IconType; end?: boolean }[] = [
+  { to: '/', label: en.shell.next, icon: CalendarClock, end: true },
   { to: '/exams', label: en.shell.exams, icon: FileText },
-  { to: '/progress', label: en.shell.progress, icon: SproutIcon },
 ]
 
 // One <nav> serves both widths, so a screen reader meets one navigation and the Tab order is the
@@ -80,14 +76,7 @@ export function AppShell() {
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
   // What the screen asked of the frame (useShellFrame): only the calendar asks (S32).
   const [frame, setFrame] = useState<ShellFrame>(PLAIN_FRAME)
-  // The focus route is bare from its first render, before the screen's effect asks: otherwise a direct
-  // load draws the bar for a moment, and mounts InstallHint, which marks itself seen on mount and
-  // would never show again.
-  const focusRoute = useMatch(`${FOCUS_PATH}/:blockId`) !== null
-  // W04, until Task 15 takes the new daily screens out of this shell: they bring their own frame
-  // (daily/DailyFrame), so under their temporary address the shell is bare from the first render too.
-  const dailyRoute = pathname === NEXT_PATH || pathname.startsWith(`${NEXT_PATH}/`)
-  const bare = frame.bare || focusRoute || dailyRoute
+  const bare = frame.bare
   const archiInContent = useArchiShownInContent()
   useRouteFocus(main)
   // Every Done of the session waits here for the calendar's celebration (S33), on every screen.
@@ -104,9 +93,9 @@ export function AppShell() {
   }
 
   return (
-    // The old screens that stay are English and LTR (W04); the new daily screens, which this shell
-    // also holds until Task 15, follow the user's language.
-    <LegacyEnglish active={!dailyRoute}>
+    // The old screens that stay (the exams, the settings, the onboarding) are English and LTR (W04). The
+    // new daily screens are not in this shell (DailyLayout), and follow the user's language.
+    <LegacyEnglish>
       <ReplanOfferProvider>
       <TimezoneSync />
       <PushSync />
@@ -154,8 +143,8 @@ export function AppShell() {
                   {/* Before <main> in the DOM at both widths, so the Tab order is the same on a
                       phone and on a computer. */}
                   <nav aria-label={en.shell.mainNav} className={NAV}>
-                    {DESTINATIONS.map(({ to, label, icon: Icon }) => (
-                      <NavLink key={to} to={to} className={destinationClass}>
+                    {DESTINATIONS.map(({ to, label, icon: Icon, end }) => (
+                      <NavLink key={to} to={to} end={end} className={destinationClass}>
                         {/* In the bar only: the tabs of the top bar are words, as in the prototype. */}
                         <Icon aria-hidden="true" strokeWidth={ICON_STROKE} className="size-[22px] shrink-0 lg:hidden" />
                         <span className="max-w-full truncate">{label}</span>

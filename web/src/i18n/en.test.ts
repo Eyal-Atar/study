@@ -189,10 +189,6 @@ describe('en: user content in a sentence', () => {
     expect(en.board.draftMeta('1.5 hours', null, 'Practice')).toBe(', 1.5 hours. Practice')
   })
 
-  it('the building screen promises the calendar without counting the days', () => {
-    expect(en.building.toCalendarSoon).toBe('I’ll take you to your calendar as soon as your first days are under way.')
-  })
-
   it('calendar.building.writing names the days it has, and promises nothing when it has none', () => {
     const writing = en.calendar.building.writing
     expect(writing([])).toBe('I’m still writing your plan. Your first blocks will be here in a moment.')

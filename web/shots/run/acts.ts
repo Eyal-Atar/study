@@ -5,7 +5,7 @@ import type { Viewport } from '../scenes.ts'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// `arg` is what comes after the first ':' of scene.act: 'pressBlock:b7' runs pressBlock with 'b7'.
+// `arg` is what comes after the first ':' of scene.act: 'typeExamTime:0900' runs typeExamTime with '0900'.
 export type Act = (page: Page, viewport: Viewport, arg?: string) => Promise<void>
 
 export function parseAct(act: string): { name: string; arg: string | undefined } {
@@ -55,26 +55,7 @@ export async function openDialog(page: Page): Promise<void> {
   await sleep(900)
 }
 
-// A button that is on the computer's side panel, and inside the "Today’s blocks" sheet on a phone.
-async function clickSideAction(page: Page, viewport: Viewport, text: string): Promise<void> {
-  if (viewport === 'phone') {
-    await clickText(page, 'button', 'Today’s blocks')
-    await openDialog(page)
-    await clickText(page, '[role=dialog] button', text)
-  } else {
-    await clickText(page, 'aside button', text)
-  }
-}
-
 export const ACTS: Record<string, Act> = {
-  // The progress board's folded "See all badges" section (the page scrolls back up before the full-page shot).
-  openBadges: async (page) => {
-    await clickText(page, 'main h3 button', 'See all')
-    await page.evaluate(() => {
-      window.scrollTo(0, 0)
-    })
-    await sleep(400)
-  },
   // The fixed-hours question: "Yes, I do" opens the small week.
   answerYes: async (page) => {
     await clickText(page, 'main button', 'Yes, I do')
@@ -188,76 +169,6 @@ export const ACTS: Record<string, Act> = {
   // The settings' busy times: "Add" opens the dialog.
   addCommitment: async (page) => {
     await clickText(page, 'main button', 'Add')
-    await openDialog(page)
-  },
-  // The calendar's morning review row: "Review" opens it.
-  openReview: async (page) => {
-    await clickText(page, '[data-banner-row=review] button', 'Review')
-    await sleep(600)
-  },
-  // The calendar's row of a task that did not fit: "Details" opens it.
-  openReport: async (page) => {
-    await clickText(page, '[data-banner-row=report] button', 'Details')
-    await sleep(600)
-  },
-  // A press on a block that misses its check (at the end of its first line) opens its actions sheet.
-  pressBlock: async (page, _viewport, arg) => {
-    const box = await boxOf(page, `[data-block-id="${needArg('pressBlock', arg)}"]`)
-    await page.mouse.click(box.x + 28, box.y + Math.min(12, box.height / 2))
-    await openDialog(page)
-  },
-  // S59: a press on a block of the draft, while the plan is still being built, opens its short sheet.
-  // The argument is the block's key; its id is exam:key:start, and the first block with that key is pressed.
-  pressDraft: async (page, _viewport, arg) => {
-    const box = await boxOf(page, `[data-draft*=":${needArg('pressDraft', arg)}:"]`)
-    await page.mouse.click(box.x + 28, box.y + Math.min(12, box.height / 2))
-    await openDialog(page)
-  },
-  // S59: "See what I built" in the banner's first row, once the plan is ready, opens the summary.
-  openPlanSummary: async (page) => {
-    await clickText(page, '[data-banner-row="building"] button', 'See what I built')
-    await openDialog(page)
-  },
-  // Defer in a block's actions sheet: the sheet becomes the defer sheet (CalendarSheets swaps them).
-  deferBlock: async (page, viewport, arg) => {
-    await ACTS.pressBlock?.(page, viewport, needArg('deferBlock', arg))
-    await clickText(page, '[role=dialog] button', 'Defer')
-    await page.waitForSelector('[role=dialog]:has-text("Where should I move this block?")', { timeout: 5000 })
-    await sleep(900)
-  },
-  // A press on a busy time (a commitment or an event) opens its sheet. The press is at the middle of its height,
-  // which boxOf brought to the middle of the screen: a busy time has no check to miss, and one of several hours is
-  // taller than what shows of the day between the sticky header and the bar at 200%, so a press near its top went
-  // to the day strip that lay over it and changed the day (S29 Task 7).
-  pressBusy: async (page, _viewport, arg) => {
-    const box = await boxOf(page, `[data-busy-id="${needArg('pressBusy', arg)}"]`)
-    await page.mouse.click(box.x + 20, box.y + box.height / 2)
-    await openDialog(page)
-  },
-  // The check of a block: Done, then the toast and the XP on their way.
-  checkBlock: async (page, _viewport, arg) => {
-    const box = await boxOf(page, `[data-check="${needArg('checkBlock', arg)}"]`)
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-    await sleep(500)
-  },
-  // Done on a block, and while its toast with Undo is still there (10 seconds), the same block's sheet is opened: the
-  // toast stands at the top of the screen, above the sheet (S29, bug 17). The sheet is opened from the keyboard
-  // (the focus on the block, then Enter): at 200% the toast at the bottom lies over the block and would take a press.
-  checkThenPress: async (page, viewport, arg) => {
-    const id = needArg('checkThenPress', arg)
-    await ACTS.checkBlock?.(page, viewport, id)
-    await page.focus(`[data-block-id="${id}"]`)
-    await page.keyboard.press('Enter')
-    await openDialog(page)
-  },
-  // "I have free time now" opens its sheet.
-  freeTime: async (page, viewport) => {
-    await clickSideAction(page, viewport, 'I have free time now')
-    await openDialog(page)
-  },
-  // Archi's anchor opens his sheet.
-  openArchi: async (page) => {
-    await page.click('[data-archi-anchor]')
     await openDialog(page)
   },
   // The new focus screen (W04 Task 10): Pause, and the button under Done now reads Continue.

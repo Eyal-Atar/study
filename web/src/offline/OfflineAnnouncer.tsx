@@ -13,7 +13,9 @@ export const ANNOUNCE_CLEAR_MS = 5000
 // The region is always there and empty, and the text arrives a tick after the transition: a screen
 // reader reads a change inside a region it already knows, not a region that arrives with its text
 // (the app opened offline). The timers also keep setState out of the body of the effect.
-export function OfflineAnnouncer() {
+// `text`: the old shell says it in English (the default); the daily frame passes its own words, in the
+// user's language (W04 Task 15).
+export function OfflineAnnouncer({ text = en.offline.announce }: { text?: string }) {
   const readOnly = useReadOnly()
   const [announcing, setAnnouncing] = useState(false)
 
@@ -35,7 +37,7 @@ export function OfflineAnnouncer() {
 
   return (
     <div role="status" className="sr-only">
-      {announcing ? en.offline.announce : null}
+      {announcing ? text : null}
     </div>
   )
 }

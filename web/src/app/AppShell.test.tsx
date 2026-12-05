@@ -6,11 +6,10 @@ import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { todayKey } from '../board/api'
 import { en } from '../i18n/en'
-import { focusPath } from '../session/focusSession'
 import { makeToday } from '../test/boardFixtures'
 import { COMPLETED_AT, examFixture, meFixture } from '../test/onboardingFixtures'
 import { makeProgress } from '../progress/testFixtures'
-import { SproutIcon } from '../ui/icons'
+import { CalendarClock } from '../ui/icons'
 import { createFakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
@@ -70,7 +69,7 @@ async function shellMounted() {
 
 describe('AppShell', () => {
   it('the skip link is a 44px target (S58 L2)', async () => {
-    open('/calendar')
+    open('/exams')
     await profileButton()
 
     const skip = screen.getByRole('link', { name: en.shell.skipToContent })
@@ -79,7 +78,7 @@ describe('AppShell', () => {
 
   it('the first Tab stop is "skip to content", and Enter on it moves the focus to main', async () => {
     const user = userEvent.setup()
-    const { router } = open('/calendar')
+    const { router } = open('/exams')
     await profileButton()
 
     await user.tab()
@@ -92,11 +91,12 @@ describe('AppShell', () => {
     expect(main).toHaveFocus()
     expect(main).toHaveAttribute('id', 'main')
     // The router did not see a navigation.
-    expect(router.state.location.pathname).toBe('/calendar')
+    expect(router.state.location.pathname).toBe('/exams')
     expect(router.state.location.hash).toBe('')
   })
 
-  it('has one main navigation with the three destinations in order, and only the current one is marked', async () => {
+  // W04 Task 15: two destinations, the new main screen (which stands outside this shell) and the exams.
+  it('has one main navigation with the two destinations in order, and only the current one is marked', async () => {
     open('/exams')
 
     const navs = await screen.findAllByRole('navigation', { name: en.shell.mainNav })
@@ -104,24 +104,24 @@ describe('AppShell', () => {
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
     const nav = within(screen.getByRole('navigation', { name: en.shell.mainNav }))
     const links = nav.getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual([en.shell.calendar, en.shell.exams, en.shell.progress])
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/calendar', '/exams', '/progress'])
-    expect(links.map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page', null])
+    expect(links.map((link) => link.textContent)).toEqual([en.shell.next, en.shell.exams])
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/', '/exams'])
+    expect(links.map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page'])
     expect(nav.queryByRole('link', { name: en.shell.settings })).not.toBeInTheDocument()
+    expect(nav.queryByRole('link', { name: 'Calendar' })).not.toBeInTheDocument()
+    expect(nav.queryByRole('link', { name: 'Progress' })).not.toBeInTheDocument()
     // The icons are decoration: the name of a link is its label alone.
     for (const link of links) expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-    // The icons of the mockup's bottom bar: the progress is a sprout (S31 decision 29).
-    const sprout = render(<SproutIcon />).container.querySelector('svg')?.innerHTML
-    expect(sprout).toBeTruthy()
-    expect(links.map((link) => link.querySelector('svg')?.innerHTML === sprout)).toEqual([false, false, true])
-    expect(nav.queryByRole('link', { name: en.shell.progress })?.querySelector('.lucide-trending-up')).toBeNull()
+    const clock = render(<CalendarClock />).container.querySelector('svg')?.innerHTML
+    expect(links[0]?.querySelector('svg')?.innerHTML).toBe(clock)
   })
 
-  it('on the week of the calendar the calendar is the current destination', async () => {
-    open('/calendar?view=week')
+  // NavLink matches by prefix, and every path starts with '/': the first destination is marked on '/' alone.
+  it('on an exam page the exams are the current destination, and Next is not', async () => {
+    open('/exams/e1')
 
     const nav = within(await screen.findByRole('navigation', { name: en.shell.mainNav }))
-    expect(nav.getAllByRole('link').map((link) => link.getAttribute('aria-current'))).toEqual(['page', null, null])
+    expect(nav.getAllByRole('link').map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page'])
   })
 
   it('one banner holds the logo, the progress chip and the profile button', async () => {
@@ -162,15 +162,6 @@ describe('AppShell', () => {
     expect(row).not.toHaveClass('lg:h-topbar')
   })
 
-  // The calendar draws its own header below lg, so there the bar still folds to nothing: the least height too.
-  it('on the calendar the bar still folds to nothing below lg', async () => {
-    open('/calendar')
-    const row = within(await screen.findByRole('navigation', { name: en.shell.mainNav })).getAllByRole('link')[0]?.parentElement?.parentElement
-    await waitFor(() => {
-      expect(row).toHaveClass('max-lg:h-0', 'max-lg:min-h-0')
-    })
-  })
-
   it('without an answer from GET /progress the shell has no chip and no error', async () => {
     open('/settings')
 
@@ -191,7 +182,7 @@ describe('AppShell', () => {
 
   it('the profile button opens a menu with settings and sign out', async () => {
     const user = userEvent.setup()
-    open('/today')
+    open('/exams')
 
     const button = await profileButton()
     expect(button).toHaveAttribute('aria-expanded', 'false')
@@ -202,7 +193,7 @@ describe('AppShell', () => {
 
   it('"settings" in the profile menu opens the settings screen', async () => {
     const user = userEvent.setup()
-    const { router } = open('/today')
+    const { router } = open('/exams')
 
     await user.click(await profileButton())
     await user.click(screen.getByRole('menuitem', { name: en.shell.settings }))
@@ -215,7 +206,7 @@ describe('AppShell', () => {
 
   it('"sign out" in the profile menu signs out, and the app lands on login', async () => {
     const user = userEvent.setup()
-    const { auth, router } = open('/today')
+    const { auth, router } = open('/exams')
 
     await user.click(await profileButton())
     await user.click(screen.getByRole('menuitem', { name: en.shell.signOut }))
@@ -230,7 +221,7 @@ describe('AppShell', () => {
 
   it('the profile menu works from the keyboard: Enter opens, the arrows move, Escape closes and returns the focus', async () => {
     const user = userEvent.setup()
-    open('/today')
+    open('/exams')
 
     const button = await profileButton()
     button.focus()
@@ -249,7 +240,7 @@ describe('AppShell', () => {
   })
 
   // S58 O9 (Eyal, option א): the onboarding has no top bar; its steps start with "Back" and the bar.
-  it('during the onboarding there is no top bar and no logo; the calendar keeps its banner', async () => {
+  it('during the onboarding there is no top bar and no logo', async () => {
     const auth = createFakeAuth(fakeSession())
     const api = createFakeApi()
       .on('GET /me', meFixture({ onboarding_completed_at: null }))
@@ -264,8 +255,8 @@ describe('AppShell', () => {
     expect(document.querySelector('header')).toBeNull()
   })
 
-  it('the calendar has the banner with the logo', async () => {
-    open('/calendar')
+  it('the exams have the banner with the logo', async () => {
+    open('/exams')
     expect(within(await screen.findByRole('banner')).getByText(en.appName)).toBeInTheDocument()
   })
 
@@ -278,7 +269,8 @@ describe('AppShell', () => {
       .on('GET /progress', makeProgress()).api
     const { router } = renderRoute('/onboarding/exams', { auth, api })
 
-    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    // The step's own h1, not the gate's while GET /me loads.
+    expect(await screen.findByRole('heading', { level: 1, name: en.onboardingExams.title })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/onboarding/exams')
     // The onboarding has a navigation of its own, the steps: the shell's is the one that is gone.
     expect(screen.queryByRole('navigation', { name: en.shell.mainNav })).not.toBeInTheDocument()
@@ -311,7 +303,7 @@ describe('Archi’s anchor (S40)', () => {
     expect(main).not.toHaveClass('lg:pb-12')
   })
 
-  it.each(['/exams', '/calendar', '/progress', '/settings'])('%s has the one anchor, in the banner, and it opens a dialog', async (path) => {
+  it.each(['/exams', '/settings'])('%s has the one anchor, in the banner, and it opens a dialog', async (path) => {
     open(path)
 
     const anchor = await screen.findByRole('button', anchorName)
@@ -328,15 +320,6 @@ describe('Archi’s anchor (S40)', () => {
     renderRoute('/onboarding/exams', { auth: createFakeAuth(fakeSession()), api: onboardingApi() })
 
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
-    expect(document.querySelector('[data-archi-anchor]')).toBeNull()
-  })
-
-  it('the bare focus screen has no anchor', async () => {
-    open(focusPath('block-1'))
-    await shellMounted()
-    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
     expect(document.querySelector('[data-archi-anchor]')).toBeNull()
@@ -369,7 +352,9 @@ describe('Archi’s anchor (S40)', () => {
   })
 
   it('on a screen that has him, the toasts stand above him', async () => {
-    open('/exams')
+    // A list with an exam: an empty or a failed one draws him in its content, with no anchor.
+    const api = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT })).on('GET /exams', [examFixture()]).api
+    renderRoute('/exams', { auth: createFakeAuth(fakeSession()), api })
     await screen.findByRole('button', anchorName)
     await shellMounted()
     act(() => {
@@ -426,16 +411,6 @@ describe('Archi’s anchor (S40)', () => {
     expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]')
   })
 
-  it('on the bare focus screen, without him, the toasts stay where they were', async () => {
-    open(focusPath('block-1'))
-    await shellMounted()
-    act(() => {
-      toasts.api?.show({ text: 'Saved' })
-    })
-
-    const region = screen.getByRole('region', { name: en.common.notifications })
-    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
-  })
 })
 
 describe('without a network (S38)', () => {
@@ -490,46 +465,13 @@ describe('without a network (S38)', () => {
     expect(shellNotices()?.querySelector('[data-offline-notice]')).toHaveTextContent(en.offline.noticeNoTime)
   })
 
-  it('on the calendar, which fills the frame, the shell shows no notice of its own; on the next ordinary screen it does', async () => {
-    const { router } = open('/calendar')
-    await screen.findByRole('heading', { level: 1, name: en.board.today })
-    // Full bleed: main has no page width.
-    expect(screen.getByRole('main')).not.toHaveClass('max-w-3xl')
-
-    goOffline()
-
-    // The calendar places the notice itself, under its own header (Task 5).
-    expect(shellNotices()).toBeEmptyDOMElement()
-
-    await act(async () => {
-      await router.navigate('/settings')
-    })
-    await screen.findByRole('heading', { level: 1, name: en.settings.title })
-    expect(shellNotices()?.querySelector('[data-offline-notice]')).toBeInTheDocument()
-  })
-
-  it('the bare focus screen has no notice', async () => {
-    open(focusPath('block-1'))
-    await waitFor(() => {
-      expect(screen.getByRole('main')).toBeInTheDocument()
-    })
-    // Bare: no bar and no navigation.
-    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
-
-    goOffline()
-
-    expect(document.querySelector('[data-offline-notice]')).toBeNull()
-  })
-
   it.each([
     ['an ordinary screen', '/exams'],
-    ['the calendar', '/calendar'],
-    ['the bare focus screen', focusPath('block-1')],
+    ['the settings', '/settings'],
   ])('%s has the one announcer, which says it when the network goes', async (_, path) => {
     open(path)
-    await waitFor(() => {
-      expect(screen.getByRole('main')).toBeInTheDocument()
-    })
+    // The shell is up (the gate's own screen has a <main> too, while GET /me loads).
+    await profileButton()
     expect(screen.queryByText(en.offline.announce)).not.toBeInTheDocument()
 
     goOffline()
@@ -545,7 +487,7 @@ describe('without a network (S38)', () => {
 describe('focus after a navigation', () => {
   it('a navigation link moves the focus to the h1 of the new screen', async () => {
     const user = userEvent.setup()
-    open('/calendar')
+    open('/settings')
 
     const nav = within(await screen.findByRole('navigation', { name: en.shell.mainNav }))
     await user.click(nav.getByRole('link', { name: en.shell.exams }))
@@ -559,7 +501,7 @@ describe('focus after a navigation', () => {
 
   it('"settings" in the profile menu leaves the focus on the h1 of settings, not on the profile button', async () => {
     const user = userEvent.setup()
-    open('/today')
+    open('/exams')
 
     await user.click(await profileButton())
     await user.click(screen.getByRole('menuitem', { name: en.shell.settings }))
@@ -572,20 +514,18 @@ describe('focus after a navigation', () => {
     expect(heading).toHaveFocus()
   })
 
-  it('the first screen and the redirect from / do not take the focus', async () => {
-    const { router } = open('/')
+  it('the first screen does not take the focus', async () => {
+    open('/settings')
 
-    // Below lg (jsdom has no matchMedia) the h1 is the calendar's phone header: the day's name.
-    const heading = await screen.findByRole('heading', { level: 1, name: en.board.today })
-    expect(router.state.location.pathname).toBe('/calendar')
+    const heading = await screen.findByRole('heading', { level: 1, name: en.settings.title })
     expect(heading).not.toHaveFocus()
     expect(screen.getByRole('main')).not.toHaveFocus()
     expect(document.body).toHaveFocus()
   })
 
   it('a plain replace does not take the focus; a replace that asks for the title does', async () => {
-    const { router } = open('/calendar')
-    await screen.findByRole('heading', { level: 1, name: en.board.today })
+    const { router } = open('/exams')
+    await screen.findByRole('heading', { level: 1, name: en.exam.list.title })
     await router.navigate('/settings', { replace: true })
     const settings = await screen.findByRole('heading', { level: 1, name: en.settings.title })
     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -634,12 +574,12 @@ describe('focus after a navigation', () => {
   })
 
   it('a change of the search params alone does not move the focus', async () => {
-    const { router } = open('/calendar?view=week')
+    const { router } = open('/settings')
 
-    const heading = await screen.findByRole('heading', { level: 1, name: en.board.today })
-    await router.navigate('/calendar?view=week&from=2026-11-22')
+    const heading = await screen.findByRole('heading', { level: 1, name: en.settings.title })
+    await router.navigate('/settings?x=1')
     await waitFor(() => {
-      expect(router.state.location.search).toBe('?view=week&from=2026-11-22')
+      expect(router.state.location.search).toBe('?x=1')
     })
     expect(heading).not.toHaveFocus()
     expect(document.body).toHaveFocus()
@@ -648,7 +588,7 @@ describe('focus after a navigation', () => {
 
 describe('the letter on the profile button', () => {
   it('is the first letter of the Google name', async () => {
-    open('/today', sessionOf({ fullName: 'אייל עטאר', email: 'eyal@example.com' }))
+    open('/exams', sessionOf({ fullName: 'אייל עטאר', email: 'eyal@example.com' }))
 
     const button = await profileButton()
     expect(button).toHaveTextContent(/^א$/)
@@ -657,13 +597,13 @@ describe('the letter on the profile button', () => {
   })
 
   it('without a name it is the first letter of the email, in upper case', async () => {
-    open('/today', sessionOf({ email: 'dana@example.com' }))
+    open('/exams', sessionOf({ email: 'dana@example.com' }))
 
     expect(await profileButton()).toHaveTextContent(/^D$/)
   })
 
   it('a name that starts with an emoji and no email: an icon, no letter', async () => {
-    open('/today', sessionOf({ fullName: `${FACE} x` }))
+    open('/exams', sessionOf({ fullName: `${FACE} x` }))
 
     const button = await profileButton()
     expect(button).toHaveTextContent('')
@@ -671,7 +611,7 @@ describe('the letter on the profile button', () => {
   })
 
   it('no name and no email: an icon, no letter', async () => {
-    open('/today', sessionOf({}))
+    open('/exams', sessionOf({}))
 
     const button = await profileButton()
     expect(button).toHaveTextContent('')
@@ -686,7 +626,7 @@ describe('the letter on the profile button', () => {
     { fullName: `${FACE} x`, email: 'dana@example.com', letter: 'D' },
     { fullName: 'אייל', email: 'x@example.com', letter: 'א' },
   ])('name "$fullName" and email "$email" give the letter $letter', async ({ fullName, email, letter }) => {
-    open('/today', sessionOf({ fullName, email }))
+    open('/exams', sessionOf({ fullName, email }))
 
     expect(await profileButton()).toHaveTextContent(new RegExp(`^${letter}$`))
   })
@@ -700,7 +640,7 @@ describe('the letter on the profile button', () => {
   ])('name "$fullName" and email "$email" give an icon and do not throw', async ({ fullName, email }) => {
     const session = sessionOf({ email })
     session.user.user_metadata = { full_name: fullName }
-    open('/today', session)
+    open('/exams', session)
 
     const button = await profileButton()
     expect(button).toHaveTextContent('')

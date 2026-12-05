@@ -5,8 +5,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { Archie } from '../archie/Archie'
 import { useApi } from '../api/ApiContext'
 import { errorMessage, type ApiError } from '../api/client'
-import { CALENDAR_PATH } from '../calendar/calendarState'
 import { meKey, useMe, useUserId } from '../api/me'
+import { NEXT_PATH } from '../daily/paths'
 import { codeText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { RemindersOffer } from '../notifications/RemindersOffer'
@@ -17,10 +17,9 @@ import { Card } from '../ui/Card'
 import { ProgressBar } from '../ui/ProgressBar'
 import { prefersReducedMotion } from '../ui/reducedMotion'
 import { cx } from '../ui/styles'
-import { forgetJob, markMoved, rememberedJob, rememberJob } from './activeJob'
+import { forgetJob, rememberJob } from './activeJob'
 import { materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from './api'
 import { buildTime } from './buildTime'
-import { useJobPreviewState } from './buildingMode'
 import { clearMarkedCells } from './markedHours'
 import { ACTION_BAR } from './OnboardingLayout'
 import { givenXp, planSentence } from './planResult'
@@ -139,21 +138,8 @@ export function BuildingStep() {
     else rememberJob(userId, jobId)
   }, [jobId, status, jobGone, userId])
 
-  // S59: a draft of the first days came while the job still runs: the student goes to the calendar, and
-  // the gate keeps them there (the flag). A job that ends before a draft comes shows the summary as
-  // before, and so does an API without the field.
-  const hasDraft = job.data?.preview != null
-  // The server's word on whether a draft will come, kept steady across the polls (buildingMode.ts). The
-  // rule itself (how far the nearest exam is) is the server's alone.
-  const { expected: draftExpected } = useJobPreviewState(job.data)
-  const running = status === 'queued' || status === 'running'
-  useEffect(() => {
-    if (jobId === null || !hasDraft || !running) return
-    rememberJob(userId, jobId)
-    // Without storage the gate could not hold the student on the calendar: they stay here until the end.
-    if (rememberedJob(userId) !== jobId || !markMoved(userId, jobId)) return
-    void navigate(CALENDAR_PATH, { replace: true })
-  }, [jobId, hasDraft, running, userId, navigate])
+  // S59 took the student to the calendar once a draft of the first days came. That calendar is gone
+  // (W04 Task 15), so a draft changes nothing here: the student stays until the job ends.
 
   // A ?job= the API does not know (another user's link, or an old one): drop it, and the normal flow
   // waits for the materials and starts a job.
@@ -176,7 +162,7 @@ export function BuildingStep() {
 
   async function toToday() {
     await queryClient.refetchQueries({ queryKey: meKey(userId) })
-    await navigate(CALENDAR_PATH)
+    await navigate(NEXT_PATH)
   }
 
   const replan = (
@@ -270,11 +256,9 @@ export function BuildingStep() {
   const timeIntro =
     time.kind === 'underMinute' ? en.building.introUnderMinute : en.building.intro(time.min, time.max)
   const intro = waiting && loaded ? timeIntro : undefined
-  // The promise of the move to the calendar: only while the job works and the server expects a draft.
-  const soon = working && draftExpected ? en.building.toCalendarSoon : undefined
 
   return (
-    <Frame title={en.building.title} intro={intro} soon={soon} working={working}>
+    <Frame title={en.building.title} intro={intro} working={working}>
       {body}
       {/* Only while the job runs: not on a failure, and the ready plan has its own screen. */}
       {working ? <RemindersOffer /> : null}
@@ -299,13 +283,11 @@ function useDocumentTitle(title: string) {
 function Frame({
   title,
   intro,
-  soon,
   children,
   working = false,
 }: {
   title: string
   intro?: string | undefined
-  soon?: string | undefined
   children: ReactNode
   working?: boolean
 }) {
@@ -320,7 +302,6 @@ function Frame({
         </div>
         <h1 className="mt-5 font-display text-[2.5rem] leading-none font-bold tracking-[0.01em] text-balance break-words text-ink">{title}</h1>
         {intro === undefined ? null : <p className="mt-2 text-body text-ink-muted">{intro}</p>}
-        {soon === undefined ? null : <p className="mt-2 text-body text-ink-muted">{soon}</p>}
       </div>
       {children}
     </div>

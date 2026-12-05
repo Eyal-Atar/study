@@ -225,15 +225,6 @@ describe('what he says about the screen', () => {
     expect(sheet()).toHaveTextContent(c.screens.exams.points[0])
   })
 
-  it('on the phone’s calendar he explains the phone’s calendar', async () => {
-    // jsdom has no matchMedia, so the width is a phone's.
-    const { user } = open('/calendar')
-    await press(user)
-    await user.click(card(c.home.screen) as HTMLElement)
-    expect(sheet()).toHaveAccessibleName(c.screens.calendarPhone.title)
-    expect(sheet()).toHaveTextContent(c.screens.calendarPhone.points[1])
-  })
-
   // S29: a smiling figure beside the form that deletes the account is joy in the wrong place
   // (the voice, principle 4), so this screen joins the ones without an anchor.
   it('the screen that deletes the account has no anchor', async () => {
@@ -248,20 +239,7 @@ describe('what he says about the screen', () => {
     expect(await anchor()).toBeInTheDocument()
   })
 
-  // A decision of the manager: an empty screen has none of the things the points describe.
-  // The exams screen with no exam draws Archi in its empty state, so it has no anchor at all (S58,
-  // below); the calendar here is still loading, so its anchor is there.
-  it('with no exam in the cache, /calendar has no such card', async () => {
-    const { user, queryClient } = open('/calendar', { exams: [] })
-    await examsCached(queryClient, 0)
-    await press(user)
-    expect(card(c.home.screen)).not.toBeInTheDocument()
-    // The rest of the sheet is as always.
-    expect(card(c.home.tip)).toBeInTheDocument()
-    expect(card(en.calendar.side.freeTime)).toBeInTheDocument()
-  })
-
-  it.each(['/calendar', '/exams'])('with an exam in the cache, %s has the card', async (path) => {
+  it.each(['/exams'])('with an exam in the cache, %s has the card', async (path) => {
     const { user, queryClient } = open(path, { exams: [examFixture()] })
     await examsCached(queryClient, 1)
     await press(user)
@@ -358,49 +336,6 @@ describe('what he brings up first', () => {
     expect(cards()[0]).toHaveAccessibleName(en.review.title)
   })
 
-  // The calendar is the only screen that asks for the review. TanStack drops an answer no screen
-  // watches after gcTime (5 minutes by default), so without a long gcTime on that query the
-  // same-day rule would find nothing to trust once the student had left the calendar.
-  it('long after the calendar left the tree, the review it read is still his first word', async () => {
-    const { fake, queryClient, router } = open('/calendar')
-    fake.on('GET /review', twoPlanned())
-    await queryClient.invalidateQueries({ queryKey: reviewKey(USER) })
-    await waitFor(() => {
-      expect(queryClient.getQueryData(reviewKey(USER))).toEqual(twoPlanned())
-    })
-
-    // The timers are faked only from here to the end of the wait: the query arms its removal with
-    // setTimeout as its last observer leaves, and the library's own waits need the real one.
-    const at = new Date(2026, 10, 24, 11, 25)
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    vi.setSystemTime(at)
-    await act(async () => {
-      await router.navigate('/exams')
-    })
-    expect(queryClient.getQueryCache().find({ queryKey: reviewKey(USER) })?.getObserversCount()).toBe(0)
-    // Twenty minutes with no screen watching the review: four times the default gcTime.
-    act(() => {
-      vi.advanceTimersByTime(20 * 60_000)
-    })
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(at.getTime() + 20 * 60_000))
-
-    const user = userEvent.setup()
-    await press(user)
-    expect(sheet()).toHaveAccessibleName(en.review.lead(2))
-    expect(cards()[0]).toHaveAccessibleName(en.review.title)
-  })
-
-  it('the same answer from yesterday is not trusted: he asks how to help', async () => {
-    const { user, queryClient } = open('/exams')
-    await anchor()
-    queryClient.setQueryData(reviewKey(USER), twoPlanned(), { updatedAt: Date.now() - 24 * 60 * 60_000 })
-    await press(user)
-    expect(sheet()).toHaveAccessibleName(c.home.title)
-    expect(card(en.review.title)).not.toBeInTheDocument()
-    expect(card(en.review.titleLater)).not.toBeInTheDocument()
-  })
-
   it('in the evening the card of the review is named Earlier blocks', async () => {
     vi.setSystemTime(new Date(2026, 10, 24, 19, 0))
     const { user, queryClient } = open('/exams')
@@ -458,23 +393,11 @@ describe('free time', () => {
     expect(takeIntent(Date.now())).toBe('freeTime')
   })
 
-  it('on the calendar itself there is no navigation: the sheet closes and the intent waits', async () => {
-    const { user, router } = open('/calendar?view=week')
-    await press(user)
-    await user.click(card(en.calendar.side.freeTime) as HTMLElement)
-
-    expect(screen.queryByRole('dialog', { name: c.home.title })).not.toBeInTheDocument()
-    // The intent goes out a frame after the sheet has gone (React Aria's focus comes back first).
-    await nextFrame()
-    expect(router.state.location.pathname).toBe('/calendar')
-    expect(router.state.location.search).toBe('?view=week')
-    expect(takeIntent(Date.now())).toBe('freeTime')
-  })
 })
 
 describe('the intent goes out once, and only for a card', () => {
   it('in StrictMode a chosen card sends its intent once', async () => {
-    const { user } = open('/calendar?view=week')
+    const { user } = open('/exams')
     await press(user)
     await user.click(card(en.calendar.side.freeTime) as HTMLElement)
     await nextFrame()

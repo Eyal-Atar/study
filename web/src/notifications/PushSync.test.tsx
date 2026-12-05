@@ -21,7 +21,7 @@ describe('PushSync', () => {
     const user = userEvent.setup()
     push = installFakePush({ permission: 'granted', subscribedWith: VAPID_KEY })
     const server = pushServer()
-    renderRoute('/today', { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey: VAPID_KEY })
+    renderRoute('/settings', { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey: VAPID_KEY })
 
     await waitFor(() => {
       expect(server.calls('POST', '/push/subscriptions')).toHaveLength(1)
@@ -32,7 +32,8 @@ describe('PushSync', () => {
       user_agent: navigator.userAgent,
     })
 
-    await user.click(await screen.findByRole('link', { name: en.shell.exams }))
+    // To the main screen, in the daily frame: it has a PushSync of its own, and it sends nothing more.
+    await user.click(await screen.findByRole('link', { name: en.shell.next }))
     await settle()
     expect(server.calls('POST', '/push/subscriptions')).toHaveLength(1)
   })
@@ -40,8 +41,8 @@ describe('PushSync', () => {
   it('sends nothing without permission', async () => {
     push = installFakePush({ permission: 'default', subscribedWith: VAPID_KEY })
     const server = pushServer()
-    renderRoute('/today', { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey: VAPID_KEY })
-    await screen.findByRole('heading', { name: en.today.title })
+    renderRoute('/settings', { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey: VAPID_KEY })
+    await screen.findByRole('heading', { level: 1, name: en.settings.title })
     await settle()
     expect(server.calls('POST', '/push/subscriptions')).toEqual([])
   })
@@ -49,8 +50,8 @@ describe('PushSync', () => {
   it('sends nothing without a subscription', async () => {
     push = installFakePush({ permission: 'granted' })
     const server = pushServer()
-    renderRoute('/today', { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey: VAPID_KEY })
-    await screen.findByRole('heading', { name: en.today.title })
+    renderRoute('/settings', { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey: VAPID_KEY })
+    await screen.findByRole('heading', { level: 1, name: en.settings.title })
     await settle()
     expect(server.calls('POST', '/push/subscriptions')).toEqual([])
   })
@@ -58,7 +59,7 @@ describe('PushSync', () => {
   it('a failed sync is silent', async () => {
     push = installFakePush({ permission: 'granted', subscribedWith: VAPID_KEY })
     const server = pushServer().on('POST /push/subscriptions', problem(503, 'database_unavailable'))
-    renderRoute('/today', { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey: VAPID_KEY })
+    renderRoute('/settings', { auth: createFakeAuth(fakeSession()), api: server.api, vapidPublicKey: VAPID_KEY })
     await waitFor(() => {
       expect(server.calls('POST', '/push/subscriptions')).toHaveLength(1)
     })

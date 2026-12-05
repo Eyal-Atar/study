@@ -1,13 +1,69 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RouteObject } from 'react-router'
+import { RequireAuth } from '../auth/RequireAuth'
+import { addPending, readPending } from '../daily/pendingDone'
+import type { Next, NextBlock } from '../daily/types'
+import { en as dict } from '../i18n/dict/en'
+import { he } from '../i18n/dict/he'
 import { en } from '../i18n/en'
-import { COMPLETED_AT, meFixture } from '../test/onboardingFixtures'
-import { createFakeApi } from '../test/fakeApi'
+import { makeBlock, makeMe, makePlan, USER_ID } from '../test/boardFixtures'
+import { createFakeApi, type FakeApi } from '../test/fakeApi'
+import { examFixture } from '../test/onboardingFixtures'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
-import { CALENDAR_PATH } from '../calendar/calendarState'
-import { EXAMS_PATH } from './routes'
+import { AppShell } from './AppShell'
+import { DailyLayout } from './DailyLayout'
+import { DoneSender } from './DoneSender'
+import { OnboardingGate } from './OnboardingGate'
+import { EXAMS_PATH, routes, SETTINGS_PATH } from './routes'
+
+// W04 Task 15: the new daily screens hold the final addresses, in their own frame; the old screens
+// that stay (the exams, the settings, the onboarding) are in the old shell.
+
+const TITLE = 'לתרגל מסלולים קצרים'
+
+function nextBlock(overrides: Partial<NextBlock> = {}): NextBlock {
+  return {
+    ...makeBlock({ id: 'b-next', task_title: TITLE, task_kind: 'practice', exam_name: 'אלגוריתמים', why: { code: 'phase_practice' } }),
+    minutes: 45,
+    days_to_exam: 51,
+    ...overrides,
+  }
+}
+
+const NEXT: Next = {
+  state: 'task',
+  date: '2026-11-16',
+  block: nextBlock(),
+  then: null,
+  move_to: null,
+  today: { total: 3, done: 0 },
+  week: { days: [{ date: '2026-11-16', done: 0 }], done: 0 },
+}
+
+// A user with a plan, and a server that knows the main screen, the calendar and the exams.
+function server(me = makeMe()): FakeApi {
+  return createFakeApi()
+    .on('GET /me', me)
+    .on('GET /next', NEXT)
+    .on({ method: 'GET', path: /^\/plan/ }, makePlan([]))
+    .on('GET /exams', [examFixture()])
+}
+
+function open(path: string, fake: FakeApi = server()) {
+  return { fake, ...renderRoute(path, { auth: createFakeAuth(fakeSession({ id: USER_ID })), api: fake.api }) }
+}
+
+const title = () => screen.findByRole('heading', { level: 1, name: TITLE })
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  onlineManager.setOnline(true)
+  window.localStorage.clear()
+})
 
 describe('routes', () => {
   it('the home route sends a signed-out user to login', async () => {
@@ -30,34 +86,55 @@ describe('routes', () => {
     })
   })
 
-  it('the home route of a signed-in user with a plan is the calendar, inside the app shell', async () => {
-    const api = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT })).api
-    const { router } = renderRoute('/', { auth: createFakeAuth(fakeSession()), api })
+  it('the home route of a signed-in user with a plan is the new main screen, in its own frame and not the old shell', async () => {
+    const { router } = open('/')
 
-    // Below lg (jsdom has no matchMedia) the h1 is the calendar's phone header: the day's name.
-    expect(await screen.findByRole('heading', { level: 1, name: en.board.today })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe(CALENDAR_PATH)
-    expect(router.state.historyAction).toBe('REPLACE')
-    // The first banner is the shell's; the calendar's own phone header (a <header> inside <main>)
-    // is counted as a second one by the test library, though not by the HTML mapping.
-    const shell = screen.getAllByRole('banner')[0] as HTMLElement
-    expect(shell).toHaveTextContent(en.appName)
-    // Sign out moved into the profile menu (S26). The calendar's phone header has one too (the
-    // shell's is hidden below lg by CSS, which jsdom does not apply).
-    expect(within(shell).getByRole('button', { name: en.shell.profile })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: en.shell.signOut })).not.toBeInTheDocument()
+    expect(await title()).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+    // The daily frame: one <main>, the screen's, and no bar, banner or navigation of the old shell.
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 1, name: TITLE }))
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: en.shell.skipToContent })).not.toBeInTheDocument()
   })
 
-  // S31: /today and /week were the two first destinations. Notifications that were already sent,
-  // the installed app (manifest.start_url) and old bookmarks still open them.
+  it('/calendar is the new day calendar, in the daily frame', async () => {
+    const { router } = open('/calendar')
+
+    expect(await screen.findByRole('link', { name: dict.calendar.back })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/calendar')
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
+  it('/calendar?view=list is the new week list', async () => {
+    open('/calendar?view=list')
+
+    expect(await screen.findByRole('radio', { name: dict.calendar.list })).toBeChecked()
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+  })
+
+  it('/focus/:blockId is the new focus screen of that block, in the daily frame', async () => {
+    const { router } = open('/focus/b-next')
+
+    expect(await screen.findByRole('button', { name: dict.focus.done })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/focus/b-next')
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+  })
+
+  // /today is the start_url of the installed app (pwa/manifest.ts) and where a reminder opens
+  // (REMINDER_URL on the server); /week and /progress are old bookmarks.
   it.each([
-    { from: '/today', to: '/calendar', search: '' },
-    { from: '/today?x=1', to: '/calendar', search: '?x=1' },
-    { from: '/week', to: '/calendar', search: '?view=week' },
-    { from: '/week?from=2026-11-15', to: '/calendar', search: '?view=week&from=2026-11-15' },
+    { from: '/today', to: '/', search: '' },
+    { from: '/today?x=1', to: '/', search: '?x=1' },
+    { from: '/week', to: '/calendar', search: '?view=list' },
+    { from: '/week?from=2026-11-15', to: '/calendar', search: '?view=list' },
+    { from: '/progress', to: '/', search: '' },
   ])('$from is replaced by $to with the search "$search"', async ({ from, to, search }) => {
-    const api = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT })).api
-    const { router } = renderRoute(from, { auth: createFakeAuth(fakeSession()), api })
+    const { router } = open(from)
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(to)
@@ -69,24 +146,65 @@ describe('routes', () => {
     expect(document.body).toHaveFocus()
   })
 
-  it('the main navigation marks the current screen, and moves between the calendar and the exams', async () => {
-    const user = userEvent.setup()
-    const api = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT })).api
-    const { router } = renderRoute(CALENDAR_PATH, { auth: createFakeAuth(fakeSession()), api })
+  it.each([EXAMS_PATH, SETTINGS_PATH])('%s is still inside the old shell, English and left to right', async (path) => {
+    open(path, server({ ...makeMe(), locale: 'he' }))
 
     const nav = within(await screen.findByRole('navigation', { name: en.shell.mainNav }))
-    expect(nav.getByRole('link', { name: en.shell.calendar })).toHaveAttribute('aria-current', 'page')
-    expect(nav.getByRole('link', { name: en.shell.exams })).not.toHaveAttribute('aria-current')
+    expect(nav.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', EXAMS_PATH])
+    expect(screen.getAllByRole('banner')[0]).toHaveTextContent(en.appName)
+    await waitFor(() => {
+      expect(document.documentElement).toHaveAttribute('lang', 'en')
+    })
+    expect(document.documentElement).toHaveAttribute('dir', 'ltr')
+  })
 
-    await user.click(nav.getByRole('link', { name: en.shell.exams }))
-    expect(router.state.location.pathname).toBe(EXAMS_PATH)
-    expect(await screen.findByRole('heading', { level: 1, name: en.exam.list.title })).toBeInTheDocument()
+  it('the main navigation of the old shell moves from the exams to the new main screen', async () => {
+    const user = userEvent.setup()
+    const { router } = open(EXAMS_PATH)
+
+    const nav = within(await screen.findByRole('navigation', { name: en.shell.mainNav }))
     expect(nav.getByRole('link', { name: en.shell.exams })).toHaveAttribute('aria-current', 'page')
-    expect(nav.getByRole('link', { name: en.shell.calendar })).not.toHaveAttribute('aria-current')
+    expect(nav.getByRole('link', { name: en.shell.next })).not.toHaveAttribute('aria-current')
+
+    await user.click(nav.getByRole('link', { name: en.shell.next }))
+    expect(router.state.location.pathname).toBe('/')
+    expect(await title()).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
+  // Owner decision: until the add screen (W05) the plus leads to the old exams list, and from there the
+  // profile menu reaches the settings.
+  it('the plus of the main screen leads to the exams in the old shell, and from there to the settings', async () => {
+    const user = userEvent.setup()
+    const { router } = open('/')
+    // The top row is drawn again once GET /next answers, so the plus is taken from the loaded screen.
+    await title()
+
+    await user.click(screen.getByRole('link', { name: dict.common.add }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(EXAMS_PATH)
+    })
+    expect(await screen.findByRole('heading', { level: 1, name: en.exam.list.title })).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: en.shell.profile }))
+    await user.click(screen.getByRole('menuitem', { name: en.shell.settings }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(SETTINGS_PATH)
+    })
+    expect(await screen.findByRole('heading', { level: 1, name: en.settings.title })).toBeInTheDocument()
+  })
+
+  // LocaleSync is passive: the profile's language arrives through the /me the gate reads.
+  it('a user whose profile says Hebrew sees the main screen in Hebrew, right to left, with nothing pressed', async () => {
+    open('/', server({ ...makeMe(), locale: 'he' }))
+
+    expect(await screen.findByRole('link', { name: he.next.start })).toBeInTheDocument()
+    expect(document.documentElement).toHaveAttribute('lang', 'he')
+    expect(document.documentElement).toHaveAttribute('dir', 'rtl')
   })
 
   it('the calendar route needs a signed-in user', async () => {
-    const { router } = renderRoute(CALENDAR_PATH, { auth: createFakeAuth(null) })
+    const { router } = renderRoute('/calendar', { auth: createFakeAuth(null) })
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/login')
@@ -106,5 +224,110 @@ describe('routes', () => {
 
     expect(await screen.findByRole('heading', { name: en.notFound.title })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.notFound.backHome })).toHaveAttribute('href', '/')
+  })
+})
+
+// The shape of the tree: every signed-in route waits behind one sender of the offline Done presses and
+// behind the gate (which reads GET /me, what LocaleSync needs), above both frames.
+describe('the tree of the signed-in routes', () => {
+  function signedIn(): RouteObject {
+    const root = routes[0]?.children?.find((route) => route.Component === RequireAuth)
+    if (root === undefined) throw new Error('no RequireAuth route')
+    return root
+  }
+
+  // The routes with a path or an index under `list`, each with the components of the layout routes above it.
+  function leaves(list: readonly RouteObject[], above: unknown[] = []): { path: string; above: unknown[] }[] {
+    return list.flatMap((route) => {
+      const chain = route.Component === undefined || route.Component === null ? above : [...above, route.Component]
+      const own = route.path !== undefined || route.index === true ? [{ path: route.path ?? '(index)', above: chain }] : []
+      return [...own, ...leaves(route.children ?? [], chain)]
+    })
+  }
+
+  it('DoneSender is the only child of RequireAuth, and OnboardingGate the only child of DoneSender', () => {
+    const auth = signedIn()
+    expect(auth.children).toHaveLength(1)
+    const sender = auth.children?.[0]
+    expect(sender?.Component).toBe(DoneSender)
+    expect(sender?.children).toHaveLength(1)
+    expect(sender?.children?.[0]?.Component).toBe(OnboardingGate)
+  })
+
+  it('the daily screens are in the daily frame and the old screens in the old shell, never both', () => {
+    const all = leaves(signedIn().children ?? [])
+    const frameOf = (path: string) => {
+      const leaf = all.find((l) => l.path === path)
+      if (leaf === undefined) throw new Error(`no route ${path}`)
+      return { daily: leaf.above.includes(DailyLayout), shell: leaf.above.includes(AppShell) }
+    }
+    for (const path of ['/', '/focus/:blockId', '/calendar']) expect(frameOf(path), path).toEqual({ daily: true, shell: false })
+    for (const path of ['/exams', '/exams/:examId', '/settings', '/settings/delete-account']) expect(frameOf(path), path).toEqual({ daily: false, shell: true })
+    for (const path of ['/today', '/week', '/progress']) expect(frameOf(path), path).toEqual({ daily: false, shell: false })
+  })
+})
+
+// W04 Task 7 review: the services of the daily frame are mounted once, and speak the user's language.
+describe('the services of the daily frame', () => {
+  it.each([
+    ['English', makeMe(), dict],
+    ['Hebrew', { ...makeMe(), locale: 'he' as const }, he],
+  ] as const)('in %s: one announcer, outside main, says the network went in the words of the new dictionary', async (_name, me, words) => {
+    open('/', server(me))
+    expect(await screen.findByRole('link', { name: words.next.start })).toBeInTheDocument()
+    expect(screen.queryByText(words.offline.announce)).not.toBeInTheDocument()
+
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+
+    const announcer = await screen.findByText(words.offline.announce)
+    expect(announcer).toHaveAttribute('role', 'status')
+    expect(announcer).toHaveClass('sr-only')
+    expect(screen.getByRole('main')).not.toContainElement(announcer)
+    expect(screen.getAllByText(words.offline.announce)).toHaveLength(1)
+    // In the font of the new kit: a text in the old font would make the browser fetch that font now, offline.
+    expect(announcer.closest('.font-wn-sans')).not.toBeNull()
+  })
+
+  it('the time zone of the device is sent once, and the toast is in the words of the new dictionary', async () => {
+    // The browser reports another zone than the profile's; every other part of resolvedOptions stays real.
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...real.call(this), timeZone: 'Pacific/Auckland' }
+    })
+    const fake = server({ ...makeMe(), locale: 'he' }).on('PATCH /me', { ...makeMe('Pacific/Auckland'), locale: 'he', plan_affected: true })
+    open('/', fake)
+
+    expect(await screen.findByText(he.timezone.changed)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: he.timezone.showChange })).toBeInTheDocument()
+    expect(fake.calls('PATCH', '/me').filter((call) => (call.body as { timezone?: string }).timezone !== undefined)).toHaveLength(1)
+  })
+})
+
+// W04 Task 9b review: a Done kept offline is sent from a screen of the new frame, and its toast shows once.
+describe('the offline Done sender on the real routes', () => {
+  it('sends a waiting Done on the main screen, and the sent toast shows exactly once', async () => {
+    const fake = server().on({ method: 'POST', path: /^\/blocks\/[^/]+\/complete$/ }, {})
+    open('/', fake)
+    expect(await title()).toBeInTheDocument()
+    // Done was pressed on this device without a network.
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    addPending(USER_ID, 'b1', 1)
+    expect(fake.calls('POST')).toEqual([])
+
+    act(() => {
+      onlineManager.setOnline(true)
+    })
+    expect(await screen.findByText(dict.offline.doneSent(1))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(fake.calls('POST', '/blocks/b1/complete')).toHaveLength(1)
+    })
+    expect(readPending(USER_ID)).toEqual([])
+    expect(screen.getAllByRole('region', { name: en.common.notifications })).toHaveLength(1)
+    expect(screen.getAllByText(dict.offline.doneSent(1))).toHaveLength(1)
   })
 })

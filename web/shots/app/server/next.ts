@@ -16,7 +16,7 @@ import type { ShotContext } from './index.ts'
 //   day-done     nothing is left today (state 'day_done')
 //   evening      the day calendar late in the day (the scene's clock is 20:10): the blocks of 16:00 and 17:15 are done,
 //                the block of 20:00 is the next one, and after it comes a block of 20 minutes at 21:00
-// The day calendar (/next/calendar, W04 Task 12) reads the week from GET /plan, and there the next block is at 16:00:
+// The day calendar (/calendar, W04 Task 12) reads the week from GET /plan, and there the next block is at 16:00:
 // the day of the canvas (Calendar.dc.html), with a block that was done at 09:00 before it. With 'missed' the 09:00
 // block is the one that went by, and the done one is at 10:15. A scene in state 'empty' has a week with nothing on it.
 
@@ -159,7 +159,7 @@ function calendarRoutes({ scene, has, fake }: ShotContext): void {
 
 export function nextRoutes(ctx: ShotContext): void {
   const { scene, has, fake } = ctx
-  if (scene.route !== '/next' && !scene.route.startsWith('/next/')) return
+  if (scene.route !== '/' && scene.route !== '/focus/:blockId' && scene.route !== '/calendar') return
   fake
     .on('GET /next', () => nextOf(has))
     // Done on the focus screen (W04 Task 10): the server takes it; the screen has already moved on.
@@ -168,5 +168,5 @@ export function nextRoutes(ctx: ShotContext): void {
     .on({ method: 'POST', path: /^\/blocks\/[^/]+\/defer$/ }, (): DeferResult => ({ blocks: [], version_id: 'v-defer-1' }))
     // "Move it" and "Tomorrow" on the missed card: the same answer shape as a defer.
     .on({ method: 'POST', path: /^\/blocks\/[^/]+\/reschedule$/ }, (): RescheduleResult => ({ blocks: [], version_id: 'v-reschedule-1' }))
-  if (scene.route === '/next/calendar') calendarRoutes(ctx)
+  if (scene.route === '/calendar') calendarRoutes(ctx)
 }

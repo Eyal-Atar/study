@@ -134,9 +134,9 @@ async function newShotContext(browser: Browser, { scene, viewport, theme, snapsh
 }
 
 // The snapshot that a visit leaves on the device, in the same viewport and theme: the page is ready, and then more
-// than WRITE_DELAY_MS (1 s) passes so that the snapshot is written. The visit is to the calendar, or, for a scene of
-// the daily screens (W04: /next and every route under it, the focus screen and the new calendar too), to the main
-// screen: snapshotSourceId in scenes.ts chooses and says why, unless the scene names the visit itself (snapshotFrom).
+// than WRITE_DELAY_MS (1 s) passes so that the snapshot is written. The visit is to the calendar for a scene of the
+// calendar, and to the main screen for every other: snapshotSourceId in scenes.ts chooses and says why, unless the
+// scene names the visit itself (snapshotFrom).
 async function snapshotOf(browser: Browser, target: Scene, viewport: Viewport, theme: Theme): Promise<string> {
   const sourceId = target.snapshotFrom ?? snapshotSourceId(target.route)
   const source = findScene(sourceId)

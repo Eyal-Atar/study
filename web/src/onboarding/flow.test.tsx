@@ -5,10 +5,24 @@ import { en } from '../i18n/en'
 import { createFakeApi, type ApiCall } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
-import { COMPLETED_AT, examResult, jobFixture, meFixture, resultFixture } from '../test/onboardingFixtures'
+import { COMPLETED_AT, examResult, jobFixture, jobPreviewFixture, meFixture, resultFixture } from '../test/onboardingFixtures'
+import type { Next } from '../daily/types'
+import { makeBlock } from '../test/boardFixtures'
 import type { MePatch } from '../api/me'
 import { POLL_INTERVAL_MS } from './api'
 import type { Exam, ExamCreate } from './types'
+
+// The first block of the new plan, which the new main screen shows once the onboarding is over.
+const FIRST = 'פרק 1: גבולות'
+const NEXT: Next = {
+  state: 'task',
+  date: '2026-11-16',
+  block: { ...makeBlock({ id: 'b1', task_title: FIRST }), minutes: 45, days_to_exam: 30 },
+  then: null,
+  move_to: null,
+  today: { total: 1, done: 0 },
+  week: { days: [{ date: '2026-11-16', done: 0 }], done: 0 },
+}
 
 // A server that behaves like the API across the whole onboarding: exams are kept, PATCH /me changes
 // the profile, and the job ends the onboarding when it is done (S13 decision 1).
@@ -29,9 +43,11 @@ function server() {
     .on('GET /exams/e1/materials', [])
     .on('GET /commitments', { commitments: [] })
     .on('POST /plans/generate', { job_id: 'j1', created: true })
+    .on('GET /next', NEXT)
     .on('GET /jobs/j1', () => {
       state.jobReads += 1
-      if (state.jobReads === 1) return jobFixture({ stage: 'analyzing', percent: 30 })
+      // A draft of the first days comes while the job runs (S59); since W04 it takes nobody anywhere.
+      if (state.jobReads === 1) return jobFixture({ stage: 'analyzing', percent: 30, preview_expected: true, preview: jobPreviewFixture() })
       state.me = { ...state.me, onboarding_completed_at: COMPLETED_AT }
       return jobFixture({ status: 'done', percent: 100, result: resultFixture({}, [examResult({ tasks: 8 })]) })
     })
@@ -60,7 +76,7 @@ afterEach(() => {
 
 // Five screens and a job in one test: it can pass 5s on a busy machine, so it has its own budget of 15s.
 describe('the onboarding, end to end', { timeout: 15_000 }, () => {
-  it('/ → exams → skip materials → the two questions → building → done → /calendar', async () => {
+  it('/ → exams → skip materials → the two questions → building → done → the new main screen at /', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) })
     const { fake } = server()
     const { router } = renderRoute('/', { auth: createFakeAuth(fakeSession()), api: fake.api })
@@ -111,6 +127,9 @@ describe('the onboarding, end to end', { timeout: 15_000 }, () => {
     expect(fake.calls('POST', '/commitments')).toHaveLength(0)
     expect(await screen.findByText(en.building.stages.analyzing)).toBeInTheDocument()
     expect(router.state.location.search).toBe('?job=j1')
+    // The draft did not move the student: the building screen stays until the job ends.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(router.state.location.pathname).toBe('/onboarding/building')
     // The next read of the job, now rather than in 2s.
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
     expect(await screen.findByRole('heading', { name: en.building.doneTitle }, { timeout: 4000 })).toBeInTheDocument()
@@ -119,8 +138,8 @@ describe('the onboarding, end to end', { timeout: 15_000 }, () => {
     expect(router.state.location.pathname).toBe('/onboarding/building')
 
     await user.click(screen.getByRole('button', { name: en.building.toToday }))
-    expect(await screen.findByRole('heading', { name: en.today.title })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/calendar')
+    expect(await screen.findByRole('heading', { level: 1, name: FIRST })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
     expect(fake.calls('POST', '/plans/generate')).toHaveLength(1)
   })
 

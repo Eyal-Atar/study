@@ -19,9 +19,9 @@ export function routePatterns(list: readonly RouteObject[], parent = ''): string
 
 // Routes that are no screen of their own, with the reason.
 const SKIPPED: Record<string, string> = {
-  '/': 'redirect to /calendar',
   '/today': 'redirect',
   '/week': 'redirect',
+  '/progress': 'redirect',
   '/onboarding': 'redirect to /onboarding/exams',
   '/dev/components': 'dev build only',
 }
@@ -123,70 +123,82 @@ describe('the scene manifest', () => {
     expect(pathFitsRoute('/exams', '/exams/e1')).toBe(false)
   })
 
-  it('requires the states of the calendar and the focus screen', () => {
-    expect(REQUIRED_STATES['/calendar']).toEqual(['data', 'empty', 'loading', 'error', 'offline'])
+  // W04 Task 15: the daily screens hold the final addresses.
+  it('requires the states of the three daily screens, and of no old daily screen', () => {
+    expect(REQUIRED_STATES['/']).toEqual(['data', 'empty', 'loading', 'error', 'offline'])
     expect(REQUIRED_STATES['/focus/:blockId']).toEqual(['data', 'loading', 'error', 'offline'])
+    expect(REQUIRED_STATES['/calendar']).toEqual(['data', 'empty', 'loading', 'error', 'offline'])
+    expect(REQUIRED_STATES['/progress']).toBeUndefined()
+    for (const route of Object.keys(REQUIRED_STATES)) expect(route.startsWith('/next'), route).toBe(false)
   })
 
-  // W04: the main screen, at its temporary address until Task 15.
-  it('requires the states of the main screen, in both languages', () => {
-    expect(REQUIRED_STATES['/next']).toEqual(['data', 'loading', 'error', 'offline'])
-    for (const id of ['next-data-en', 'next-data-he', 'next-long-title-he', 'next-many-en', 'next-simulation-en', 'next-loading', 'next-error', 'next-offline']) {
-      expect(findScene(id), id).toMatchObject({ route: '/next', user: 'onboarded' })
+  it('names no temporary address of the daily screens', () => {
+    for (const s of SCENES) {
+      expect(s.route.startsWith('/next'), s.id).toBe(false)
+      expect(s.path.startsWith('/next'), s.id).toBe(false)
     }
+  })
+
+  it('keeps no scene of the old calendar, focus screen or progress board, nor of the draft on the calendar (S59)', () => {
+    for (const id of ['calendar-data', 'calendar-review', 'calendar-block-actions', 'focus-data', 'focus-missing', 'progress-data', 'onboarding-building-draft', 'onboarding-building-expected']) {
+      expect(findScene(id), id).toBeUndefined()
+    }
+    for (const s of SCENES) expect(s.route, s.id).not.toBe('/progress')
+  })
+
+  it('requires the states of the main screen, in both languages, with the day that is done as its empty state', () => {
+    for (const id of ['next-data-en', 'next-data-he', 'next-long-title-he', 'next-many-en', 'next-simulation-en', 'next-loading', 'next-error', 'next-offline']) {
+      expect(findScene(id), id).toMatchObject({ route: '/', path: '/', user: 'onboarded' })
+    }
+    expect(findScene('next-day-done-en')).toMatchObject({ route: '/', state: 'empty' })
     expect(findScene('next-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot' })
   })
 
-  // W04 Task 10: the focus screen with its clock, at its temporary address until Task 15.
-  it('requires the states of the new focus screen, in both languages, paused and with a long block', () => {
-    const route = '/next/focus/:blockId'
-    expect(REQUIRED_STATES[route]).toEqual(['data', 'loading', 'error', 'offline'])
-    for (const id of ['next-focus-en', 'next-focus-he', 'next-focus-paused-en', 'next-focus-long-en', 'next-focus-loading', 'next-focus-error', 'next-focus-offline']) {
-      expect(findScene(id), id).toMatchObject({ route, path: '/next/focus/n1', user: 'onboarded', full: false })
+  it('requires the states of the focus screen, in both languages, paused and with a long block', () => {
+    const route = '/focus/:blockId'
+    for (const id of ['focus-en', 'focus-he', 'focus-paused-en', 'focus-long-en', 'focus-loading', 'focus-error', 'focus-offline']) {
+      expect(findScene(id), id).toMatchObject({ route, path: '/focus/n1', user: 'onboarded', full: false })
     }
-    expect(findScene('next-focus-he')?.data).toContain('he')
-    expect(findScene('next-focus-paused-en')).toMatchObject({ act: 'pressPause' })
-    expect(findScene('next-focus-long-en')?.data).toContain('long-block')
-    expect(findScene('next-focus-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot' })
+    expect(findScene('focus-he')?.data).toContain('he')
+    expect(findScene('focus-paused-en')).toMatchObject({ act: 'pressPause' })
+    expect(findScene('focus-long-en')?.data).toContain('long-block')
+    expect(findScene('focus-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot' })
   })
 
   // W04 Task 11: the view after Done, on the address of the focus screen, shot once its motion is over.
   it('requires the done view: in both languages, with nothing after it, and with reduced motion', () => {
-    for (const id of ['next-done-en', 'next-done-he', 'next-done-last-en', 'next-done-reduced-en']) {
-      expect(findScene(id), id).toMatchObject({ route: '/next/focus/:blockId', path: '/next/focus/n1', state: 'data', user: 'onboarded', act: 'pressDone', full: false })
+    for (const id of ['done-en', 'done-he', 'done-last-en', 'done-reduced-en']) {
+      expect(findScene(id), id).toMatchObject({ route: '/focus/:blockId', path: '/focus/n1', state: 'data', user: 'onboarded', act: 'pressDone', full: false })
     }
-    expect(findScene('next-done-he')?.data).toContain('he')
-    expect(findScene('next-done-last-en')?.data).toContain('last-block')
-    expect(findScene('next-done-reduced-en')).toMatchObject({ reduced: true })
-    expect(findScene('next-done-en')?.reduced).not.toBe(true)
+    expect(findScene('done-he')?.data).toContain('he')
+    expect(findScene('done-last-en')?.data).toContain('last-block')
+    expect(findScene('done-reduced-en')).toMatchObject({ reduced: true })
+    expect(findScene('done-en')?.reduced).not.toBe(true)
   })
 
-  // W04 Task 12: the day calendar, at its temporary address until Task 15.
   it('requires the states of the day calendar, in both languages, and a day with a missed block', () => {
-    const route = '/next/calendar'
-    expect(REQUIRED_STATES[route]).toEqual(['data', 'empty', 'loading', 'error', 'offline'])
-    for (const id of ['next-calendar-en', 'next-calendar-he', 'next-calendar-missed-en', 'next-calendar-empty-en', 'next-calendar-loading', 'next-calendar-error', 'next-calendar-offline']) {
+    const route = '/calendar'
+    for (const id of ['calendar-en', 'calendar-he', 'calendar-missed-en', 'calendar-empty-en', 'calendar-loading', 'calendar-error', 'calendar-offline']) {
       expect(findScene(id), id).toMatchObject({ route, path: route, user: 'onboarded', full: true })
     }
-    expect(findScene('next-calendar-he')?.data).toContain('he')
-    expect(findScene('next-calendar-he')?.storage).toMatchObject({ 'whatsnext.locale': 'he' })
-    expect(findScene('next-calendar-missed-en')?.data).toContain('missed')
-    expect(findScene('next-calendar-empty-en')).toMatchObject({ state: 'empty' })
+    expect(findScene('calendar-he')?.data).toContain('he')
+    expect(findScene('calendar-he')?.storage).toMatchObject({ 'whatsnext.locale': 'he' })
+    expect(findScene('calendar-missed-en')?.data).toContain('missed')
+    expect(findScene('calendar-empty-en')).toMatchObject({ state: 'empty' })
     // Opened with no network, from the snapshot that a visit to the calendar itself left: the saved week comes back.
-    expect(findScene('next-calendar-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot', ready: '[data-day-view]' })
-    expect(findScene('next-calendar-offline')?.snapshotFrom).toBeUndefined()
+    expect(findScene('calendar-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot', ready: '[data-day-view]' })
+    expect(findScene('calendar-offline')?.snapshotFrom).toBeUndefined()
   })
 
-  // The fix round of W04 Task 12.
   it('has the day calendar with another day chosen, in the evening, and with no saved week', () => {
-    const route = '/next/calendar'
+    const route = '/calendar'
     // Wednesday 25 Nov, the day after TODAY: today is not the chosen day.
-    expect(findScene('next-calendar-other-day-en')).toMatchObject({ route, path: '/next/calendar?date=2026-11-25', state: 'data', user: 'onboarded', full: true })
+    expect(findScene('calendar-other-day-en')).toMatchObject({ route, path: '/calendar?date=2026-11-25', state: 'data', user: 'onboarded', full: true })
     // 20:10 in Jerusalem: the page opens on now, and the day has a block of 20 minutes.
-    expect(findScene('next-calendar-evening-en')).toMatchObject({ route, path: route, state: 'data', clock: '2026-11-24T18:10:00Z', full: true })
-    expect(findScene('next-calendar-evening-en')?.data).toContain('evening')
+    expect(findScene('calendar-evening-en')).toMatchObject({ route, path: route, state: 'data', clock: '2026-11-24T18:10:00Z', full: true })
+    expect(findScene('calendar-evening-en')?.data).toContain('evening')
     // The snapshot of a visit to the main screen holds no week.
-    expect(findScene('next-calendar-offline-unsaved')).toMatchObject({ route, path: route, state: 'offline', prepare: 'snapshot', snapshotFrom: 'next-data-en' })
+    expect(findScene('calendar-offline-unsaved')).toMatchObject({ route, path: route, state: 'offline', prepare: 'snapshot', snapshotFrom: 'next-data-en' })
   })
 
   it('names a scene that exists wherever a scene says whose snapshot it starts from', () => {
@@ -197,13 +209,13 @@ describe('the scene manifest', () => {
   })
 
   it('has the three scenes of the week list, on the calendar route with ?view=list', () => {
-    for (const id of ['next-week-en', 'next-week-he', 'next-week-offline']) {
-      expect(findScene(id), id).toMatchObject({ route: '/next/calendar', path: '/next/calendar?view=list', user: 'onboarded' })
+    for (const id of ['week-en', 'week-he', 'week-offline']) {
+      expect(findScene(id), id).toMatchObject({ route: '/calendar', path: '/calendar?view=list', user: 'onboarded' })
     }
-    expect(findScene('next-week-he')?.data).toContain('he')
-    expect(findScene('next-week-he')?.storage).toMatchObject({ 'whatsnext.locale': 'he' })
-    expect(findScene('next-week-offline')).toMatchObject({ state: 'offline' })
-    expect(findScene('next-week-offline')?.prepare).toBeUndefined()
+    expect(findScene('week-he')?.data).toContain('he')
+    expect(findScene('week-he')?.storage).toMatchObject({ 'whatsnext.locale': 'he' })
+    expect(findScene('week-offline')).toMatchObject({ state: 'offline' })
+    expect(findScene('week-offline')?.prepare).toBeUndefined()
   })
 
   // LocaleSync follows the profile: a Hebrew device with an English profile is put back to English.
@@ -248,20 +260,16 @@ describe('the scene manifest', () => {
 })
 
 describe('the scene that writes the snapshot of an offline scene', () => {
-  it('is the main screen for a daily route, the day calendar for the new calendar, and the calendar for the rest', () => {
-    expect(snapshotSourceId('/next')).toBe('next-data-en')
-    expect(snapshotSourceId('/next/focus/:blockId')).toBe('next-data-en')
+  // The old calendar, whose visit wrote the snapshot of every other route, is gone (W04 Task 15).
+  it('is the day calendar for the calendar, and the main screen for every other route', () => {
     // The week is saved only by a visit to the calendar itself (it asks GET /next too).
-    expect(snapshotSourceId('/next/calendar')).toBe('next-calendar-en')
-    expect(snapshotSourceId('/calendar')).toBe('calendar-data')
-    expect(snapshotSourceId('/exams')).toBe('calendar-data')
-    // A route that only starts with the same letters is not a daily screen.
-    expect(snapshotSourceId('/nextdoor')).toBe('calendar-data')
+    expect(snapshotSourceId('/calendar')).toBe('calendar-en')
+    expect(snapshotSourceId('/')).toBe('next-data-en')
+    expect(snapshotSourceId('/focus/:blockId')).toBe('next-data-en')
+    expect(snapshotSourceId('/exams')).toBe('next-data-en')
   })
 
-  it('names three scenes that exist', () => {
-    expect(findScene(snapshotSourceId('/next'))).toBeDefined()
-    expect(findScene(snapshotSourceId('/next/calendar'))).toBeDefined()
-    expect(findScene(snapshotSourceId('/calendar'))).toBeDefined()
+  it('names scenes that exist, in the data state', () => {
+    for (const route of ['/', '/calendar', '/focus/:blockId']) expect(findScene(snapshotSourceId(route)), route).toMatchObject({ state: 'data' })
   })
 })
