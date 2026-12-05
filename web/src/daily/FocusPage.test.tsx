@@ -9,7 +9,7 @@ import { makeBlock, makeMe, makeToday, USER_ID } from '../test/boardFixtures'
 import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
-import { focusSessionKey } from './focusSession'
+import { focusSessionKey, newSession } from './focusSession'
 import { focusPath, NEXT_PATH } from './paths'
 import { readPending } from './pendingDone'
 import type { Next, NextBlock } from './types'
@@ -167,14 +167,34 @@ describe('FocusPage, the clock', () => {
     expect(screen.getByRole('button', { name: en.focus.stop })).toHaveClass('min-h-11')
   })
 
-  it('a refresh in the middle goes on: mounted again three minutes in, it reads 42:00', async () => {
-    const first = open()
-    await title()
-    first.unmount()
+  // A refresh runs no cleanup: the page that went away left its session running on the device.
+  it('a refresh in the middle goes on: opened again three minutes in, it reads 42:00', async () => {
+    window.localStorage.setItem(focusSessionKey(USER_ID), JSON.stringify(newSession(block(), T0)))
     vi.setSystemTime(T0 + 3 * MIN)
     open()
     await title()
     expect(screen.getByText('42:00')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.focus.pause })).toBeInTheDocument()
+  })
+
+  // Final review I2: a back gesture or any navigation out of the screen, with no Stop.
+  it('left without Stop and opened again ten minutes later: paused on the time of leaving, and Done sends only those minutes', async () => {
+    const { router, fake } = open()
+    await title()
+    advance(5 * MIN)
+    await act(async () => {
+      await router.navigate(NEXT_PATH)
+    })
+    await screen.findByRole('link', { name: en.next.start })
+    vi.setSystemTime(T0 + 15 * MIN)
+    await user.click(screen.getByRole('link', { name: en.next.start }))
+    await title()
+    expect(screen.getByText('40:00')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.focus.resume })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await doneTitle()
+    expect(completes(fake)[0]).toMatchObject({ path: '/blocks/b-a/complete', body: { focused_minutes: 5 } })
+    expect(stored()).toBeNull()
   })
 
   it('stands alone: no bar of the old shell, and no top bar of the main screen', async () => {

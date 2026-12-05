@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { StrictMode, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '../auth/AuthContext'
 import { fakeSession } from '../test/fakeAuth'
@@ -63,13 +63,51 @@ describe('useFocusTimer', () => {
     expect(result.current.remainingMs).toBe(45 * MIN - 10_000)
   })
 
-  it('goes on from the kept session after it mounts again', () => {
-    const first = render()
-    advance(10 * MIN)
-    first.unmount()
+  // A refresh or a closed tab runs no cleanup: the session the page left on the device is still running.
+  it('a running session kept on the device (a refresh) goes on by the wall clock', () => {
+    writeSession(UID, newSession(block, T0))
     vi.setSystemTime(T0 + 15 * MIN)
     const { result } = render()
     expect(result.current.remainingMs).toBe(30 * MIN)
+    expect(result.current.paused).toBe(false)
+  })
+
+  // Final review I2: leaving the screen (a back gesture, the browser's Back, any navigation) unmounts it.
+  it('leaving pauses the kept session at that moment: mounted again later it is paused on the time of leaving', () => {
+    const first = render()
+    advance(10 * MIN)
+    first.unmount()
+    expect(readSession(UID, Date.now())?.pausedAt).toBe(T0 + 10 * MIN)
+    vi.setSystemTime(T0 + 25 * MIN)
+    const { result } = render()
+    expect(result.current.paused).toBe(true)
+    expect(result.current.remainingMs).toBe(35 * MIN)
+    expect(result.current.focusedMinutes()).toBe(10)
+    act(() => {
+      result.current.toggle()
+    })
+    advance(MIN)
+    expect(result.current.remainingMs).toBe(34 * MIN)
+  })
+
+  it('leaving in a pause keeps the pause where it began', () => {
+    const first = render()
+    advance(3 * MIN)
+    act(() => {
+      first.result.current.toggle()
+    })
+    advance(5 * MIN)
+    first.unmount()
+    expect(readSession(UID, Date.now())?.pausedAt).toBe(T0 + 3 * MIN)
+  })
+
+  it('StrictMode (mount, unmount, mount) does not pause a clock that just started', () => {
+    const strict = ({ children }: { children: ReactNode }) => <StrictMode>{wrapper({ children })}</StrictMode>
+    const { result } = renderHook(() => useFocusTimer(block), { wrapper: strict })
+    expect(result.current.paused).toBe(false)
+    expect(readSession(UID, T0)?.pausedAt).toBeNull()
+    advance(MIN)
+    expect(result.current.remainingMs).toBe(44 * MIN)
   })
 
   it('a kept session of another block, or an old one, is replaced by a new one', () => {
@@ -147,11 +185,13 @@ describe('useFocusTimer', () => {
     expect(readSession(UID, Date.now())).not.toBeNull()
   })
 
-  it('stop removes the kept session', () => {
-    const { result } = render()
+  it('stop removes the kept session, and leaving after it writes nothing back', () => {
+    const { result, unmount } = render()
     act(() => {
       result.current.stop()
     })
+    expect(window.localStorage.getItem(focusSessionKey(UID))).toBeNull()
+    unmount()
     expect(window.localStorage.getItem(focusSessionKey(UID))).toBeNull()
   })
 

@@ -31,7 +31,7 @@ function start(userId: string | null, block: Pick<NextBlock, 'id' | 'minutes'>):
 }
 
 // The focus clock of one block (W04 Task 9). A session kept on the device for the same block goes
-// on (after a refresh or a remount); otherwise a new one starts. The time is the wall clock's: a
+// on (running after a refresh, paused after the screen was left); otherwise a new one starts. The time is the wall clock's: a
 // tick once a second only redraws while it runs and the page is visible, and the page coming back
 // (visibilitychange, pageshow) reads the clock at once. At zero it stays at zero and does nothing.
 // The block is read once, on mount: a screen that can change blocks mounts it with key={block.id}.
@@ -45,8 +45,19 @@ export function useFocusTimer(block: Pick<NextBlock, 'id' | 'minutes'>): FocusTi
   // After stop the session is over: nothing writes it back, though the screen may be drawn a moment more.
   const stopped = useRef(false)
 
+  // The session is kept on every change. Leaving the screen (a back gesture, the browser's Back, any
+  // navigation) unmounts it, and the cleanup keeps the session paused at that moment, so coming back to
+  // the block shows the time that was really left, paused, and Done sends only the minutes before
+  // leaving (final review I2). A refresh or a closed tab runs no cleanup, so there the session goes on
+  // by the wall clock. The cleanup also runs before each new session is kept, and under StrictMode
+  // between its two mounts; the setup that follows writes the running session back, so neither pauses
+  // anything. After stop (and so after Done) nothing is written back.
   useEffect(() => {
-    if (userId !== null && !stopped.current) writeSession(userId, session)
+    if (userId === null || stopped.current) return
+    writeSession(userId, session)
+    return () => {
+      if (!stopped.current) writeSession(userId, pause(session, Date.now()))
+    }
   }, [userId, session])
 
   useEffect(() => {
