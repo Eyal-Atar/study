@@ -170,6 +170,11 @@ export const ACTS: Record<string, Act> = {
     await clickText(page, 'main button', 'Add')
     await openDialog(page)
   },
+  // The main screen (final review I1): "Not now", and the shot waits for the line that says where the block went.
+  pressNotNow: async (page) => {
+    await page.getByRole('button', { name: 'Not now', exact: true }).click()
+    await page.getByRole('status').filter({ hasText: /^Moved to/ }).waitFor({ timeout: 5000 })
+  },
   // The new focus screen (W04 Task 10): Pause, and the button under Done now reads Continue.
   pressPause: async (page) => {
     await page.getByRole('button', { name: 'Pause', exact: true }).click()

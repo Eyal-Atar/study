@@ -246,6 +246,128 @@ describe('NextPage, "Not now"', () => {
     await title()
     await user.click(screen.getByRole('button', { name: en.next.notNow }))
     expect(await screen.findByText(en.common.actionError)).toBeInTheDocument()
+    expect(screen.queryByText(/^Moved to/)).not.toBeInTheDocument()
+  })
+})
+
+// Final review I1: after "Not now" the screen says where the block went, also when the same block
+// stays the next thing (the last block of the day) and the screen would look the same.
+describe('NextPage, where "Not now" moved it', () => {
+  // The block of the fixture is 14:00 to 15:00 in Jerusalem; the server puts it after its end.
+  const MOVED = block({ starts_at: '2026-11-16T13:00:00Z', ends_at: '2026-11-16T14:00:00Z' })
+  const TOMORROW = block({ starts_at: '2026-11-17T07:00:00Z', ends_at: '2026-11-17T08:00:00Z', study_date: '2026-11-17' })
+
+  it('the same block still next: "Moved to 15:00.", read out as a status', async () => {
+    open(next(), (f) =>
+      f.on('POST /blocks/b-next/defer', () => {
+        f.on('GET /next', next({ block: MOVED }))
+        return { blocks: [MOVED], version_id: 'v2' }
+      }),
+    )
+    await title()
+    await user.click(screen.getByRole('button', { name: en.next.notNow }))
+    const note = (await screen.findByText('Moved to 15:00.')).closest('p')
+    expect(note).toHaveAttribute('role', 'status')
+    expect(screen.getByRole('button', { name: en.next.notNow })).toBeEnabled()
+    await expectNoAxeViolations()
+  })
+
+  it('another block next: the line is there too, over the new card', async () => {
+    const other = block({ id: 'b-other', task_id: 'task-other', task_title: 'חזרה: עצי חיפוש', starts_at: '2026-11-16T12:30:00Z' })
+    const later = block({ starts_at: '2026-11-16T16:00:00Z', ends_at: '2026-11-16T17:00:00Z' })
+    open(next(), (f) =>
+      f.on('POST /blocks/b-next/defer', () => {
+        f.on('GET /next', next({ block: other }))
+        return { blocks: [later], version_id: 'v2' }
+      }),
+    )
+    await title()
+    await user.click(screen.getByRole('button', { name: en.next.notNow }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'חזרה: עצי חיפוש' })).toBeInTheDocument()
+    expect(screen.getByText('Moved to 18:00.')).toBeInTheDocument()
+  })
+
+  it('to tomorrow: "Moved to tomorrow, 09:00.", also when the day is then done', async () => {
+    open(next(), (f) =>
+      f.on('POST /blocks/b-next/defer', () => {
+        f.on('GET /next', next({ state: 'day_done', block: null, today: { total: 3, done: 3 } }))
+        return { blocks: [TOMORROW], version_id: 'v2' }
+      }),
+    )
+    await title()
+    await user.click(screen.getByRole('button', { name: en.next.notNow }))
+    const note = (await screen.findByText('Moved to tomorrow, 09:00.')).closest('p')
+    expect(note).toHaveAttribute('role', 'status')
+  })
+
+  it('takes the moved block among the other parts of the task: the first one after the old end', async () => {
+    const earlier = block({ id: 'b-part1', starts_at: '2026-11-16T08:00:00Z', ends_at: '2026-11-16T09:00:00Z', status: 'done', state: 'done' })
+    const later = block({ id: 'b-part3', starts_at: '2026-11-16T18:00:00Z', ends_at: '2026-11-16T19:00:00Z' })
+    open(next(), (f) => f.on('POST /blocks/b-next/defer', { blocks: [earlier, MOVED, later], version_id: 'v2' }))
+    await title()
+    await user.click(screen.getByRole('button', { name: en.next.notNow }))
+    expect(await screen.findByText('Moved to 15:00.')).toBeInTheDocument()
+  })
+
+  it('an answer with no place in it: the time is taken from GET /next when it shows the same task later', async () => {
+    open(next(), (f) =>
+      f.on('POST /blocks/b-next/defer', () => {
+        f.on('GET /next', next({ block: MOVED }))
+        return { blocks: [], version_id: 'v2' }
+      }),
+    )
+    await title()
+    await user.click(screen.getByRole('button', { name: en.next.notNow }))
+    expect(await screen.findByText('Moved to 15:00.')).toBeInTheDocument()
+  })
+
+  it('with no way to know where: "Moved to later."', async () => {
+    open(next(), (f) => f.on('POST /blocks/b-next/defer', { blocks: [], version_id: 'v2' }))
+    await title()
+    await user.click(screen.getByRole('button', { name: en.next.notNow }))
+    expect(await screen.findByText('Moved to later.')).toBeInTheDocument()
+  })
+
+  it('the next press takes the line away until its own answer is here', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    let presses = 0
+    open(next(), (f) =>
+      f.on('POST /blocks/b-next/defer', () => {
+        presses += 1
+        if (presses === 1) return { blocks: [MOVED], version_id: 'v2' }
+        return new Promise((resolve) => {
+          answer = resolve
+        })
+      }),
+    )
+    await title()
+    await user.click(screen.getByRole('button', { name: en.next.notNow }))
+    await screen.findByText('Moved to 15:00.')
+    await user.click(screen.getByRole('button', { name: en.next.notNow }))
+    await waitFor(() => {
+      expect(screen.queryByText('Moved to 15:00.')).not.toBeInTheDocument()
+    })
+    act(() => {
+      answer({ blocks: [], version_id: null })
+    })
+    expect(await screen.findByText('Moved to later.')).toBeInTheDocument()
+  })
+
+  it('in Hebrew: "עבר ל-15:00." and "עבר למחר, 09:00."', async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'he')
+    let presses = 0
+    open(next(), (f) => {
+      f.on('GET /me', { ...makeMe(), locale: 'he' })
+      f.on('POST /blocks/b-next/defer', () => {
+        presses += 1
+        return { blocks: [presses === 1 ? MOVED : TOMORROW], version_id: 'v2' }
+      })
+    })
+    await title()
+    await user.click(screen.getByRole('button', { name: 'לא עכשיו' }))
+    expect(await screen.findByText('עבר ל-15:00.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'לא עכשיו' }))
+    expect(await screen.findByText('עבר למחר, 09:00.')).toBeInTheDocument()
   })
 })
 

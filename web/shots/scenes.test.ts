@@ -164,6 +164,12 @@ describe('the scene manifest', () => {
     expect(findScene('focus-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot' })
   })
 
+  // Final review I1: "Not now" on the last block of the day, which stays the next thing, and the line that says where it went.
+  it('requires the main screen after "Not now", with the line of where the block went', () => {
+    expect(findScene('next-moved-en')).toMatchObject({ route: '/', state: 'data', user: 'onboarded', act: 'pressNotNow', full: false })
+    expect(findScene('next-moved-en')?.data).toContain('last-block')
+  })
+
   // W04 Task 11: the view after Done, on the address of the focus screen, shot once its motion is over.
   it('requires the done view: in both languages, with nothing after it, and with reduced motion', () => {
     for (const id of ['done-en', 'done-he', 'done-last-en', 'done-reduced-en']) {

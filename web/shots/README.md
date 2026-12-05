@@ -24,7 +24,7 @@
 
 | מסך | scenes |
 | --- | --- |
-| המסך הראשי (`/`) | `next-data-en`, `next-data-he`, `next-sent-toast-he` (ה-toast של "בוצע" שנשמר בלי רשת), `next-long-title-he`, `next-many-en` (עשרה בלוקים: המספר במילים), `next-simulation-en`, `next-missed-en`, `next-missed-he`, `next-missed-full-en` (בלי מקום היום: בלי כפתור הזזה), `next-day-done-en`, `next-day-done-he`, `next-loading`, `next-error`, `next-offline` |
+| המסך הראשי (`/`) | `next-data-en`, `next-data-he`, `next-sent-toast-he` (ה-toast של "בוצע" שנשמר בלי רשת), `next-long-title-he`, `next-many-en` (עשרה בלוקים: המספר במילים), `next-simulation-en`, `next-moved-en` (אחרי "Not now" על הבלוק האחרון של היום: השורה "Moved to 12:45."), `next-missed-en`, `next-missed-he`, `next-missed-full-en` (בלי מקום היום: בלי כפתור הזזה), `next-day-done-en`, `next-day-done-he`, `next-loading`, `next-error`, `next-offline` |
 | הביצוע (`/focus/:blockId`) | `focus-en`, `focus-he`, `focus-paused-en`, `focus-long-en` (בלוק של 90 דקות, `1:30:00`), `focus-loading`, `focus-error`, `focus-offline` |
 | הסיום (אותו route אחרי "בוצע") | `done-en`, `done-he`, `done-last-en` (אחרי הבלוק האחרון של היום), `done-reduced-en` (הפחתת תנועה: הפריים האחרון מיד) |
 | היומן היומי (`/calendar`) | `calendar-en`, `calendar-he`, `calendar-missed-en`, `calendar-empty-en`, `calendar-loading`, `calendar-error`, `calendar-offline` (מצילום מצב שנשמר), `calendar-offline-unsaved` (בלי שבוע שמור), `calendar-other-day-en` (יום אחר נבחר: טבעת חלולה להיום), `calendar-evening-en`, `calendar-evening-he` (20:10: הדף נפתח על "עכשיו") |

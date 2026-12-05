@@ -6,12 +6,14 @@ import { makeBlock, renderBoard, USER_ID } from '../test/boardFixtures'
 import { createFakeApi, problem } from '../test/fakeApi'
 import { boardKey } from '../board/api'
 import { actionErrorKey, nextKey, useComplete, useDefer, useNext, useReschedule } from './api'
-import type { Next } from './types'
+import type { Next, NextBlock } from './types'
+
+const BLOCK: NextBlock = { ...makeBlock(), minutes: 60, days_to_exam: 3 }
 
 const NEXT: Next = {
   state: 'task',
   date: '2026-12-06',
-  block: { ...makeBlock(), minutes: 60, days_to_exam: 3 },
+  block: BLOCK,
   then: null,
   move_to: null,
   today: { total: 1, done: 0 },
@@ -99,7 +101,8 @@ describe('daily api', () => {
     const { fake, queryClient } = setup()
     await waitFor(() => { expect(captured.seen).toBeDefined() })
     seedOther(queryClient)
-    await actions().defer.mutateAsync({ blockId: 'b2' })
+    await actions().defer.mutateAsync({ blockId: 'b2', block: BLOCK, date: NEXT.date })
+    // The block and the date stay on the device: only `to` is sent.
     expect(fake.calls('POST', '/blocks/b2/defer')[0]?.body).toEqual({ to: 'next' })
     await waitFor(() => { expect(fake.calls('GET', '/next')).toHaveLength(2) })
     expect(queryClient.getQueryState(OTHER_KEY)?.isInvalidated).toBe(true)
@@ -121,7 +124,7 @@ describe('daily api', () => {
     const { fake } = setup()
     fake.on('POST /blocks/b4/defer', problem(409, 'placement_failed'))
     await waitFor(() => { expect(captured.seen).toBeDefined() })
-    await expect(actions().defer.mutateAsync({ blockId: 'b4' })).rejects.toBeInstanceOf(ApiError)
+    await expect(actions().defer.mutateAsync({ blockId: 'b4', block: BLOCK, date: NEXT.date })).rejects.toBeInstanceOf(ApiError)
     await waitFor(() => { expect(fake.calls('GET', '/next')).toHaveLength(2) })
   })
 

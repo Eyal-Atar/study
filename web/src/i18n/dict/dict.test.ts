@@ -106,6 +106,15 @@ describe('the daily screens: durations and counts', () => {
     expect([0, 1, 2, 51].map((d) => he.next.examIn(d))).toEqual(['המבחן היום.', 'המבחן מחר.', 'המבחן בעוד יומיים.', 'המבחן בעוד 51 ימים.'])
   })
 
+  it('next.moved: where "Not now" moved the block, today, tomorrow, or not known', () => {
+    expect(en.next.movedTo('15:00')).toBe('Moved to 15:00.')
+    expect(he.next.movedTo('15:00')).toBe('עבר ל-15:00.')
+    expect(en.next.movedTomorrow('09:00')).toBe('Moved to tomorrow, 09:00.')
+    expect(he.next.movedTomorrow('09:00')).toBe('עבר למחר, 09:00.')
+    expect(en.next.moved).toBe('Moved to later.')
+    expect(he.next.moved).toBe('עבר לזמן אחר.')
+  })
+
   it('missed: the planned time, the planned day, and the move', () => {
     expect(en.missed.planned('16:00')).toBe('Planned for 16:00')
     expect(he.missed.planned('16:00')).toBe('תוכנן ל-16:00')

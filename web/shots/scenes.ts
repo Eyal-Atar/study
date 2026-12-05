@@ -288,6 +288,11 @@ export const SCENES: readonly Scene[] = [
   next('next-long-title-he', 'data', 'A long title, a size down: it stays inside the card and above the button.', { data: ['he', 'long-title'] }),
   next('next-many-en', 'data', 'Ten blocks today: the count is written in words instead of dots.', { data: ['many'] }),
   next('next-simulation-en', 'data', 'A full practice exam as the next thing: the same lime card until W07.', { data: ['simulation'] }),
+  // Final review I1: the last block of the day stays the next thing after "Not now"; the line says where it went.
+  next('next-moved-en', 'data', '"Not now" on the last block of the day: the same card, and the line "Moved to 12:45." under it.', {
+    data: ['last-block'],
+    act: 'pressNotNow',
+  }),
   next('next-missed-en', 'data', 'A missed block on its coral card: do it now, move it to 18:00, or tomorrow.', { data: ['missed'] }),
   next('next-missed-he', 'data', 'The missed card in Hebrew, right to left.', { data: ['he', 'missed'] }),
   next('next-missed-full-en', 'data', 'A missed block with no room left today: no move button, the card keeps its shape.', { data: ['missed-full'] }),

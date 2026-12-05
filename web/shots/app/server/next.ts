@@ -164,8 +164,13 @@ export function nextRoutes(ctx: ShotContext): void {
     .on('GET /next', () => nextOf(has))
     // Done on the focus screen (W04 Task 10): the server takes it; the screen has already moved on.
     .on({ method: 'POST', path: /^\/blocks\/[^/]+\/complete$/ }, () => ({}))
-    // "Not now": the block moved; the screen asks again what is next.
-    .on({ method: 'POST', path: /^\/blocks\/[^/]+\/defer$/ }, (): DeferResult => ({ blocks: [], version_id: 'v-defer-1' }))
+    // "Not now": the block moved to right after its own end, 12:45 (the place the server finds when nothing else is
+    // left today), and the answer holds it; the screen asks again what is next and says where it went.
+    .on({ method: 'POST', path: /^\/blocks\/[^/]+\/defer$/ }, (): DeferResult => {
+      const moved = nextOf(has).block ?? block()
+      const minutes = Date.parse(moved.ends_at) - Date.parse(moved.starts_at)
+      return { blocks: [{ ...moved, starts_at: moved.ends_at, ends_at: new Date(Date.parse(moved.ends_at) + minutes).toISOString() }], version_id: 'v-defer-1' }
+    })
     // "Move it" and "Tomorrow" on the missed card: the same answer shape as a defer.
     .on({ method: 'POST', path: /^\/blocks\/[^/]+\/reschedule$/ }, (): RescheduleResult => ({ blocks: [], version_id: 'v-reschedule-1' }))
   if (scene.route === '/calendar') calendarRoutes(ctx)

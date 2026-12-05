@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient, type UseMutationResult, type Use
 import { useApi } from '../api/ApiContext'
 import { ApiError } from '../api/client'
 import { boardKey, useBoardUserId } from '../board/api'
-import type { Next } from './types'
+import type { DeferResult } from '../board/types'
+import type { Next, NextBlock } from './types'
 
 // Under the board, so every action on the board refreshes it.
 export function nextKey(userId: string | null) {
@@ -26,16 +27,16 @@ export function useNext(): UseQueryResult<Next, ApiError> {
 // screen through the mutation. The write stays pending until the refreshed board is here, so a screen
 // that holds its controls meanwhile lets them go over the new answer; with `wait: false` it is over
 // once the server answered, and the refresh goes on behind it.
-function useBlockWrite<V extends { blockId: string }>(
+function useBlockWrite<V extends { blockId: string }, T = unknown>(
   path: (blockId: string) => string,
   body: (variables: V) => unknown,
   { wait = true }: { wait?: boolean } = {},
-): UseMutationResult<unknown, ApiError, V> {
+): UseMutationResult<T, ApiError, V> {
   const api = useApi()
   const userId = useBoardUserId()
   const client = useQueryClient()
-  return useMutation<unknown, ApiError, V>({
-    mutationFn: (variables) => api.post<unknown>(path(variables.blockId), body(variables)),
+  return useMutation<T, ApiError, V>({
+    mutationFn: (variables) => api.post<T>(path(variables.blockId), body(variables)),
     onSettled: () => {
       const refreshed = client.invalidateQueries({ queryKey: boardKey(userId) })
       return wait ? refreshed : undefined
@@ -58,8 +59,10 @@ export function useComplete() {
   )
 }
 
+// `block` and `date` are not sent: they are the block as it was pressed and GET /next's date then,
+// which the screen reads to say where the block went (NextPage, moved.ts).
 export function useDefer() {
-  return useBlockWrite<{ blockId: string }>(
+  return useBlockWrite<{ blockId: string; block: NextBlock; date: string }, DeferResult>(
     (id) => `/blocks/${id}/defer`,
     () => ({ to: 'next' }),
   )

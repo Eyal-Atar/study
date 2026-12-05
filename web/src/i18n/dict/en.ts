@@ -36,6 +36,10 @@ export const en = {
     notNow: 'Not now',
     count: (index: number, total: number) => `${String(index)} of ${String(total)} today`,
     noRoom: 'I found no other time for it.',
+    // After "Not now": where the block went, later today or tomorrow, or (when that cannot be known) only that it moved.
+    movedTo: (time: string) => `Moved to ${time}.`,
+    movedTomorrow: (time: string) => `Moved to tomorrow, ${time}.`,
+    moved: 'Moved to later.',
     part: (index: number, count: number) => `Part ${String(index)} of ${String(count)}`,
     // By the task_kind of the server.
     kind: {

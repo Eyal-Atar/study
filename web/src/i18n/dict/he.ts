@@ -36,6 +36,10 @@ export const he: Dictionary = {
     notNow: 'לא עכשיו',
     count: (index: number, total: number) => `${String(index)} מתוך ${String(total)} היום`,
     noRoom: 'לא מצאתי לזה זמן אחר.',
+    // אחרי "לא עכשיו": לאן הבלוק עבר, מאוחר יותר היום או מחר, או (כשאי אפשר לדעת) רק שהוא עבר.
+    movedTo: (time: string) => `עבר ל-${time}.`,
+    movedTomorrow: (time: string) => `עבר למחר, ${time}.`,
+    moved: 'עבר לזמן אחר.',
     part: (index: number, count: number) => `חלק ${String(index)} מתוך ${String(count)}`,
     // לפי task_kind של השרת.
     kind: {
