@@ -174,6 +174,21 @@ export const ROW_CHECK: { bg: Token; icon: Token } = { bg: 'lime', icon: 'ink' }
 export const DAY_MARK_SURFACES: readonly SurfaceTone[] = ['bg', 'surface', 'white', 'lilac', 'coral', 'blue']
 
 /**
+  The six shapes that fly out of the mark of "done" (Burst), in the values of the canvas (Done.dc.html):
+  the colour, the size, where it flies to (--x, --y), how long (--d) and after what wait (--delay).
+  In a right-to-left language --x changes its sign, so each shape flies to the far side there too.
+  They are decoration that ends invisible, so no pair of them is a text pair.
+*/
+export const BURST: readonly { color: Token; className: string }[] = [
+  { color: 'coral', className: 'size-4 [--x:96px] rtl:[--x:-96px] [--y:-64px] [--d:0.7s] [--delay:0.15s]' },
+  { color: 'blue', className: 'size-3 [--x:120px] rtl:[--x:-120px] [--y:10px] [--d:0.75s] [--delay:0.2s]' },
+  { color: 'white', className: 'h-2.5 w-5 [--x:70px] rtl:[--x:-70px] [--y:74px] [--d:0.7s] [--delay:0.18s]' },
+  { color: 'ink', className: 'size-3.5 [--x:-30px] rtl:[--x:30px] [--y:-84px] [--d:0.7s] [--delay:0.22s]' },
+  { color: 'coral', className: 'size-2.5 [--x:-20px] rtl:[--x:20px] [--y:86px] [--d:0.8s] [--delay:0.16s]' },
+  { color: 'lime', className: 'size-4.5 [--x:150px] rtl:[--x:-150px] [--y:-40px] [--d:0.85s] [--delay:0.24s]' },
+]
+
+/**
   The clock of the focus screen (TimerText): the one text of the kit in lime, and on ink alone. On
   any other surface lime fails 4.5:1, so there the clock is the text colour of its surface.
 */

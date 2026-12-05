@@ -150,6 +150,17 @@ describe('the scene manifest', () => {
     expect(findScene('next-focus-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot' })
   })
 
+  // W04 Task 11: the view after Done, on the address of the focus screen, shot once its motion is over.
+  it('requires the done view: in both languages, with nothing after it, and with reduced motion', () => {
+    for (const id of ['next-done-en', 'next-done-he', 'next-done-last-en', 'next-done-reduced-en']) {
+      expect(findScene(id), id).toMatchObject({ route: '/next/focus/:blockId', path: '/next/focus/n1', state: 'data', user: 'onboarded', act: 'pressDone', full: false })
+    }
+    expect(findScene('next-done-he')?.data).toContain('he')
+    expect(findScene('next-done-last-en')?.data).toContain('last-block')
+    expect(findScene('next-done-reduced-en')).toMatchObject({ reduced: true })
+    expect(findScene('next-done-en')?.reduced).not.toBe(true)
+  })
+
   // LocaleSync follows the profile: a Hebrew device with an English profile is put back to English.
   it('gives a signed-in Hebrew scene both the device language and the Hebrew profile', () => {
     const hebrew = SCENES.filter((s) => s.user !== 'signed-out' && (s.storage?.['whatsnext.locale'] === 'he' || s.data?.includes('he') === true))

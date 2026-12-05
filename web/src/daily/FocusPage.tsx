@@ -9,8 +9,9 @@ import { useReadOnly } from '../offline/useReadOnly'
 import { WnCheckIcon } from '../ui/icons/wn'
 import { UserText } from '../ui/UserText'
 import { Label, MutedText, PrimaryButton, TextButton, TimerText } from '../wn'
-import { advanceNext } from './afterDone'
+import { advanceNext, afterDone, type AfterDone } from './afterDone'
 import { nextKey, useComplete, useNext } from './api'
+import { DoneView } from './DoneView'
 import { clockText } from './focusSession'
 import { NEXT_PATH } from './paths'
 import { addPending } from './pendingDone'
@@ -21,6 +22,12 @@ import { useFocusTimer } from './useFocusTimer'
 import { useWakeLock } from './useWakeLock'
 
 const MINUTE = 60_000
+
+// What the done view shows: worked out at the press on Done, from the answer GET /next had then.
+interface Finished {
+  after: AfterDone
+  today: string
+}
 
 // What the screen needs of a block, whichever answer it was found in.
 type FocusBlock = Pick<NextBlock, 'id' | 'minutes' | 'task_title' | 'task_kind' | 'exam_name'>
@@ -48,8 +55,10 @@ function Loading() {
 // says so. Done without a network (or with one that drops under the request) is kept on the device
 // (pendingDone) and sent later by the sender above the frames; the screen leaves as after any Done.
 // Either way the cached answer of GET /next moves on past this block before leaving, so the main
-// screen shows what comes after it with no wait.
-function Clock({ block, onFinished }: { block: FocusBlock; onFinished: () => void }) {
+// screen shows what comes after it with no wait. What the done view shows is taken from that answer
+// as it was at the press, before it moved on (and before any refresh that the Done itself sets off):
+// null when GET /next gave no answer at all, and then there is nothing to draw a done view from.
+function Clock({ block, onFinished }: { block: FocusBlock; onFinished: (finished: Finished | null) => void }) {
   const t = useT()
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -64,18 +73,20 @@ function Clock({ block, onFinished }: { block: FocusBlock; onFinished: () => voi
   // Rounded up, as the digits are: the last minute is "1 minute left", and at the end "Time is up.".
   const minutesLeft = Math.ceil(timer.remainingMs / MINUTE)
 
-  const finish = () => {
+  const finish = (finished: Finished | null) => {
     timer.stop()
     client.setQueryData<Next>(nextKey(userId), (next) => (next === undefined ? next : advanceNext(next, block.id)))
-    onFinished()
+    onFinished(finished)
   }
 
   const done = () => {
     const at = Date.now()
     const focusedMinutes = timer.focusedMinutes()
+    const before = client.getQueryData<Next>(nextKey(userId))
+    const finished = before === undefined ? null : { after: afterDone(before, block.id), today: before.date }
     const keep = () => {
       if (userId !== null) addPending(userId, block.id, at, focusedMinutes)
-      finish()
+      finish(finished)
     }
     if (readOnly) {
       keep()
@@ -84,7 +95,9 @@ function Clock({ block, onFinished }: { block: FocusBlock; onFinished: () => voi
     complete.mutate(
       { blockId: block.id, focusedMinutes, completedAt: new Date(at).toISOString() },
       {
-        onSuccess: finish,
+        onSuccess: () => {
+          finish(finished)
+        },
         onError: (error) => {
           if (error instanceof ApiError && (error.code === 'network' || error.code === 'timeout')) keep()
         },
@@ -166,19 +179,22 @@ function FromToday({ blockId, onFound }: { blockId: string; onFound: (block: Foc
 // One visit to the focus screen of one block. The block is looked for in GET /next (the next block,
 // then the one after it) and then in today; once found it is held, so the minute-by-minute refresh
 // of GET /next, and its move past the block on Done, cannot take the screen away in the middle.
+// After Done the same visit draws the done view (W04 Task 11) in place of the clock, from what was
+// worked out at the press: it is held here, so no later answer of GET /next changes it. It is a state
+// and not an address: a refresh finds a block that is done and goes to the main screen.
 function Focus({ blockId }: { blockId: string }) {
   const next = useNext()
   const [held, setHeld] = useState<FocusBlock | null>(null)
-  // W04 Task 11 draws the done view here, from afterDone() of the cached GET /next.
-  const [finished, setFinished] = useState(false)
+  const [finished, setFinished] = useState<Finished | 'leave' | null>(null)
 
-  if (finished) return leave()
+  if (finished === 'leave') return leave()
+  if (finished !== null && held !== null) return <DoneView title={held.task_title} after={finished.after} today={finished.today} />
   if (held !== null) {
     return (
       <Clock
         block={held}
-        onFinished={() => {
-          setFinished(true)
+        onFinished={(result) => {
+          setFinished(result ?? 'leave')
         }}
       />
     )

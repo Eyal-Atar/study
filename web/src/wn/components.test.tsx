@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
 import { WnArrowIcon, WnClockIcon } from '../ui/icons'
+import { Burst } from './Burst'
 import { DayDots } from './DayDots'
 import { DayMark } from './DayMark'
 import { Label } from './Label'
@@ -17,7 +18,7 @@ import { SecondaryButton } from './SecondaryButton'
 import { SegmentedToggle } from './SegmentedToggle'
 import { StatusChip } from './StatusChip'
 import { Surface } from './Surface'
-import { BG, CARD_CIRCLES, DAY_MARK_SURFACES, DOTS, ROW_CHECK, SURFACES, TEXT, TILE_TONES, type CardTone, type SurfaceTone, type TileTone } from './surfaces'
+import { BG, BURST, CARD_CIRCLES, DAY_MARK_SURFACES, DOTS, ROW_CHECK, SURFACES, TEXT, TILE_TONES, type CardTone, type SurfaceTone, type TileTone } from './surfaces'
 
 function card(tone: CardTone) {
   return render(
@@ -663,5 +664,77 @@ describe('NotificationCard', () => {
   it('has no axe violations', async () => {
     const { container } = notification('ink')
     await expectNoAxeViolations(container, { fragment: true })
+  })
+})
+
+// W04 Task 11: the mark of "done", in the values of the canvas (Done.dc.html).
+describe('Burst', () => {
+  const root = (container: HTMLElement) => container.firstElementChild as HTMLElement
+  const shapes = (container: HTMLElement) => Array.from(root(container).querySelectorAll<HTMLElement>('.wn-fly'))
+
+  it('is a square of 88px that says nothing: the title beside it says "Done."', () => {
+    const { container } = render(<Burst />)
+    expect(root(container)).toHaveClass('relative', 'size-22')
+    expect(root(container)).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('has the six shapes of the canvas, each starting from the middle (36px in) in its colour', () => {
+    const { container } = render(<Burst />)
+    const drawn = shapes(container)
+    expect(drawn).toHaveLength(6)
+    for (const shape of drawn) expect(shape).toHaveClass('wn-fly', 'absolute', 'start-9', 'top-9', 'rounded-full')
+    expect(BURST.map((shape) => shape.color)).toEqual(['coral', 'blue', 'white', 'ink', 'coral', 'lime'])
+    drawn.forEach((shape, index) => {
+      expect(shape).toHaveClass(BG[BURST[index]?.color ?? 'bg'])
+    })
+  })
+
+  it('each shape has the size, the way and the timing of the canvas', () => {
+    const { container } = render(<Burst />)
+    // size, --x, --y, --d, --delay
+    const CANVAS = [
+      ['size-4', '96px', '-64px', '0.7s', '0.15s'],
+      ['size-3', '120px', '10px', '0.75s', '0.2s'],
+      ['h-2.5 w-5', '70px', '74px', '0.7s', '0.18s'],
+      ['size-3.5', '-30px', '-84px', '0.7s', '0.22s'],
+      ['size-2.5', '-20px', '86px', '0.8s', '0.16s'],
+      ['size-4.5', '150px', '-40px', '0.85s', '0.24s'],
+    ] as const
+    shapes(container).forEach((shape, index) => {
+      const [size, x, y, d, delay] = CANVAS[index] ?? CANVAS[0]
+      expect(shape, String(index)).toHaveClass(...size.split(' '), `[--x:${x}]`, `[--y:${y}]`, `[--d:${d}]`, `[--delay:${delay}]`)
+    })
+  })
+
+  it('in a right-to-left language each shape flies to the other side: --x changes its sign', () => {
+    const { container } = render(<Burst />)
+    const mirrored = ['-96px', '-120px', '-70px', '30px', '20px', '-150px']
+    shapes(container).forEach((shape, index) => {
+      expect(shape, String(index)).toHaveClass(`rtl:[--x:${mirrored[index] ?? ''}]`)
+    })
+    // The start is logical too, so the whole burst is mirrored.
+    expect(container.innerHTML).not.toMatch(/\b(left|right)-/)
+  })
+
+  it('over the shapes: the lime circle that grows in, with a black check of 40px that is drawn into it', () => {
+    const { container } = render(<Burst />)
+    const circle = root(container).lastElementChild as HTMLElement
+    expect(circle).toHaveClass('wn-pop', 'absolute', 'inset-0', 'flex', 'items-center', 'justify-center', 'rounded-full')
+    expect(circle).toHaveClass(BG[ROW_CHECK.bg], TEXT[ROW_CHECK.icon])
+    const check = circle.querySelector('svg')
+    expect(check).toHaveAttribute('width', '40')
+    expect(check).toHaveAttribute('stroke-width', '2.4')
+    expect(check).toHaveClass('wn-draw')
+  })
+
+  // .wn-pop waits for --delay, which is inherited: the circle must start at once, so nothing above it sets one.
+  it('the circle of the check does not sit inside anything that sets --delay', () => {
+    const { container } = render(<Burst />)
+    const circle = root(container).lastElementChild as HTMLElement
+    expect(circle).not.toHaveClass('wn-fly')
+    for (let el: HTMLElement | null = circle; el !== null && el !== container; el = el.parentElement) {
+      expect(el.className).not.toContain('--delay')
+      expect(el.style.getPropertyValue('--delay')).toBe('')
+    }
   })
 })

@@ -18,6 +18,7 @@ import {
 } from '../ui/icons'
 import { UserText } from '../ui/UserText'
 import {
+  Burst,
   IconButton,
   cx,
   DayDots,
@@ -353,6 +354,13 @@ export function GalleryPage() {
               </Swatch>
             ))}
           </div>
+        </Section>
+
+        {/* The mark of "done", on the lilac of the screen that draws it. It plays once, when the page opens. */}
+        <Section title={t.gallery.sections.burst}>
+          <Swatch tone="lilac" className="flex justify-center py-24">
+            <Burst />
+          </Swatch>
         </Section>
 
         <Section title={t.gallery.sections.icons}>

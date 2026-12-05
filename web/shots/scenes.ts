@@ -464,6 +464,12 @@ export const SCENES: readonly Scene[] = [
     ready: '[role=timer]',
     offlineReady: '[role=timer]',
   }),
+
+  // The view after Done (W04 Task 11), on the address of the focus screen: lilac, shot once its motion is over.
+  nextFocus('next-done-en', 'data', 'After Done: the lime mark, "Done.", two left today, the week with today marked, the block after it and Keep going.', { act: 'pressDone' }),
+  nextFocus('next-done-he', 'data', 'The done view in Hebrew, right to left: Sunday is on the right.', { data: ['he'], act: 'pressDone' }),
+  nextFocus('next-done-last-en', 'data', 'After the last block of the day: nothing left, and one button.', { data: ['last-block'], act: 'pressDone' }),
+  nextFocus('next-done-reduced-en', 'data', 'The done view with reduced motion: the same last frame, at once.', { act: 'pressDone', reduced: true }),
 ]
 
 export function shotUrl(scene: Scene): string {

@@ -8,6 +8,7 @@ import type { ShotContext } from './index.ts'
 // content and the AI writes it in Hebrew, so the fixture is Hebrew in both languages of the frame. Flags (scene.data):
 //   long-title   a title of three lines at the smaller size
 //   long-block   the block is 90 minutes long: the focus screen reads 1:30:00
+//   last-block   the block is the last of the day (two of three done, nothing after it): the done view has one button
 //   many         ten blocks today: the count is written in words, with no dots
 //   simulation   the block is a full practice exam (state 'simulation')
 //   missed       the 09:00 block went by without a mark and still fits today, at 18:00 (state 'missed')
@@ -64,6 +65,7 @@ function nextOf(has: (flag: string) => boolean): Next {
     const exam = block({ task_title: 'סימולציה: מועד א׳ 2025', task_kind: 'simulation', ends_at: at(15), minutes: 180, why: { code: 'simulation_spread' } })
     return { ...base, state: 'simulation', block: exam }
   }
+  if (has('last-block')) return { ...base, then: null, today: { total: 3, done: 2 }, week: week(2) }
   if (has('long-block')) return { ...base, block: block({ ends_at: at(13, 30), minutes: 90 }) }
   if (has('long-title')) return { ...base, block: block({ task_title: LONG }) }
   if (has('many')) return { ...base, today: { total: 10, done: 0 } }

@@ -162,6 +162,7 @@ export const he: Dictionary = {
       notification: 'התראה',
       chip: 'תגית',
       dayMark: 'ימי השבוע',
+      burst: 'הסימן של בוצע',
       icons: 'אייקונים',
       dates: 'תאריך ושעה',
       type: 'כתב',

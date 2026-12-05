@@ -70,6 +70,10 @@ const line = (text: string) => screen.getByText((_, el) => el?.tagName === 'P' &
 const stored = () => window.localStorage.getItem(focusSessionKey(USER_ID))
 const completes = (fake: FakeApi) => fake.calls('POST').filter((call) => COMPLETE.path.test(call.path))
 
+// The view after Done, in place of the clock on the same address.
+const doneTitle = (name: string = en.done.title) => screen.findByRole('heading', { level: 1, name })
+const said = () => screen.getByText((_, el) => el?.tagName === 'P' && el.classList.contains('text-wn-lead')).textContent.replace(/[\u2066-\u2069]/g, '')
+
 async function atNext(router: { state: { location: { pathname: string } } }) {
   await waitFor(() => {
     expect(router.state.location.pathname).toBe(NEXT_PATH)
@@ -259,12 +263,13 @@ describe('FocusPage, Stop', () => {
 })
 
 describe('FocusPage, Done', () => {
-  it('with a network: sends the minutes of focus and the time of the press, then leaves', async () => {
+  it('with a network: sends the minutes of focus and the time of the press, then shows the done view on the same address', async () => {
     const { router, fake } = open()
     await title()
     advance(10 * MIN)
     await user.click(screen.getByRole('button', { name: en.focus.done }))
-    await atNext(router)
+    await doneTitle()
+    expect(router.state.location.pathname).toBe(focusPath('b-a'))
     const calls = completes(fake)
     expect(calls).toHaveLength(1)
     expect(calls[0]?.path).toBe('/blocks/b-a/complete')
@@ -305,7 +310,7 @@ describe('FocusPage, Done', () => {
     await expectNoAxeViolations()
   })
 
-  it('without a network: the press is kept on the device, nothing is sent, and the screen leaves', async () => {
+  it('without a network: the press is kept on the device, nothing is sent, and the done view comes at once', async () => {
     const { router, fake } = open()
     await title()
     advance(5 * MIN)
@@ -313,7 +318,9 @@ describe('FocusPage, Done', () => {
       onlineManager.setOnline(false)
     })
     await user.click(screen.getByRole('button', { name: en.focus.done }))
-    await atNext(router)
+    // The done view comes at once, with no answer from any server.
+    await doneTitle()
+    expect(said()).toBe(`${TITLE}, done. 2 left today.`)
     const waiting = readPending(USER_ID)
     expect(waiting).toHaveLength(1)
     expect(waiting[0]).toMatchObject({ blockId: 'b-a', focusedMinutes: 5 })
@@ -321,15 +328,17 @@ describe('FocusPage, Done', () => {
     expect(completes(fake)).toEqual([])
     expect(stored()).toBeNull()
     // The main screen moved on to the block after it, with no answer from the server.
+    await user.click(screen.getByRole('link', { name: en.done.enough }))
+    await atNext(router)
     expect(await title(TITLE_B)).toBeInTheDocument()
   })
 
-  it('a network that drops under the request: the press is kept on the device and the screen leaves', async () => {
-    const { router } = open('b-a', (fake) => fake.on(COMPLETE, problem(0, 'network')))
+  it('a network that drops under the request: the press is kept on the device and the done view is shown', async () => {
+    open('b-a', (fake) => fake.on(COMPLETE, problem(0, 'network')))
     await title()
     advance(5 * MIN)
     await user.click(screen.getByRole('button', { name: en.focus.done }))
-    await atNext(router)
+    await doneTitle()
     expect(readPending(USER_ID).map((item) => [item.blockId, item.focusedMinutes])).toEqual([['b-a', 5]])
     expect(stored()).toBeNull()
   })
@@ -341,6 +350,7 @@ describe('FocusPage, Done', () => {
     await title()
     pressed = true
     await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await user.click(await screen.findByRole('link', { name: en.done.enough }))
     await atNext(router)
     expect(await title(TITLE_B)).toBeInTheDocument()
   })
@@ -357,8 +367,12 @@ describe('FocusPage, Done', () => {
       expect(completes(fake)).toHaveLength(1)
     })
     expect(completes(fake)[0]).toMatchObject({ path: '/blocks/b-m/complete', body: { focused_minutes: 7 } })
-    await atNext(router)
+    // After a missed block the next one is offered: it was "then" of the missed state.
+    await doneTitle()
     expect(stored()).toBeNull()
+    expect(screen.getByRole('link', { name: en.done.keepGoing })).toHaveAttribute('href', focusPath('b-a'))
+    await user.click(screen.getByRole('link', { name: en.done.enough }))
+    await atNext(router)
   })
 
   it('Done on the block after the next one moves the cache on: the main screen is left with the next block alone', async () => {
@@ -372,11 +386,137 @@ describe('FocusPage, Done', () => {
       expect(completes(fake)).toHaveLength(1)
     })
     expect(completes(fake)[0]?.path).toBe('/blocks/b-b/complete')
+    await user.click(await screen.findByRole('link', { name: en.done.enough }))
     await atNext(router)
     // The next block is still the next one; the block that was done is no longer "then", and the count moved.
     expect(await title()).toBeInTheDocument()
     expect(screen.queryByText(TITLE_B)).not.toBeInTheDocument()
     expect(screen.getByRole('img', { name: en.next.count(2, 3) })).toBeInTheDocument()
+  })
+})
+
+describe('FocusPage, the done view', () => {
+  it('after Done: "Done." with the focus on it, what was done, and the count of after the press', async () => {
+    open()
+    await title()
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    const h1 = await doneTitle()
+    expect(h1).toHaveFocus()
+    // today was { total: 3, done: 0 }: one was just done, so two are left (not three, and not one).
+    expect(said()).toBe(`${TITLE}, done. 2 left today.`)
+    expect(screen.getByRole('img', { name: 'This week: done today.' })).toBeInTheDocument()
+    expect(screen.getByText('1 thing done this week.')).toBeInTheDocument()
+    // The clock and its buttons are gone.
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: en.focus.pause })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(h1.closest('.bg-wn-lilac')).not.toBeNull()
+    await expectNoAxeViolations()
+  })
+
+  it('offers the block after it, and "Keep going" starts that block with a clock of its own', async () => {
+    const { router } = open()
+    await title()
+    advance(5 * MIN)
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await doneTitle()
+    expect(screen.getByText(en.done.then)).toBeInTheDocument()
+    expect(screen.getByText(TITLE_B)).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === 'אלגוריתמים · 30 min')).toBeInTheDocument()
+    const go = screen.getByRole('link', { name: en.done.keepGoing })
+    expect(go).toHaveAttribute('href', focusPath('b-b'))
+    await user.click(go)
+    expect(await title(TITLE_B)).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(focusPath('b-b'))
+    expect(screen.getByText('30:00')).toBeInTheDocument()
+    expect(JSON.parse(stored() ?? '{}')).toMatchObject({ blockId: 'b-b' })
+  })
+
+  it('holds what it showed at the press: the refresh that lands under it changes nothing', async () => {
+    let pressed = false
+    // What the server says once the block is done: the next block moved up and nothing is after it.
+    const later = next({ block: THEN, then: null, today: { total: 3, done: 1 }, week: { days: [{ date: '2026-11-16', done: 1 }], done: 1 } })
+    const { fake } = open('b-a', (f) => f.on('GET /next', () => (pressed ? later : next())))
+    await title()
+    const before = fake.calls('GET', '/next').length
+    pressed = true
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await doneTitle()
+    await waitFor(() => {
+      expect(fake.calls('GET', '/next').length).toBeGreaterThan(before)
+    })
+    advance(2000)
+    // From the later answer it would read "One left today." with a week of two, and no card of "Then".
+    expect(said()).toBe(`${TITLE}, done. 2 left today.`)
+    expect(screen.getByText('1 thing done this week.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: en.done.keepGoing })).toHaveAttribute('href', focusPath('b-b'))
+    // And the refresh of every minute does not change it either.
+    advance(MIN + 1000)
+    expect(said()).toBe(`${TITLE}, done. 2 left today.`)
+  })
+
+  it('does not wait for the server: it is drawn from the answer GET /next gave before the press', async () => {
+    let pressed = false
+    open('b-a', (fake) => fake.on('GET /next', () => (pressed ? new Promise(() => undefined) : next())))
+    await title()
+    pressed = true
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await doneTitle()
+    expect(said()).toBe(`${TITLE}, done. 2 left today.`)
+  })
+
+  it('the last block of the day: "Nothing left today." and one button, to the main screen', async () => {
+    let pressed = false
+    const last = next({ then: null, today: { total: 1, done: 0 } })
+    // The refresh after Done never answers, so what the main screen shows is the cache.
+    const { router } = open('b-a', (fake) => fake.on('GET /next', () => (pressed ? new Promise(() => undefined) : last)))
+    await title()
+    pressed = true
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await doneTitle()
+    expect(said()).toBe(`${TITLE}, done. Nothing left today.`)
+    expect(screen.queryByText(en.done.then)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: en.done.keepGoing })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: en.done.enough })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: en.done.finish }))
+    await atNext(router)
+    // The main screen says the day is done, from the cache that moved on.
+    expect(await screen.findByRole('heading', { level: 1, name: en.dayDone.title })).toBeInTheDocument()
+  })
+
+  it('Done on the block after the next one offers the next block, which is still waiting', async () => {
+    open('b-b')
+    await title(TITLE_B)
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await doneTitle()
+    expect(said()).toBe(`${TITLE_B}, done. 2 left today.`)
+    expect(screen.getByRole('link', { name: en.done.keepGoing })).toHaveAttribute('href', focusPath('b-a'))
+  })
+
+  it('a refresh on the done view finds a block that is done and goes to the main screen', async () => {
+    const first = open()
+    await title()
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await doneTitle()
+    first.unmount()
+    // The page loads again: the server no longer holds the block in GET /next, and today says it is done.
+    const { router } = open('b-a', (fake) =>
+      fake
+        .on('GET /next', next({ block: THEN, then: null, today: { total: 3, done: 1 } }))
+        .on('GET /today', makeToday([makeBlock({ id: 'b-a', status: 'done', state: 'done' })])),
+    )
+    await atNext(router)
+    expect(screen.queryByRole('heading', { level: 1, name: en.done.title })).not.toBeInTheDocument()
+    expect(stored()).toBeNull()
+  })
+
+  it('a failure of the server shows no done view', async () => {
+    open('b-a', (f) => f.on(COMPLETE, problem(500, 'internal_error')))
+    await title()
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await screen.findByText(en.common.actionError)
+    expect(screen.queryByRole('heading', { level: 1, name: en.done.title })).not.toBeInTheDocument()
+    expect(await title()).toBeInTheDocument()
   })
 })
 
@@ -498,6 +638,18 @@ describe('FocusPage, in Hebrew', () => {
     expect(line('תרגול · אלגוריתמים')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'הפסקה' }))
     expect(screen.getByRole('button', { name: 'להמשיך' })).toBeInTheDocument()
+    await expectNoAxeViolations()
+  })
+
+  it('the done view speaks Hebrew, with the focus on its title', async () => {
+    open('b-a', hebrew)
+    await title()
+    await user.click(screen.getByRole('button', { name: 'בוצע' }))
+    expect(await doneTitle('בוצע.')).toHaveFocus()
+    expect(said()).toBe(`${TITLE}: בוצע. נשארו עוד 2 להיום.`)
+    expect(screen.getByRole('img', { name: 'השבוע: בוצע היום.' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'להמשיך' })).toHaveAttribute('href', focusPath('b-b'))
+    expect(screen.getByRole('link', { name: 'מספיק להיום' })).toHaveAttribute('href', NEXT_PATH)
     await expectNoAxeViolations()
   })
 

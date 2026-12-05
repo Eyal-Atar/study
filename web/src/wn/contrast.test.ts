@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   ATTENTION,
+  BURST,
   BG,
   CARD_CIRCLES,
   CHIP,
@@ -387,6 +388,18 @@ describe('the timer', () => {
 
   it('could not be lime anywhere else: it fails 4.5:1 on every other surface', () => {
     for (const tone of TONES.filter((t) => t !== 'ink')) expect(ratio(TIMER, SURFACES[tone].bg), tone).toBeLessThan(4.5)
+  })
+})
+
+// W04 Task 11: the mark of "done" (Burst). Its shapes are decoration that flies off and fades, in the
+// colours of the canvas; the one thing in it that carries meaning is the check, black on the lime circle.
+describe('the burst', () => {
+  it('has the six colours of the canvas, none of them the decoration grey', () => {
+    expect(BURST.map((shape) => shape.color)).toEqual(['coral', 'blue', 'white', 'ink', 'coral', 'lime'])
+  })
+
+  it('its check passes 3:1 on its circle', () => {
+    expect(ratio(ROW_CHECK.icon, ROW_CHECK.bg)).toBeGreaterThanOrEqual(3)
   })
 })
 

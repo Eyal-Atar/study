@@ -265,6 +265,14 @@ export const ACTS: Record<string, Act> = {
     await page.getByRole('button', { name: 'Pause', exact: true }).click()
     await page.getByRole('button', { name: 'Continue', exact: true }).waitFor({ timeout: 5000 })
   },
+  // The view after Done (W04 Task 11): Done is pressed on the focus screen, in the language of the scene, and the shot
+  // waits for the motion of the done view to be over (its last part ends 1.4 seconds in; with reduced motion it is
+  // there at once, and the wait is the same so the two shots are taken alike).
+  pressDone: async (page) => {
+    await page.getByRole('button', { name: /^(Done|בוצע)$/ }).click()
+    await page.getByRole('heading', { level: 1, name: /^(Done\.|בוצע\.)$/ }).waitFor({ timeout: 5000 })
+    await sleep(1600)
+  },
   // The gallery (W03): its language switch is pressed, from English to Hebrew. The option is named in
   // its own language, so the Hebrew word is on it in both languages. The press is on the pill a finger
   // meets: the radio itself is React Aria's hidden input, under the pill.

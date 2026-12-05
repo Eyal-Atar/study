@@ -84,14 +84,22 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     }
   })
 
+  it('shows the mark of "done" on lilac, where the done screen draws it: six shapes and the check', () => {
+    const section = region(en.gallery.sections.burst)
+    const burst = section.querySelector('[data-tone="lilac"] [aria-hidden="true"].size-22')
+    expect(burst).not.toBeNull()
+    expect(burst?.querySelectorAll('.wn-fly')).toHaveLength(6)
+    expect(burst?.querySelector('.wn-pop svg.wn-draw')).not.toBeNull()
+  })
+
   it('opens without signing in, with one h1', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(document.documentElement.lang).toBe('en')
     expect(document.documentElement.dir).toBe('ltr')
   })
 
-  it('has fourteen sections, each a named region with an h2', () => {
-    expect(SECTION_KEYS).toHaveLength(14)
+  it('has fifteen sections, each a named region with an h2', () => {
+    expect(SECTION_KEYS).toHaveLength(15)
     for (const key of SECTION_KEYS) {
       const title = en.gallery.sections[key]
       expect(within(region(title)).getByRole('heading', { level: 2, name: title }), key).toBeInTheDocument()

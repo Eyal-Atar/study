@@ -2,6 +2,7 @@
 // tables stay in ./surfaces, for the kit and its tests: a screen does not pick a colour by hand
 // (sourceGuards.test.ts fails a file of daily/ that imports ./surfaces). cx is the one helper that
 // comes out of there, since it joins class names and knows no colour.
+export { Burst } from './Burst'
 export { DayDots, type DayDotsProps } from './DayDots'
 export { DayMark, type DayMarkProps } from './DayMark'
 export { IconButton, type IconButtonProps } from './IconButton'
