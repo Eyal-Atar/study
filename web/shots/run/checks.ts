@@ -26,9 +26,9 @@ export interface Overflow {
   elements: string[]
 }
 
-// The touch-target exceptions, documented here and nowhere else, by the name an element carries in
-// data-touch-exception (or that collectPageFacts gives the library's hidden Dismiss button). Each entry mirrors
-// a row of that table and holds the minimum the row justifies, like DOCUMENTED for text: a marked target below
+// The touch-target exceptions, documented here, by the name an element carries in
+// data-touch-exception (or that collectPageFacts gives the library's hidden Dismiss button). Each entry holds
+// the minimum its exception justifies, like DOCUMENTED for text: a marked target below
 // its floor on an axis is a small target. A name not listed here counts as a small target.
 export const DOCUMENTED_TARGETS: Record<string, { w?: number; h?: number }> = {
   // commitments/WeekPainter.tsx: a cell on a phone narrower than 390

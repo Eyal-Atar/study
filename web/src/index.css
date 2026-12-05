@@ -68,7 +68,7 @@
   /* Cards, fields, menus, the top bar: anything that sits on the page. */
   --color-surface: #f8f7f0;
   /* A quiet fill inside a surface: a neutral badge, a note, a hovered row, the rail of the
-     segmented switch (the --soft of the old design (until W08)). */
+     segmented switch (the old design's --soft, until W08). */
   --color-surface-muted: #e6e7d8;
   /* The empty track of a progress bar: surface-muted, as its own token. */
   --color-track: #e6e7d8;
@@ -140,8 +140,8 @@
 
   /* The colour of an exam. Eight earthy hues, each with three tokens: -N is the strong colour (a
      stripe, a dot, the card of the next task, with white text on it), -N-soft is the fill of a
-     block, and -N-line is its border. The first four are the ones of the old design (until W08), in its
-     order (S31 decision 25); the olive differs from the brand in hue (yellowish against the leaf),
+     block, and -N-line is its border. The first four are the ones of the old design (until W08), in
+     the same order (S31 decision 25); the olive differs from the brand in hue (yellowish against the leaf),
      and none is the brand green, so "done" stays recognisable. The order keeps near hues apart.
      The API gives every exam an index 0-7 and ui/examColor.ts turns it into these classes. */
   /* 0 olive */

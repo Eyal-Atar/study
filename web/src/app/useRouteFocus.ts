@@ -16,8 +16,8 @@ import { createRouteFocusMemory, RouteFocusMemoryContext } from './routeFocusMem
 //   screen that is gone with the pressed button (S45b: the screen of a deleted exam);
 // - when only the search params changed (?from= of the week): it is the same screen;
 // - on a push that carries state { keepFocus: true }: one that opens a screen for a sheet that
-//   takes the focus there and must give it back to what opened it (S29, bug 19: Archi's card opens
-//   the calendar and the free-time sheet in it, and closing the sheet returns to his anchor).
+//   takes the focus there and must give it back to what opened it (S29, bug 19: a sheet opened over
+//   a screen, and closing the sheet returns the focus to the control that opened it).
 export function useRouteFocus(main: RefObject<HTMLElement | null>): void {
   const location = useLocation()
   const { pathname } = location

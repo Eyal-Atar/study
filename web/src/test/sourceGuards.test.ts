@@ -20,8 +20,16 @@ function filesUnder(dir: string): string[] {
   })
 }
 
+const SHOTS = join(process.cwd(), 'shots')
+
 const name = (path: string) => relative(SRC, path).split(sep).join('/')
 const FILES = filesUnder(SRC).map((path) => ({ name: name(path), text: readFileSync(path, 'utf8') }))
+
+// The screenshot machine lives beside src: its files are read by the guards that name both folders.
+const SHOTS_FILES = filesUnder(SHOTS).map((path) => ({
+  name: `shots/${relative(SHOTS, path).split(sep).join('/')}`,
+  text: readFileSync(path, 'utf8'),
+}))
 
 // Where Hebrew may appear: user content is in the user's language, so the tests and the sample
 // data that stand for it keep theirs. Product text never does.
@@ -105,10 +113,16 @@ describe('the language rules of the source', () => {
 
   // The documents of the Archi era were deleted in the pivot (W01): a comment or a test name that points
   // at one points at nothing. The pieces are joined so that this file is not its own offender.
-  it('no file names a document that was deleted in the pivot', () => {
+  it('no file of src or shots names a document that was deleted in the pivot', () => {
     const gone = [['archi', 'voice.md'].join('-'), ['all-screens', 'mockup'].join(' '), ['section', '12'].join(' ')]
     const self = (file: string) => file === 'test/sourceGuards.test.ts'
-    for (const phrase of gone) expect(offenders(new RegExp(phrase.replace(/[.]/g, '\\.')), self), phrase).toEqual([])
+    expect(SHOTS_FILES.map((file) => file.name)).toContain('shots/run/checks.ts')
+    for (const phrase of gone) {
+      const pattern = new RegExp(phrase.replace(/[.]/g, '\\.'))
+      expect(offenders(pattern, self), phrase).toEqual([])
+      const inShots = SHOTS_FILES.flatMap((file) => linesWith(file.text, pattern).map((line) => `${file.name}:${line}`))
+      expect(inShots, phrase).toEqual([])
+    }
     expect(new RegExp(gone[0] ?? '').test('see archi-voice.md 4')).toBe(true)
   })
 
@@ -438,7 +452,12 @@ describe('the daily screens', () => {
   // The import guard sees imports only. A screen that types a kit colour class by hand (bg-wn-lime on its
   // own element) skips Surface and the table in wn/surfaces.ts, and no import shows it. The names are the
   // colour tokens of wn/wn.css; text-wn-body and the like are sizes, font-wn-* is a font, and neither matches.
-  const KIT_COLOURS = 'bg|ink-raised|ink|muted|surface|line|lime|lilac|coral|blue|white|on-ink-muted|faint'
+  // Derived from wn.css, so a new colour token is guarded the day it is added.
+  const KIT_COLOUR_NAMES = [...readFileSync(join(SRC, 'wn', 'wn.css'), 'utf8').matchAll(/--color-wn-([\w-]+)\s*:/g)]
+    .map((match) => match[1] ?? '')
+    // longest first, so ink-raised is tried before ink
+    .sort((a, b) => b.length - a.length)
+  const KIT_COLOURS = KIT_COLOUR_NAMES.join('|')
   const HAND_COLOUR = new RegExp(
     `(?<![\\w-])(?:text|bg|border|ring|fill|stroke|from|to|via|divide|outline|decoration|shadow|accent|caret)(?:-[xytblrse])?-wn-(?:${KIT_COLOURS})(?![\\w-])`,
   )
@@ -446,6 +465,11 @@ describe('the daily screens', () => {
   it('no daily file types a kit colour class by hand', () => {
     const found = DAILY.flatMap((file) => linesWith(file.text, HAND_COLOUR).map((line) => `${file.name}:${line}`))
     expect(found).toEqual([])
+  })
+
+  it('the colour names are read from wn.css', () => {
+    expect(KIT_COLOUR_NAMES.length).toBeGreaterThan(5)
+    expect(KIT_COLOUR_NAMES).toEqual(expect.arrayContaining(['lime', 'ink', 'ink-raised', 'on-ink-muted']))
   })
 
   it('the colour scan can fail: it flags a colour, and passes a size, a font and a radius', () => {

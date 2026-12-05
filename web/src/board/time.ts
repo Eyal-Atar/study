@@ -67,11 +67,6 @@ export function dateIn(tz: string, at: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 }
 
-// The hour of `at` on the clock of `tz`, 0–23.
-export function hourIn(tz: string, at: Date = new Date()): number {
-  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(at))
-}
-
 function parts(date: string): [number, number, number] {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number)
   return [y, m, d]

@@ -63,7 +63,7 @@ export const enClosure = {
   // The card on the exam screen of a closed exam.
   archived: {
     say: (name: string) => `${isolate(name)} is closed.`,
-    // date: '16 November 2026'. The student closed it: Archi never closes an exam by himself.
+    // date: '16 November 2026'. The student closed it: an exam is never closed without them.
     closedOn: (date: string) => `You closed it on ${date}.`,
   },
   // The Moed B form (MoedBForm) and the state after it.
