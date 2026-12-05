@@ -2,17 +2,22 @@
 # WARNING: runs only in Eyal's own terminal (an interactive zsh on his Mac). Never run it from an
 # agent session: it reads secrets hidden from the keyboard, and an agent never types a secret.
 #
-# What it is: the script that stored the production secrets of StudyFlow on 2-3.12.2026, copied
+# What it is: the script that stored the production secrets of WhatsNext (first stored for StudyFlow on 2-3.12.2026), copied
 # here from ~/studyflow-manager/prod-secrets.sh so it is versioned (docs/ops/production.md,
 # section 2). It reads each value hidden (or generates it), and pipes it straight to `fly secrets
 # import --stage` or `gh secret set`, so no value reaches the screen, the shell history or a
 # command line. It also checks the owner password against the database before storing it, and sets
 # a new password for the studyflow_api role itself (ALTER ROLE through the owner connection).
 #
+# WARNING (step 1): the database step sets a NEW password for studyflow_api. Any other API app that
+# still runs with the old password is disconnected at once. Never run step 1 while two APIs are
+# running (for example during a move).
+#
 # Required environment: VAPID_CONTACT, the mailto: address that goes in VAPID_SUBJECT, e.g.
 #   VAPID_CONTACT="mailto:you@example.com" ops/prod/prod-secrets.sh
-# The REF, POOLER, app names and SITE below are the identifiers of the first deployment (not
-# secrets); change them if the project is rebuilt.
+# The REF and POOLER below are the identifiers of the Supabase project (not secrets); change them
+# if the project is rebuilt. The app names, the site and the Sentry organization are read from the
+# GitHub variables FLY_APP_API, FLY_APP_WORKER, WEB_URL and SENTRY_ORG, so they follow a move.
 #
 # Safe to run again: an empty answer skips that item and leaves what is already stored.
 #
@@ -24,13 +29,18 @@
 emulate -L zsh
 setopt pipefail
 [[ "$VAPID_CONTACT" == mailto:?* ]] || { print -u2 "VAPID_CONTACT must be set to a mailto: address (see the header)"; exit 1; }
-cd ~/studyflow || exit 1
+cd "${0:A:h}/../.." || exit 1
 
 REF=welolpmeasambuexgnxv
 POOLER=aws-1-eu-west-1.pooler.supabase.com:5432
-API_APP=studyflow-api
-WORKER_APP=studyflow-worker
-SITE=https://studyflow-app-3qx.pages.dev
+API_APP=$(gh variable get FLY_APP_API)
+WORKER_APP=$(gh variable get FLY_APP_WORKER)
+SITE=$(gh variable get WEB_URL)
+SENTRY_ORG=$(gh variable get SENTRY_ORG)
+for v in API_APP WORKER_APP SITE SENTRY_ORG; do
+  [[ -n "${(P)v}" ]] || { print -u2 "המשתנה ב-GitHub ריק או חסר (gh variable get): $v. לא מתחיל."; exit 1; }
+done
+unset v
 PSQL=/opt/homebrew/opt/postgresql@17/bin/psql
 AGE_KEY=~/studyflow-manager/backups/age-key.txt
 
@@ -47,7 +57,8 @@ worker_lines=()
 
 # ---------- 1. Database ----------
 step "1. מסד הנתונים"
-ask PW "סיסמת המסד (postgres) של studyflow-prod"
+print "שימו לב: צעד המסד מגדיר סיסמה חדשה ל-studyflow_api. כל אפליקציית API אחרת שעדיין רצה עם הסיסמה הישנה מתנתקת מיד. לא מריצים אותו כשיש שני API (למשל בזמן מעבר)."
+ask PW "סיסמת המסד (postgres) של פרויקט ה-Supabase"
 if [[ -n "$PW" ]]; then
   OWNER_BARE="postgresql://postgres.$REF@$POOLER/postgres"   # no password: this is what psql gets
   if dbok "$OWNER_BARE" "$PW"; then
@@ -116,11 +127,11 @@ ask V "Supabase: המפתח הסודי (sb_secret_..., ב-Secret keys, לחיצ�
 [[ -n "$V" ]] && { [[ "$V" == sb_secret_* ]] && worker_lines+=("SUPABASE_SECRET_KEY=\"$V\"") || bad "לא מתחיל ב-sb_secret_, דילגתי"; }
 
 open "https://platform.claude.com/settings/keys"
-ask V "Anthropic: מפתח חדש בשם studyflow-production (sk-ant-...)"
+ask V "Anthropic: מפתח חדש בשם whatsnext-production (sk-ant-...)"
 [[ -n "$V" ]] && { [[ "$V" == sk-ant-* ]] && worker_lines+=("ANTHROPIC_API_KEY=\"$V\"") || bad "לא מתחיל ב-sk-ant-, דילגתי"; }
 
-open "https://studyflow-gs.sentry.io/settings/projects/studyflow-api/keys/"
-ask V "Sentry: ה-DSN של studyflow-api (https://...ingest.de.sentry.io/...)"
+open "https://$SENTRY_ORG.sentry.io/settings/projects/"
+ask V "Sentry: ה-DSN של פרויקט ה-API (Settings ← Projects ← הפרויקט של ה-API ← Client Keys)"
 if [[ -n "$V" ]]; then
   if [[ "$V" == https://*sentry.io/* ]]; then api_lines+=("SENTRY_DSN=\"$V\""); worker_lines+=("SENTRY_DSN=\"$V\""); else bad "לא נראה כמו DSN, דילגתי"; fi
 fi
@@ -132,7 +143,7 @@ if ! gh secret list | grep -q '^CLOUDFLARE_API_TOKEN'; then
 else ok "CLOUDFLARE_API_TOKEN כבר קיים"; fi
 
 if ! gh secret list | grep -q '^SENTRY_AUTH_TOKEN'; then
-  open "https://studyflow-gs.sentry.io/settings/auth-tokens/"
+  open "https://$SENTRY_ORG.sentry.io/settings/auth-tokens/"
   ask V "Sentry: Organization Token חדש (Create New Token, שם github-actions; sntrys_...)"
   [[ -n "$V" ]] && printf '%s' "$V" | gh secret set SENTRY_AUTH_TOKEN >/dev/null && ok "SENTRY_AUTH_TOKEN נשמר"
 else ok "SENTRY_AUTH_TOKEN כבר קיים"; fi

@@ -563,4 +563,15 @@ scan_secrets() {
 }
 check "no secret pattern in ops/prod/*.sh" "" "$(scan_secrets)"
 
+# ---------- T3. prod-secrets.sh and heartbeats.sh read the names from GitHub ----------
+for f in prod-secrets.sh heartbeats.sh; do
+  if zsh -n "$here/$f" 2> "$tmp/syntax"; then check "zsh -n $f" "" ""; else check "zsh -n $f" "" "$(cat "$tmp/syntax")"; fi
+  check "no old cloud name in $f" "" "$(grep -nE 'studyflow-api|studyflow-worker|studyflow-app-3qx|studyflow-gs' "$here/$f" || true)"
+  check "$f does not cd to ~/studyflow" 0 "$(grep -c 'cd ~/studyflow' "$here/$f" || true)"
+done
+check "prod-secrets.sh reads FLY_APP_API, FLY_APP_WORKER, WEB_URL and SENTRY_ORG from GitHub" 4 "$(grep -cE 'gh variable get (FLY_APP_API|FLY_APP_WORKER|WEB_URL|SENTRY_ORG)\)' "$here/prod-secrets.sh" || true)"
+check "heartbeats.sh reads FLY_APP_WORKER from GitHub" 1 "$(grep -c 'gh variable get FLY_APP_WORKER' "$here/heartbeats.sh" || true)"
+check "heartbeats.sh uses the new Better Stack names" 2 "$(grep -cE "'whatsnext (worker|daily backup)" "$here/heartbeats.sh" || true)"
+check "prod-secrets.sh warns about the studyflow_api password" 1 "$(grep -c 'כל אפליקציית API אחרת' "$here/prod-secrets.sh" || true)"
+
 exit "$fail"
