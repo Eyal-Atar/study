@@ -45,7 +45,9 @@ function Loading() {
   const t = useT()
   return (
     <Screen tone="ink">
-      <h1 className="sr-only">{t.common.loading}</h1>
+      <h1 className="sr-only" data-route-focus="loading">
+        {t.common.loading}
+      </h1>
     </Screen>
   )
 }

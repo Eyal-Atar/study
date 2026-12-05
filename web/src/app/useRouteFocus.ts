@@ -6,7 +6,7 @@ import { createRouteFocusMemory, RouteFocusMemoryContext } from './routeFocusMem
 // and the focus stays on the link that was pressed, in the navigation. After a navigation the user
 // started, this moves the focus to the h1 of the new screen (to <main> while the screen has none
 // yet), so the title is read and the next Tab starts in the content. A screen that is still loading
-// has a title of its own (the main screen's sr-only "Loading"); when the loaded screen replaces it and
+// has a title of its own (the main screen's sr-only "Loading", marked data-route-focus="loading"); when the loaded screen replaces it and
 // the focus, gone with it, has fallen to <body>, the focus goes once to the new title.
 //
 // The focus does not move:
@@ -55,7 +55,9 @@ export function useRouteFocus(main: RefObject<HTMLElement | null>): void {
     // Not stopped by the effect's cleanup: under StrictMode a frame that mounts with this navigation runs
     // the effect twice, and the second run returns above. It ends by itself after one move, or with the
     // next navigation, or with its container.
-    if (typeof MutationObserver === 'undefined') return
+    // Only a loading title (data-route-focus="loading") is followed: a loaded screen that swaps its card
+    // later (a refresh) must not pull the focus, or scroll the page, to the new title.
+    if (heading.getAttribute('data-route-focus') !== 'loading' || typeof MutationObserver === 'undefined') return
     const observer = new MutationObserver(() => {
       if (heading.isConnected) return
       observer.disconnect()

@@ -269,6 +269,15 @@ describe('ReplanOffer as a dialog', () => {
     expect(dialog.getByRole('button', { name: en.replan.notNow })).toBeEnabled()
   })
 
+  it('stays English and LTR on its own, so it does not flip while it fades out on a Hebrew page', async () => {
+    const fake = server()
+    fake.on('POST /plan/replan', () => new Promise(() => undefined))
+    wrap(fake, <ReplanOffer isOpen onClose={vi.fn()} />)
+    const dialog = await screen.findByRole('dialog', { name: en.replan.title })
+    expect(dialog).toHaveAttribute('lang', 'en')
+    expect(dialog).toHaveAttribute('dir', 'ltr')
+  })
+
   it('"Confirm" shows that it is on its way and is sent once', async () => {
     const user = userEvent.setup()
     const fake = server()

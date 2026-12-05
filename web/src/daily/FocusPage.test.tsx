@@ -601,6 +601,7 @@ describe('FocusPage, which block', () => {
       return found
     })
     expect(heading).toHaveClass('sr-only')
+    expect(heading).toHaveAttribute('data-route-focus', 'loading')
     expect(screen.queryByRole('button', { name: en.focus.done })).not.toBeInTheDocument()
     expect(stored()).toBeNull()
     await expectNoAxeViolations()

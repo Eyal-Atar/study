@@ -278,6 +278,8 @@ describe('NextPage, loading and error', () => {
     expect(await screen.findByRole('link', { name: en.common.add })).toBeInTheDocument()
     const heading = screen.getByRole('heading', { level: 1, name: en.common.loading })
     expect(heading).toHaveClass('sr-only')
+    // The focus follows this title to the loaded screen (useRouteFocus), and only this kind.
+    expect(heading).toHaveAttribute('data-route-focus', 'loading')
     expect(screen.queryByRole('link', { name: en.next.start })).not.toBeInTheDocument()
     await expectNoAxeViolations()
   })

@@ -33,6 +33,9 @@ export interface DialogProps {
   // place at the end, and a spacer as wide as it balances the start side, so the title is centred
   // on the sheet.
   titleAlign?: 'start' | 'center' | undefined
+  // Fixes the language and direction of the sheet itself, for an old English dialog that must not
+  // flip while it fades out after the page went back to another language.
+  fixedEnglish?: boolean | undefined
 }
 
 // The gap between the parts of the dialog. The form (when there is one) repeats it, so the layout
@@ -104,6 +107,7 @@ export function Dialog({
   footer,
   figure,
   titleAlign = 'start',
+  fixedEnglish = false,
 }: DialogProps) {
   const dismissable = isDismissable ?? role === 'dialog'
   // While it is open the toasts move to the top of the screen (toast.tsx), off the sheet's body.
@@ -121,6 +125,8 @@ export function Dialog({
       <div aria-hidden="true" data-grab="" className={GRAB} />
       <AriaDialog
         role={role}
+        lang={fixedEnglish ? 'en' : undefined}
+        dir={fixedEnglish ? 'ltr' : undefined}
         aria-describedby={description === undefined ? undefined : descriptionId}
         // no ring: the dialog itself takes the focus when it opens. It is not a control and Tab
         // cannot reach it; every control inside has its own.

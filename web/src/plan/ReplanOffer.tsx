@@ -102,6 +102,8 @@ function ReplanSession({
       title={en.replan.title}
       description={reasonText}
       isOpen={isOpen}
+      // Stays LTR through the fade-out, after the page lock (LegacyEnglish) is released.
+      fixedEnglish
       onOpenChange={(open) => {
         if (!open) onClose()
       }}

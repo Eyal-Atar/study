@@ -162,7 +162,9 @@ export function NextPage() {
     return (
       <Screen>
         <TopBar />
-        <h1 className="sr-only">{t.common.loading}</h1>
+        <h1 className="sr-only" data-route-focus="loading">
+          {t.common.loading}
+        </h1>
       </Screen>
     )
   }

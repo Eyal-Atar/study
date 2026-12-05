@@ -413,7 +413,7 @@ describe('a Hebrew user moving between the two frames', () => {
     expect(region).toContainElement(toast)
     expect(within(region).getByRole('button', { name: he.toast.close })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: en.common.notifications })).not.toBeInTheDocument()
-    expect(region.closest('.font-wn-sans')).not.toBeNull()
+    expect(region).toHaveClass('font-wn-sans')
     // Under the top row, clear of the main button and the row under it.
     expect(region).toHaveAttribute('data-placement', 'under-top-bar')
   })
