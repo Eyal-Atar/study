@@ -26,6 +26,7 @@
 #   NEW_API_APP        default whatsnext-api (if the name is taken: whatsnext-api-2)
 #   NEW_WORKER_APP     default whatsnext-worker (if the name is taken: whatsnext-worker-2)
 #   NEW_PAGES_PROJECT  default whatsnext
+#   FLY_ORG            default personal: the Fly organization the new apps are created in
 #   NEW_SENTRY_ORG, NEW_SENTRY_PROJECT_WEB
 #                      required for sentry: the new slugs (whatsnext, whatsnext-web)
 # The same NEW_* values go to every command of one move.
@@ -50,6 +51,7 @@ NEW_SITE="${NEW_SITE:-}"
 NEW_API_APP="${NEW_API_APP:-whatsnext-api}"
 NEW_WORKER_APP="${NEW_WORKER_APP:-whatsnext-worker}"
 NEW_PAGES_PROJECT="${NEW_PAGES_PROJECT:-whatsnext}"
+FLY_ORG="${FLY_ORG:-personal}"
 SLEEP="${W02_SLEEP:-5}"
 
 # The secrets that are copied: exactly these names (space separated, bash 3.2 has no maps).
@@ -159,7 +161,9 @@ cmd_prepare() {
     found="$(in_app_list "$apps_json" "$app")" || die "לא הצלחתי לקרוא את רשימת האפליקציות של fly"
     if [ "$found" = yes ]; then
       ok "$app כבר קיימת"
-    elif fly apps create "$app" > /dev/null; then
+    # The output is shown (no secret in it): with no --org fly would ask, and a hidden question
+    # looks like a hang.
+    elif fly apps create "$app" --org "$FLY_ORG"; then
       ok "$app נוצרה"
     else
       if [ "$app" = "$NEW_API_APP" ]; then var=NEW_API_APP; else var=NEW_WORKER_APP; fi
@@ -309,6 +313,18 @@ for r in json.load(sys.stdin) or []:
         print(r.get("databaseId"))'
 }
 
+# refuse_if_active <command>: stops (before anything changes) if a deploy.yml run is live, and
+# prints the cancel commands as instructions; it never cancels a run itself.
+refuse_if_active() {
+  local active id
+  active="$(active_runs)" || die "לא הצלחתי לבדוק את ריצות הפריסה (gh run list). לא שיניתי כלום."
+  if [ -n "$active" ]; then
+    bad "יש ריצת פריסה שעוד לא הסתיימה, ו-$1 עכשיו עלול להשאיר שני workers. לחכות שתסתיים, או לבטל ולהריץ שוב:"
+    for id in $active; do printf '  gh run cancel %s\n' "$id" >&2; done
+    exit 1
+  fi
+}
+
 # latest_run: the id of the newest deploy.yml run (may be empty).
 latest_run() { gh run list --workflow deploy.yml -L 1 --json databaseId -q '.[0].databaseId'; }
 
@@ -346,6 +362,9 @@ cmd_cutover() {
   local prev id i=0
   require_site
   require_auth
+  # A deploy still running (e.g. the regular one before the move) could bring the old worker back
+  # after it was stopped. So no cutover while a run is live.
+  refuse_if_active cutover
 
   step "1. הסודות באפליקציות החדשות"
   require_names "$NEW_API_APP" "$API_REQUIRED CORS_ORIGINS"
@@ -461,6 +480,11 @@ cmd_verify() {
   else
     miss "ה-API הישן לא עונה, והאתר הישן תלוי בו"
   fi
+  if curl -fsSI "$OLD_SITE" > /dev/null 2>&1; then
+    pass "האתר הישן עדיין עונה ($OLD_SITE, עד המחיקה)"
+  else
+    miss "האתר הישן לא עונה ($OLD_SITE)"
+  fi
 
   step "מידע: האם הסודות זהים בין הישנה לחדשה (לפי digest)"
   digest_report "$OLD_API_APP" "$NEW_API_APP" "$API_KEYS"
@@ -478,16 +502,10 @@ cmd_verify() {
 }
 
 cmd_rollback() {
-  local active id
   require_auth
   # A deploy run that is still going would create a machine for the new worker after the old one
   # starts: two workers. So no rollback while a run is live.
-  active="$(active_runs)" || die "לא הצלחתי לבדוק את ריצות הפריסה (gh run list). לא שיניתי כלום."
-  if [ -n "$active" ]; then
-    bad "יש ריצת פריסה שעוד לא הסתיימה, ו-rollback עכשיו ישאיר שני workers. לבטל ולהריץ שוב:"
-    for id in $active; do printf '  gh run cancel %s\n' "$id" >&2; done
-    exit 1
-  fi
+  refuse_if_active rollback
   RETRY_HINT="להריץ שוב ops/prod/w02-move.sh rollback"
   step "חזרה לצד הישן"
   echo "  - עצירת $NEW_WORKER_APP, ורק אחרי שנעצר הפעלת $OLD_WORKER_APP"

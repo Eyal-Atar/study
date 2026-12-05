@@ -141,7 +141,8 @@ case " $* " in
   *" run list "*)
     [ "${STUB_RUN_LIST_FAIL:-0}" = 1 ] && exit 1
     # A new id on every call, so the script can tell its own run from the previous one.
-    id=$((100 + $(grep -c '^gh run list' "$STUB_DIR/calls.log")))
+    # (counts only the calls that ask for the newest id, not the status listing)
+    id=$((100 + $(grep -c '^gh run list .* -q ' "$STUB_DIR/calls.log")))
     case " $* " in *" -q "*) echo "$id" ;; *) printf '[{"databaseId":%s}]\n' "$id" ;; esac ;;
   *" run watch "*) [ "${STUB_RUN_FAIL:-0}" = 1 ] && exit 1 ;;
 esac
@@ -157,6 +158,9 @@ case " $* " in
   *"/health/ready "*)
     [ "${STUB_READY_FAIL:-0}" = 1 ] && exit 22
     echo '{"status":"ok"}' ;;
+  *" -fsSI https://studyflow-app-3qx.pages.dev "*)
+    [ "${STUB_OLD_SITE_FAIL:-0}" = 1 ] && exit 22
+    printf 'HTTP/2 200\r\ncontent-type: text/html\r\n\r\n' ;;
   *" -fsSI "*)
     printf 'HTTP/2 200\r\ncontent-type: text/html\r\n'
     if [ "${STUB_CSP:-}" != none ]; then
@@ -230,12 +234,15 @@ done
 # ---------- 4. apps are created only when missing ----------
 run prepare NEW_SITE="$SITE"
 check "prepare (valid) exits 0" 0 "$rc"
-check "prepare creates whatsnext-api when missing" 1 "$(called '^fly apps create whatsnext-api$')"
-check "prepare creates whatsnext-worker when missing" 1 "$(called '^fly apps create whatsnext-worker$')"
+check "prepare creates whatsnext-api when missing, in the personal org" 1 "$(called '^fly apps create whatsnext-api --org personal$')"
+check "prepare creates whatsnext-worker when missing, in the personal org" 1 "$(called '^fly apps create whatsnext-worker --org personal$')"
+check "prepare shows the output of fly apps create" 2 "$(printf '%s\n' "$out" | grep -c '^created$' || true)"
 api_in="$(stdin_of 'fly secrets import --stage -a whatsnext-api')"
 worker_in="$(stdin_of 'fly secrets import --stage -a whatsnext-worker')"
 calls_all="$(calls)"
 out_all="$out$err"
+run prepare NEW_SITE="$SITE" FLY_ORG=team-x
+check "prepare passes FLY_ORG to fly apps create" 2 "$(called 'apps create .* --org team-x$')"
 run prepare NEW_SITE="$SITE" STUB_APPS_EXIST=1
 check "prepare with existing apps exits 0" 0 "$rc"
 check "prepare does not create existing apps" 0 "$(called 'apps create')"
@@ -341,6 +348,17 @@ GH_WRITES='^gh (secret set|variable set|workflow run)|^fly scale|^fly tokens'
 # For order checks: fly tokens create runs at the same time as gh secret set (one pipe), so its
 # line may land on either side; it is checked on its own.
 ORDERED='^gh (secret set|variable set|workflow run)|^fly scale'
+
+# ---------- cutover refuses while a deploy run is live ----------
+for st in in_progress queued; do
+  input=yes
+  run cutover NEW_SITE="$SITE" STUB_RUN_STATUS="$st"
+  check "cutover with a $st deploy run exits 1" 1 "$rc"
+  check "cutover with a $st deploy run changes nothing" "" "$(relevant_calls "$GH_WRITES")"
+  check "cutover with a $st deploy run prints gh run cancel" 1 "$(has 'gh run cancel 99')"
+  check "cutover with a $st deploy run does not cancel it itself" 0 "$(called '^gh run cancel')"
+  check "cutover with a $st deploy run does not ask" 0 "$(has 'yes')"
+done
 
 # ---------- T2.1 cutover without "yes" does nothing ----------
 input=no
@@ -486,6 +504,11 @@ run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0 STUB_NEW_API_MACHINES=2
 check "verify with two API machines exits non-zero" yes "$(nonzero "$rc")"
 run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0 STUB_READY_FAIL=1
 check "verify with a failing /health/ready exits non-zero" yes "$(nonzero "$rc")"
+run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0
+check "verify asks the old site" 1 "$(called '^curl -fsSI https://studyflow-app-3qx.pages.dev$')"
+run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0 STUB_OLD_SITE_FAIL=1
+check "verify with the old site down exits non-zero" yes "$(nonzero "$rc")"
+check "verify marks the old site check" 1 "$(has '✗.*studyflow-app-3qx.pages.dev')"
 run verify
 check "verify without NEW_SITE exits non-zero" yes "$(nonzero "$rc")"
 
