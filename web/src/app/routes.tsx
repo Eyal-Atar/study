@@ -34,23 +34,9 @@ export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
 // Outside RequireAuth: the page a deleted account lands on, signed out.
 export const GOODBYE_PATH = '/goodbye'
 
-// Only in the dev build: Vite replaces import.meta.env.DEV with false in a production build, so the
-// branch, the import() and the page's chunk are all dropped. Outside RequireAuth, so the page opens
-// without signing in and without data.
-const devRoutes: RouteObject[] = import.meta.env.DEV
-  ? [
-      {
-        path: '/dev/components',
-        lazy: async () => ({ Component: (await import('../dev/ComponentsPage')).ComponentsPage }),
-        // Nothing to show while the page's chunk loads; without it the router warns on a first load.
-        HydrateFallback: () => null,
-      },
-    ]
-  : []
-
 // The gallery of the WhatsNext kit (W03): in the dev build, and in the build of the screenshot machine,
 // which defines VITE_GALLERY (shots/vite.config.ts). The product build has neither, so Vite replaces
-// the condition with false and the route and the page's chunk are dropped, like /dev/components.
+// the condition with false and the route and the page's chunk are dropped.
 export const GALLERY_PATH = '/dev/gallery'
 const galleryRoutes: RouteObject[] =
   import.meta.env.DEV || import.meta.env.VITE_GALLERY === '1'
@@ -130,7 +116,6 @@ export const routes: RouteObject[] = [
           },
         ],
       },
-      ...devRoutes,
       ...galleryRoutes,
       { path: '*', Component: NotFoundPage },
     ],

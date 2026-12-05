@@ -136,8 +136,9 @@ describe('ExamPage', () => {
     const fake = examServer().on('GET /exams', problem(500, 'internal_error'))
     openRoute(fake, '/exams/e1')
     const alert = await screen.findByRole('alert')
-    // The error replaces the whole screen: Archi stands above it (S58 Task 16, E2).
-    expect(alert.querySelector('[data-mood]')).not.toBeNull()
+    // The error replaces the whole screen (S58 Task 16, E2): centred, with no character since W04 Task 16.
+    expect(alert).toHaveClass('items-center', 'text-center')
+    expect(alert.querySelector('[data-mood]')).toBeNull()
     expect(alert).toHaveTextContent('Something went wrong on my side. Please try again in a moment.')
     expect(screen.getByRole('heading', { level: 1, name: t.title })).toBeInTheDocument()
     const before = fake.calls('GET', '/exams').length

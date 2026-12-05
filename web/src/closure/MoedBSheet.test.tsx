@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent, type UserEvent } from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
@@ -6,10 +6,8 @@ import { isolate } from '../i18n/bidi'
 import { makeMe, renderBoard } from '../test/boardFixtures'
 import { makeClosureItem, makeMoedBResult } from '../test/closureFixtures'
 import { createFakeApi, problem, type Reply } from '../test/fakeApi'
-import { MoedBForm } from './MoedBSheet'
+import { MoedBForm, SheetFigure } from './MoedBSheet'
 import type { ClosureItem, MoedBResult } from './types'
-
-vi.mock('../board/offerReplan', () => ({ useOfferReplan: () => vi.fn() }))
 
 const m = en.closure.moedB
 const f = en.onboardingExams
@@ -169,5 +167,15 @@ describe('MoedBForm', () => {
     expect(within(group).getAllByRole('checkbox')).toHaveLength(2)
     expect(screen.getByText(m.hardHint)).toBeInTheDocument()
     expect(screen.getByText(m.notesHint)).toBeInTheDocument()
+  })
+})
+
+// W04 Task 16: the garden is gone. The figure of a sheet is the one of its mood, and never a flower.
+describe('SheetFigure', () => {
+  it('draws the figure of its mood and takes no bloom', () => {
+    // @ts-expect-error bloom is no longer a prop of SheetFigure.
+    const { container } = render(<SheetFigure mood="eureka" bloom={{ examId: 'exam-1', colorIndex: 2 }} />)
+    expect(container.querySelector('[data-mood="eureka"]')).not.toBeNull()
+    expect(container.querySelector('[data-slot="bloom"]')).toBeNull()
   })
 })

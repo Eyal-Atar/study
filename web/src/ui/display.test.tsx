@@ -2,7 +2,6 @@ import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import { Badge } from './Badge'
 import { Button } from './Button'
 import { Card } from './Card'
 import { List, ListRow } from './List'
@@ -346,7 +345,8 @@ describe('List', () => {
           title="Practice תוחלת"
           trailing={
             <>
-              <Badge tone="warning">{long}</Badge>
+              {/* A long label that cuts itself (the Badge this used went in W04 Task 16). */}
+              <span className="inline-block max-w-full truncate">{long}</span>
               <Button variant="secondary">Actions</Button>
             </>
           }
@@ -384,30 +384,6 @@ describe('List', () => {
     const title = screen.getByText(long)
     expect(title).toHaveClass('break-words')
     expect(title.parentElement).toHaveClass('min-w-0', 'flex-1')
-  })
-})
-
-describe('Badge', () => {
-  it.each([
-    ['brand', 'Now', 'bg-brand-soft', 'text-brand-strong'],
-    ['success', 'Done', 'bg-success-soft', 'text-success'],
-    ['warning', 'Overdue', 'bg-warning-soft', 'text-warning'],
-    ['neutral', 'Skipped', 'bg-surface-muted', 'text-ink-muted'],
-  ] as const)('a %s badge shows its text on the soft colour of its state', (tone, text, background, colour) => {
-    render(<Badge tone={tone}>{text}</Badge>)
-    const badge = screen.getByText(text)
-    expect(badge.tagName).toBe('SPAN')
-    // A pill with a medium label.
-    expect(badge).toHaveClass('rounded-full', 'px-2.5', 'text-small', 'font-medium', background, colour)
-  })
-
-  it('a long badge stays on one line and is cut with an ellipsis at the width of its container', () => {
-    const long = 'Waiting for the lecturer to confirm a new date '.repeat(4).trim()
-    render(<Badge tone="neutral">{long}</Badge>)
-    const badge = screen.getByText(long)
-    // truncate: overflow hidden, an ellipsis, and no wrapping. max-w-full needs a block box.
-    expect(badge).toHaveClass('inline-block', 'max-w-full', 'truncate', 'align-middle')
-    expect(badge).not.toHaveClass('inline-flex')
   })
 })
 

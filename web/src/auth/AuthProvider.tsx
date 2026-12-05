@@ -1,7 +1,6 @@
 import type { Session } from '@supabase/auth-js'
 import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { clearInbox } from '../celebrate/inbox'
 import { clearSnapshot, readSnapshotOwner, startSnapshot } from '../offline/snapshot'
 import { clearPending } from '../daily/pendingDone'
 import { AUTH_CALLBACK_PATH, AuthContext, type AuthState, type AuthValue } from './AuthContext'
@@ -45,9 +44,7 @@ export function AuthProvider({ auth, children }: { auth: AuthClient; children: R
         const previous = userId
         userId = nextUserId
         queryClient.clear()
-        // The celebration inbox (S33) holds the previous user's Done events outside the cache.
-        clearInbox()
-        // And the device snapshot holds the previous user's calendar,
+        // The device snapshot holds the previous user's calendar,
         clearSnapshot()
         // and the queue, the Done presses made offline that were not sent yet (S56 Task 11).
         if (previous !== null) clearPending(previous)

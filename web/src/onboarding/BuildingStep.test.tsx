@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { todayIn } from '../exam/dates'
 import { codeText, shortfallText } from '../i18n/codes'
 import { en } from '../i18n/en'
-import { progressKey } from '../progress/api'
 import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { VAPID_KEY, installFakePush, type FakePush } from '../notifications/fakePush'
@@ -711,7 +710,8 @@ describe('BuildingStep', () => {
       expect(document.querySelector('.bg-gold-soft')).toBeNull()
     })
 
-    it('with the XP given, the progress of the user is refreshed; with none it is not', async () => {
+    // W04 Task 16: the web no longer reads GET /progress, so a job that gave XP refreshes nothing more than one that did not.
+    it('refreshes me and never the progress, with or without the XP', async () => {
       const spy = async (extra: Partial<GenerateResult>) => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
         const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
@@ -721,11 +721,11 @@ describe('BuildingStep', () => {
         await waitFor(() => {
           expect(invalidate.mock.calls.some(([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(['me', 'user-a']))).toBe(true)
         })
-        const refreshed = invalidate.mock.calls.some(([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(progressKey('user-a')))
+        const refreshed = invalidate.mock.calls.some(([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(['board', 'user-a', 'progress']))
         view.unmount()
         return refreshed
       }
-      expect(await spy({ first_plan_xp: 50 })).toBe(true)
+      expect(await spy({ first_plan_xp: 50 })).toBe(false)
       expect(await spy({ first_plan_xp: 0 })).toBe(false)
       expect(await spy({})).toBe(false)
     })

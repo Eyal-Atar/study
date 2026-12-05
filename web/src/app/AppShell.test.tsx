@@ -8,7 +8,6 @@ import { todayKey } from '../board/api'
 import { en } from '../i18n/en'
 import { makeToday } from '../test/boardFixtures'
 import { COMPLETED_AT, examFixture, meFixture } from '../test/onboardingFixtures'
-import { makeProgress } from '../progress/testFixtures'
 import { CalendarClock } from '../ui/icons'
 import { createFakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
@@ -124,12 +123,10 @@ describe('AppShell', () => {
     expect(nav.getAllByRole('link').map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page'])
   })
 
-  it('one banner holds the logo, the progress chip and the profile button', async () => {
+  it('one banner holds the logo and the profile button', async () => {
     const auth = createFakeAuth(fakeSession())
-    const api = createFakeApi()
-      .on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT }))
-      .on('GET /progress', makeProgress({ streak: { current: 5, longest: 9, studied_today: true, today: '2026-11-16' }, level: 3 })).api
-    renderRoute('/exams', { auth, api })
+    const fake = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT }))
+    renderRoute('/exams', { auth, api: fake.api })
 
     const banner = within(await screen.findByRole('banner'))
     expect(screen.getAllByRole('banner')).toHaveLength(1)
@@ -144,7 +141,10 @@ describe('AppShell', () => {
     expect(archie?.querySelector('img')).toHaveAttribute('alt', '')
     expect(banner.getByText(en.appName)).toHaveClass('font-display', 'font-bold')
     expect(await banner.findByRole('button', { name: en.shell.profile })).toBeInTheDocument()
-    expect(await banner.findByRole('link', { name: en.shell.progressChip(5, 3) })).toHaveAttribute('href', '/progress')
+    // W04 Task 16: no progress chip, and the shell never asks for the progress.
+    expect(banner.queryByRole('link', { name: /streak|level/i })).not.toBeInTheDocument()
+    expect(banner.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/exams'])
+    expect(fake.calls('GET', '/progress')).toHaveLength(0)
   })
 
   // S29 Task 7 (bug 14): at 200% text the bar was one row that could not break, 449px wide on a 390px phone, and the
@@ -162,13 +162,12 @@ describe('AppShell', () => {
     expect(row).not.toHaveClass('lg:h-topbar')
   })
 
-  it('without an answer from GET /progress the shell has no chip and no error', async () => {
+  it('the settings screen has the banner with the profile button and no error', async () => {
     open('/settings')
 
     expect(await screen.findByRole('heading', { level: 1, name: en.settings.title })).toBeInTheDocument()
     await new Promise((resolve) => setTimeout(resolve, 50))
     const banner = within(screen.getByRole('banner'))
-    expect(banner.queryByRole('link', { name: /streak/ })).not.toBeInTheDocument()
     expect(banner.queryByRole('alert')).not.toBeInTheDocument()
     expect(banner.getByRole('button', { name: en.shell.profile })).toBeInTheDocument()
   })
@@ -245,8 +244,7 @@ describe('AppShell', () => {
     const api = createFakeApi()
       .on('GET /me', meFixture({ onboarding_completed_at: null }))
       .on('GET /exams', [examFixture()])
-      .on('GET /exams/e1/materials', [])
-      .on('GET /progress', makeProgress()).api
+      .on('GET /exams/e1/materials', []).api
     renderRoute('/onboarding/exams', { auth, api })
     // The step's own h1, not the gate's while GET /me loads (S29 Task 3).
     expect(await screen.findByRole('heading', { level: 1, name: en.onboardingExams.title })).toBeInTheDocument()
@@ -265,8 +263,7 @@ describe('AppShell', () => {
     const api = createFakeApi()
       .on('GET /me', meFixture({ onboarding_completed_at: null }))
       .on('GET /exams', [examFixture()])
-      .on('GET /exams/e1/materials', [])
-      .on('GET /progress', makeProgress()).api
+      .on('GET /exams/e1/materials', []).api
     const { router } = renderRoute('/onboarding/exams', { auth, api })
 
     // The step's own h1, not the gate's while GET /me loads.
@@ -282,135 +279,77 @@ describe('AppShell', () => {
   })
 })
 
-describe('Archi’s anchor (S40)', () => {
-  const anchorName = { name: en.companion.anchor }
-
+// W04 Task 16: the companion is gone. No screen of the shell has Archi's anchor or a dialog of his,
+// the end of <main> keeps the room of the bottom bar alone, and the toasts stand where they always did.
+describe('without the companion', () => {
   function onboardingApi() {
     return createFakeApi()
       .on('GET /me', meFixture({ onboarding_completed_at: null }))
       .on('GET /exams', [examFixture()])
-      .on('GET /exams/e1/materials', [])
-      .on('GET /progress', makeProgress()).api
+      .on('GET /exams/e1/materials', []).api
   }
 
-  // S62 Task 8: one token says how much room a scrolling area keeps under its end, so the last row scrolls clear of him.
-  it('the main of a screen keeps the anchor’s room under its end, from the token', async () => {
-    open('/settings')
-    await screen.findByRole('button', anchorName)
-
-    const main = screen.getByRole('main')
-    expect(main).toHaveClass('pb-[calc(var(--spacing-anchor-clear)+env(safe-area-inset-bottom))]', 'lg:pb-anchor-clear-lg')
-    expect(main).not.toHaveClass('lg:pb-12')
-  })
-
-  it.each(['/exams', '/settings'])('%s has the one anchor, in the banner, and it opens a dialog', async (path) => {
+  it.each(['/exams', '/settings', '/settings/delete-account'])('%s has no anchor and no button that opens a dialog in the banner', async (path) => {
     open(path)
+    await profileButton()
+    await new Promise((resolve) => setTimeout(resolve, 50))
 
-    const anchor = await screen.findByRole('button', anchorName)
-    expect(screen.getAllByRole('button', anchorName)).toHaveLength(1)
-    expect(screen.getByRole('banner')).toContainElement(anchor)
-    expect(anchor).toHaveAttribute('aria-haspopup', 'dialog')
-    // Not inside the part of the bar that the calendar folds away on a phone.
-    expect(anchor.closest('[class*="max-lg:hidden"]')).toBeNull()
-    // He adds no heading and no landmark: the screen keeps its one h1.
+    expect(document.querySelector('[data-archi-anchor]')).toBeNull()
+    const banner = within(screen.getByRole('banner'))
+    // The profile menu opens a menu, not a dialog.
+    expect(banner.getAllByRole('button').filter((button) => button.getAttribute('aria-haspopup') === 'dialog')).toEqual([])
     expect(await screen.findAllByRole('heading', { level: 1 })).toHaveLength(1)
   })
 
-  it('the onboarding has no anchor', async () => {
-    renderRoute('/onboarding/exams', { auth: createFakeAuth(fakeSession()), api: onboardingApi() })
-
-    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
-    expect(document.querySelector('[data-archi-anchor]')).toBeNull()
-  })
-
-  it('Tab goes from the profile button to him and then into main; Enter opens his sheet; Escape closes it and the focus is back on him', async () => {
+  it('Tab goes from the profile button straight into main', async () => {
     const user = userEvent.setup()
     open('/settings')
     await screen.findByRole('heading', { level: 1, name: en.settings.title })
 
     ;(await profileButton()).focus()
     await user.tab()
-    const anchor = screen.getByRole('button', anchorName)
-    expect(anchor).toHaveFocus()
-
-    await user.keyboard('{Enter}')
-    expect(await screen.findByRole('dialog', { name: en.companion.home.title })).toBeInTheDocument()
-
-    await user.keyboard('{Escape}')
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-    // React Aria restores the focus on the next frame.
-    await waitFor(() => {
-      expect(anchor).toHaveFocus()
-    })
-
-    await user.tab()
     expect(screen.getByRole('main')).toContainElement(document.activeElement as HTMLElement)
   })
 
-  it('on a screen that has him, the toasts stand above him', async () => {
-    // A list with an exam: an empty or a failed one draws him in its content, with no anchor.
-    const api = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT })).on('GET /exams', [examFixture()]).api
-    renderRoute('/exams', { auth: createFakeAuth(fakeSession()), api })
-    await screen.findByRole('button', anchorName)
-    await shellMounted()
-    act(() => {
-      toasts.api?.show({ text: 'Saved' })
-    })
+  it('the main of a screen keeps the room of the bottom bar under its end, not the anchor’s', async () => {
+    open('/settings')
+    await profileButton()
 
-    const region = screen.getByRole('region', { name: en.common.notifications })
-    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]', 'lg:bottom-4')
-    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]')
+    const main = screen.getByRole('main')
+    expect(main.className).not.toMatch(/anchor-clear/)
+    expect(main).toHaveClass('pb-[calc(var(--spacing-bottombar)+var(--spacing-section)+env(safe-area-inset-bottom))]', 'lg:pb-12')
   })
 
-  // S58 Task 13 (C10): an empty state that draws him hides the anchor, so nothing to stand above.
-  it('on an empty screen that draws him, with no anchor, the toasts stay where they were', async () => {
-    const api = createFakeApi().on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT })).on('GET /exams', []).api
-    renderRoute('/exams', { auth: createFakeAuth(fakeSession()), api })
-    await screen.findByText(en.exam.list.empty)
+  it.each([
+    ['the exams with an exam', '/exams'],
+    ['the screen that deletes the account', '/settings/delete-account'],
+  ])('on %s the toasts stand where they always did', async (_, path) => {
+    const api = createFakeApi()
+      .on('GET /me', meFixture({ onboarding_completed_at: COMPLETED_AT }))
+      .on('GET /exams', [examFixture()]).api
+    renderRoute(path, { auth: createFakeAuth(fakeSession()), api })
+    await profileButton()
     await shellMounted()
-    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
     act(() => {
       toasts.api?.show({ text: 'Saved' })
     })
 
     const region = screen.getByRole('region', { name: en.common.notifications })
     expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
-    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]')
+    expect(region.className).not.toMatch(/anchor-clear/)
   })
 
-  // S29: the screen that deletes the account has no anchor (companion/screenOf.ts), so nothing to stand above.
-  it('on the screen that deletes the account, without him, the toasts stay where they were', async () => {
-    open('/settings/delete-account')
-    await screen.findByRole('heading', { level: 1, name: en.settings.deleteAccount.title })
-    await shellMounted()
-    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
-    act(() => {
-      toasts.api?.show({ text: 'Saved' })
-    })
-
-    const region = screen.getByRole('region', { name: en.common.notifications })
-    expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
-    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]')
-  })
-
-  it('in the onboarding, without him, the toasts stay where they were', async () => {
+  it('in the onboarding the toasts stand where they always did', async () => {
     renderRoute('/onboarding/exams', { auth: createFakeAuth(fakeSession()), api: onboardingApi() })
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
     await shellMounted()
-    expect(screen.queryByRole('button', anchorName)).not.toBeInTheDocument()
     act(() => {
       toasts.api?.show({ text: 'Saved' })
     })
 
     const region = screen.getByRole('region', { name: en.common.notifications })
     expect(region).toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+6rem)]', 'lg:bottom-4')
-    expect(region).not.toHaveClass('bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-anchor-clear))]')
   })
-
 })
 
 describe('without a network (S38)', () => {

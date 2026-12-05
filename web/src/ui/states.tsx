@@ -135,22 +135,20 @@ export interface ErrorStateProps {
   // Given when trying again can help (a failed load). Without it there is no button.
   onRetry?: () => void
   retryLabel?: string
-  // An error that takes the place of a whole screen (S58): what is given (Archi in flow, the
-  // ErrorFigure of companion/) is drawn above the message, all centred.
-  figure?: ReactNode
+  // An error that takes the place of a whole screen (S58): a centred column, and trying again is its
+  // one primary action. Until W04 Task 16 Archi stood above it; the companion is gone.
+  fullScreen?: boolean
 }
 
 // Content that failed to load, in the place of the content. role="alert" announces it at once.
 // The state is carried by the icon and the words, not by red text. Inside a card it is aligned to
-// the start like the paragraph it replaces; with `figure`, when nothing else of the screen could be
-// shown, it is a centred column under Archi, like an empty state (design language 5.8). For a failed
-// action (a save) use a toast or the error of the field instead.
-export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = en.common.retry, figure }: ErrorStateProps) {
-  const hasFigure = figure !== undefined && figure !== null && figure !== false
+// the start like the paragraph it replaces; with `fullScreen`, when nothing else of the screen could be
+// shown, it is a centred column, like an empty state (design language 5.8). For a failed action (a
+// save) use a toast or the error of the field instead.
+export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = en.common.retry, fullScreen = false }: ErrorStateProps) {
   return (
-    <div role="alert" className={cx('flex flex-col gap-3', hasFigure ? 'items-center text-center' : 'items-start')}>
-      {hasFigure ? figure : null}
-      {hasFigure ? (
+    <div role="alert" className={cx('flex flex-col gap-3', fullScreen ? 'items-center text-center' : 'items-start')}>
+      {fullScreen ? (
         // Centred, the icon is part of the first line, so it stays beside the words however they
         // wrap, and a message of two lines breaks evenly, with no lone last word.
         <p className="max-w-prose text-body text-balance break-words text-ink">
@@ -165,9 +163,9 @@ export function ErrorState({ message = en.errors.generic, onRetry, retryLabel = 
         </div>
       )}
       {onRetry === undefined ? null : (
-        // A screen-wide error (figure) has nothing else to do: trying again is its one primary action.
+        // A screen-wide error has nothing else to do: trying again is its one primary action.
         // Inside a card it stays secondary, beside the card's own actions.
-        <Button variant={hasFigure ? 'primary' : 'secondary'} onPress={onRetry}>
+        <Button variant={fullScreen ? 'primary' : 'secondary'} onPress={onRetry}>
           {retryLabel}
         </Button>
       )}

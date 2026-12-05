@@ -150,13 +150,9 @@ const VOICE: [string, RegExp][] = [
 const voiceBreaks = (text: string) => VOICE.filter(([, pattern]) => pattern.test(text)).map(([name]) => name)
 
 // The sentences where Archi and the student really do something together (planning, talking), by
-// file, key and the words that carry the we. A new one needs a reason here.
-const SHARED_WE: [string, string, string][] = [
-  ['i18n/enCalendarSide.ts', 'say', 'we keep pushing'],
-  ['i18n/enCalendarArchi.ts', 'review', 'Before we start'],
-  ['i18n/enCalendarArchi.ts', 'review', 'Then we’ll carry on'],
-  ['i18n/enCompanion.ts', 'body', 'where we’ll talk'],
-]
+// file, key and the words that carry the we. A new one needs a reason here. The four there lived in
+// the calendar and the companion, deleted with them in W04 Task 16.
+const SHARED_WE: [string, string, string][] = []
 
 describe('the voice of the dictionary', () => {
   it('the patterns catch what they are for', () => {
@@ -184,7 +180,7 @@ describe('the voice of the dictionary', () => {
 
   it('the guard reads the dictionary files', () => {
     expect(DICTIONARY.map((file) => file.name)).toEqual(
-      expect.arrayContaining(['i18n/en.ts', 'i18n/enCalendarArchi.ts', 'i18n/enCompanion.ts', 'i18n/enGarden.ts']),
+      expect.arrayContaining(['i18n/en.ts', 'i18n/enClosure.ts', 'i18n/enExams.ts', 'i18n/enOnboardingFlow.ts']),
     )
     expect(DICTIONARY.every((file) => !file.name.endsWith('.test.ts'))).toBe(true)
   })
@@ -285,6 +281,41 @@ describe('the layers', () => {
       linesWith(file.text, /from\s+['"]\.\.\/companion\//).map((line) => `${file.name}:${line}`),
     )
     expect(found).toEqual([])
+  })
+})
+
+// W04 Task 16 deleted the old daily screens, the gamification, the garden and the companion. No
+// folder of them comes back, and nothing imports from one.
+describe('the deleted old daily screens', () => {
+  const GONE = ['calendar', 'today', 'session', 'celebrate', 'garden', 'companion', 'progress']
+  const IMPORT = /(?:from|import|vi\.mock)\s*\(?\s*['"]([^'"]+)['"]/g
+  const importsOfGone = (fileName: string, text: string) =>
+    [...text.matchAll(IMPORT)]
+      .map((match) => match[1] ?? '')
+      .filter((spec) => spec.startsWith('.'))
+      .filter((spec) => {
+        const top = relative(SRC, join(SRC, dirname(fileName), spec)).split(sep)[0] ?? ''
+        return GONE.includes(top)
+      })
+      .map((spec) => `${fileName}: ${spec}`)
+
+  it.each(GONE)('src/%s is gone', (folder) => {
+    expect(existsSync(join(SRC, folder))).toBe(false)
+  })
+
+  it('no file imports from a deleted folder, tests and mocks included', () => {
+    // This file is left out: its own samples below name the deleted folders on purpose.
+    const others = FILES.filter((file) => file.name !== 'test/sourceGuards.test.ts')
+    expect(others.length).toBeGreaterThan(100)
+    expect(others.flatMap((file) => importsOfGone(file.name, file.text))).toEqual([])
+  })
+
+  it('the scan can fail: it flags an import, a dynamic import and a mock of a deleted folder', () => {
+    expect(importsOfGone('app/X.tsx', "import { a } from '../progress/api'")).toHaveLength(1)
+    expect(importsOfGone('app/deep/X.tsx', "const m = await import('../../garden/BloomSlot')")).toHaveLength(1)
+    expect(importsOfGone('exam/X.test.tsx', "vi.mock('../companion/lead', () => ({}))")).toHaveLength(1)
+    expect(importsOfGone('app/X.tsx', "import { a } from '../daily/api'")).toEqual([])
+    expect(importsOfGone('board/X.ts', "import { a } from './progressText'")).toEqual([])
   })
 })
 

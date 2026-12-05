@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import { LOCALE } from '../i18n/locale'
 import { CheckboxCards } from './CheckboxCards'
 import { DatePicker } from './DatePicker'
-import { OptionGrid } from './OptionGrid'
 import { RadioCards } from './RadioCards'
 import { Select } from './Select'
 import { Switch } from './Switch'
@@ -73,11 +72,6 @@ describe('the white of fields and choice cards', () => {
     const option = within(group).getByRole('checkbox', { name: 'One' }).closest('label')
     expect(option).not.toBeNull()
     expectField(option as Element, 'line')
-  })
-
-  it('OptionGrid: an option that is not chosen', () => {
-    render(<OptionGrid aria-label="Hours" options={[{ id: 'a', label: '10:00' }, { id: 'b', label: '11:00' }]} value="a" onChange={noop} />)
-    expectField(screen.getByRole('option', { name: '11:00' }), 'line')
   })
 
   // A compact select is a button-like control with a label, so its border stays the quiet line.

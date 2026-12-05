@@ -6,7 +6,7 @@ import { RouterProvider } from 'react-router/dom'
 import type { ApiClient } from '../api/client'
 import type { Me } from '../api/me'
 import { AppProviders } from '../app/AppProviders'
-import type { Block, ExamSummary, Plan, ReplanPreview, Today } from '../board/types'
+import type { Block, Plan, Today } from '../board/types'
 import { ReplanOfferProvider } from '../plan/ReplanOffer'
 import { ToastRegion } from '../ui/toast'
 import { createFakeStorage } from './fakeStorage'
@@ -15,7 +15,7 @@ import { createFakeAuth, fakeSession } from './fakeAuth'
 // Sample board data in the shape of the API. Every id is stable, so a test can refer to it.
 
 export const USER_ID = 'user-a'
-export const EXAM_ID = 'exam-1'
+const EXAM_ID = 'exam-1'
 
 export function makeBlock(overrides: Partial<Block> = {}): Block {
   return {
@@ -55,22 +55,6 @@ export function makeToday(blocks: Block[] = [makeBlock()], overrides: Partial<To
 export function makePlan(blocks: Block[] = [makeBlock()], overrides: Partial<Plan> = {}): Plan {
   return { from: '2026-11-16', to: '2026-11-22', blocks, unplaced: [], undo: null, busy: [], ...overrides }
 }
-
-export function makePreview(overrides: Partial<ReplanPreview> = {}): ReplanPreview {
-  return {
-    basis: 'basis-1',
-    changed: false,
-    version_id: null,
-    added: [],
-    removed: [],
-    unscheduled: [],
-    shortfalls: [],
-    warnings: [],
-    ...overrides,
-  }
-}
-
-export const EXAMS: ExamSummary[] = [{ id: EXAM_ID, name: 'אלגוריתמים' }]
 
 // GET /me as the server returns it.
 export function makeMe(timezone = 'Asia/Jerusalem'): Me {

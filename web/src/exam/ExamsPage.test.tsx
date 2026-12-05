@@ -54,10 +54,12 @@ describe('ExamsPage', () => {
     expect(within(row).getByText(`${shortDate(addDays(TODAY, 7))}. ${x.list.noTasks}`)).toHaveClass('truncate')
   })
 
-  it('a failed list shows Archi and says it is on my side', async () => {
+  // W04 Task 16: the error replaces the list, centred, with no character.
+  it('a failed list says it is on my side, with no character', async () => {
     openRoute(examServer().on('GET /exams', problem(500, 'internal_error')), '/exams')
     const alert = await screen.findByRole('alert')
-    expect(alert.querySelector('[data-mood]')).not.toBeNull()
+    expect(alert).toHaveClass('items-center', 'text-center')
+    expect(alert.querySelector('[data-mood]')).toBeNull()
     expect(alert).toHaveTextContent('Something went wrong on my side. Please try again in a moment.')
   })
 

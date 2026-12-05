@@ -2,10 +2,8 @@ import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent, type UserEvent } from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { durationText } from '../board/time'
 import { codeText } from '../i18n/codes'
 import { en } from '../i18n/en'
-import { makeProgress } from '../progress/testFixtures'
 import { makeClosureItem, makeCloseResult, makeDeleteResult, makeMoedBResult } from '../test/closureFixtures'
 import { problem } from '../test/fakeApi'
 import { examServer, openRoute, taskFixture } from '../test/examFixtures'
@@ -13,7 +11,6 @@ import type { Material } from '../onboarding/types'
 import { examFixture } from '../test/onboardingFixtures'
 import { dayMonth, longDate, shortDate } from './dates'
 
-vi.mock('../board/offerReplan', () => ({ useOfferReplan: () => vi.fn() }))
 
 const c = en.closure
 // The memory button carries its sub-line in its name (C9, S58), in the sheet and on the waiting card.
@@ -71,24 +68,8 @@ const NEW_DONE = examFixture({
   closed_at: '2026-11-20T10:00:00Z',
 })
 
-function archived(exam: typeof NEW_DONE) {
-  return {
-    exam_id: exam.id,
-    name: exam.name,
-    color_index: exam.color_index,
-    exam_date: exam.exam_date,
-    first_exam_date: null,
-    sitting: 1,
-    closed_at: exam.closed_at ?? null,
-    studied_minutes: 1260,
-    tasks_done: 14,
-    tasks_total: 17,
-    completion_percent: 86,
-  }
-}
-
-// The server of the closure screens: the exams, what GET /closures says about them, and the archive.
-function setup(exams = [PENDING], { closures = {}, archive = [] as ReturnType<typeof archived>[] } = {}) {
+// The server of the closure screens: the exams and what GET /closures says about them.
+function setup(exams = [PENDING], { closures = {} } = {}) {
   const fake = examServer({ exams })
   fake.on('GET /closures', {
     pending: exams.filter((e) => e.state === 'pending').map((e) => makeClosureItem({ exam_id: e.id, exam_name: e.name, color_index: e.color_index })),
@@ -97,7 +78,6 @@ function setup(exams = [PENDING], { closures = {}, archive = [] as ReturnType<ty
       .map((e) => makeClosureItem({ exam_id: e.id, exam_name: e.name, color_index: e.color_index, state: 'waiting_moed_b', tasks_total: 17 })),
     ...closures,
   })
-  fake.on('GET /progress', makeProgress({ archive }))
   return fake
 }
 
@@ -217,7 +197,8 @@ describe('the exam screen by closure state', () => {
     expect(await screen.findByRole('dialog', { name: c.sheet.title('הסתברות') })).toBeInTheDocument()
   })
 
-  it('Keep it as a memory on the exam screen: the flower opens in the sheet, not on the card behind it', async () => {
+  // W04 Task 16: the garden is gone, so no flower opens in the sheet or on the card behind it.
+  it('Keep it as a memory on the exam screen: the card of the archive appears behind the sheet, with no flower', async () => {
     const fake = setup([PENDING])
     // The close succeeds and the exams refresh then says "done": the card behind the modal appears.
     fake.on('POST /exams/p1/close', () => {
@@ -234,16 +215,9 @@ describe('the exam screen by closure state', () => {
     await waitFor(() => {
       expect(screen.getAllByText(c.archived.say('הסתברות'), { selector: 'p', ignore: '[role="dialog"] *' }).length).toBeGreaterThan(0)
     })
-    const slots = [...document.querySelectorAll('[data-slot="bloom"]')]
-    expect(slots).toHaveLength(2)
-    // The figure stands on the sheet's modal, beside the element with role dialog.
-    const modal = after.parentElement?.parentElement
-    if (modal === null || modal === undefined) throw new Error('no modal')
-    const inSheet = slots.filter((s) => modal.contains(s))
-    const onCard = slots.filter((s) => !modal.contains(s))
-    expect(inSheet).toHaveLength(1)
-    expect(inSheet[0]?.querySelector('.garden-petal')).not.toBeNull()
-    expect(onCard[0]?.querySelector('.garden-petal')).toBeNull()
+    expect(document.querySelector('[data-slot="bloom"]')).toBeNull()
+    expect(document.querySelector('.garden-petal')).toBeNull()
+    expect(after).toBeInTheDocument()
   })
 
   it('waiting for a retake: what is kept, Plan the retake, and Keep it as a memory; no edit and no plan request', async () => {
@@ -275,15 +249,15 @@ describe('the exam screen by closure state', () => {
     expect(screen.getByRole('button', { name: en.common.undo })).toBeInTheDocument()
   })
 
-  it('done: the card of the archive with its summary, the bloom slot, and no control but the way back', async () => {
-    const fake = setup([NEW_DONE], { archive: [archived(NEW_DONE)] })
+  // W04 Task 16: the summary of the archive came from GET /progress, which the web no longer reads, and
+  // the flower was the garden's: the card keeps its sentence and the closure date.
+  it('done: the card of the archive with its sentence and date, no flower, and no control but the way back', async () => {
+    const fake = setup([NEW_DONE])
     openRoute(fake, '/exams/d2')
     expect(await screen.findByText(c.archived.say('לוגיקה'))).toBeInTheDocument()
-    expect(await screen.findByText(c.sheet.stats(durationText(1260), 86))).toBeInTheDocument()
     expect(screen.getByText(c.archived.closedOn(longDate('2026-11-20')))).toBeInTheDocument()
-    expect(document.querySelector('[data-slot="bloom"] svg')).not.toBeNull()
-    expect(document.querySelector('[data-slot="bloom"] img')).toBeNull()
-    expect(document.querySelector('[data-slot="bloom"] .garden-petal')).toBeNull()
+    expect(document.querySelector('[data-slot="bloom"]')).toBeNull()
+    expect(fake.calls('GET', '/progress')).toHaveLength(0)
     expect(screen.getByText(c.archived.say('לוגיקה'))).toHaveClass('text-body', 'font-semibold')
     expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0)
     expect(screen.getByRole('link', { name: t.backToList })).toBeInTheDocument()

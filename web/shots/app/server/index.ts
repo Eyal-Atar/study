@@ -5,7 +5,6 @@ import { examsRoutes } from './exams.ts'
 import { MEASURED_PACE, meOf } from './me.ts'
 import { nextRoutes } from './next.ts'
 import { onboardingRoutes } from './onboarding.ts'
-import { progressRoutes } from './progress.ts'
 import { settingsRoutes } from './settings.ts'
 
 // What a module of the server knows about the scene it serves.
@@ -31,7 +30,6 @@ export function createShotServer(scene: Scene): FakeApi {
   onboardingRoutes(ctx)
   settingsRoutes(ctx)
   closureRoutes(ctx)
-  progressRoutes(ctx)
   nextRoutes(ctx)
   return fake
 }

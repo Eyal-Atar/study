@@ -218,7 +218,7 @@ describe('en: one word for busy time', () => {
   const literals = (source: string) => source.match(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g) ?? []
   const files = readdirSync(new URL('.', import.meta.url)).filter((name) => /^en[A-Za-z]*\.ts$/.test(name))
   it('reads every text file of the dictionary', () => {
-    expect(files).toEqual(expect.arrayContaining(['en.ts', 'enCalendarCodes.ts', 'enCalendarSheets.ts', 'enCommitments.ts', 'enSettingsScreen.ts']))
+    expect(files).toEqual(expect.arrayContaining(['en.ts', 'enCommitments.ts', 'enSettingsScreen.ts']))
   })
   it.each(files)('%s has no "commitment" inside a text', (name) => {
     const source = readFileSync(new URL(`./${name}`, import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '')
@@ -378,21 +378,59 @@ describe('en: no dead key', () => {
     ['codes', 'i18n/codes.ts: en.codes[code] for every error code of the API'],
     ['board.kinds', 'TodayTasks, NextCard, CalendarBlock, BlockCard, FocusPage: en.board.kinds[block.task_kind]'],
     ['building.stages', 'BuildingStep, AnalysisSection: en.building.stages[stage]'],
-    ['calendar.archi', 'calendar/archi.ts: en.calendar.archi[moment]'],
-    ['calendar.grid.problem', 'calendar/useBlockDrag.ts: en.calendar.grid.problem[problem]'],
-    ['calendar.sheets.commitment.kinds', 'calendar/CommitmentSheet.tsx: c.kinds[kind]'],
     ['commitments.kinds', 'commitments/CommitmentDialog.tsx: en.commitments.kinds[k]'],
-    ['companion.screens', 'companion/ArchiSheet.tsx: t.screens[screen]'],
     ['exam.tasks.kinds', 'exam/TaskRow.tsx, TaskForm.tsx, AnalysisPreview.tsx: t.kinds[kind]'],
-    ['focus.fiveTask', 'session/FocusPage.tsx: en.focus.fiveTask[block.task_kind]'],
-    ['garden.scene.stage', 'garden/model.ts, GardenScene.tsx, CelebrationSheet.tsx: text.scene.stage[stage]'],
     ['onboardingMaterials.kinds', 'onboarding/MaterialItem.tsx, exam/MaterialsSection.tsx: t.kinds[kind]'],
     ['onboardingSchedule.windows', 'onboarding/ScheduleStep.tsx, settings/PreferencesForm.tsx: t.windows[window]'],
-    // Checked by hand at the progress screen: every other key of badges is read by name in progress/BadgeGrid.tsx; only the
-    // names and descriptions of items are read by the key of the badge.
-    ['progress.badges.groups', 'progress/BadgeGrid.tsx: t.groups[group]'],
-    ['progress.badges.items', 'progress/badgeNames.ts: the badge names and descriptions are read by the key of the badge'],
   ]
+  // W04 Task 16 deleted the old daily screens, the gamification, the garden and the companion, and these keys
+  // lost their last reader with them. en.ts beyond the lines that joined the deleted files waits for Task 19,
+  // which deletes these keys and this list together. The list is exact: a key that is read again, or that is
+  // gone, fails the check below, so it cannot hide a new dead key.
+  const LEFT_FOR_TASK_19 = new Set([
+    'board.badgeEarned', 'board.complete', 'board.completeLabel', 'board.completed', 'board.defer', 'board.deferLabel', 'board.deferUndone',
+    'board.deferred', 'board.deferredSomewhere', 'board.draftMeta', 'board.extra', 'board.extraHint', 'board.levelUp', 'board.metaPart',
+    'board.nextMeta', 'board.part', 'board.partName', 'board.pin', 'board.pinLabel', 'board.pinnedDone', 'board.report.failed',
+    'board.report.loading', 'board.report.raise', 'board.report.raised', 'board.report.reason', 'board.report.task', 'board.report.tasks',
+    'board.report.title', 'board.states.done', 'board.states.in_progress', 'board.states.overdue', 'board.uncomplete',
+    'board.uncompleteLabel', 'board.uncompleted', 'board.unpin', 'board.unpinLabel', 'board.unpinnedDone', 'board.why.title',
+    'board.xpGained', 'board.xpLost', 'calendar.building.changed', 'calendar.building.draftBlockLabel', 'calendar.building.draftLabel',
+    'calendar.building.draftMeta', 'calendar.building.draftSheet', 'calendar.building.draftSheetTitle', 'calendar.building.pendingDay',
+    'calendar.building.ready', 'calendar.building.retry', 'calendar.building.seeSummary', 'calendar.building.stalled',
+    'calendar.building.summaryClose', 'calendar.building.writing', 'calendar.week', 'closure.progress.retake',
+    'closure.progress.retakeLabel', 'closure.progress.summary', 'closure.row.open', 'closure.row.say', 'closure.row.sayMany',
+    'move.cancelled', 'move.confirm', 'move.current', 'move.dialogLead', 'move.dialogTitle', 'move.empty', 'move.loadFailed',
+    'move.loading', 'move.move', 'move.moveLabel', 'move.moved', 'move.refused', 'move.slotsLabel', 'move.undone', 'offline.blockOnly',
+    'offline.doneQueued', 'offline.focusDone', 'progress.badges.earned', 'progress.badges.earnedOn', 'progress.badges.earnedTitle',
+    'progress.badges.groups.blocks', 'progress.badges.groups.first', 'progress.badges.groups.level', 'progress.badges.groups.streak',
+    'progress.badges.groups.xp', 'progress.badges.items.first_task.description', 'progress.badges.items.first_task.name',
+    'progress.badges.items.iron_will_10.description', 'progress.badges.items.iron_will_10.name',
+    'progress.badges.items.iron_will_100.description', 'progress.badges.items.iron_will_100.name',
+    'progress.badges.items.iron_will_14.description', 'progress.badges.items.iron_will_14.name',
+    'progress.badges.items.iron_will_30.description', 'progress.badges.items.iron_will_30.name',
+    'progress.badges.items.iron_will_7.description', 'progress.badges.items.iron_will_7.name',
+    'progress.badges.items.knowledge_seeker_10.description', 'progress.badges.items.knowledge_seeker_10.name',
+    'progress.badges.items.knowledge_seeker_20.description', 'progress.badges.items.knowledge_seeker_20.name',
+    'progress.badges.items.knowledge_seeker_25.description', 'progress.badges.items.knowledge_seeker_25.name',
+    'progress.badges.items.knowledge_seeker_5.description', 'progress.badges.items.knowledge_seeker_5.name',
+    'progress.badges.items.knowledge_seeker_50.description', 'progress.badges.items.knowledge_seeker_50.name',
+    'progress.badges.items.task_master_10.description', 'progress.badges.items.task_master_10.name',
+    'progress.badges.items.task_master_100.description', 'progress.badges.items.task_master_100.name',
+    'progress.badges.items.task_master_20.description', 'progress.badges.items.task_master_20.name',
+    'progress.badges.items.task_master_50.description', 'progress.badges.items.task_master_50.name',
+    'progress.badges.items.xp_1000.description', 'progress.badges.items.xp_1000.name', 'progress.badges.items.xp_10000.description',
+    'progress.badges.items.xp_10000.name', 'progress.badges.items.xp_5000.description', 'progress.badges.items.xp_5000.name',
+    'progress.badges.nextTitle', 'progress.badges.none', 'progress.badges.notEarned', 'progress.badges.progressTo',
+    'progress.badges.seeAll', 'progress.badges.summary', 'progress.badges.title', 'progress.badges.towards', 'progress.badges.unknown.name',
+    'progress.days.summary', 'progress.days.weekdayLetters', 'progress.level.barValue', 'progress.level.blocksDone', 'progress.level.level',
+    'progress.level.max', 'progress.level.title', 'progress.level.totalXp', 'progress.streak.current', 'progress.streak.days',
+    'progress.streak.keepGoing', 'progress.streak.longest', 'progress.streak.start', 'progress.streak.studiedToday',
+    'progress.streak.title', 'review.allDone', 'review.complete', 'review.completeLabel', 'review.details', 'review.lead',
+    'review.moveNext', 'review.moveToday', 'review.moveTodayLabel', 'review.moveUndone', 'review.moved', 'review.movedSomewhere',
+    'review.moving', 'review.skip', 'review.skipLabel', 'review.skipUndone', 'review.skipped', 'review.when', 'shell.progressChip',
+    'today.blocks', 'today.moreBlocks', 'today.next', 'today.nextAt', 'today.noBlocksToday', 'today.noTasks', 'today.noTasksHint',
+    'today.progress', 'today.progressLabel', 'today.toExams',
+  ])
   const isDynamic = (path: string[]) =>
     DYNAMIC.some(([section]) => path.join('.') === section || path.join('.').startsWith(`${section}.`))
 
@@ -431,7 +469,7 @@ describe('en: no dead key', () => {
     expect(names).not.toContain('i18n/en.ts')
     const all = leaves(en).map((path) => path.join('.'))
     expect(all).toContain('exam.timeline.scrollLabel')
-    expect(all).toContain('calendar.sheets.actions.groupNow')
+    expect(all).toContain('settingsScreen.prefs.tooManyBusy')
     expect(all.length).toBeGreaterThan(500)
   })
 
@@ -440,7 +478,13 @@ describe('en: no dead key', () => {
       .filter((path) => !isDynamic(path))
       .filter((path) => !isRead(path))
       .map((path) => path.join('.'))
-    expect(dead).toEqual([])
+    expect(dead.filter((key) => !LEFT_FOR_TASK_19.has(key))).toEqual([])
+  })
+
+  it('every key left for Task 19 is still in the dictionary and still unread', () => {
+    const all = new Set(leaves(en).map((path) => path.join('.')))
+    expect([...LEFT_FOR_TASK_19].filter((key) => !all.has(key))).toEqual([])
+    expect([...LEFT_FOR_TASK_19].filter((key) => isRead(key.split('.')))).toEqual([])
   })
 
   it('the dynamic sections are still read by an index', () => {

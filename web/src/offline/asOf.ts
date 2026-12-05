@@ -1,5 +1,4 @@
-import { dateIn, formatTime } from '../board/time'
-import { shortDate } from '../calendar/days'
+import { dateIn, formatDay, formatTime } from '../board/time'
 
 // When the data on the screen was read, in words for the offline notice: the time alone when it was
 // today in `tz` ('11:20'), the day too when it was not ('Sat, 21 Nov, 09:00'). null without data: a
@@ -9,5 +8,5 @@ export function asOf(dataUpdatedAt: number | undefined, tz: string, now = Date.n
   const at = new Date(dataUpdatedAt)
   const time = formatTime(at.toISOString(), tz)
   const day = dateIn(tz, at)
-  return day === dateIn(tz, new Date(now)) ? time : `${shortDate(day)}, ${time}`
+  return day === dateIn(tz, new Date(now)) ? time : `${formatDay(day)}, ${time}`
 }

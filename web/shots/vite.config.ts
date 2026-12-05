@@ -25,12 +25,12 @@ function indexHtml(): Plugin {
 export default defineConfig({
   root: here,
   base: '/',
-  // A production build: import.meta.env.DEV is false and /dev/components drops out, as in the product.
+  // A production build: import.meta.env.DEV is false, as in the product.
   mode: 'production',
   // A folder without a .env file: no real VITE_ variable reaches the harness bundle.
   envDir: path.join(here, 'app/stubs'),
   // The gallery of the new kit (/dev/gallery) is part of this build alone: the product build never
-  // defines it, so there the route drops out with the dev pages (src/app/routes.tsx).
+  // defines it, so there the route drops out (src/app/routes.tsx).
   define: { 'import.meta.env.VITE_GALLERY': JSON.stringify('1') },
   plugins: [react(), tailwindcss(), indexHtml()],
   resolve: {

@@ -2,7 +2,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { enCalendarCodes } from './enCalendarCodes'
+import { en } from './en'
 import { enCommitments } from './enCommitments'
 
 // The texts of busy times that hold user content. As in en.test.ts: every function that receives
@@ -41,7 +41,7 @@ describe('enCommitments: the 15-minute rule', () => {
   // The dialog's own check and the server's code say one rule, so they say it in one sentence.
   it('the dialog says it as the server code does', () => {
     expect(enCommitments.dialog.tooShort).toBe('A busy time needs to be at least 15 minutes long.')
-    expect(enCommitments.dialog.tooShort).toBe(enCalendarCodes.too_short)
+    expect(enCommitments.dialog.tooShort).toBe(en.codes.too_short)
   })
 })
 

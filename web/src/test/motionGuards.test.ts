@@ -146,8 +146,9 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
 
   it('the guard reads the stylesheets it is meant to read', () => {
     const names = CSS.map((file) => file.name)
-    expect(names).toContain('garden/garden.css')
-    expect(names).toContain('calendar/calendar.css')
+    // garden.css, calendar.css and progress.css went with their screens in W04 Task 16.
+    expect(names).toContain('ui/motion.css')
+    expect(names).toContain('wn/motion.css')
     expect(names).toContain('archie/archie.css')
     expect(names).toContain('index.css')
   })
@@ -268,9 +269,8 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(rawDeclarations(inside('animation: archie-hop 400ms var(--ease-standard) 1'), pinned)).toHaveLength(1)
     expect(rawDeclarations(inside('animation: archie-breathe 7s ease-in-out infinite'), pinned)).toHaveLength(1)
 
-    const files = CSS.filter((file) => ['archie/archie.css', 'ui/motion.css', 'progress/progress.css'].includes(file.name))
-    expect(files.map((file) => file.name)).toContain('archie/archie.css')
-    expect(files.map((file) => file.name)).toContain('progress/progress.css')
+    const files = CSS.filter((file) => ['archie/archie.css', 'ui/motion.css'].includes(file.name))
+    expect(files.map((file) => file.name)).toEqual(['archie/archie.css', 'ui/motion.css'])
     for (const file of files) expect(rawDeclarations(file.css, pinned)).toEqual([])
   })
 
@@ -287,11 +287,13 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(archie).toContain('var(--duration-ceremony)')
   })
 
-  it('Element.animate stays in the two files that already use it', () => {
+  // The two files that used it (the XP burst of the calendar and the celebration sheet) went in W04 Task 16.
+  it('Element.animate is used nowhere', () => {
     const users = PRODUCT.filter((file) => /\.tsx?$/.test(file.name) && file.text.includes('.animate('))
       .map((file) => file.name)
       .sort()
-    expect(users).toEqual(['calendar/XpBurst.tsx', 'celebrate/CelebrationSheet.tsx'])
+    expect(PRODUCT.length).toBeGreaterThan(100)
+    expect(users).toEqual([])
   })
 
   it('a loop belongs to Archi alone', () => {

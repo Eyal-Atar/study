@@ -1,5 +1,4 @@
 import type { ClosureItem, Closures, TopicRef } from '../../../src/closure/types'
-import type { ArchivedExam } from '../../../src/progress/types'
 import type { ExamTask } from '../../../src/exam/types'
 import type { Exam, Material } from '../../../src/onboarding/types'
 import { TODAY } from '../../clock.ts'
@@ -80,20 +79,6 @@ export function closureWorld(): World {
     materials: Object.fromEntries(ENTRIES.map((e) => [e.exam.id, materialsOf(e)])),
     blocks: [],
   }
-}
-
-// What the archive of /progress shows: the exams that are done.
-export function closureArchive(): ArchivedExam[] {
-  return ENTRIES.filter((e) => e.exam.state === 'done').map((e) => ({
-    exam_id: e.exam.id,
-    name: e.exam.name,
-    color_index: e.exam.color_index,
-    exam_date: e.exam.exam_date,
-    first_exam_date: e.exam.first_exam_date ?? null,
-    sitting: e.exam.sitting ?? 1,
-    closed_at: e.exam.closed_at ?? null,
-    ...e.stats,
-  }))
 }
 
 // The `closure` flag: the exams in every closure state, and the server's list of what waits for a decision.

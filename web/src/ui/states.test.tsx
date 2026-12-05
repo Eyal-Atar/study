@@ -5,7 +5,6 @@ import { Inbox, TeaCupIcon } from './icons'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { Button } from './Button'
-import { ErrorFigure } from '../companion/ErrorFigure'
 import { EmptyState, ErrorState, LoadingState, Skeleton } from './states'
 
 function skeletonRows(root: HTMLElement) {
@@ -197,26 +196,23 @@ describe('ErrorState', () => {
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
   })
 
-  // S58 Task 13 (C1): an error that replaces a whole screen has Archi above it, centred.
-  it('with figure, Archi in flow stands above the message, all centred, and he is decorative', () => {
-    render(<ErrorState figure={<ErrorFigure />} message={en.errors.unreachable} onRetry={vi.fn()} />)
+  // S58 Task 13 (C1) and W04 Task 16: an error that replaces a whole screen is a centred column, and
+  // trying again is its one primary action. The companion is gone, so no character stands above it.
+  it('fullScreen centres the message and draws no character', () => {
+    render(<ErrorState fullScreen message={en.errors.unreachable} onRetry={vi.fn()} />)
     const alert = screen.getByRole('alert')
     expect(alert).toHaveClass('items-center', 'text-center')
     // A message of two lines breaks evenly, without a lone last word.
-    expect(within(alert).getByText(en.errors.unreachable)).toHaveClass('text-balance')
-    const frame = alert.querySelector('[data-mood]')
-    expect(frame).toHaveAttribute('data-mood', 'flow')
-    expect(frame).toHaveAttribute('data-size', 'card')
-    expect(alert.querySelector('img')).toHaveAttribute('alt', '')
-    // Archi first, then the message, then the button.
     const message = within(alert).getByText(en.errors.unreachable)
+    expect(message).toHaveClass('text-balance')
+    expect(alert.querySelector('[data-mood]')).toBeNull()
+    expect(alert.querySelector('img')).toBeNull()
     const button = within(alert).getByRole('button', { name: en.common.retry })
-    expect(frame?.compareDocumentPosition(message)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(message.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
-  it('with figure the retry is the one primary button; inside a card it stays secondary', () => {
-    const { unmount } = render(<ErrorState figure={<ErrorFigure />} onRetry={vi.fn()} />)
+  it('fullScreen makes the retry the one primary button; inside a card it stays secondary', () => {
+    const { unmount } = render(<ErrorState fullScreen onRetry={vi.fn()} />)
     expect(screen.getByRole('button', { name: en.common.retry })).toHaveClass('bg-brand')
     unmount()
     render(<ErrorState onRetry={vi.fn()} />)
@@ -225,8 +221,9 @@ describe('ErrorState', () => {
     expect(button).toHaveClass('border')
   })
 
-  it('without figure there is no Archi', () => {
-    render(<ErrorState onRetry={vi.fn()} />)
+  it('takes no figure any more', () => {
+    // @ts-expect-error figure is no longer a prop of ErrorState.
+    render(<ErrorState figure={<span data-mood="flow" />} onRetry={vi.fn()} />)
     expect(screen.getByRole('alert').querySelector('[data-mood]')).toBeNull()
   })
 })

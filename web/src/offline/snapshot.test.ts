@@ -72,7 +72,8 @@ describe('snapshot', () => {
     vi.advanceTimersByTime(WRITE_DELAY_MS)
     const keys = read()?.state.queries.map((q) => JSON.stringify(q.queryKey)).sort()
     expect(keys).toEqual(
-      [['board', 'u1', 'exams'], ['board', 'u1', 'progress'], ['exams', 'u1'], ['me', 'u1']].map((k) => JSON.stringify(k)).sort(),
+      // W04 Task 16: the progress (GET /progress) is no longer read, so it is no longer saved either.
+      [['board', 'u1', 'exams'], ['exams', 'u1'], ['me', 'u1']].map((k) => JSON.stringify(k)).sort(),
     )
   })
 

@@ -1,8 +1,8 @@
-// The user content of the components page (/dev/components): exam names, task titles, topics, file
+// The user content of the kit's gallery (/dev/gallery): exam names, task titles, topics, file
 // names. It is what a student would type or what would come from their materials, so it stays in
 // the student's language (Hebrew here, with English and mixed samples beside it) and the page shows
 // it through <UserText>. This is the only non-test file of src/dev/ that may hold Hebrew; the
-// source guard allows it by name. Everything the product itself says is in devText.ts, in English.
+// source guard allows it by name. Everything the product itself says is in the dictionary.
 
 export const sample = {
   // The eight exams of the palette, in the order of the exam colours.

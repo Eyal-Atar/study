@@ -1,20 +1,11 @@
 import { PRODUCT_NAME } from '../product'
 import { isolate } from './bidi'
-import { enCalendarArchi } from './enCalendarArchi'
-import { enCalendarCodes } from './enCalendarCodes'
-import { enCalendarGrid } from './enCalendarGrid'
-import { enCalendarPage } from './enCalendarPage'
-import { enCalendarSheets } from './enCalendarSheets'
-import { enCalendarSide } from './enCalendarSide'
 import { enClosure } from './enClosure'
 import { enCommitments } from './enCommitments'
-import { enCompanion } from './enCompanion'
 import { enControls } from './enControls'
 import { enCrash } from './enCrash'
 import { enEntry } from './enEntry'
 import { enExams } from './enExams'
-import { enFocus } from './enFocus'
-import { enGarden } from './enGarden'
 import { enOffline } from './enOffline'
 import { enOnboardingFlow } from './enOnboardingFlow'
 import { enPwa } from './enPwa'
@@ -60,12 +51,8 @@ export const en = {
   controls: enControls,
   entry: enEntry,
   exams: enExams,
-  focus: enFocus,
   // S45: closing an exam and Moed B; texts in enClosure.ts.
   closure: enClosure,
-  companion: enCompanion,
-  // S33: the garden and the celebrations; texts in enGarden.ts.
-  garden: enGarden,
   onboardingFlow: enOnboardingFlow,
   settingsScreen: enSettingsScreen,
   shell: {
@@ -88,12 +75,6 @@ export const en = {
     view: 'View',
     day: 'Day',
     week: 'Week',
-    // S32: one file for each part of the calendar, so its parts are written side by side.
-    grid: enCalendarGrid,
-    sheets: enCalendarSheets,
-    side: enCalendarSide,
-    archi: enCalendarArchi,
-    page: enCalendarPage,
     // S59: the calendar while the first plan is still being built. The student is brought here as soon as
     // a draft of the first study days exists; the rest of the plan arrives a little later.
     building: {
@@ -217,8 +198,29 @@ export const en = {
     no_time_today: 'There’s no free spot today that fits the whole task.',
     slot_taken: 'Another block already has that time.',
     outside_day: 'A block can only move to a free time later the same day.',
-    // S35: availability, through the calendar (S32) and the settings (S34)
-    ...enCalendarCodes,
+    // S35: availability, through the calendar (S32) and the settings (S34). S44: the split offer of the
+    // banner. W04 Task 16 deleted the calendar's codes file (enCalendarCodes.ts) with the calendar; its
+    // codes moved here word for word, since the server can still send them and codeText reads them here.
+    slot_busy: 'That time overlaps busy time in your calendar.',
+    event_in_past: 'That time has already passed.',
+    too_many_events: 'You have too many upcoming events. Delete one to add another.',
+    not_after_starts_at: 'The end time needs to come after the start time.',
+    too_long: 'Busy time can be up to 14 days long.',
+    nothing_to_place: 'I don’t have a task I can bring forward right now.',
+    no_free_time: 'That time is already taken in your calendar.',
+    too_many_commitments: (limit: number | null) =>
+      limit === null
+        ? 'You’ve reached the limit of weekly busy times. Delete one to add another.'
+        : `You can have up to ${String(limit)} weekly busy times. Delete one to add another.`,
+    too_short: 'A busy time needs to be at least 15 minutes long.',
+    range_too_long: 'That’s too long a range for me to show at once.',
+    already_applied: 'I’ve already saved that timetable.',
+    job_not_ready: 'I haven’t finished reading that yet. Give me a moment.',
+    timetable_unreadable: 'I couldn’t read a timetable in that file. Try a sharper photo or a PDF.',
+    timetable_invalid: 'I couldn’t make sense of that timetable. Try again, or add your busy times by hand.',
+    too_many_pages: 'That PDF has too many pages. Send me only the page with your timetable.',
+    // S44: the task has no offer now (split or dismissed, a deferral undone, a block done or started, or the bites no longer fit).
+    no_split_offer: 'I don’t have a split to offer for this task right now.',
     // Push reminders (S16)
     push_endpoint_invalid: 'This browser gave me a reminder address I can’t use. Try a different browser.',
     // Rate limiting (S21)

@@ -12,9 +12,6 @@ import type { ClosureItem } from '../closure/types'
 import { en } from '../i18n/en'
 import { useMaterials } from '../onboarding/api'
 import type { Exam } from '../onboarding/types'
-import { useProgress } from '../progress/api'
-import { ArchiSays } from '../calendar/ArchiSays'
-import { BloomSlot } from '../garden/BloomSlot'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ErrorState, LoadingState } from '../ui/states'
@@ -23,12 +20,12 @@ import { longDate, todayIn } from './dates'
 
 const c = en.closure
 
-// The closure card of the exam screen (S45): what Archi says about an exam that is not live any more,
-// by its closure state. The two sheets are not in the card but in ExamPage (ClosureSheets): once the
+// The closure card of the exam screen (S45): what I say about an exam that is not live any more, by its
+// closure state. Since W04 Task 16 the card is its sentence and its buttons, with no figure and no flower. The two sheets are not in the card but in ExamPage (ClosureSheets): once the
 // server has accepted Moed B the exam is active again and the card is gone, but the sheet must stay for
 // its "after" state and its Undo.
 //
-// The cards are not regions named by Archi's sentence: a screen reader would say it twice, as the
+// The cards are not regions named by the sentence: a screen reader would say it twice, as the
 // name and as the text. The h1 of the exam already gives the context.
 
 export type ClosureSheetState = { kind: 'closure'; examId: string } | { kind: 'moedB'; item: ClosureItem } | null
@@ -37,7 +34,7 @@ function PendingCard({ exam, item, onOpen }: { exam: Exam; item: ClosureItem; on
   const stats = statsText(item)
   return (
     <Card className="flex flex-col gap-3">
-      <ArchiSays mood="eureka">{c.sheet.title(exam.name)}</ArchiSays>
+      <p className="text-body font-semibold">{c.sheet.title(exam.name)}</p>
       {stats === null ? null : <p className="text-body text-ink-muted">{stats}</p>}
       <div>
         <Button onPress={onOpen}>{c.card.open}</Button>
@@ -56,7 +53,7 @@ function WaitingCard({ exam, item, onPlan, onDelete }: { exam: Exam; item: Closu
   const deleting = actions.deleting(exam.id)
   return (
     <Card className="flex flex-col gap-3">
-      <ArchiSays mood="rest">{c.waiting.say(exam.name)}</ArchiSays>
+      <p className="text-body font-semibold">{c.waiting.say(exam.name)}</p>
       {materials.isSuccess ? <p className="text-body text-ink-muted">{c.waiting.kept(materials.data.length, item.tasks_total)}</p> : null}
       <div className="flex flex-wrap gap-2">
         {/* Not while the exam is being closed or deleted: the server would refuse the retake of either. */}
@@ -98,12 +95,10 @@ function WaitingCard({ exam, item, onPlan, onDelete }: { exam: Exam; item: Closu
   )
 }
 
-// A closed exam: no control at all, since the server refuses every write on it.
+// A closed exam: no control at all, since the server refuses every write on it. Its summary (time
+// studied, share done) came from the archive of GET /progress, which the web no longer reads (W04 Task 16).
 function ArchivedCard({ exam }: { exam: Exam }) {
-  const progress = useProgress()
   const { timeZone } = useToday()
-  const entry = progress.data?.archive.find((e) => e.exam_id === exam.id)
-  const stats = entry === undefined ? null : statsText(entry)
   const closed = typeof exam.closed_at === 'string' ? c.archived.closedOn(longDate(todayIn(timeZone, new Date(exam.closed_at)))) : null
   // After "Keep it as a memory" the pressed button has left the tree with the card it was on: the focus
   // comes here instead of falling to the page. The toast already says the sentence.
@@ -120,12 +115,7 @@ function ArchivedCard({ exam }: { exam: Exam }) {
       className="outline-none"
     >
       <Card className="flex flex-col gap-3">
-        {/* S33: here. The flower opens once, if the closure happened in this session. */}
-        <div className="flex items-center gap-3">
-          <BloomSlot examId={exam.id} colorIndex={exam.color_index} size={72} />
-          <p className="text-body font-semibold">{c.archived.say(exam.name)}</p>
-        </div>
-        {stats === null ? null : <p className="text-body text-ink-muted">{stats}</p>}
+        <p className="text-body font-semibold">{c.archived.say(exam.name)}</p>
         {closed === null ? null : <p className="text-body text-ink-muted">{closed}</p>}
       </Card>
     </div>

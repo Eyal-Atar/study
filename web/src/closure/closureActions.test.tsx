@@ -3,14 +3,12 @@ import { act, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorMessage } from '../api/client'
-import { useBlockActions } from '../board/actions'
-import { useSplitActions } from '../calendar/splitActions'
+import { useToday } from '../board/api'
 import { tasksKey, useExamTasks } from '../exam/api'
 import type { ExamTask, TaskKind, TaskStatus } from '../exam/types'
 import { codeText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { materialsKey, useExams } from '../onboarding/api'
-import { useProgress } from '../progress/api'
 import { makeBlock, makeMe, makePlan, makeToday, renderBoard, USER_ID } from '../test/boardFixtures'
 import { makeClosureItem, makeCloseResult, makeDeleteResult, makeMoedBResult } from '../test/closureFixtures'
 import { createFakeApi, problem, type Reply } from '../test/fakeApi'
@@ -27,7 +25,6 @@ import {
 import { moedBDoneStatus } from './sheetParts'
 import type { BloomEvent, CloseResult, MoedBBody, MoedBResult } from './types'
 
-vi.mock('../board/offerReplan', () => ({ useOfferReplan: () => vi.fn() }))
 // A handler that throws: its error is thrown again outside the action; here it is only recorded.
 vi.mock('./bloomEvents', async (original) => ({ ...(await original<typeof import('./bloomEvents')>()), rethrowLater: vi.fn() }))
 
@@ -40,8 +37,6 @@ const DELETE_PATH = '/exams/exam-1'
 const BODY: MoedBBody = { exam_date: '2026-12-20', grade: 55, hard_topic_ids: ['topic-1'] }
 
 let actions: ClosureActions
-let blockPending: (id: string) => boolean
-let splitting: (id: string) => boolean
 let unmountCaller: () => void
 
 // The caller of the actions (the sheet in Task 4, the exam screen in Task 6), which a test can take off the tree.
@@ -60,18 +55,15 @@ function Caller() {
   )
 }
 
-// The rest of the app: the queries the actions refresh, and the block and split actions.
+// The rest of the app: the queries the actions refresh. GET /today stands for the board's reads
+// (boardKey), which W04 Task 16 left without GET /progress.
 function Harness() {
   const [shown, setShown] = useState(true)
   useClosures()
   useExams()
-  useProgress()
+  useToday()
   useExamTasks('exam-1')
-  const blocks = useBlockActions()
-  const split = useSplitActions()
   useEffect(() => {
-    blockPending = (id) => blocks.pending(id)
-    splitting = (id) => split.splitting(id)
     unmountCaller = () => {
       setShown(false)
     }
@@ -112,7 +104,6 @@ function setup({
     .on('GET /split-offers', { offers: [] })
     .on('GET /closures', { pending: [ITEM], waiting: [] })
     .on('GET /exams', [])
-    .on('GET /progress', {})
     .on(`GET ${TASKS_PATH}`, tasks)
     .on(`POST ${CLOSE_PATH}`, close)
     .on(`POST ${MOED_B_PATH}`, moedB)
@@ -137,7 +128,7 @@ async function ready(fake: ReturnType<typeof createFakeApi>) {
   await waitFor(() => {
     expect(fake.calls('GET', '/closures')).toHaveLength(1)
     expect(fake.calls('GET', '/exams')).toHaveLength(1)
-    expect(fake.calls('GET', '/progress')).toHaveLength(1)
+    expect(fake.calls('GET', '/today')).toHaveLength(1)
     expect(fake.calls('GET', TASKS_PATH)).toHaveLength(1)
   })
 }
@@ -151,7 +142,7 @@ async function refreshed(fake: ReturnType<typeof createFakeApi>, before: Record<
   })
 }
 function counts(fake: ReturnType<typeof createFakeApi>) {
-  return Object.fromEntries(['/closures', '/exams', '/progress', TASKS_PATH].map((p) => [p, fake.calls('GET', p).length]))
+  return Object.fromEntries(['/closures', '/exams', '/today', TASKS_PATH].map((p) => [p, fake.calls('GET', p).length]))
 }
 
 function blooms() {
@@ -254,7 +245,7 @@ describe('useClosureActions close', () => {
     expect(bloom.events).toHaveLength(1)
   })
 
-  it('closing(examId) is true only while the POST waits, and the block and split actions are not confused by it', async () => {
+  it('closing(examId) is true only while the POST waits', async () => {
     const reply = later<CloseResult>()
     const { fake } = setup({ close: () => reply.promise })
     await ready(fake)
@@ -267,8 +258,6 @@ describe('useClosureActions close', () => {
     })
     expect(actions.closing('exam-2')).toBe(false)
     expect(actions.planning('exam-1')).toBe(false)
-    expect(blockPending('b1')).toBe(false)
-    expect(splitting('exam-1')).toBe(false)
     await act(async () => {
       reply.resolve(makeCloseResult())
       await Promise.resolve()
@@ -278,7 +267,7 @@ describe('useClosureActions close', () => {
     })
   })
 
-  it('refreshes the closures, both exam lists, the tasks and the progress after a success and after a failure', async () => {
+  it('refreshes the closures, both exam lists, the tasks and the board after a success and after a failure', async () => {
     const { fake } = setup()
     await ready(fake)
     let before = counts(fake)
@@ -867,8 +856,6 @@ describe('useClosureActions remove', () => {
     })
     expect(actions.deleting('exam-2')).toBe(false)
     expect(actions.closing('exam-1')).toBe(false)
-    expect(blockPending('b1')).toBe(false)
-    expect(splitting('exam-1')).toBe(false)
     await act(async () => {
       reply.resolve(makeDeleteResult())
       await Promise.resolve()

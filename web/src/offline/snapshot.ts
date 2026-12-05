@@ -12,7 +12,7 @@ export const MAX_PLAN_RANGES = 4
 
 type Stored = { version: number; userId: string; state: DehydratedState }
 
-const BOARD_PARTS = new Set(['today', 'progress', 'exams', 'next'])
+const BOARD_PARTS = new Set(['today', 'exams', 'next'])
 
 function isPlanKey(key: readonly unknown[]): boolean {
   // ['board', uid, 'plan', from, to]; a longer key (a '...waiting' or '...unsaved' variant) is not saved.
@@ -23,7 +23,7 @@ function isPlanKey(key: readonly unknown[]): boolean {
 function isSavedKey(key: readonly unknown[], userId: string): boolean {
   if (key[1] !== userId) return false
   if (key[0] === 'me' || key[0] === 'exams') return key.length === 2
-  // ['tasks', uid, examId]: the progress of each exam, in the sidebar and in the garden.
+  // ['tasks', uid, examId]: the progress of each exam, on the exams list and the exam screen.
   if (key[0] === 'tasks') return key.length === 3
   if (key[0] !== 'board') return false
   if (key.length === 3 && typeof key[2] === 'string' && BOARD_PARTS.has(key[2])) return true

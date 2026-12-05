@@ -23,7 +23,6 @@ const SKIPPED: Record<string, string> = {
   '/week': 'redirect',
   '/progress': 'redirect',
   '/onboarding': 'redirect to /onboarding/exams',
-  '/dev/components': 'dev build only',
 }
 // Routes that have no scene yet: none.
 const PENDING: string[] = []

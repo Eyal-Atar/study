@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { userEvent, type UserEvent } from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorMessage } from '../api/client'
@@ -11,10 +11,7 @@ import { createFakeApi, problem, type Reply } from '../test/fakeApi'
 import { useClosures } from './api'
 import { ClosureSheet } from './ClosureSheet'
 import { MoedBSheet } from './MoedBSheet'
-import { useBloomListener } from '../garden/bloomPlay'
 import type { CloseResult, ClosureItem, MoedBResult } from './types'
-
-vi.mock('../board/offerReplan', () => ({ useOfferReplan: () => vi.fn() }))
 
 const s = en.closure.sheet
 const m = en.closure.moedB
@@ -196,22 +193,17 @@ describe('ClosureSheet: the question', () => {
 })
 
 describe('ClosureSheet: the decision', () => {
-  it('Keep it as a memory: the flower of the garden opens in the slot, once, with no Archi in it', async () => {
-    function Listener() {
-      useBloomListener()
-      return null
-    }
-    const listener = render(<Listener />)
+  // W04 Task 16: the garden is gone, so no flower opens; the sheet keeps its figure of the question.
+  it('Keep it as a memory: no flower of the garden, the figure of the sheet instead', async () => {
     setup()
     const u = user()
     const sheet = await dialog(s.title('הסתברות'))
     await u.click(within(sheet).getByRole('button', { name: NAILED }))
-    await dialog(s.bloomed('הסתברות'))
-    const slot = document.querySelector('[data-slot="bloom"]')
-    expect(slot?.querySelector('svg')).not.toBeNull()
-    expect(slot?.querySelector('img')).toBeNull()
-    expect(slot?.querySelector('.garden-petal')).not.toBeNull()
-    listener.unmount()
+    const after = await dialog(s.bloomed('הסתברות'))
+    expect(document.querySelector('[data-slot="bloom"]')).toBeNull()
+    expect(document.querySelector('.garden-petal')).toBeNull()
+    const modal = after.parentElement?.parentElement
+    expect(modal?.querySelector('[data-mood="eureka"]')).not.toBeNull()
   })
 
   it('Keep it as a memory closes done; the sheet holds while it waits, then blooms', async () => {
@@ -235,7 +227,7 @@ describe('ClosureSheet: the decision', () => {
     await waitFor(() => {
       expect(primaryClose()).toHaveFocus()
     })
-    expect(document.querySelector('[data-slot="bloom"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="bloom"]')).toBeNull()
     await u.click(primaryClose())
     expect(onClose).toHaveBeenCalledTimes(1)
   })

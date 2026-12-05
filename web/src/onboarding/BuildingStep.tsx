@@ -11,7 +11,6 @@ import { codeText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { RemindersOffer } from '../notifications/RemindersOffer'
 import { ReplanOffer } from '../plan/ReplanOffer'
-import { progressKey } from '../progress/api'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ProgressBar } from '../ui/ProgressBar'
@@ -22,7 +21,7 @@ import { materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from '.
 import { buildTime } from './buildTime'
 import { clearMarkedCells } from './markedHours'
 import { ACTION_BAR } from './OnboardingLayout'
-import { givenXp, planSentence } from './planResult'
+import { planSentence } from './planResult'
 import { PlanChips, PlanSummary } from './PlanSummary'
 import { STEP_PATHS } from './steps'
 import type { Exam, GenerateResult, Job, Material } from './types'
@@ -117,17 +116,13 @@ export function BuildingStep() {
   }, [jobId, settled, start])
 
   // The worker wrote onboarding_completed_at with the plan: me is stale now.
-  // When this very job gave the first plan's XP, the progress is stale too: the level chip of the
-  // header must show the 50. A job that gave nothing (an old one, a returning user) leaves it alone.
   const status = job.data?.status
-  const firstPlanXp = givenXp(job.data?.result?.first_plan_xp)
   useEffect(() => {
     if (status !== 'done') return
     // The plan is built: the hours still marked in step 4 are on it, or were dropped on purpose.
     clearMarkedCells()
     void queryClient.invalidateQueries({ queryKey: meKey(userId) })
-    if (firstPlanXp > 0) void queryClient.invalidateQueries({ queryKey: progressKey(userId) })
-  }, [status, firstPlanXp, queryClient, userId])
+  }, [status, queryClient, userId])
 
   // A running job is remembered for this user, so the gate brings a student who comes back to it;
   // a finished one is forgotten (done ends the onboarding, failed starts over from the steps).
