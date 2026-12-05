@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { meKey, useMe, type Me, type MePatchResponse } from '../api/me'
 import { AppProviders } from '../app/AppProviders'
@@ -47,7 +47,11 @@ function open(
   }
   function Probe() {
     const { locale } = useAppLocale()
-    holder.change = useChangeLocale()
+    const changeLocale = useChangeLocale()
+    // After the render, not during it: a render must not write to a variable outside the component.
+    useEffect(() => {
+      holder.change = changeLocale
+    }, [changeLocale])
     return <p data-testid="locale">{locale}</p>
   }
   const change = (next: Locale): boolean => {

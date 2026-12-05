@@ -9,7 +9,7 @@ import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { createFakeStorage } from '../test/fakeStorage'
 import { meFixture } from '../test/onboardingFixtures'
 import { LangParam } from './LangParam'
-import { LOCALE_STORAGE_KEY } from './locales'
+import { LOCALE_STORAGE_KEY, type Locale } from './locales'
 
 const html = () => document.documentElement
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
@@ -23,11 +23,11 @@ function Where() {
   return null
 }
 
-function open(url: string, { signedIn = false } = {}) {
+function open(url: string, { signedIn = false, profile = null as Locale | null } = {}) {
   const fake = createFakeApi()
-    .on('GET /me', () => meFixture({ locale: null }))
+    .on('GET /me', () => meFixture({ locale: profile }))
     .on('PATCH /me', (call: ApiCall) => ({
-      ...meFixture({ locale: null }),
+      ...meFixture({ locale: profile }),
       ...(call.body as object),
       plan_affected: false,
     }))
@@ -109,5 +109,23 @@ describe('LangParam', () => {
     const patches = fake.calls('PATCH', '/me')
     expect(patches).toHaveLength(1)
     expect(patches[0]?.body).toEqual({ locale: 'he' })
+  })
+
+  it('signed in, the profile says en and ?lang=he: ends in he, one PATCH, the parameter gone', async () => {
+    const fake = open('/login?lang=he', { signedIn: true, profile: 'en' })
+    await waitFor(() => {
+      expect(where).toBe('/login')
+    })
+    await settle()
+    expect(html().lang).toBe('he')
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('he')
+    expect(fake.calls('PATCH', '/me')).toEqual([{ method: 'PATCH', path: '/me', body: { locale: 'he' } }])
+  })
+
+  it('signed in on a public route with no lang: LangParam asks for no /me', async () => {
+    const fake = open('/terms', { signedIn: true })
+    await settle()
+    expect(fake.calls('GET', '/me')).toEqual([])
+    expect(where).toBe('/terms')
   })
 })

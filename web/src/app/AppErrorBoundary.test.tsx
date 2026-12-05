@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { en } from '../i18n/en'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { AppErrorBoundary, RouteCrash } from './AppErrorBoundary'
+import { LocaleProvider } from '../i18n/LocaleProvider'
+import { LOCALE_STORAGE_KEY } from '../i18n/locales'
+import { AppErrorBoundary, CrashScreen, RouteCrash } from './AppErrorBoundary'
 
 // No network: only captureException is used here, and it is a mock.
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }))
@@ -83,5 +85,53 @@ describe('RouteCrash', () => {
     await screen.findByRole('heading', { name: en.crash.title })
     expect(Sentry.captureException).toHaveBeenCalledOnce()
     expect((vi.mocked(Sentry.captureException).mock.calls[0]?.[0] as Error).message).toBe('provider exploded')
+  })
+})
+
+// The crash screen has English words only (en.crash.*), so under a Hebrew choice it must not be RTL.
+describe('the crash screen under a Hebrew choice', () => {
+  afterEach(() => {
+    window.localStorage.clear()
+    document.documentElement.lang = 'en'
+    document.documentElement.dir = 'ltr'
+  })
+
+  it('keeps <html> lang="en" dir="ltr" while it is shown, and gives the language back after', () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'he')
+    const view = render(
+      <LocaleProvider>
+        <p>fine</p>
+      </LocaleProvider>,
+    )
+    expect(document.documentElement.lang).toBe('he')
+    expect(document.documentElement.dir).toBe('rtl')
+    view.rerender(
+      <LocaleProvider>
+        <CrashScreen error={new Error('x')} />
+      </LocaleProvider>,
+    )
+    expect(document.documentElement.lang).toBe('en')
+    expect(document.documentElement.dir).toBe('ltr')
+    view.rerender(
+      <LocaleProvider>
+        <p>fine</p>
+      </LocaleProvider>,
+    )
+    expect(document.documentElement.lang).toBe('he')
+  })
+
+  it('RouteCrash inside the provider is locked too', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'he')
+    const router = createMemoryRouter([{ ErrorBoundary: RouteCrash, children: [{ path: '/', Component: Boom }] }])
+    render(
+      <LocaleProvider>
+        <RouterProvider router={router} />
+      </LocaleProvider>,
+    )
+    await screen.findByRole('heading', { name: en.crash.title })
+    expect(document.documentElement.lang).toBe('en')
+    expect(document.documentElement.dir).toBe('ltr')
   })
 })
