@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 // The three language rules of S39 (docs/design/design-language.md, section 8),
@@ -308,5 +308,49 @@ describe('the removed prototype tools', () => {
   it('the scripts that read the prototype are gone from the tree', () => {
     expect(existsSync(join(webRoot, 'shots', 'run', 'prototype.ts'))).toBe(false)
     expect(existsSync(join(webRoot, 'scripts', 'archie-art'))).toBe(false)
+  })
+})
+
+describe('the daily screens', () => {
+  // W04: the new screens live in daily/ and import only from the list below, so deleting the old
+  // screens (Task 16) cannot break them.
+  const ALLOWED = [
+    'api/',
+    'auth/',
+    'offline/',
+    'board/api',
+    'board/types',
+    'i18n/dict',
+    'i18n/LocaleProvider',
+    'i18n/locales',
+    'i18n/format',
+    'i18n/bidi',
+    'wn/',
+    'ui/UserText',
+    'ui/icons/wn',
+  ]
+  const allowed = (target: string) =>
+    ALLOWED.some((a) => (a.endsWith('/') ? target.startsWith(a) : target === a || target.startsWith(`${a}.`) || target.startsWith(`${a}/`)))
+  const IMPORT = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g
+
+  it('imports only from the allowed folders (tests aside)', () => {
+    const bad: string[] = []
+    for (const file of FILES) {
+      if (!file.name.startsWith('daily/') || /\.test\.tsx?$/.test(file.name)) continue
+      for (const match of file.text.matchAll(IMPORT)) {
+        const spec = match[1] ?? ''
+        if (!spec.startsWith('.')) continue
+        const target = relative(SRC, join(SRC, dirname(file.name), spec)).split(sep).join('/')
+        if (target.startsWith('daily/')) continue
+        if (!allowed(target)) bad.push(`${file.name}: ${spec}`)
+      }
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('the allowed list lets board/api in and board/actions out', () => {
+    expect(allowed('board/api')).toBe(true)
+    expect(allowed('board/actions')).toBe(false)
+    expect(allowed('companion/lead')).toBe(false)
   })
 })

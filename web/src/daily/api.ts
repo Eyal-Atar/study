@@ -1,0 +1,68 @@
+import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
+import { useApi } from '../api/ApiContext'
+import { ApiError } from '../api/client'
+import { boardKey, useBoardUserId } from '../board/api'
+import type { Next } from './types'
+
+// Under the board, so every action on the board refreshes it.
+export function nextKey(userId: string | null) {
+  return [...boardKey(userId), 'next'] as const
+}
+
+const REFRESH_MS = 60_000
+
+export function useNext(): UseQueryResult<Next, ApiError> {
+  const api = useApi()
+  const userId = useBoardUserId()
+  return useQuery<Next, ApiError>({
+    queryKey: nextKey(userId),
+    queryFn: ({ signal }) => api.get<Next>('/next', { signal }),
+    enabled: userId !== null,
+    refetchInterval: REFRESH_MS,
+  })
+}
+
+// One write on a block; the board is refreshed when it settles. No toast: the error goes back to the
+// screen through the mutation.
+function useBlockWrite<V extends { blockId: string }>(
+  path: (blockId: string) => string,
+  body: (variables: V) => unknown,
+): UseMutationResult<unknown, ApiError, V> {
+  const api = useApi()
+  const userId = useBoardUserId()
+  const client = useQueryClient()
+  return useMutation<unknown, ApiError, V>({
+    mutationFn: (variables) => api.post<unknown>(path(variables.blockId), body(variables)),
+    onSettled: () => client.invalidateQueries({ queryKey: boardKey(userId) }),
+  })
+}
+
+export function useComplete() {
+  return useBlockWrite<{ blockId: string; focusedMinutes?: number; completedAt?: string }>(
+    (id) => `/blocks/${id}/complete`,
+    ({ focusedMinutes, completedAt }) => {
+      const body: { focused_minutes?: number; completed_at?: string } = {}
+      if (focusedMinutes !== undefined) body.focused_minutes = focusedMinutes
+      if (completedAt !== undefined) body.completed_at = completedAt
+      return body
+    },
+  )
+}
+
+export function useDefer() {
+  return useBlockWrite<{ blockId: string }>(
+    (id) => `/blocks/${id}/defer`,
+    () => ({ to: 'next' }),
+  )
+}
+
+export function useReschedule() {
+  return useBlockWrite<{ blockId: string; when: 'today' | 'tomorrow' }>(
+    (id) => `/blocks/${id}/reschedule`,
+    ({ when }) => (when === 'today' ? { today_only: true } : { tomorrow: true }),
+  )
+}
+
+export function actionErrorKey(error: unknown): 'noRoom' | 'actionError' {
+  return error instanceof ApiError && error.code === 'placement_failed' ? 'noRoom' : 'actionError'
+}

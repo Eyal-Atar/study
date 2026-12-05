@@ -46,6 +46,17 @@ describe('snapshot', () => {
     stop()
   })
 
+  it('saves and restores the next screen of the board', () => {
+    const stop = startSnapshot(client, () => 'u1')
+    client.setQueryData(['board', 'u1', 'next'], { state: 'task' })
+    vi.advanceTimersByTime(WRITE_DELAY_MS)
+    expect(read()?.state.queries.map((q) => q.queryKey)).toContainEqual(['board', 'u1', 'next'])
+    const fresh = new QueryClient()
+    restoreSnapshot(fresh)
+    expect(fresh.getQueryData(['board', 'u1', 'next'])).toEqual({ state: 'task' })
+    stop()
+  })
+
   it('does not save queries outside the list or of another user', () => {
     startSnapshot(client, () => 'u1')
     client.setQueryData(['me', 'u1'], 1)

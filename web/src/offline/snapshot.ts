@@ -12,7 +12,7 @@ export const MAX_PLAN_RANGES = 4
 
 type Stored = { version: number; userId: string; state: DehydratedState }
 
-const BOARD_PARTS = new Set(['today', 'progress', 'exams'])
+const BOARD_PARTS = new Set(['today', 'progress', 'exams', 'next'])
 
 function isPlanKey(key: readonly unknown[]): boolean {
   // ['board', uid, 'plan', from, to]; a longer key (a '...waiting' or '...unsaved' variant) is not saved.
