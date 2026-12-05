@@ -30,6 +30,7 @@ export * from './dayparts'
 export * from './glyphs'
 export * from './kinds'
 export * from './maps'
+export * from './wn'
 
 /** Every icon drawn for Archi, by name: for the components page and for the tests. */
 export const ARCHI_ICONS: Record<string, IconComponent> = {
