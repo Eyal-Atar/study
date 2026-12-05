@@ -87,17 +87,25 @@ case "$args" in
     done ;;
   *" status "*)
     [ "${STUB_STATUS_FAIL:-0}" = 1 ] && { echo "Error: unavailable" >&2; exit 1; }
-    # Per app; fly scale (below) writes stopped.<app>, so a stop shows up in the next status.
-    if [ -f "$STUB_DIR/stopped.$app" ] || { [ "$app" = studyflow-worker ] && [ "${STUB_WORKER_STARTED:-1}" = 0 ]; }; then
+    # Per app; fly scale (below) writes started.<app> or stopped.<app>, so the change shows up
+    # in the next status.
+    if [ -f "$STUB_DIR/started.$app" ]; then
+      printf '{"Name":"%s","Machines":[{"id":"m1","state":"started"}]}\n' "$app"
+    elif [ -f "$STUB_DIR/stopped.$app" ] || { [ "$app" = studyflow-worker ] && [ "${STUB_WORKER_STARTED:-1}" = 0 ]; }; then
       printf '{"Name":"%s","Machines":[{"id":"m1","state":"stopped"}]}\n' "$app"
     elif [ "$app" = whatsnext-api ] && [ "${STUB_NEW_API_MACHINES:-1}" = 2 ]; then
       printf '{"Name":"%s","Machines":[{"id":"m1","state":"started"},{"id":"m2","state":"started"}]}\n' "$app"
     else
       printf '{"Name":"%s","Machines":[{"id":"m1","state":"started"}]}\n' "$app"
     fi ;;
-  *" scale count worker=0 "*) [ "${STUB_SCALE_NOOP:-0}" = 1 ] || touch "$STUB_DIR/stopped.$app" ;;
-  *" scale count worker=1 "*) rm -f "$STUB_DIR/stopped.$app" ;;
-  *" tokens create "*) echo "FAKE-TOKEN" ;;
+  *" scale count worker=0 "*)
+    [ "${STUB_SCALE_NOOP:-0}" = 1 ] || { rm -f "$STUB_DIR/started.$app"; touch "$STUB_DIR/stopped.$app"; } ;;
+  *" scale count worker=1 "*)
+    [ "${STUB_SCALE_UP_NOOP:-0}" = 1 ] || { rm -f "$STUB_DIR/stopped.$app"; touch "$STUB_DIR/started.$app"; } ;;
+  *" tokens create "*)
+    [ "${STUB_TOKEN_FAIL:-0}" = 1 ] && { echo "Error: unauthorized" >&2; exit 1; }
+    [ "${STUB_TOKEN_EMPTY:-0}" = 1 ] && exit 0
+    echo "FAKE-TOKEN" ;;
   *" secrets list "*)
     case "$app" in
       *-api) names="DATABASE_URL SUPABASE_URL SENTRY_DSN CORS_ORIGINS" ;;
@@ -126,7 +134,12 @@ cat > "$stubs/gh" <<'EOF'
 . "$(dirname "$0")/_log" gh "$@"
 case " $* " in
   *" secret set "*) cat > "$STUB_DIR/stdin.$key.log" ;;
+  *" variable set "*) [ "$3" = "${STUB_VAR_FAIL:-}" ] && exit 1 ;;
+  *" run list "*" databaseId,status "*)
+    [ "${STUB_RUN_LIST_FAIL:-0}" = 1 ] && exit 1
+    printf '[{"databaseId":99,"status":"%s"},{"databaseId":98,"status":"completed"}]\n' "${STUB_RUN_STATUS:-completed}" ;;
   *" run list "*)
+    [ "${STUB_RUN_LIST_FAIL:-0}" = 1 ] && exit 1
     # A new id on every call, so the script can tell its own run from the previous one.
     id=$((100 + $(grep -c '^gh run list' "$STUB_DIR/calls.log")))
     case " $* " in *" -q "*) echo "$id" ;; *) printf '[{"databaseId":%s}]\n' "$id" ;; esac ;;
@@ -167,7 +180,7 @@ chmod +x "$stubs"/fly "$stubs"/gh "$stubs"/curl "$stubs"/open
 input=""
 run() {
   local cmd="$1"; shift
-  rm -f "$tmp"/calls.log "$tmp"/stdin.*.log "$tmp"/stopped.*
+  rm -f "$tmp"/calls.log "$tmp"/stdin.*.log "$tmp"/stopped.* "$tmp"/started.*
   : > "$log"
   printf '%s' "$input" > "$tmp/in"
   input=""
@@ -395,6 +408,35 @@ input=yes
 run cutover NEW_SITE="$SITE" STUB_RUN_FAIL=1
 check "cutover with a failed deploy exits non-zero" yes "$(nonzero "$rc")"
 check "cutover with a failed deploy points to rollback" 1 "$(has 'w02-move.sh rollback')"
+check "cutover with a failed watch says to check the run first" 1 "$(has 'gh run view 102')"
+
+# ---------- fix round: partial failures, empty tokens, the run list ----------
+# A failed variable update stops before the worker is touched, and says what to do next.
+input=yes
+run cutover NEW_SITE="$SITE" STUB_VAR_FAIL=WEB_URL
+check "cutover with a failed variable exits non-zero" yes "$(nonzero "$rc")"
+check "cutover with a failed variable does not stop the old worker" 0 "$(called '^fly scale')"
+check "cutover with a failed variable does not deploy" 0 "$(called '^gh workflow run')"
+check "cutover with a failed variable says: cutover again or rollback" 1 "$(has 'w02-move.sh cutover.*w02-move.sh rollback')"
+# A failed or empty fly tokens create never reaches gh secret set.
+input=yes
+run cutover NEW_SITE="$SITE" STUB_TOKEN_FAIL=1
+check "cutover with a failed token exits non-zero" yes "$(nonzero "$rc")"
+check "cutover with a failed token sets no GitHub secret" 0 "$(called '^gh secret set')"
+check "cutover with a failed token says: cutover again or rollback" 1 "$(has 'w02-move.sh cutover.*w02-move.sh rollback')"
+input=yes
+run cutover NEW_SITE="$SITE" STUB_TOKEN_EMPTY=1
+check "cutover with an empty token exits non-zero" yes "$(nonzero "$rc")"
+check "cutover with an empty token sets no GitHub secret" 0 "$(called '^gh secret set')"
+input=yes
+run rollback STUB_TOKEN_EMPTY=1
+check "rollback with an empty token sets no GitHub secret" 0 "$(called '^gh secret set')"
+check "rollback with an empty token says: rollback again" 1 "$(has 'w02-move.sh rollback')"
+# If the newest run cannot be read before the dispatch, stop before anything changes.
+input=yes
+run cutover NEW_SITE="$SITE" STUB_RUN_LIST_FAIL=1
+check "cutover with a failing gh run list exits non-zero" yes "$(nonzero "$rc")"
+check "cutover with a failing gh run list changes nothing" "" "$(relevant_calls "$GH_WRITES")"
 
 # ---------- T2.6 sentry ----------
 input='sntrys_FAKE-x'
@@ -474,6 +516,32 @@ check "rollback without yes changes nothing" "" "$(relevant_calls "$GH_WRITES")"
 input=yes
 run rollback STUB_SCALE_NOOP=1
 check "rollback does not start the old worker while the new one runs" 0 "$(called 'worker=1')"
+
+# A deploy run that is still going would create a new worker machine after the old one starts.
+for st in in_progress queued; do
+  input=yes
+  run rollback STUB_RUN_STATUS="$st"
+  check "rollback with a $st deploy run exits non-zero" yes "$(nonzero "$rc")"
+  check "rollback with a $st deploy run changes nothing" "" "$(relevant_calls "$GH_WRITES")"
+  check "rollback with a $st deploy run prints gh run cancel" 1 "$(has 'gh run cancel 99')"
+  check "rollback with a $st deploy run does not cancel it itself" 0 "$(called '^gh run cancel')"
+done
+input=yes
+run rollback STUB_RUN_LIST_FAIL=1
+check "rollback with a failing gh run list exits non-zero" yes "$(nonzero "$rc")"
+check "rollback with a failing gh run list changes nothing" "" "$(relevant_calls "$GH_WRITES")"
+# The old worker is confirmed started; if it does not come up, stop with a clear message.
+input=yes
+run rollback STUB_WORKER_STARTED=0
+check "rollback with a stopped old worker exits 0" 0 "$rc"
+up_line="$(line_of 'fly scale count worker=1 --app studyflow-worker --yes')"
+last_status="$(grep -n 'fly status -a studyflow-worker' "$log" | tail -n 1 | cut -d: -f1 || true)"
+check "rollback checks fly status after starting the old worker" yes "$(if [ "${last_status:-0}" -gt "$up_line" ] && [ "$up_line" -gt 0 ]; then echo yes; else echo no; fi)"
+input=yes
+run rollback STUB_WORKER_STARTED=0 STUB_SCALE_UP_NOOP=1
+check "rollback with an old worker that does not start exits non-zero" yes "$(nonzero "$rc")"
+check "rollback with an old worker that does not start names it" yes "$(if [ "$(has 'studyflow-worker')" -ge 1 ]; then echo yes; else echo no; fi)"
+check "rollback with an old worker that does not start leaves GitHub" 0 "$(called '^gh (secret|variable) set')"
 
 # ---------- T2.9 nothing is ever destroyed or deleted ----------
 check "no command destroys or deletes anything" 0 "$(grep -c 'destroy\|delete' "$tmp/all.log" || true)"

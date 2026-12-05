@@ -242,20 +242,31 @@ require_names() {
   ok "כל סודות החובה קיימים ב-$1"
 }
 
-# set_token <app> <github-secret>: a new deploy token of the app, piped straight into GitHub.
+# What to do after a failure in the middle of a command that changes GitHub; set by the command.
+RETRY_HINT=""
+
+# set_token <app> <github-secret>: a new deploy token of the app, into GitHub. The token is held
+# in a shell variable (never argv, a file or the screen), so a failed or empty fly tokens create
+# never overwrites the GitHub secret with nothing.
 set_token() {
-  fly tokens create deploy -a "$1" -n "github-actions-$1" -x 8760h | gh secret set "$2" > /dev/null \
-    || die "יצירת $2 נכשלה"
+  local tok
+  tok="$(fly tokens create deploy -a "$1" -n "github-actions-$1" -x 8760h)" || tok=""
+  if [ -z "$tok" ]; then
+    unset tok
+    die "יצירת token ל-$1 נכשלה, ו-$2 לא שונה. $RETRY_HINT"
+  fi
+  printf '%s' "$tok" | gh secret set "$2" > /dev/null || { unset tok; die "שמירת $2 נכשלה. $RETRY_HINT"; }
+  unset tok
   ok "$2 עודכן (token של $1)"
 }
 
 # set_vars <api-app> <worker-app> <pages-project> <api-url> <site>: the five deploy variables.
 set_vars() {
-  gh variable set FLY_APP_API -b "$1" > /dev/null || die "עדכון FLY_APP_API נכשל"
-  gh variable set FLY_APP_WORKER -b "$2" > /dev/null || die "עדכון FLY_APP_WORKER נכשל"
-  gh variable set CF_PAGES_PROJECT -b "$3" > /dev/null || die "עדכון CF_PAGES_PROJECT נכשל"
-  gh variable set VITE_API_URL -b "$4" > /dev/null || die "עדכון VITE_API_URL נכשל"
-  gh variable set WEB_URL -b "$5" > /dev/null || die "עדכון WEB_URL נכשל"
+  gh variable set FLY_APP_API -b "$1" > /dev/null || die "עדכון FLY_APP_API נכשל. $RETRY_HINT"
+  gh variable set FLY_APP_WORKER -b "$2" > /dev/null || die "עדכון FLY_APP_WORKER נכשל. $RETRY_HINT"
+  gh variable set CF_PAGES_PROJECT -b "$3" > /dev/null || die "עדכון CF_PAGES_PROJECT נכשל. $RETRY_HINT"
+  gh variable set VITE_API_URL -b "$4" > /dev/null || die "עדכון VITE_API_URL נכשל. $RETRY_HINT"
+  gh variable set WEB_URL -b "$5" > /dev/null || die "עדכון WEB_URL נכשל. $RETRY_HINT"
   ok "משתני הפריסה ב-GitHub מצביעים על $1, $2, $3"
 }
 
@@ -271,6 +282,31 @@ stop_worker() {
     i=$((i + 1))
   done
   return 1
+}
+
+# start_worker <app>: scales the worker group to 1 and waits (up to 24 rounds) until a machine is
+# started.
+start_worker() {
+  local i=0 n
+  fly scale count worker=1 --app "$1" --yes > /dev/null || bad "fly scale על $1 החזיר שגיאה; בודק את המצב בפועל"
+  while [ "$i" -lt 24 ]; do
+    if n="$(started_count "$1")" && [ "$n" -ge 1 ]; then return 0; fi
+    sleep "$SLEEP"
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# active_runs: the ids of deploy.yml runs that are not completed (queued, in_progress, waiting...),
+# one per line. Fails if gh fails, so "could not ask" is never taken for "none".
+active_runs() {
+  local json
+  json="$(gh run list --workflow deploy.yml -L 20 --json databaseId,status)" || return 1
+  printf '%s' "$json" | python3 -c '
+import json, sys
+for r in json.load(sys.stdin) or []:
+    if r.get("status") != "completed":
+        print(r.get("databaseId"))'
 }
 
 # latest_run: the id of the newest deploy.yml run (may be empty).
@@ -322,6 +358,10 @@ cmd_cutover() {
   echo "  - עצירת $OLD_WORKER_APP (האתר הישן וה-API הישן ממשיכים לרוץ)"
   echo "  - פריסה של main לצד החדש"
   confirm || die "בוטל. לא שיניתי כלום."
+  # The id of the newest run before the dispatch, so the run watched later is the new one. Read
+  # now, before anything changes: without it every run would look new.
+  prev="$(latest_run)" || die "לא הצלחתי לקרוא את ריצות הפריסה (gh run list). לא שיניתי כלום."
+  RETRY_HINT="להריץ שוב ops/prod/w02-move.sh cutover, או לחזור עם ops/prod/w02-move.sh rollback"
 
   step "3. GitHub"
   set_token "$NEW_API_APP" FLY_API_TOKEN_API
@@ -337,8 +377,6 @@ cmd_cutover() {
   echo "שמור את הזמן הזה: הוא נדרש לניקוי המנויים הישנים (צעד 14)"
 
   step "5. פריסה"
-  # The id of the newest run before the dispatch, so the run watched is the new one.
-  prev="$(latest_run)" || prev=""
   gh workflow run deploy.yml --ref main -f target=all > /dev/null || die "הפעלת הפריסה נכשלה. לחזור: ops/prod/w02-move.sh rollback"
   id=""
   while [ "$i" -lt 24 ]; do
@@ -348,9 +386,11 @@ cmd_cutover() {
     id=""
     i=$((i + 1))
   done
-  [ -n "$id" ] || die "לא מצאתי את ריצת הפריסה החדשה. לבדוק gh run list --workflow deploy.yml; אם נכשלה: ops/prod/w02-move.sh rollback"
+  [ -n "$id" ] || die "לא מצאתי את ריצת הפריסה החדשה. קודם לבדוק gh run list --workflow deploy.yml (ריצה פעילה: לחכות או gh run cancel), ורק אז ops/prod/w02-move.sh rollback"
+  # gh run watch can fail while the run goes on (network, Ctrl-C), and a rollback during a live run
+  # would end with two workers. Hence: look at the run first.
   gh run watch "$id" --exit-status > /dev/null \
-    || die "הפריסה נכשלה (ריצה $id). לחזור לצד הישן: ops/prod/w02-move.sh rollback"
+    || die "המעקב אחרי הפריסה נכשל (ריצה $id). קודם לבדוק את המצב: gh run view $id. אם היא עדיין רצה, לחכות או gh run cancel $id; אם נכשלה: ops/prod/w02-move.sh rollback"
   ok "הפריסה הצליחה"
   echo "השלב הבא: NEW_SITE=$NEW_SITE ops/prod/w02-move.sh verify"
 }
@@ -438,7 +478,17 @@ cmd_verify() {
 }
 
 cmd_rollback() {
+  local active id
   require_auth
+  # A deploy run that is still going would create a machine for the new worker after the old one
+  # starts: two workers. So no rollback while a run is live.
+  active="$(active_runs)" || die "לא הצלחתי לבדוק את ריצות הפריסה (gh run list). לא שיניתי כלום."
+  if [ -n "$active" ]; then
+    bad "יש ריצת פריסה שעוד לא הסתיימה, ו-rollback עכשיו ישאיר שני workers. לבטל ולהריץ שוב:"
+    for id in $active; do printf '  gh run cancel %s\n' "$id" >&2; done
+    exit 1
+  fi
+  RETRY_HINT="להריץ שוב ops/prod/w02-move.sh rollback"
   step "חזרה לצד הישן"
   echo "  - עצירת $NEW_WORKER_APP, ורק אחרי שנעצר הפעלת $OLD_WORKER_APP"
   echo "  - ב-GitHub: tokens חדשים ל-$OLD_API_APP ול-$OLD_WORKER_APP, והמשתנים חוזרים ל-$OLD_API_APP,"
@@ -450,7 +500,8 @@ cmd_rollback() {
   stop_worker "$NEW_WORKER_APP" \
     || die "$NEW_WORKER_APP לא נעצר, ולכן לא הפעלתי את $OLD_WORKER_APP. לבדוק fly status -a $NEW_WORKER_APP ולהריץ שוב"
   ok "$NEW_WORKER_APP נעצר"
-  fly scale count worker=1 --app "$OLD_WORKER_APP" --yes > /dev/null || die "הפעלת $OLD_WORKER_APP נכשלה"
+  start_worker "$OLD_WORKER_APP" \
+    || die "$OLD_WORKER_APP לא עלה (אין מכונה ב-started). לבדוק fly status -a $OLD_WORKER_APP; GitHub עוד לא הוחזר. $RETRY_HINT"
   ok "$OLD_WORKER_APP פועל שוב"
 
   set_token "$OLD_API_APP" FLY_API_TOKEN_API
