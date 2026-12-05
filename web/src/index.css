@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./wn/wn.css";
 
 /* The screenshot machine (web/shots) is not product code: its words must not generate product CSS. */
 @source not "../shots";

@@ -1,0 +1,100 @@
+/*
+  The WhatsNext design kit (W03): fonts, tokens and focus rules. Imported by index.css; the old
+  tokens in index.css are frozen (legacyTokens.test.ts) and this kit has no dusk values.
+  Font files are SIL Open Font License 1.1 (assets/fonts/OFL-*.txt), downloaded on 2026-12-05 from
+  the Google Fonts css2 API, query family=Inter:wght@400..700&family=Inter+Tight:wght@400..700&family=Heebo:wght@400..700
+  and served by us (the CSP keeps font-src 'self'):
+    inter-latin.woff2        Google Fonts static path /s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7W0Q5nw.woff2
+                             sha256 c940764593d0fe5d596be327ca7558855e018039fb78509aa21921fd3644c3e4
+    inter-tight-latin.woff2  Google Fonts static path /s/intertight/v9/NGSwv5HMAFg6IuGlBNMjxLsH8ahuQ2e8.woff2
+                             sha256 83d548cd73ef2e039167db3adb5ea9d7a7870466ffc8a162c9820bc348938aaf
+    heebo-hebrew.woff2       Google Fonts static path /s/heebo/v28/NGS6v5_NC0k9P9H0TbFhsqMA6aw.woff2
+                             sha256 5272f40edeb1940202dd278d9121649047819a24b1cf0c8d8773f670f95f2596
+*/
+
+/* Part 1: fonts. Latin and Hebrew use the same unicode-ranges as Rubik, so one chain serves both languages. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/inter-latin.woff2') format('woff2');
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+2010-2027, U+2030, U+2032-2033, U+2039-203A, U+20AC, U+2122, U+2212, U+2260, U+2264-2265;
+}
+
+@font-face {
+  font-family: 'Inter Tight';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/inter-tight-latin.woff2') format('woff2');
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+2010-2027, U+2030, U+2032-2033, U+2039-203A, U+20AC, U+2122, U+2212, U+2260, U+2264-2265;
+}
+
+@font-face {
+  font-family: 'Heebo';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/heebo-hebrew.woff2') format('woff2');
+  unicode-range: U+0590-05FF, U+200C-200F, U+20AA, U+25CC, U+FB1D-FB4F;
+}
+
+/* Part 2: theme tokens. --color-wn-lime gives bg-wn-lime, --text-wn-body gives text-wn-body. */
+@theme {
+  --color-wn-bg: #FAFAF8;
+  --color-wn-ink: #0B0B0C;
+  --color-wn-muted: #5E5E63;
+  --color-wn-surface: #EFEFEB;
+  --color-wn-line: #E6E6E2;
+  --color-wn-lime: #C8F250;
+  --color-wn-lilac: #CDBDFF;
+  --color-wn-coral: #FF8A65;
+  --color-wn-blue: #3D5AFE;
+  --color-wn-white: #FFFFFF;
+  --color-wn-on-ink-muted: #A9A9AE;
+  --color-wn-ink-raised: #1F1F22;
+
+  --font-wn-sans: 'Inter', 'Heebo', system-ui, sans-serif;
+  --font-wn-display: 'Inter Tight', 'Heebo', 'Inter', system-ui, sans-serif;
+
+  --text-wn-caption: 0.75rem;
+  --text-wn-caption--line-height: 1.3;
+  --text-wn-label: 0.8125rem;
+  --text-wn-label--line-height: 1.2;
+  --text-wn-small: 0.875rem;
+  --text-wn-small--line-height: 1.3;
+  --text-wn-body: 0.9375rem;
+  --text-wn-body--line-height: 1.4;
+  --text-wn-action: 1rem;
+  --text-wn-action--line-height: 1.25;
+  --text-wn-lead-sm: 1.0625rem;
+  --text-wn-lead-sm--line-height: 1.35;
+  --text-wn-button-sm: 1.125rem;
+  --text-wn-button-sm--line-height: 1.2;
+  --text-wn-lead: 1.1875rem;
+  --text-wn-lead--line-height: 1.35;
+  --text-wn-button: 1.25rem;
+  --text-wn-button--line-height: 1.2;
+  --text-wn-title-sm: 2.75rem;
+  --text-wn-title-sm--line-height: 1;
+  --text-wn-title: 3.25rem;
+  --text-wn-title--line-height: 1.04;
+  --text-wn-title-lg: 4rem;
+  --text-wn-title-lg--line-height: 1;
+  --text-wn-timer: 7rem;
+  --text-wn-timer--line-height: 1;
+
+  --tracking-wn-title: -0.03em;
+  --tracking-wn-label: 0.12em;
+
+  --radius-wn-card: 2.25rem;
+  --radius-wn-row-lg: 2rem;
+  --radius-wn-row: 1.5rem;
+  --radius-wn-tile: 0.875rem;
+}
+
+/* Part 3: keyboard focus. --wn-focus is set by Surface; React Aria marks keyboard focus with data-focus-visible. */
+.wn-focus { outline: none; }
+.wn-focus[data-focus-visible],
+a.wn-focus:focus-visible { outline: 3px solid var(--wn-focus, var(--color-wn-ink)); outline-offset: 2px; }

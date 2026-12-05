@@ -27,6 +27,7 @@ const ALLOW: { path: string; reason: string }[] = [
   { path: 'archie/', reason: 'the paper colours of the Archi illustration, drawn as art' },
   { path: 'pwa/manifest.ts', reason: 'the web app manifest is not CSS and needs literal colours' },
   { path: 'theme/theme.ts', reason: 'THEME_COLOR, the browser theme-color per theme: a meta tag cannot read CSS variables' },
+  { path: 'wn/wn.css', reason: 'the source of the WhatsNext colour tokens' },
   { path: 'commitments/downscale.ts', reason: 'a white background painted under an image before upload' },
 ]
 
@@ -85,6 +86,8 @@ describe('the colour rules of the source', () => {
     expect(isAllowed('archiesque.ts')).toBe(false)
     expect(isAllowed('pwa/manifest.ts')).toBe(true)
     expect(isAllowed('pwa/manifest.test.ts')).toBe(false)
+    expect(isAllowed('wn/wn.css')).toBe(true)
+    expect(isAllowed('wn/surfaces.ts')).toBe(false)
   })
 
   it('the patterns catch what they are for', () => {
