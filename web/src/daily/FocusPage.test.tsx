@@ -357,7 +357,9 @@ describe('FocusPage, Done', () => {
   it('from the missed card ("Do it now"): the missed block of an earlier day is opened and marked done', async () => {
     const missed = block({ id: 'b-m', task_title: 'גרפים', study_date: '2026-11-15', starts_at: '2026-11-15T09:00:00Z', ends_at: '2026-11-15T09:45:00Z', state: 'overdue' })
     expect(missed.status).toBe('planned')
-    const { router, fake } = open('b-m', (f) => f.on('GET /next', next({ state: 'missed', block: missed, then: block(), move_to: null })))
+    // Missed yesterday (Sunday), done today with one block planned today: that block is still left.
+    const week = { days: [{ date: '2026-11-15', done: 0 }, { date: '2026-11-16', done: 0 }], done: 0 }
+    const { router, fake } = open('b-m', (f) => f.on('GET /next', next({ state: 'missed', block: missed, then: block(), move_to: null, today: { total: 1, done: 0 }, week })))
     expect(await title('גרפים')).toBeInTheDocument()
     expect(screen.getByText('45:00')).toBeInTheDocument()
     expect(fake.calls('GET', '/today')).toEqual([])
@@ -370,9 +372,25 @@ describe('FocusPage, Done', () => {
     // After a missed block the next one is offered: it was "then" of the missed state.
     await doneTitle()
     expect(stored()).toBeNull()
+    // GET /next counts it on its own study day: today's one block is still left, and Sunday got it.
+    expect(said()).toBe('גרפים, done. One left today.')
+    expect(screen.getByRole('img', { name: 'This week: done on Sunday.' })).toBeInTheDocument()
+    expect(screen.getByText('1 thing done this week.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.done.keepGoing })).toHaveAttribute('href', focusPath('b-a'))
     await user.click(screen.getByRole('link', { name: en.done.enough }))
     await atNext(router)
+  })
+
+  it('with no answer of GET /next at the press: the Done is sent, no done view is drawn, and the main screen comes', async () => {
+    const later = makeBlock({ id: 'b-c', task_title: 'גרפים', task_kind: 'learn', starts_at: '2026-11-16T15:00:00Z', ends_at: '2026-11-16T15:50:00Z' })
+    const { router, fake } = open('b-c', (f) => f.on('GET /next', problem(500, 'internal_error')).on('GET /today', makeToday([later])))
+    expect(await title('גרפים')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await atNext(router)
+    expect(completes(fake)).toHaveLength(1)
+    expect(completes(fake)[0]?.path).toBe('/blocks/b-c/complete')
+    expect(screen.queryByRole('heading', { level: 1, name: en.done.title })).not.toBeInTheDocument()
+    expect(stored()).toBeNull()
   })
 
   it('Done on the block after the next one moves the cache on: the main screen is left with the next block alone', async () => {

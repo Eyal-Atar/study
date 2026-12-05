@@ -44,7 +44,7 @@ export function DoneView({ title, after, today }: { title: string; after: AfterD
             {t.done.name(title)} {t.done.left(after.left)}
           </p>
           <div className="wn-rise [--delay:0.45s]">
-            <WeekRow week={after.week} today={today} popToday />
+            <WeekRow week={after.week} today={today} pop={after.day} />
           </div>
         </div>
 

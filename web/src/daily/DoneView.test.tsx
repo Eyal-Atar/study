@@ -28,7 +28,7 @@ const THEN: NextBlock = {
 }
 
 function after(overrides: Partial<AfterDone> = {}): AfterDone {
-  return { left: 2, week: week([2, 0, 1, 1]), then: THEN, ...overrides }
+  return { left: 2, week: week([2, 0, 1, 1]), day: TODAY, then: THEN, ...overrides }
 }
 
 function show(value: AfterDone = after(), locale: 'en' | 'he' = 'en') {
@@ -87,6 +87,22 @@ describe('DoneView', () => {
     expect(today.style.getPropertyValue('--delay')).toBe('0.9s')
     expect(today.querySelector('svg')).not.toBeNull()
     expect(screen.getByText('4 things done this week.')).toBeInTheDocument()
+  })
+
+  it('a missed block of an earlier day: that day grows in, and today shows no check', () => {
+    show(after({ week: week([1, 0, 0, 0]), day: '2026-11-15' }))
+    const row = screen.getByRole('img', { name: 'This week: done on Sunday.' })
+    const sunday = row.children[0]?.children[0] as HTMLElement
+    const today = row.children[3]?.children[0] as HTMLElement
+    expect(sunday).toHaveClass('wn-pop')
+    expect(today).not.toHaveClass('wn-pop')
+    expect(today.querySelector('svg')).toBeNull()
+  })
+
+  it('a block of a day not in the week shown: no circle grows in', () => {
+    const { container } = show(after({ week: week([0, 0, 0, 0]), day: null }))
+    expect(screen.getByRole('img').querySelector('.wn-pop')).toBeNull()
+    expect(container.querySelector('.size-22 > .wn-pop')).not.toBeNull()
   })
 
   it('with a block after it: the white card of "Then", Keep going to its focus screen, and Enough for today to the main screen', () => {

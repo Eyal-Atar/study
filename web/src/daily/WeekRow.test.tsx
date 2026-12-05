@@ -83,12 +83,20 @@ describe('WeekRow', () => {
     expect(screen.getByText('4 דברים בוצעו השבוע.')).toBeInTheDocument()
   })
 
-  it('popToday marks the circle of today alone, 0.9 seconds in', () => {
-    render(<WeekRow week={week([1, 0, 0, 1])} today={TODAY} popToday />)
+  it('pop marks the circle of the day it names alone, 0.9 seconds in', () => {
+    render(<WeekRow week={week([1, 0, 0, 1])} today={TODAY} pop={TODAY} />)
     const [sunday, , , today] = marks(screen.getByRole('img'))
     expect(today).toHaveClass('wn-pop')
     expect(today?.style.getPropertyValue('--delay')).toBe('0.9s')
     expect(sunday).not.toHaveClass('wn-pop')
+  })
+
+  it('pop can name a day before today: a missed block done now is counted on its own day', () => {
+    render(<WeekRow week={week([1, 0, 0, 0])} today={TODAY} pop="2026-11-15" />)
+    const [sunday, , , today] = marks(screen.getByRole('img'))
+    expect(sunday).toHaveClass('wn-pop')
+    expect(sunday?.style.getPropertyValue('--delay')).toBe('0.9s')
+    expect(today).not.toHaveClass('wn-pop')
   })
 
   it('does not pop unless asked', () => {
