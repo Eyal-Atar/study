@@ -31,8 +31,11 @@ def post_reschedule(
     body: RescheduleRequest | None = None,
 ) -> RescheduleResponse:
     today_only = True if body is None else body.today_only
+    tomorrow = False if body is None else body.tomorrow
     with database.transaction(user) as conn:
-        outcome = reschedule_block(conn, user.id, block_id, now, today_only=today_only)
+        outcome = reschedule_block(
+            conn, user.id, block_id, now, today_only=today_only, tomorrow=tomorrow
+        )
     return RescheduleResponse.from_outcome(outcome)
 
 

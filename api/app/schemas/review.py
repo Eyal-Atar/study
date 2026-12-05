@@ -19,6 +19,8 @@ class RescheduleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     today_only: bool = True
+    # Place from the next study day's start; today_only is then not checked.
+    tomorrow: bool = False
 
 
 class RescheduleResponse(BaseModel):

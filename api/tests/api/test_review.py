@@ -213,6 +213,39 @@ def test_reschedule_today_only_when_today_is_full_changes_nothing(
     assert response.json()["blocks"][0]["study_date"] == "2026-11-17"
 
 
+def test_reschedule_tomorrow_places_on_the_next_study_day_even_with_room_today(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    task = insert_task(db, user.id, exam, minutes=60)
+    block = insert_block(db, user.id, task, Z(2026, 11, 16, 9), Z(2026, 11, 16, 10))
+
+    response = _post(api, user, block, "reschedule", {"tomorrow": True})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert _status(db, block) == "missed"
+    new = _planned(db, task)
+    assert len(new) == 1
+    assert new[0][1] >= Z(2026, 11, 17)
+    assert body["blocks"][0]["study_date"] >= "2026-11-17"
+    assert _version(db, body["version_id"])[:3] == ("review_moved", task, block)
+
+    _undo(api, user, body["version_id"])
+    assert _status(db, block) == "planned"
+    assert _planned(db, task) == [(block, Z(2026, 11, 16, 9), Z(2026, 11, 16, 10))]
+
+
+def test_reschedule_tomorrow_ignores_today_only(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    task = insert_task(db, user.id, exam, minutes=60)
+    block = insert_block(db, user.id, task, Z(2026, 11, 16, 9), Z(2026, 11, 16, 10))
+    response = _post(api, user, block, "reschedule", {"tomorrow": True, "today_only": True})
+    assert response.status_code == 200, response.text
+    assert _planned(db, task)[0][1] >= Z(2026, 11, 17)
+
+
 def test_reschedule_that_cannot_be_placed_is_placement_failed(
     api: TestClient, user: ApiUser, db: psycopg.Connection
 ) -> None:

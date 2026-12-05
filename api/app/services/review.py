@@ -19,6 +19,8 @@ from app.domain.planner import (
     BlockStatus,
     Profile,
     TaskStatus,
+    UnscheduledReason,
+    awake_span,
     place_task,
     start_minute,
     study_date,
@@ -119,19 +121,37 @@ def _set_block_status(conn: Conn, user_id: UUID, block_id: UUID, status: BlockSt
 
 
 def reschedule_block(
-    conn: Conn, user_id: UUID, block_id: UUID, now: dt.datetime, *, today_only: bool
+    conn: Conn,
+    user_id: UUID,
+    block_id: UUID,
+    now: dt.datetime,
+    *,
+    today_only: bool,
+    tomorrow: bool = False,
 ) -> RescheduleOutcome:
     """Mark the block missed and place what its task lacks from now, with a version.
 
     With today_only, a new block outside today's study day fails with placement_failed
     and reason no_time_today, and nothing is written. The version is written even when
     the task lacks nothing (a replan already placed its minutes), so undo can bring the
-    block back to the review.
+    block back to the review. With tomorrow, the placement starts at the next study day's
+    start (wake-up plus the start delay) and today_only is not checked.
     """
     board = load_board(conn, user_id, now, lock=True)
     block = _review_block(conn, user_id, board, block_id)
     task_id = block.task_id
-    result = place_task(board.profile, board.exams, board.tasks, board.existing, task_id, now)
+    not_before = None
+    if tomorrow:
+        span = awake_span(board.profile, study_date(board.profile, now) + dt.timedelta(days=1))
+        if span is None:
+            raise ApiError(
+                "placement_failed",
+                extra={"reason": UnscheduledReason.NO_STUDY_DAYS.value, "blocked_by": None},
+            )
+        not_before = span.start
+    result = place_task(
+        board.profile, board.exams, board.tasks, board.existing, task_id, now, not_before=not_before
+    )
     if result.unscheduled:
         failure = result.unscheduled[0]
         raise ApiError(
@@ -143,8 +163,10 @@ def reschedule_block(
         )
     today = study_date(board.profile, now)
     added = [placed for placed in result.blocks if placed.block_id is None]
-    if today_only and any(
-        study_date(board.profile, placed.interval.start) != today for placed in added
+    if (
+        today_only
+        and not tomorrow
+        and any(study_date(board.profile, placed.interval.start) != today for placed in added)
     ):
         raise ApiError("placement_failed", extra={"reason": NO_TIME_TODAY, "blocked_by": None})
     _set_block_status(conn, user_id, block_id, BlockStatus.MISSED)
