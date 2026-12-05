@@ -31,7 +31,7 @@ def test_the_payload_is_compact_json_with_the_exam_tag() -> None:
     assert json.loads(raw) == {
         "title": f"You made it through {FSI}הסתברות{PDI}.",
         "body": "Tell me what to do with it, and I'll sort out what comes next.",
-        "url": "/today",
+        "url": f"/exams/{EXAM_ID}",
         "tag": f"exam-closure:{EXAM_ID}",
     }
     assert "הסתברות" in raw.decode("utf-8")

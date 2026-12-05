@@ -4,7 +4,7 @@ import json
 from typing import Final
 from uuid import UUID
 
-from app.domain.notifications import REMINDER_URL, ReminderText, isolated_exam_name
+from app.domain.notifications import ReminderText, isolated_exam_name
 
 CLOSURE_BODY: Final = "Tell me what to do with it, and I'll sort out what comes next."
 
@@ -22,7 +22,7 @@ def closure_payload(exam_id: UUID, text: ReminderText) -> bytes:
     data = {
         "title": text.title,
         "body": text.body,
-        "url": REMINDER_URL,
+        "url": f"/exams/{exam_id}",
         "tag": f"exam-closure:{exam_id}",
     }
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
