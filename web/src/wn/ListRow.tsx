@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { WnCheckIcon } from '../ui/icons'
 import { UserText } from '../ui/UserText'
 import { Pressable } from './Pressable'
-import { Surface } from './Surface'
+import { Surface, SurfaceScope } from './Surface'
 import { BG, cx, ROW_CHECK, SURFACES, TEXT } from './surfaces'
 
 // A row of a list (a past exam, something found in a screenshot): a grey block with a title, a line
@@ -23,7 +23,9 @@ export interface ActionTrailing {
 }
 
 interface RowContent {
+  /** The user's content (the name of an exam, of a file): drawn through UserText. */
   title: string
+  /** A plain string of the dictionary. User content put inside it (a course name beside a time) is wrapped by the caller with isolate(). */
   subtitle?: string
 }
 
@@ -68,11 +70,11 @@ export function ListRow({ title, subtitle, trailing, onPress, to }: ListRowProps
       </Surface>
     )
   }
-  // The control itself is the grey block, so the pressed state dims the whole row. The Surface around
-  // it has no box (`contents`): it only tells what is inside which surface this is, and the colour of
-  // the focus ring.
+  // The control itself is the grey block, so the pressed state dims the whole row. Its focus ring is
+  // drawn 2px outside it, on the surface under the row, so the row does not set the colour of the
+  // ring: it keeps the one of that surface (white on ink, ink on a light one).
   return (
-    <Surface tone="surface" className="contents">
+    <SurfaceScope tone="surface">
       <Pressable
         {...(to === undefined ? {} : { to })}
         {...(onPress === undefined ? {} : { onPress })}
@@ -80,6 +82,6 @@ export function ListRow({ title, subtitle, trailing, onPress, to }: ListRowProps
       >
         {content}
       </Pressable>
-    </Surface>
+    </SurfaceScope>
   )
 }

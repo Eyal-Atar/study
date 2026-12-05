@@ -18,7 +18,7 @@ import { BG, CARD_CIRCLES, TEXT, TILE_TONES, type CardTone, type TileTone } from
 
 function card(tone: CardTone) {
   return render(
-    <NextCard tone={tone} header={<span>the header</span>} footer={<PrimaryButton>Start</PrimaryButton>}>
+    <NextCard tone={tone} header={<span>the header</span>} chip={<StatusChip>the chip</StatusChip>} footer={<PrimaryButton>Start</PrimaryButton>}>
       <h1>the body</h1>
     </NextCard>,
   )
@@ -118,11 +118,10 @@ describe('NextCard', () => {
     )
   })
 
-  it('draws the header, the body and the footer in that order, each above the circles', () => {
+  it('draws the top row, the body and the footer in that order, each above the circles', () => {
     const { container } = card('lime')
-    const slots = [screen.getByText('the header'), screen.getByText('the body'), screen.getByRole('button', { name: 'Start' })].map(
-      (el) => el.parentElement,
-    )
+    const top = screen.getByText('the header').parentElement?.parentElement
+    const slots = [top, screen.getByText('the body').parentElement, screen.getByRole('button', { name: 'Start' }).parentElement]
     for (const slot of slots) {
       expect(slot).toHaveClass('relative')
       expect(slot?.parentElement).toBe(container.firstElementChild)
@@ -134,23 +133,61 @@ describe('NextCard', () => {
     expect(Math.min(...order)).toBe(circlesOf(container).length)
   })
 
-  it('on blue the header is kept to 148px, clear of the lime circle; on lime and coral it is not', () => {
-    card('blue')
-    expect(screen.getByText('the header').parentElement).toHaveClass('relative', 'max-w-37')
+  it('the top row holds the header at its start and the chip at its far end', () => {
+    card('lime')
+    const header = screen.getByText('the header').parentElement
+    const chip = screen.getByText('the chip').parentElement
+    const top = header?.parentElement
+    expect(top).toHaveClass('relative', 'flex', 'items-center', 'justify-between', 'gap-3')
+    expect(Array.from(top?.children ?? [])).toEqual([header, chip])
+    expect(header).toHaveClass('min-w-0')
+    expect(chip).toHaveClass('shrink-0')
+  })
+
+  it('on blue the header alone is kept to 148px, clear of the lime circle; the chip is outside that width', () => {
+    const blue = card('blue')
+    const header = screen.getByText('the header').parentElement
+    expect(header).toHaveClass('max-w-37')
+    const chip = screen.getByText('the chip')
+    expect(chip.closest('.max-w-37')).toBeNull()
+    expect(header).not.toContainElement(chip)
+    // Black on the lime circle: the chip may sit on it.
+    expect(chip).toHaveClass('bg-wn-ink', 'text-wn-white')
+    blue.unmount()
     for (const tone of ['lime', 'coral'] as const) {
-      const { unmount } = card(tone)
-      for (const header of screen.getAllByText('the header').slice(-1)) expect(header.parentElement).not.toHaveClass('max-w-37')
+      const { container, unmount } = card(tone)
+      expect(container.querySelector('.max-w-37')).toBeNull()
       unmount()
     }
   })
 
-  it('without a header or a footer draws no empty slot', () => {
+  it('with a chip and no header the chip still sits at the far end', () => {
+    render(
+      <NextCard tone="lime" chip={<StatusChip>the chip</StatusChip>}>
+        <h1>the body</h1>
+      </NextCard>,
+    )
+    const top = screen.getByText('the chip').parentElement?.parentElement
+    expect(top?.children).toHaveLength(2)
+    expect(top?.lastElementChild).toContainElement(screen.getByText('the chip'))
+  })
+
+  it('without a header, a chip or a footer draws no empty slot', () => {
     const { container } = render(
       <NextCard tone="coral">
         <h1>the body</h1>
       </NextCard>,
     )
     expect(container.firstElementChild?.children).toHaveLength(CARD_CIRCLES.coral.length + 1)
+  })
+
+  it('takes a className of the screen, so the card can grow', () => {
+    const { container } = render(
+      <NextCard tone="lime" className="flex-1">
+        <h1>the body</h1>
+      </NextCard>,
+    )
+    expect(container.firstElementChild).toHaveClass('flex-1', 'bg-wn-lime', 'rounded-wn-card')
   })
 
   it('a primary button inside is white on blue and ink on lime', () => {
@@ -166,6 +203,7 @@ describe('NextCard', () => {
       <NextCard
         tone={tone}
         header={<Label>Next</Label>}
+        chip={<StatusChip>45 min</StatusChip>}
         footer={<PrimaryButton iconEnd={WnArrowIcon}>Start</PrimaryButton>}
       >
         <h1>Practice shortest paths.</h1>
@@ -203,6 +241,7 @@ describe('ListRow', () => {
     const { container } = render(<ListRow title="2024 A" subtitle="3 hours" trailing={{ kind: 'check', label: 'Done' }} onPress={onPress} />)
     const row = rowOf(container)
     expect(row?.tagName).toBe('BUTTON')
+    expect(row).toBe(container.firstElementChild)
     expect(screen.getAllByRole('button')).toHaveLength(1)
     const button = within(row as HTMLElement)
     expect(button.getByText('2024 A')).toBeInTheDocument()
@@ -215,6 +254,28 @@ describe('ListRow', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it('a pressable row leaves the focus ring to the surface under it: the ring is drawn outside the row', () => {
+    const { container } = render(
+      <Surface tone="ink">
+        <ListRow title="2024 A" onPress={() => undefined} />
+      </Surface>,
+    )
+    const row = rowOf(container) as HTMLElement
+    expect(row.style.getPropertyValue('--wn-focus')).toBe('')
+    const owner = row.closest<HTMLElement>('[style*="--wn-focus"]')
+    expect(owner).toBe(container.firstElementChild)
+    expect(owner?.style.getPropertyValue('--wn-focus')).toBe('var(--color-wn-white)')
+  })
+
+  it('a static row is a surface of its own: the ring of an action inside it is ink', () => {
+    const { container } = render(
+      <Surface tone="ink">
+        <ListRow title="2024 A" trailing={{ kind: 'action', node: <SecondaryButton size="sm">Add</SecondaryButton> }} />
+      </Surface>,
+    )
+    expect((rowOf(container) as HTMLElement).style.getPropertyValue('--wn-focus')).toBe('var(--color-wn-ink)')
+  })
+
   it('with to is a link', () => {
     const { container } = render(
       <MemoryRouter>
@@ -223,6 +284,7 @@ describe('ListRow', () => {
     )
     const row = rowOf(container)
     expect(row?.tagName).toBe('A')
+    expect(row).toBe(container.firstElementChild)
     expect(row).toHaveAttribute('href', '/bank/1')
     expect(row).toHaveClass('wn-focus', 'min-h-18', 'bg-wn-surface')
     expect(within(row as HTMLElement).getByText('2024 A')).toBeInTheDocument()
@@ -392,8 +454,8 @@ describe('NotificationCard', () => {
 
   it('the wordmark is in the size of its line, not of the logo', () => {
     notification()
-    // Wordmark keeps its own classes; the important ones of the line win over them whatever the order of the CSS.
-    expect(screen.getByText('whatsnext')).toHaveClass('font-wn-sans!', 'text-wn-caption!', 'font-normal!', 'tracking-normal!')
+    const wordmark = screen.getByText('whatsnext')
+    expect(wordmark.className).not.toMatch(/text-wn-button|font-wn-display|font-bold|tracking-wn-title|!/)
   })
 
   it('shows the title and the body', () => {

@@ -22,6 +22,15 @@ describe('Wordmark', () => {
     expect(el).toHaveClass('font-wn-display', 'font-bold', 'tracking-wn-title', 'text-wn-button')
   })
 
+  it('plain is the name as a word of the line around it: no logo size, face, weight or spacing', () => {
+    render(<Wordmark plain className="shrink-0" />)
+    const el = screen.getByText('whatsnext')
+    expect(el).toHaveAttribute('dir', 'ltr')
+    expect(el).toHaveAttribute('lang', 'en')
+    expect(el).toHaveAttribute('translate', 'no')
+    expect(el.className).toBe('shrink-0')
+  })
+
   it('stays left to right in Hebrew', () => {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, 'he')
     render(

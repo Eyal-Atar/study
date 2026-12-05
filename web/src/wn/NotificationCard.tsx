@@ -18,10 +18,6 @@ export interface NotificationCardProps {
 }
 
 const MUTED = TEXT[SURFACES.white.muted]
-// Wordmark carries the size and face of the logo; here the name is one more word of a small grey
-// line. Both sets of classes are on the element, so the ones of the line are marked important:
-// which of two font sizes wins would otherwise depend on their order in the built CSS.
-const NAME_IN_LINE = 'font-wn-sans! text-wn-caption! font-normal! tracking-normal!'
 
 export function NotificationCard({ tone, icon: Icon, time, title, body }: NotificationCardProps) {
   const tile = TILE_TONES[tone]
@@ -35,7 +31,7 @@ export function NotificationCard({ tone, icon: Icon, time, title, body }: Notifi
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className={cx('flex justify-between gap-2 text-wn-caption', MUTED)}>
-          <Wordmark className={NAME_IN_LINE} />
+          <Wordmark plain />
           <span dir="ltr" className="tabular-nums">
             {time}
           </span>

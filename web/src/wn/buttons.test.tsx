@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { expectNoAxeViolations } from '../test/axe'
 import { WnArrowIcon, WnBackIcon, WnPlusIcon } from '../ui/icons'
@@ -56,7 +56,46 @@ describe('PrimaryButton', () => {
     const link = screen.getByRole('link', { name: 'Start' })
     expect(link.tagName).toBe('A')
     expect(link).toHaveAttribute('href', '/x')
-    expect(link).toHaveClass('wn-focus', 'font-wn-sans', 'active:opacity-85', 'min-h-17')
+    expect(link).toHaveClass('wn-focus', 'font-wn-sans', 'cursor-pointer', 'data-[pressed]:opacity-85', 'min-h-17')
+    // :active does not show on a touch in iOS Safari, so the link does not lean on it.
+    expect(link.className).not.toMatch(/active:/)
+  })
+
+  it('a link is marked pressed while it is held, like a button', async () => {
+    render(
+      <MemoryRouter>
+        <PrimaryButton to="/x">Start</PrimaryButton>
+      </MemoryRouter>,
+    )
+    const link = screen.getByRole('link', { name: 'Start' })
+    const user = userEvent.setup()
+    expect(link).not.toHaveAttribute('data-pressed')
+    await user.pointer({ keys: '[MouseLeft>]', target: link })
+    expect(link).toHaveAttribute('data-pressed', 'true')
+    await user.pointer({ keys: '[/MouseLeft]' })
+    expect(link).not.toHaveAttribute('data-pressed')
+  })
+
+  it('a press on a link calls onPress and moves inside the app, with no page load', async () => {
+    const onPress = vi.fn()
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <PrimaryButton to="/x" onPress={onPress}>
+                Start
+              </PrimaryButton>
+            }
+          />
+          <Route path="/x" element={<p>the next page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Start' }))
+    expect(onPress).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('the next page')).toBeInTheDocument()
   })
 
   it('is a full-width pill, 68px tall at least', () => {

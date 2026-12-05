@@ -132,10 +132,35 @@ describe('the surface table', () => {
     }
     expect(TONES.filter((tone) => textOf(tone).includes('muted'))).toEqual(['bg', 'surface', 'white'])
     expect(TONES.filter((tone) => textOf(tone).includes('on-ink-muted'))).toEqual(['ink'])
-    // Where muted text sits on a button, the button is never coloured.
-    for (const tone of ['bg', 'surface', 'white'] as const) {
-      expect(['bg', 'surface', 'white']).toContain(SURFACES[tone].bg)
-    }
+  })
+
+  // The surface check above looks at the surface under the text. A label sits on its own button,
+  // a chip on its own pill, so the same rule is checked against that background.
+  it('a grey sits only on the backgrounds that can carry it, on a button, a chip and a toggle too', () => {
+    const pairs: { name: string; bg: Token; text: Token }[] = [
+      ...TONES.flatMap((tone) => {
+        const s = SURFACES[tone]
+        return [
+          { name: `text on ${tone}`, bg: s.bg, text: s.text },
+          { name: `muted on ${tone}`, bg: s.bg, text: s.muted },
+          { name: `text button on ${tone}`, bg: s.bg, text: s.textButton },
+          { name: `primary on ${tone}`, ...s.primary },
+          { name: `secondary on ${tone}`, ...s.secondary },
+          { name: `round button on ${tone}`, bg: s.iconButton.bg, text: s.iconButton.icon },
+          { name: `chip on ${tone}`, ...CHIP[tone] },
+        ]
+      }),
+      { name: 'attention', ...ATTENTION },
+      ...Object.entries(CHIP_QUIET).map(([tone, chip]) => ({ name: `quiet chip on ${tone}`, ...chip })),
+      { name: 'toggle, chosen', ...TOGGLE.selected },
+      { name: 'toggle, rest', bg: TOGGLE.track, text: TOGGLE.rest },
+    ]
+    const allowed = (pair: { bg: Token; text: Token }) =>
+      pair.text === 'muted' ? ['bg', 'surface', 'white'].includes(pair.bg) : pair.text === 'on-ink-muted' ? pair.bg === 'ink' : true
+    expect(pairs.filter((pair) => !allowed(pair)).map((pair) => pair.name)).toEqual([])
+    // The check can fail: grey on a colour is refused.
+    expect(allowed({ bg: 'lime', text: 'muted' })).toBe(false)
+    expect(allowed({ bg: 'ink-raised', text: 'on-ink-muted' })).toBe(false)
   })
 
   it('the attention button is black on coral and passes 4.5:1', () => {

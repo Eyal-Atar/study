@@ -27,6 +27,15 @@ export function Surface({ tone, as: Tag = 'div', className, children }: SurfaceP
   )
 }
 
+/**
+  Tells what is inside which surface it sits on, with no element and no focus colour of its own: for
+  a control that paints the block itself (a pressable ListRow). Its focus ring is drawn outside it,
+  on the surface around, so the ring keeps the colour that surface gave.
+*/
+export function SurfaceScope({ tone, children }: { tone: SurfaceTone; children?: ReactNode }) {
+  return <SurfaceContext value={tone}>{children}</SurfaceContext>
+}
+
 /** The nearest surface above, or 'bg' when there is none. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function useSurface(): SurfaceTone {
