@@ -19,16 +19,28 @@ function leafAt(tree: object, path: string): Leaf {
   return path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], tree) as Leaf
 }
 
-// A function leaf is read by running it, so the strings it makes are checked too.
+// A function leaf is read by running it, so the strings it makes are checked too. The arguments are
+// the digit '0' (no letter, so it never reads as Latin), three of them so that a rest or default
+// parameter (length 0) never leaves 'undefined' in the text.
 function textsOf(tree: object): { path: string; text: string }[] {
   return keyPaths(tree).map((path) => {
     const leaf = leafAt(tree, path)
-    const text = typeof leaf === 'function' ? (leaf as (...args: unknown[]) => string)(...Array<unknown>(leaf.length).fill('x')) : leaf
+    const text = typeof leaf === 'function' ? (leaf as (...args: unknown[]) => string)('0', '0', '0') : leaf
     return { path, text }
   })
 }
 
 const ALLOWED_LATIN = ['Google']
+
+function latinIn(tree: object): string[] {
+  return textsOf(tree)
+    .filter(({ text }) => {
+      let rest = text
+      for (const word of ALLOWED_LATIN) rest = rest.split(word).join('')
+      return /[A-Za-z]/.test(rest)
+    })
+    .map(({ path }) => path)
+}
 
 describe('the two dictionaries', () => {
   it('keyPaths catches a difference', () => {
@@ -49,13 +61,17 @@ describe('the two dictionaries', () => {
     }
   })
 
+  it('the Latin check passes a Hebrew function leaf with a parameter and catches a Latin word in it', () => {
+    const clean = { n: (count: number) => `נמצאו ${String(count)} פריטים` }
+    const dirty = { n: (count: number) => `נמצאו ${String(count)} items` }
+    const withDefault = { n: (count = 2, ...rest: string[]) => `${String(count)} ${rest.join('')}` }
+    expect(latinIn(clean)).toEqual([])
+    expect(latinIn(dirty)).toEqual(['n'])
+    expect(latinIn(withDefault)).toEqual([])
+  })
+
   it('the Hebrew one holds no Latin letter, apart from the allowed words', () => {
-    const found = textsOf(he).filter(({ text }) => {
-      let rest = text
-      for (const word of ALLOWED_LATIN) rest = rest.split(word).join('')
-      return /[A-Za-z]/.test(rest)
-    })
-    expect(found).toEqual([])
+    expect(latinIn(he)).toEqual([])
   })
 
   it('the English one holds no Hebrew letter', () => {
