@@ -120,6 +120,8 @@ describe('DoneView', () => {
     expect(go).toHaveClass('min-h-17', 'bg-wn-ink', 'text-wn-white')
     expect(go.querySelector('svg')).not.toBeNull()
     expect(screen.getByRole('link', { name: 'Enough for today' })).toHaveAttribute('href', NEXT_PATH)
+    // 48px high as on the canvas: it keeps Keep going and the card where the canvas has them.
+    expect(screen.getByRole('link', { name: 'Enough for today' })).toHaveClass('min-h-12')
     expect(screen.queryByRole('link', { name: 'That’s it for today' })).not.toBeInTheDocument()
   })
 

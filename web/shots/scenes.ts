@@ -173,9 +173,11 @@ export const SCENES: readonly Scene[] = [
   // VITE_GALLERY), and the language is the device's: whatsnext.locale, as a visitor's choice would leave it.
   scene('gallery-en', '/dev/gallery', 'data', 'signed-out', 'Every component of the new kit, in English, left to right.', {
     storage: { 'whatsnext.locale': 'en' },
+    act: 'burstSettled',
   }),
   scene('gallery-he', '/dev/gallery', 'data', 'signed-out', 'Every component of the new kit, in Hebrew, right to left.', {
     storage: { 'whatsnext.locale': 'he' },
+    act: 'burstSettled',
   }),
   scene('gallery-switch', '/dev/gallery', 'data', 'signed-out', 'The gallery after its language switch was pressed: opened in English, now in Hebrew.', {
     storage: { 'whatsnext.locale': 'en' },

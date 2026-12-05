@@ -71,7 +71,7 @@ export function DoneView({ title, after, today }: { title: string; after: AfterD
               <PrimaryButton to={focusPath(then.id)} iconEnd={WnArrowIcon}>
                 {t.done.keepGoing}
               </PrimaryButton>
-              <TextButton to={NEXT_PATH}>{t.done.enough}</TextButton>
+              <TextButton size="medium" to={NEXT_PATH}>{t.done.enough}</TextButton>
             </>
           )}
         </div>

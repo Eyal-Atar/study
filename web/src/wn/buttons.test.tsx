@@ -219,6 +219,14 @@ describe('TextButton', () => {
     expect(button.className).not.toMatch(/\bbg-|underline/)
   })
 
+  it('"medium" is the same text with a 48px target, for "Enough for today" under Keep going', () => {
+    render(<TextButton size="medium">Enough</TextButton>)
+    const button = screen.getByRole('button', { name: 'Enough' })
+    expect(button).toHaveClass('wn-focus', 'inline-flex', 'min-h-12', 'min-w-11', 'items-center', 'justify-center', 'px-1', 'text-wn-action', 'font-medium')
+    expect(button).not.toHaveClass('min-h-11', 'min-h-13')
+    expect(button.className).not.toMatch(/\bbg-|underline/)
+  })
+
   it('tall takes the same colour of its surface as the plain one', () => {
     on('ink', <TextButton size="tall">Pause</TextButton>)
     expect(screen.getByRole('button')).toHaveClass(TEXT[SURFACES.ink.textButton])

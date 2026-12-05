@@ -273,6 +273,15 @@ export const ACTS: Record<string, Act> = {
     await page.getByRole('heading', { level: 1, name: /^(Done\.|בוצע\.)$/ }).waitFor({ timeout: 5000 })
     await sleep(1600)
   },
+  // The gallery's Burst sample plays once when the page opens and ends 1.4 seconds in. The shot waits for every finite
+  // animation of the page to be finished, so it shows the last frame by design and not by the timing of the load.
+  burstSettled: async (page) => {
+    await page.waitForFunction(
+      () => document.getAnimations().every((a) => a.playState === 'finished' || !Number.isFinite(a.effect?.getComputedTiming().iterations ?? Infinity)),
+      undefined,
+      { timeout: 5000 },
+    )
+  },
   // The gallery (W03): its language switch is pressed, from English to Hebrew. The option is named in
   // its own language, so the Hebrew word is on it in both languages. The press is on the pill a finger
   // meets: the radio itself is React Aria's hidden input, under the pill.
