@@ -92,6 +92,72 @@ export const SURFACES: Record<SurfaceTone, SurfaceColors> = {
 /** The secondary button that asks for attention ("missed"): black on coral, on every surface but coral. */
 export const ATTENTION: { bg: Token; text: Token } = { bg: 'coral', text: 'ink' }
 
+/** The three states of the next card on the canvas: next, missed, practice exam. */
+export type CardTone = 'lime' | 'coral' | 'blue'
+
+export interface CardCircle {
+  color: Token
+  /** Place and size, in logical classes: -end-20 is the far side in both languages, so Hebrew mirrors the card. */
+  className: string
+  /** Text of the card may not cross this circle (its contrast fails); the card keeps its header out of it. */
+  clearOfText?: true
+}
+
+// The decoration circles of the next card, in the sizes of the canvas (size-62.5 is 250px).
+export const CARD_CIRCLES: Record<CardTone, readonly CardCircle[]> = {
+  lime: [
+    { color: 'lilac', className: '-end-20 -top-20 size-62.5' }, // 250px, 80px outside
+    { color: 'coral', className: '-start-17.5 top-37.5 size-37.5' }, // 150px
+  ],
+  coral: [
+    { color: 'lime', className: '-end-22.5 -top-22.5 size-62.5' }, // 250px, 90px outside
+    { color: 'lilac', className: '-start-15 top-42.5 size-32.5' }, // 130px
+  ],
+  // White on lime is 1.29:1, so the card holds its header to 148px, short of the circle.
+  blue: [{ color: 'lime', className: '-end-20 -top-20 size-62.5', clearOfText: true }],
+}
+
+const CHIP_ON_ANY = { bg: 'ink', text: 'white' } as const
+
+/** The status chip: white on ink; on ink itself, on the raised ink. */
+export const CHIP: Record<SurfaceTone, { bg: Token; text: Token }> = {
+  bg: CHIP_ON_ANY,
+  surface: CHIP_ON_ANY,
+  white: CHIP_ON_ANY,
+  lime: CHIP_ON_ANY,
+  lilac: CHIP_ON_ANY,
+  coral: CHIP_ON_ANY,
+  blue: CHIP_ON_ANY,
+  ink: { bg: 'ink-raised', text: 'white' },
+}
+
+/** The quiet chip is grey on grey, which only bg and white can carry. Elsewhere a chip is the plain one. */
+export const CHIP_QUIET: Partial<Record<SurfaceTone, { bg: Token; text: Token }>> = {
+  bg: { bg: 'surface', text: 'muted' },
+  white: { bg: 'surface', text: 'muted' },
+}
+
+/** The segmented toggle, for the bg and white surfaces: a grey track, the chosen option white on ink. */
+export const TOGGLE: { track: Token; selected: { bg: Token; text: Token }; rest: Token } = {
+  track: 'surface',
+  selected: { bg: 'ink', text: 'white' },
+  rest: 'muted',
+}
+
+/** The "done" circle at the end of a list row. */
+export const ROW_CHECK: { bg: Token; icon: Token } = { bg: 'lime', icon: 'ink' }
+
+export type TileTone = 'lime' | 'coral' | 'lilac' | 'blue' | 'ink'
+
+/** The icon tile of a notification card. */
+export const TILE_TONES: Record<TileTone, { bg: Token; icon: Token }> = {
+  lime: { bg: 'lime', icon: 'ink' },
+  coral: { bg: 'coral', icon: 'ink' },
+  lilac: { bg: 'lilac', icon: 'ink' },
+  blue: { bg: 'blue', icon: 'white' },
+  ink: { bg: 'ink', icon: 'lime' },
+}
+
 // Token to class, each written whole: Tailwind makes a class only when it finds the full string in
 // the source, so a name put together while the app runs would have no CSS.
 export const BG: Record<Token, string> = {

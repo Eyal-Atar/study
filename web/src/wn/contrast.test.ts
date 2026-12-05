@@ -2,7 +2,22 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ATTENTION, BG, SURFACES, TEXT, type SurfaceTone, type Token } from './surfaces'
+import {
+  ATTENTION,
+  BG,
+  CARD_CIRCLES,
+  CHIP,
+  CHIP_QUIET,
+  ROW_CHECK,
+  SURFACES,
+  TEXT,
+  TILE_TONES,
+  TOGGLE,
+  type CardTone,
+  type SurfaceTone,
+  type TileTone,
+  type Token,
+} from './surfaces'
 
 // Every colour pair a kit component can put on a screen comes from SURFACES, so checking the table
 // checks the screens. The hex values are read from wn.css, the one place they are written.
@@ -126,6 +141,107 @@ describe('the surface table', () => {
   it('the attention button is black on coral and passes 4.5:1', () => {
     expect(ATTENTION).toEqual({ bg: 'coral', text: 'ink' })
     expect(ratio(ATTENTION.text, ATTENTION.bg)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('the decoration circles of the next card', () => {
+  const CARD_TONES = Object.keys(CARD_CIRCLES) as CardTone[]
+
+  it('are the circles of the canvas', () => {
+    expect(CARD_CIRCLES).toEqual({
+      lime: [
+        { color: 'lilac', className: '-end-20 -top-20 size-62.5' },
+        { color: 'coral', className: '-start-17.5 top-37.5 size-37.5' },
+      ],
+      coral: [
+        { color: 'lime', className: '-end-22.5 -top-22.5 size-62.5' },
+        { color: 'lilac', className: '-start-15 top-42.5 size-32.5' },
+      ],
+      blue: [{ color: 'lime', className: '-end-20 -top-20 size-62.5', clearOfText: true }],
+    })
+  })
+
+  it.each(CARD_TONES)('on the %s card each circle passes 4.5:1 against the text, or is kept clear of it', (tone) => {
+    for (const circle of CARD_CIRCLES[tone]) {
+      if (circle.clearOfText === true) continue
+      expect(ratio(SURFACES[tone].text, circle.color), circle.color).toBeGreaterThanOrEqual(4.5)
+      expect(ratio(SURFACES[tone].muted, circle.color), circle.color).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('the one circle kept clear of text is the lime on the blue card, which white text cannot cross', () => {
+    const clear = CARD_TONES.flatMap((tone) =>
+      CARD_CIRCLES[tone].filter((circle) => circle.clearOfText === true).map((circle) => `${circle.color} on ${tone}`),
+    )
+    expect(clear).toEqual(['lime on blue'])
+    expect(ratio(SURFACES.blue.text, 'lime')).toBeLessThan(4.5)
+  })
+
+  it('a circle is never the colour of its card', () => {
+    for (const tone of CARD_TONES) for (const circle of CARD_CIRCLES[tone]) expect(circle.color).not.toBe(tone)
+  })
+})
+
+describe('the status chip', () => {
+  it('is white on ink everywhere, and white on raised ink on ink', () => {
+    for (const tone of TONES) {
+      expect(CHIP[tone]).toEqual(tone === 'ink' ? { bg: 'ink-raised', text: 'white' } : { bg: 'ink', text: 'white' })
+    }
+  })
+
+  it.each(TONES)('on %s its text passes 4.5:1', (tone) => {
+    expect(ratio(CHIP[tone].text, CHIP[tone].bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('quiet is muted on the surface grey, on bg and white alone, and passes 4.5:1', () => {
+    expect(CHIP_QUIET).toEqual({
+      bg: { bg: 'surface', text: 'muted' },
+      white: { bg: 'surface', text: 'muted' },
+    })
+    for (const chip of Object.values(CHIP_QUIET)) expect(ratio(chip.text, chip.bg)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('the segmented toggle', () => {
+  it('is white on ink for the chosen option and muted on the surface grey for the rest', () => {
+    expect(TOGGLE).toEqual({ track: 'surface', selected: { bg: 'ink', text: 'white' }, rest: 'muted' })
+    expect(ratio(TOGGLE.selected.text, TOGGLE.selected.bg)).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(TOGGLE.rest, TOGGLE.track)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('the list row', () => {
+  it('text and muted text pass 4.5:1 on the surface grey', () => {
+    expect(ratio(SURFACES.surface.text, SURFACES.surface.bg)).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(SURFACES.surface.muted, SURFACES.surface.bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('the check is ink on a lime circle and passes 3:1', () => {
+    expect(ROW_CHECK).toEqual({ bg: 'lime', icon: 'ink' })
+    expect(ratio(ROW_CHECK.icon, ROW_CHECK.bg)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('the notification card', () => {
+  const TILES = Object.keys(TILE_TONES) as TileTone[]
+
+  it('text and muted text pass 4.5:1 on white', () => {
+    expect(ratio(SURFACES.white.text, SURFACES.white.bg)).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(SURFACES.white.muted, SURFACES.white.bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('has the five tiles of the canvas', () => {
+    expect(TILE_TONES).toEqual({
+      lime: { bg: 'lime', icon: 'ink' },
+      coral: { bg: 'coral', icon: 'ink' },
+      lilac: { bg: 'lilac', icon: 'ink' },
+      blue: { bg: 'blue', icon: 'white' },
+      ink: { bg: 'ink', icon: 'lime' },
+    })
+  })
+
+  it.each(TILES)('the icon on the %s tile passes 3:1', (tile) => {
+    expect(ratio(TILE_TONES[tile].icon, TILE_TONES[tile].bg)).toBeGreaterThanOrEqual(3)
   })
 })
 

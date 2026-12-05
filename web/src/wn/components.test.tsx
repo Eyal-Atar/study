@@ -1,0 +1,425 @@
+import { render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { I18nProvider } from 'react-aria-components'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
+import { expectNoAxeViolations } from '../test/axe'
+import { WnArrowIcon, WnClockIcon } from '../ui/icons'
+import { Label } from './Label'
+import { ListRow } from './ListRow'
+import { NextCard } from './NextCard'
+import { NotificationCard } from './NotificationCard'
+import { PrimaryButton } from './PrimaryButton'
+import { SecondaryButton } from './SecondaryButton'
+import { SegmentedToggle } from './SegmentedToggle'
+import { StatusChip } from './StatusChip'
+import { Surface } from './Surface'
+import { BG, CARD_CIRCLES, TEXT, TILE_TONES, type CardTone, type TileTone } from './surfaces'
+
+function card(tone: CardTone) {
+  return render(
+    <NextCard tone={tone} header={<span>the header</span>} footer={<PrimaryButton>Start</PrimaryButton>}>
+      <h1>the body</h1>
+    </NextCard>,
+  )
+}
+
+function circlesOf(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>('div[aria-hidden="true"].absolute.rounded-full'))
+}
+
+describe('Label', () => {
+  it('is a small spaced label, in capitals by CSS and not in the text', () => {
+    render(<Label>Next</Label>)
+    const el = screen.getByText('Next')
+    expect(el.tagName).toBe('SPAN')
+    expect(el).toHaveClass('text-wn-label', 'font-semibold', 'tracking-wn-label', 'uppercase')
+  })
+})
+
+describe('StatusChip', () => {
+  it('is a span, not a control, in the shape of the canvas pill', () => {
+    render(<StatusChip>45 min</StatusChip>)
+    const el = screen.getByText('45 min')
+    expect(el.tagName).toBe('SPAN')
+    expect(el).toHaveClass('inline-flex', 'items-center', 'rounded-full', 'px-3.5', 'py-2', 'text-wn-small', 'font-semibold')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('on lime is white on ink', () => {
+    render(
+      <Surface tone="lime">
+        <StatusChip>45 min</StatusChip>
+      </Surface>,
+    )
+    expect(screen.getByText('45 min')).toHaveClass('bg-wn-ink', 'text-wn-white')
+  })
+
+  it('on ink is white on raised ink', () => {
+    render(
+      <Surface tone="ink">
+        <StatusChip>45 min</StatusChip>
+      </Surface>,
+    )
+    const el = screen.getByText('45 min')
+    expect(el).toHaveClass('bg-wn-ink-raised', 'text-wn-white')
+    expect(el).not.toHaveClass('bg-wn-ink')
+  })
+
+  it('quiet on bg is muted on the surface grey, in medium weight', () => {
+    render(<StatusChip quiet>Done</StatusChip>)
+    const el = screen.getByText('Done')
+    expect(el).toHaveClass('bg-wn-surface', 'text-wn-muted', 'font-medium')
+    expect(el).not.toHaveClass('font-semibold', 'bg-wn-ink')
+  })
+
+  it('quiet on a colour has no grey pair, so it is the plain chip', () => {
+    render(
+      <Surface tone="coral">
+        <StatusChip quiet>Done</StatusChip>
+      </Surface>,
+    )
+    const el = screen.getByText('Done')
+    expect(el).toHaveClass('bg-wn-ink', 'text-wn-white', 'font-semibold')
+    expect(el).not.toHaveClass('text-wn-muted')
+  })
+
+  it('has no axe violations', async () => {
+    const { container } = render(<StatusChip>45 min</StatusChip>)
+    await expectNoAxeViolations(container, { fragment: true })
+  })
+})
+
+describe('NextCard', () => {
+  it.each([
+    ['lime', 2],
+    ['coral', 2],
+    ['blue', 1],
+  ] as const)('%s draws %i decoration circles, hidden and placed by logical classes', (tone, count) => {
+    const { container } = card(tone)
+    const circles = circlesOf(container)
+    expect(circles).toHaveLength(count)
+    circles.forEach((circle, index) => {
+      const spec = CARD_CIRCLES[tone][index]
+      expect(spec).toBeDefined()
+      if (spec === undefined) return
+      expect(circle).toHaveClass(BG[spec.color], ...spec.className.split(' '))
+      expect(circle.className).toMatch(/(^|\s)-(end|start)-/)
+      expect(circle.className).not.toMatch(/left|right/)
+      expect(circle).toBeEmptyDOMElement()
+    })
+  })
+
+  it('is a surface in the shape of the canvas card', () => {
+    const { container } = card('lime')
+    expect(container.firstElementChild).toHaveClass(
+      'bg-wn-lime', 'text-wn-ink', 'relative', 'flex', 'flex-col', 'justify-between', 'overflow-hidden', 'rounded-wn-card',
+      'px-6', 'pt-7', 'pb-6',
+    )
+  })
+
+  it('draws the header, the body and the footer in that order, each above the circles', () => {
+    const { container } = card('lime')
+    const slots = [screen.getByText('the header'), screen.getByText('the body'), screen.getByRole('button', { name: 'Start' })].map(
+      (el) => el.parentElement,
+    )
+    for (const slot of slots) {
+      expect(slot).toHaveClass('relative')
+      expect(slot?.parentElement).toBe(container.firstElementChild)
+    }
+    const children = Array.from(container.firstElementChild?.children ?? [])
+    const order = slots.map((slot) => children.indexOf(slot as Element))
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    // The circles come first in the DOM, so every slot paints over them.
+    expect(Math.min(...order)).toBe(circlesOf(container).length)
+  })
+
+  it('on blue the header is kept to 148px, clear of the lime circle; on lime and coral it is not', () => {
+    card('blue')
+    expect(screen.getByText('the header').parentElement).toHaveClass('relative', 'max-w-37')
+    for (const tone of ['lime', 'coral'] as const) {
+      const { unmount } = card(tone)
+      for (const header of screen.getAllByText('the header').slice(-1)) expect(header.parentElement).not.toHaveClass('max-w-37')
+      unmount()
+    }
+  })
+
+  it('without a header or a footer draws no empty slot', () => {
+    const { container } = render(
+      <NextCard tone="coral">
+        <h1>the body</h1>
+      </NextCard>,
+    )
+    expect(container.firstElementChild?.children).toHaveLength(CARD_CIRCLES.coral.length + 1)
+  })
+
+  it('a primary button inside is white on blue and ink on lime', () => {
+    const blue = card('blue')
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveClass('bg-wn-white', 'text-wn-ink')
+    blue.unmount()
+    card('lime')
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveClass('bg-wn-ink', 'text-wn-white')
+  })
+
+  it.each(['lime', 'coral', 'blue'] as const)('%s has no axe violations', async (tone) => {
+    const { container } = render(
+      <NextCard
+        tone={tone}
+        header={<Label>Next</Label>}
+        footer={<PrimaryButton iconEnd={WnArrowIcon}>Start</PrimaryButton>}
+      >
+        <h1>Practice shortest paths.</h1>
+      </NextCard>,
+    )
+    await expectNoAxeViolations(container, { fragment: true })
+  })
+})
+
+describe('ListRow', () => {
+  const rowOf = (container: HTMLElement) => container.querySelector('.min-h-18')
+
+  it('with no onPress and no to is a div in the shape of the canvas row', () => {
+    const { container } = render(<ListRow title="2024 A" />)
+    const row = rowOf(container)
+    expect(row?.tagName).toBe('DIV')
+    expect(row).toHaveClass(
+      'bg-wn-surface', 'text-wn-ink', 'flex', 'min-h-18', 'items-center', 'gap-3.5', 'rounded-wn-row', 'px-4.5', 'py-3.5',
+    )
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('draws the title through UserText and the subtitle in muted grey', () => {
+    render(<ListRow title="מועד א 2024" subtitle="3 hours" />)
+    const title = screen.getByText('מועד א 2024')
+    expect(title).toHaveAttribute('data-user-text')
+    expect(title).toHaveAttribute('dir', 'auto')
+    expect(title.parentElement).toHaveClass('text-wn-lead', 'font-semibold', 'leading-tight')
+    expect(screen.getByText('3 hours')).toHaveClass('text-wn-body', 'text-wn-muted')
+  })
+
+  it('with onPress is one button that holds everything', async () => {
+    const onPress = vi.fn()
+    const { container } = render(<ListRow title="2024 A" subtitle="3 hours" trailing={{ kind: 'check', label: 'Done' }} onPress={onPress} />)
+    const row = rowOf(container)
+    expect(row?.tagName).toBe('BUTTON')
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    const button = within(row as HTMLElement)
+    expect(button.getByText('2024 A')).toBeInTheDocument()
+    expect(button.getByText('3 hours')).toBeInTheDocument()
+    expect(button.getByRole('img', { name: 'Done' })).toBeInTheDocument()
+    expect(row).toHaveClass('wn-focus', 'w-full', 'text-start', 'bg-wn-surface', 'text-wn-ink', 'rounded-wn-row', 'data-[pressed]:opacity-85')
+    // A button holds phrasing content alone.
+    expect(row?.querySelector('div, p, h1, h2, h3')).toBeNull()
+    await userEvent.setup().click(row as HTMLElement)
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
+  it('with to is a link', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ListRow title="2024 A" to="/bank/1" />
+      </MemoryRouter>,
+    )
+    const row = rowOf(container)
+    expect(row?.tagName).toBe('A')
+    expect(row).toHaveAttribute('href', '/bank/1')
+    expect(row).toHaveClass('wn-focus', 'min-h-18', 'bg-wn-surface')
+    expect(within(row as HTMLElement).getByText('2024 A')).toBeInTheDocument()
+  })
+
+  it('a check with a label is an image with that name, ink on a lime circle', () => {
+    render(<ListRow title="2024 A" trailing={{ kind: 'check', label: 'x' }} />)
+    const check = screen.getByRole('img', { name: 'x' })
+    expect(check).toHaveClass('flex', 'size-8', 'shrink-0', 'items-center', 'justify-center', 'rounded-full', 'bg-wn-lime', 'text-wn-ink')
+    const icon = check.querySelector('svg')
+    expect(icon).toHaveAttribute('width', '16')
+    expect(icon).toHaveAttribute('stroke-width', '3')
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('a check with no label is decoration', () => {
+    const { container } = render(<ListRow title="2024 A" trailing={{ kind: 'check' }} />)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(container.querySelector('.bg-wn-lime')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('an action is drawn as given, and takes its colours from the row', async () => {
+    const onPress = vi.fn()
+    const { container } = render(
+      <ListRow
+        title="2024 A"
+        trailing={{
+          kind: 'action',
+          node: (
+            <SecondaryButton size="sm" onPress={onPress}>
+              Add
+            </SecondaryButton>
+          ),
+        }}
+      />,
+    )
+    expect(rowOf(container)?.tagName).toBe('DIV')
+    const button = screen.getByRole('button', { name: 'Add' })
+    expect(button).toHaveClass('bg-wn-white', 'text-wn-ink')
+    await userEvent.setup().click(button)
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
+  it('a pressable row cannot hold an action: a button inside a button is not allowed', () => {
+    const node = <SecondaryButton size="sm">Add</SecondaryButton>
+    // @ts-expect-error onPress together with an action is rejected by the type
+    const pressed = <ListRow title="x" onPress={() => undefined} trailing={{ kind: 'action', node }} />
+    // @ts-expect-error and so is to together with an action
+    const linked = <ListRow title="x" to="/x" trailing={{ kind: 'action', node }} />
+    expect([pressed, linked]).toHaveLength(2)
+  })
+
+  it('has no axe violations, static, pressable and with an action', async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ListRow title="2024 A" subtitle="3 hours" trailing={{ kind: 'check', label: 'Done' }} />
+        <ListRow title="2023 B" subtitle="3 hours" trailing={{ kind: 'check' }} onPress={() => undefined} />
+        <ListRow title="2022 A" to="/bank/3" />
+        <ListRow title="2021 A" trailing={{ kind: 'action', node: <SecondaryButton size="sm">Add</SecondaryButton> }} />
+      </MemoryRouter>,
+    )
+    await expectNoAxeViolations(container, { fragment: true })
+  })
+})
+
+describe('SegmentedToggle', () => {
+  const OPTIONS = [
+    { value: 'today', label: 'Today' },
+    { value: 'week', label: 'Week' },
+    { value: 'month', label: 'Month' },
+  ] as const
+
+  function toggle(value: 'today' | 'week' | 'month', onChange = vi.fn()) {
+    render(<SegmentedToggle aria-label="View" options={OPTIONS} value={value} onChange={onChange} />)
+    return onChange
+  }
+
+  it('is a radio group with the name it was given, laid out in a row', () => {
+    toggle('today')
+    const group = screen.getByRole('radiogroup', { name: 'View' })
+    expect(group).toHaveAttribute('aria-orientation', 'horizontal')
+    expect(group).toHaveClass('inline-flex', 'rounded-full', 'bg-wn-surface', 'px-1')
+    expect(screen.getAllByRole('radio')).toHaveLength(3)
+  })
+
+  it('the chosen option is checked, white on ink; the rest are muted', () => {
+    toggle('week')
+    expect(screen.getByRole('radio', { name: 'Week' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Today' })).not.toBeChecked()
+    expect(screen.getByText('Week')).toHaveClass('bg-wn-ink', 'text-wn-white')
+    expect(screen.getByText('Today')).toHaveClass('text-wn-muted')
+    expect(screen.getByText('Today')).not.toHaveClass('bg-wn-ink')
+  })
+
+  it('each option is a 44px target around a 36px pill', () => {
+    toggle('today')
+    for (const { label } of OPTIONS) {
+      const pill = screen.getByText(label)
+      expect(pill).toHaveClass('inline-flex', 'h-9', 'items-center', 'rounded-full', 'px-4', 'text-wn-small', 'font-semibold')
+      const target = pill.closest('label')
+      expect(target).toHaveClass('wn-focus', 'inline-flex', 'min-h-11', 'cursor-pointer', 'items-center')
+      expect(target).toContainElement(screen.getByRole('radio', { name: label }))
+    }
+  })
+
+  it('a press on another option calls onChange with its value', async () => {
+    const onChange = toggle('today')
+    await userEvent.setup().click(screen.getByText('Month'))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith('month')
+  })
+
+  it('the right arrow moves to the next option left to right', async () => {
+    const onChange = toggle('week')
+    const user = userEvent.setup()
+    await user.tab()
+    expect(screen.getByRole('radio', { name: 'Week' })).toHaveFocus()
+    await user.keyboard('{ArrowRight}')
+    expect(onChange).toHaveBeenLastCalledWith('month')
+  })
+
+  it('and to the one before in Hebrew, right to left', async () => {
+    const onChange = vi.fn()
+    render(
+      <I18nProvider locale="he-IL">
+        <SegmentedToggle aria-label="View" options={OPTIONS} value="week" onChange={onChange} />
+      </I18nProvider>,
+    )
+    const user = userEvent.setup()
+    await user.tab()
+    await user.keyboard('{ArrowRight}')
+    expect(onChange).toHaveBeenLastCalledWith('today')
+  })
+
+  it('has no axe violations', async () => {
+    const { container } = render(<SegmentedToggle aria-label="View" options={OPTIONS} value="today" onChange={() => undefined} />)
+    await expectNoAxeViolations(container, { fragment: true })
+  })
+})
+
+describe('NotificationCard', () => {
+  function notification(tone: TileTone = 'lime') {
+    return render(
+      <NotificationCard tone={tone} icon={WnClockIcon} time="08:30" title="Exam in 3 days." body="Two sessions are left." />,
+    )
+  }
+
+  it('is a white surface in the shape of the canvas notification', () => {
+    const { container } = notification()
+    expect(container.firstElementChild).toHaveClass(
+      'bg-wn-white', 'text-wn-ink', 'flex', 'items-center', 'gap-3.5', 'rounded-wn-row', 'px-4', 'py-3.5',
+    )
+  })
+
+  it('shows the wordmark and the time in one small muted line, the time left to right in even digits', () => {
+    notification()
+    const wordmark = screen.getByText('whatsnext')
+    expect(wordmark).toHaveAttribute('dir', 'ltr')
+    expect(wordmark).toHaveAttribute('translate', 'no')
+    const time = screen.getByText('08:30')
+    expect(time.tagName).toBe('SPAN')
+    expect(time).toHaveAttribute('dir', 'ltr')
+    expect(time).toHaveClass('tabular-nums')
+    expect(wordmark.parentElement).toBe(time.parentElement)
+    expect(time.parentElement).toHaveClass('flex', 'justify-between', 'gap-2', 'text-wn-caption', 'text-wn-muted')
+  })
+
+  it('the wordmark is in the size of its line, not of the logo', () => {
+    notification()
+    // Wordmark keeps its own classes; the important ones of the line win over them whatever the order of the CSS.
+    expect(screen.getByText('whatsnext')).toHaveClass('font-wn-sans!', 'text-wn-caption!', 'font-normal!', 'tracking-normal!')
+  })
+
+  it('shows the title and the body', () => {
+    notification()
+    expect(screen.getByText('Exam in 3 days.')).toHaveClass('text-wn-action', 'font-semibold', 'leading-tight')
+    expect(screen.getByText('Two sessions are left.')).toHaveClass('text-wn-small', 'text-wn-muted')
+  })
+
+  it.each(Object.keys(TILE_TONES) as TileTone[])('the %s tile is decoration in the colours of the table', (tone) => {
+    const { container } = notification(tone)
+    const tile = container.querySelector('.rounded-wn-tile')
+    expect(tile).toHaveAttribute('aria-hidden', 'true')
+    expect(tile).toHaveClass('flex', 'size-11', 'shrink-0', 'items-center', 'justify-center')
+    expect(tile).toHaveClass(BG[TILE_TONES[tone].bg], TEXT[TILE_TONES[tone].icon])
+    const icon = tile?.querySelector('svg')
+    expect(icon).toHaveAttribute('width', '22')
+    expect(icon).toHaveAttribute('stroke-width', '2.3')
+  })
+
+  it('holds no control', () => {
+    const { container } = notification()
+    expect(container.querySelector('button, a, input, [tabindex]')).toBeNull()
+  })
+
+  it('has no axe violations', async () => {
+    const { container } = notification('ink')
+    await expectNoAxeViolations(container, { fragment: true })
+  })
+})
