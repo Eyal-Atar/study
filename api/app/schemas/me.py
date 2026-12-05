@@ -83,7 +83,7 @@ class MeResponse(BaseModel):
             study_start_delay_minutes=row.study_start_delay_minutes,
             hobby_start=None if hobby is None else hobby[0].strftime("%H:%M"),
             hobby_minutes=None if hobby is None else hobby[1],
-            locale=row.locale,  # type: ignore[arg-type]
+            locale=row.locale,
             pace=PaceOut(
                 percent=percent,
                 preferred_window=(
