@@ -125,6 +125,11 @@ describe('the daily screens: durations and counts', () => {
     expect([1, 45].map((n) => he.focus.left(n))).toEqual(['נשארה דקה', 'נשארו 45 דקות'])
   })
 
+  it('focus.timeUp: said at 00:00, in place of the minutes left', () => {
+    expect(en.focus.timeUp).toBe('Time is up.')
+    expect(he.focus.timeUp).toBe('הזמן נגמר.')
+  })
+
   it('done.left: nothing, one, many', () => {
     expect([0, 1, 2].map((n) => en.done.left(n))).toEqual(['Nothing left today.', 'One left today.', '2 left today.'])
     expect([0, 1, 2].map((n) => he.done.left(n))).toEqual(['לא נשאר כלום להיום.', 'נשאר עוד אחד להיום.', 'נשארו עוד 2 להיום.'])

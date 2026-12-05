@@ -142,6 +142,14 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     expect(within(section).getAllByRole('button', { name: en.gallery.sample.typeInstead }).length).toBeGreaterThan(0)
   })
 
+  it('text button: the tall one (52px) beside the plain one (44px), on ink', () => {
+    const section = region(en.gallery.sections.text)
+    const tall = section.querySelectorAll('button.min-h-13')
+    expect(tall).toHaveLength(1)
+    expect(tall[0]?.closest('[data-tone]')).toHaveAttribute('data-tone', 'ink')
+    expect(tall[0]?.parentElement?.querySelector('button.min-h-11')).not.toBeNull()
+  })
+
   it('round button: back and add on bg, blue, ink and lime', () => {
     const section = region(en.gallery.sections.iconButton)
     for (const tone of ['bg', 'blue', 'ink', 'lime']) {

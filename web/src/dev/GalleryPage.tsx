@@ -233,6 +233,11 @@ export function GalleryPage() {
                 <TextButton>{words.typeInstead}</TextButton>
               </Swatch>
             ))}
+            {/* The two heights: 44px, and the tall one of 52px that sits under a primary button. */}
+            <Swatch tone="ink" className="flex flex-wrap items-center justify-between gap-x-4">
+              <TextButton>{words.notNow}</TextButton>
+              <TextButton size="tall">{words.notNow}</TextButton>
+            </Swatch>
           </div>
         </Section>
 

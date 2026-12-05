@@ -122,12 +122,15 @@ describe('FocusPage, the clock', () => {
     expect(screen.getByRole('timer')).toHaveTextContent('1 minute left')
   })
 
-  it('at zero it stays at 00:00 and says nothing of minutes left', async () => {
+  it('at zero it stays at 00:00 and says the time is up, never "0 minutes left"', async () => {
     open('b-a', (fake) => fake.on('GET /next', next({ block: block({ minutes: 1 }) })))
     await title()
     advance(MIN + 5000)
     expect(screen.getByText('00:00')).toBeInTheDocument()
-    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    // In the place and the style of the minutes left, so a screen reader that gets there has words to read.
+    const said = screen.getByRole('timer')
+    expect(said).toHaveTextContent(/^Time is up\.$/)
+    expect(said).toHaveClass('sr-only')
     expect(screen.queryByText(/minutes? left/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: en.focus.done })).toBeEnabled()
   })
@@ -153,6 +156,13 @@ describe('FocusPage, the clock', () => {
     expect(screen.getByText('43:00')).toBeInTheDocument()
   })
 
+  it('Pause is 52px high, as on the canvas, so Done sits where the canvas puts it', async () => {
+    open()
+    await title()
+    expect(screen.getByRole('button', { name: en.focus.pause })).toHaveClass('min-h-13')
+    expect(screen.getByRole('button', { name: en.focus.stop })).toHaveClass('min-h-11')
+  })
+
   it('a refresh in the middle goes on: mounted again three minutes in, it reads 42:00', async () => {
     const first = open()
     await title()
@@ -169,6 +179,66 @@ describe('FocusPage, the clock', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
     expect(screen.queryByRole('banner')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: en.common.add })).not.toBeInTheDocument()
+  })
+})
+
+describe('FocusPage, the screen stays on', () => {
+  function installWakeLock() {
+    const sentinels: { released: boolean; release: () => Promise<void> }[] = []
+    const request = vi.fn(() => {
+      const sentinel = {
+        released: false,
+        release: () => {
+          sentinel.released = true
+          return Promise.resolve()
+        },
+      }
+      sentinels.push(sentinel)
+      return Promise.resolve(sentinel)
+    })
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
+    return { request, held: () => sentinels.filter((sentinel) => !sentinel.released).length }
+  }
+
+  afterEach(() => {
+    delete (navigator as { wakeLock?: unknown }).wakeLock
+  })
+
+  it('while the clock runs, and no longer once it reached 00:00', async () => {
+    const lock = installWakeLock()
+    open('b-a', (fake) => fake.on('GET /next', next({ block: block({ minutes: 1 }) })))
+    await title()
+    await waitFor(() => {
+      expect(lock.held()).toBe(1)
+    })
+    advance(30_000)
+    expect(lock.held()).toBe(1)
+    advance(35_000)
+    expect(screen.getByText('00:00')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(lock.held()).toBe(0)
+    })
+    // And it is not asked for again while the screen stays open at zero.
+    const asked = lock.request.mock.calls.length
+    advance(MIN)
+    expect(lock.request.mock.calls.length).toBe(asked)
+  })
+
+  it('is let go on Pause and taken again on Continue', async () => {
+    const lock = installWakeLock()
+    open()
+    await title()
+    await waitFor(() => {
+      expect(lock.held()).toBe(1)
+    })
+    await user.click(screen.getByRole('button', { name: en.focus.pause }))
+    await waitFor(() => {
+      expect(lock.held()).toBe(0)
+    })
+    await user.click(screen.getByRole('button', { name: en.focus.resume }))
+    await waitFor(() => {
+      expect(lock.held()).toBe(1)
+    })
   })
 })
 
@@ -274,6 +344,40 @@ describe('FocusPage, Done', () => {
     await atNext(router)
     expect(await title(TITLE_B)).toBeInTheDocument()
   })
+  it('from the missed card ("Do it now"): the missed block of an earlier day is opened and marked done', async () => {
+    const missed = block({ id: 'b-m', task_title: 'גרפים', study_date: '2026-11-15', starts_at: '2026-11-15T09:00:00Z', ends_at: '2026-11-15T09:45:00Z', state: 'overdue' })
+    expect(missed.status).toBe('planned')
+    const { router, fake } = open('b-m', (f) => f.on('GET /next', next({ state: 'missed', block: missed, then: block(), move_to: null })))
+    expect(await title('גרפים')).toBeInTheDocument()
+    expect(screen.getByText('45:00')).toBeInTheDocument()
+    expect(fake.calls('GET', '/today')).toEqual([])
+    advance(7 * MIN)
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await waitFor(() => {
+      expect(completes(fake)).toHaveLength(1)
+    })
+    expect(completes(fake)[0]).toMatchObject({ path: '/blocks/b-m/complete', body: { focused_minutes: 7 } })
+    await atNext(router)
+    expect(stored()).toBeNull()
+  })
+
+  it('Done on the block after the next one moves the cache on: the main screen is left with the next block alone', async () => {
+    let pressed = false
+    // The refresh after Done never answers, so what the main screen shows is the cache.
+    const { router, fake } = open('b-b', (f) => f.on('GET /next', () => (pressed ? new Promise(() => undefined) : next())))
+    await title(TITLE_B)
+    pressed = true
+    await user.click(screen.getByRole('button', { name: en.focus.done }))
+    await waitFor(() => {
+      expect(completes(fake)).toHaveLength(1)
+    })
+    expect(completes(fake)[0]?.path).toBe('/blocks/b-b/complete')
+    await atNext(router)
+    // The next block is still the next one; the block that was done is no longer "then", and the count moved.
+    expect(await title()).toBeInTheDocument()
+    expect(screen.queryByText(TITLE_B)).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: en.next.count(2, 3) })).toBeInTheDocument()
+  })
 })
 
 describe('FocusPage, which block', () => {
@@ -308,6 +412,14 @@ describe('FocusPage, which block', () => {
     const { router } = open('b-d', (fake) => fake.on('GET /today', makeToday([done])))
     await atNext(router)
     expect(stored()).toBeNull()
+  })
+
+  it.each(['missed', 'skipped'] as const)('a block of today that is %s was already replaced: back to the main screen, with no clock on it', async (status) => {
+    const dead = makeBlock({ id: 'b-x', status, state: status })
+    const { router, fake } = open('b-x', (f) => f.on('GET /today', makeToday([dead])))
+    await atNext(router)
+    expect(stored()).toBeNull()
+    expect(completes(fake)).toEqual([])
   })
 
   it('a block that does not exist sends back to the main screen', async () => {

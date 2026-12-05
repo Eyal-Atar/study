@@ -94,6 +94,8 @@ export const he: Dictionary = {
     pause: 'הפסקה',
     resume: 'להמשיך',
     left: (minutes: number) => (minutes === 1 ? 'נשארה דקה' : `נשארו ${String(minutes)} דקות`),
+    // ב-00:00, במקום הדקות שנשארו.
+    timeUp: 'הזמן נגמר.',
   },
   // המסך שאחרי "בוצע".
   done: {

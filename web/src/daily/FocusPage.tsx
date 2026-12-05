@@ -57,10 +57,11 @@ function Clock({ block, onFinished }: { block: FocusBlock; onFinished: () => voi
   const readOnly = useReadOnly()
   const complete = useComplete()
   const timer = useFocusTimer(block)
-  useWakeLock(!timer.paused)
+  // The screen is kept on while the clock runs: not in a pause, and not once it reached 00:00.
+  useWakeLock(!timer.paused && timer.remainingMs > 0)
 
   const busy = complete.isPending
-  // Rounded up, as the digits are: the last minute is "1 minute left", and at the end nothing is said.
+  // Rounded up, as the digits are: the last minute is "1 minute left", and at the end "Time is up.".
   const minutesLeft = Math.ceil(timer.remainingMs / MINUTE)
 
   const finish = () => {
@@ -112,12 +113,10 @@ function Clock({ block, onFinished }: { block: FocusBlock; onFinished: () => voi
 
         <div className="flex flex-col items-center gap-5 px-1 text-center">
           <TimerText>{clockText(timer.remainingMs)}</TimerText>
-          {/* The digits are hidden from a screen reader; this says the same once a minute. */}
-          {minutesLeft > 0 ? (
-            <span role="timer" className="sr-only">
-              {t.focus.left(minutesLeft)}
-            </span>
-          ) : null}
+          {/* The digits are hidden from a screen reader; this says the same once a minute, and at 00:00 that the time is up. */}
+          <span role="timer" className="sr-only">
+            {minutesLeft > 0 ? t.focus.left(minutesLeft) : t.focus.timeUp}
+          </span>
           <h1 className="font-wn-display text-wn-heading font-semibold wrap-anywhere">
             <UserText>{block.task_title}</UserText>
           </h1>
@@ -134,7 +133,7 @@ function Clock({ block, onFinished }: { block: FocusBlock; onFinished: () => voi
           <PrimaryButton iconStart={WnCheckIcon} isDisabled={busy} onPress={done}>
             {t.focus.done}
           </PrimaryButton>
-          <TextButton isDisabled={busy} onPress={timer.toggle}>
+          <TextButton size="tall" isDisabled={busy} onPress={timer.toggle}>
             {timer.paused ? t.focus.resume : t.focus.pause}
           </TextButton>
           {complete.isError && !busy ? (
@@ -153,11 +152,13 @@ function Clock({ block, onFinished }: { block: FocusBlock; onFinished: () => voi
 function FromToday({ blockId, onFound }: { blockId: string; onFound: (block: FocusBlock) => void }) {
   const today = useToday()
   const found = today.data?.blocks.find((b) => b.id === blockId)
-  const block = found !== undefined && found.status !== 'done' ? found : undefined
+  // Planned alone: a block of today that was missed or skipped has already been replaced, and a clock
+  // on it would mark a dead block done while its replacement stays planned.
+  const block = found?.status === 'planned' ? found : undefined
   useEffect(() => {
     if (block !== undefined) onFound({ ...block, minutes: minutesOf(block) })
   }, [block, onFound])
-  // Not there, done already, or nothing could be loaded: the main screen is where to go on from.
+  // Not there, no longer planned, or nothing could be loaded: the main screen is where to go on from.
   if (block === undefined && !today.isPending) return leave()
   return <Loading />
 }

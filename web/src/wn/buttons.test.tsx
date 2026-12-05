@@ -211,6 +211,19 @@ describe('TextButton', () => {
     expect(button.className).not.toMatch(/\bbg-|underline/)
   })
 
+  it('tall is the same text with a 52px target, for the quiet control under a primary button', () => {
+    render(<TextButton size="tall">Pause</TextButton>)
+    const button = screen.getByRole('button', { name: 'Pause' })
+    expect(button).toHaveClass('wn-focus', 'inline-flex', 'min-h-13', 'min-w-11', 'items-center', 'justify-center', 'px-1', 'text-wn-action', 'font-medium')
+    expect(button).not.toHaveClass('min-h-11')
+    expect(button.className).not.toMatch(/\bbg-|underline/)
+  })
+
+  it('tall takes the same colour of its surface as the plain one', () => {
+    on('ink', <TextButton size="tall">Pause</TextButton>)
+    expect(screen.getByRole('button')).toHaveClass(TEXT[SURFACES.ink.textButton])
+  })
+
   it.each(TONES)('on %s takes its colour from the table', (tone) => {
     on(tone, <TextButton>Skip</TextButton>)
     expect(screen.getByRole('button')).toHaveClass(TEXT[SURFACES[tone].textButton])

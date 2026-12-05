@@ -93,6 +93,8 @@ export const en = {
     pause: 'Pause',
     resume: 'Continue',
     left: (minutes: number) => (minutes === 1 ? '1 minute left' : `${String(minutes)} minutes left`),
+    // At 00:00, in place of the minutes left.
+    timeUp: 'Time is up.',
   },
   // The screen after Done.
   done: {
