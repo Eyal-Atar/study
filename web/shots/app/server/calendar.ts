@@ -9,7 +9,7 @@ import { meOf } from './me.ts'
 import { PROGRESS } from './progress.ts'
 import type { ShotContext } from './index.ts'
 
-// The calendar of the old Archi prototype (deleted in W01, in git history), its sample data, as the S45 harness
+// The sample calendar of the old Archi prototype (deleted in W01; in git history), as the S45 harness
 // had it: the week Sun 22 - Sat 28 Nov 2026, today Tue 24 Nov (TODAY), now 11:25 in Jerusalem (NOW_ISO); four exams,
 // 18 blocks, work shifts and two classes, and a wedding on Thursday 19:00-23:00. Flags (scene.data):
 //   review   the Monday 14:00 block (b4) went by without a mark: GET /review has it

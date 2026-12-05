@@ -38,7 +38,7 @@
 - מסמכים, תוכניות, commits והודעות: בעברית, מונחים טכניים באנגלית.
 - **לא מוסיפים דבר שאינו ב-W01 עד W10.** קודם האפליקציה עובדת מקצה לקצה; תוספות רק אחרי W10 ובאישור של אייל.
 - **שפת המוצר:** היעד הוא עברית מלאה או אנגלית מלאה לפי בחירת המשתמש, בלי ערבוב (נבנה ב-W03). עד אז כל טקסט שהמשתמש רואה נכתב ב-`web/src/i18n/en.ts`, ואין עברית ב-`web/src` חוץ מבדיקות ומנתוני דמה של תוכן משתמש. הקול: סעיף 8 ב-`docs/design/design-language.md`.
-- **הקוד עדיין של Archi עד W01 ו-W03:** הגיימיפיקציה, הגן, הדמות (`web/src/archie/`, `web/src/companion/`), מצב ערב והצבעים הישנים עוד בקוד. לא בונים עליהם ולא מרחיבים אותם.
+- **הקוד עדיין של Archi עד W04:** הגיימיפיקציה, הגן, הדמות (`web/src/archie/`, `web/src/companion/`), מצב ערב והמסכים הישנים נמחקים ב-W04, והצבעים הישנים מוחלפים ב-W03. עד אז לא בונים עליהם ולא מרחיבים אותם. השם בממשק כבר WhatsNext.
 - תוכן המשתמש (שם מבחן, משימה, קובץ, אירוע) מוצג דרך `ui/UserText` ב-JSX, ודרך `isolate()` (`i18n/bidi.ts`) בתוך מחרוזת.
 - המנוי נקרא רק דרך `useTier()`.
 - אפס אימוג׳י. אייקון הוא רכיב מ-`web/src/ui/icons/` (גם הגליפים של lucide מיובאים רק משם).
@@ -81,7 +81,7 @@
 | build | `npm run build` |
 | ה-build עם service worker (בדיקת PWA ו-Push) | `npm run build && npm run preview` (פורט 5173) |
 | צילום כל המסכים (בלי חשבון ובלי שרת) | `npm run shots` (`-- --filter <text>`, `--theme`, `--viewport`, `--no-build`, `--keys`, `--zoom`; הפלט ב-`web/.shots/app/`; `SHOTS_STRICT=1` לשער המחמיר; כל הדגלים והפירוט: `web/shots/README.md`) |
-| אייקוני ה-PWA, ה-favicon וה-badge (`web/public/icons/`) | `npm run icons` (מצייר את שבעת הקבצים מ-`src/assets/archie/joy.svg` על רקע `background_color` של ה-manifest; מריצים שוב אחרי שינוי באיור או בצבע ה-`canvas`; צריך Google Chrome ב-`/Applications`) |
+| אייקוני ה-PWA, ה-favicon וה-badge (`web/public/icons/`) | `npm run icons` (מצייר את שבעת הקבצים מהסימן של WhatsNext, עיגול שחור וחץ לבן על ליים, שכתוב ב-`web/shots/run/iconMark.ts`; מריצים שוב אחרי שינוי בסימן; צריך Google Chrome ב-`/Applications`) |
 
 מסך או מצב חדש מוסיפים כ-scene ב-`web/shots/scenes.ts` (הבדיקה `scenes.test.ts` דורשת scene לכל route).
 
