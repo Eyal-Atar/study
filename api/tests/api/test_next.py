@@ -237,6 +237,45 @@ def test_the_week_counts_done_blocks_by_study_day_from_sunday(
     assert week["done"] == 3
 
 
+def test_a_missed_block_with_a_later_block_of_its_exam_today_has_no_move_to(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    # Known limit: the later block counts against today's minutes of the same exam, so
+    # "later today" has no room and the action refuses, even though the afternoon is open.
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    task = insert_task(db, user.id, exam, minutes=120)
+    missed = insert_block(db, user.id, task, Z(2026, 11, 16, 9), Z(2026, 11, 16, 10))
+    insert_block(db, user.id, task, Z(2026, 11, 16, 15), Z(2026, 11, 16, 16))
+
+    body = _next(api, user)
+    assert body["state"] == "missed"
+    assert _id(body["block"]) == str(missed)
+    assert body["move_to"] is None
+
+    response = api.post(
+        f"/blocks/{missed}/reschedule", json={"today_only": True}, headers=user.headers
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["reason"] == "no_time_today"
+
+
+def test_a_block_whose_exam_row_vanished_between_reads_is_left_out(
+    api: TestClient,
+    user: ApiUser,
+    db: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    task = insert_task(db, user.id, exam, minutes=45)
+    insert_block(db, user.id, task, Z(2026, 11, 16, 14), Z(2026, 11, 16, 14, 45))
+    monkeypatch.setattr("app.services.next._exam_dates", lambda conn, user_id, exam_ids: {})
+
+    body = _next(api, user)
+    assert body["state"] == "day_done"
+    assert body["block"] is None
+    assert body["then"] is None
+
+
 def test_minutes_and_days_to_exam_and_a_deleted_exam_is_left_out(
     api: TestClient, user: ApiUser, db: psycopg.Connection
 ) -> None:

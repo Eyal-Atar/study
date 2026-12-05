@@ -50,6 +50,8 @@ class NextResponse(BaseModel):
     # The block after `block` today; None in day_done.
     then: NextBlockOut | None
     # Only in missed: where "move to later today" starts the block; None if it cannot.
+    # A later block of the same exam today counts against today's minutes, so it can be
+    # None (and the action 409 no_time_today) while the afternoon is open.
     move_to: dt.datetime | None
     today: TodayCountOut
     week: WeekOut

@@ -24,6 +24,8 @@ MakeApiUser = Callable[[], ApiUser]
 
 # Monday 2026-11-16, 13:00 UTC: the morning is over, the afternoon window is open.
 NOON = Z(2026, 11, 16, 13)
+# Tomorrow's study day starts at wake_time (06:00) plus the default start delay (1 h).
+TOMORROW_START = Z(2026, 11, 17, 7)
 
 
 @pytest.fixture
@@ -226,13 +228,34 @@ def test_reschedule_tomorrow_places_on_the_next_study_day_even_with_room_today(
     assert _status(db, block) == "missed"
     new = _planned(db, task)
     assert len(new) == 1
-    assert new[0][1] >= Z(2026, 11, 17)
+    assert new[0][1] >= TOMORROW_START
     assert body["blocks"][0]["study_date"] >= "2026-11-17"
     assert _version(db, body["version_id"])[:3] == ("review_moved", task, block)
 
     _undo(api, user, body["version_id"])
     assert _status(db, block) == "planned"
     assert _planned(db, task) == [(block, Z(2026, 11, 16, 9), Z(2026, 11, 16, 10))]
+
+
+def test_reschedule_tomorrow_without_an_awake_span_is_placement_failed_and_writes_nothing(
+    api: TestClient, user: ApiUser, db: psycopg.Connection
+) -> None:
+    # Awake 06:00 to 07:00 with the default one-hour start delay: no study time any day.
+    set_profile(db, user.id, wake_time="06:00", sleep_time="07:00")
+    exam = insert_exam(db, user.id, exam_date="2026-11-20")
+    task = insert_task(db, user.id, exam, minutes=60)
+    block = insert_block(db, user.id, task, Z(2026, 11, 16, 9), Z(2026, 11, 16, 10))
+    before = _all_blocks(db, user.id)
+
+    response = _post(api, user, block, "reschedule", {"tomorrow": True})
+    assert response.status_code == 409, response.text
+    problem = response.json()
+    assert problem["code"] == "placement_failed"
+    assert problem["reason"] == "no_study_days"
+    assert problem["blocked_by"] is None
+    assert _status(db, block) == "planned"
+    assert _all_blocks(db, user.id) == before
+    assert scalar(db, "SELECT count(*) FROM app.plan_versions WHERE user_id = %s", user.id) == 0
 
 
 def test_reschedule_tomorrow_ignores_today_only(
@@ -243,7 +266,7 @@ def test_reschedule_tomorrow_ignores_today_only(
     block = insert_block(db, user.id, task, Z(2026, 11, 16, 9), Z(2026, 11, 16, 10))
     response = _post(api, user, block, "reschedule", {"tomorrow": True, "today_only": True})
     assert response.status_code == 200, response.text
-    assert _planned(db, task)[0][1] >= Z(2026, 11, 17)
+    assert _planned(db, task)[0][1] >= TOMORROW_START
 
 
 def test_reschedule_that_cannot_be_placed_is_placement_failed(

@@ -91,12 +91,14 @@ def next_view(conn: Conn, user_id: UUID, now: dt.datetime) -> NextView:
     local_today = local_date(now, profile.timezone)
 
     def with_counts(view: BlockView | None) -> NextBlockView | None:
-        if view is None:
+        # An exam row that vanished between the two reads leaves its block out.
+        exam_date = None if view is None else exam_dates.get(view.exam_id)
+        if view is None or exam_date is None:
             return None
         return NextBlockView(
             block=view,
             minutes=(view.ends_at - view.starts_at) // dt.timedelta(minutes=1),
-            days_to_exam=(exam_dates[view.exam_id] - local_today).days,
+            days_to_exam=(exam_date - local_today).days,
         )
 
     counted = [b for b in todays if b.status in (BlockStatus.PLANNED, BlockStatus.DONE)]
@@ -105,10 +107,13 @@ def next_view(conn: Conn, user_id: UUID, now: dt.datetime) -> NextView:
         DayCount(date=day, done=sum(1 for b in done if b.study_date == day))
         for day in (sunday + dt.timedelta(days=offset) for offset in range(WEEK_DAYS))
     )
+    block_out = with_counts(block)
+    if block_out is None:
+        state, move_to = "day_done", None
     return NextView(
         state=state,
         date=today,
-        block=with_counts(block),
+        block=block_out,
         then=with_counts(then),
         move_to=move_to,
         today_total=len(counted),
