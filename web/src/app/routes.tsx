@@ -14,6 +14,7 @@ import { FOCUS_PATH as DAILY_FOCUS_PATH, NEXT_PATH } from '../daily/paths'
 import { AuthCallbackPage } from '../pages/AuthCallbackPage'
 import { LegalPage } from '../pages/LegalPage'
 import { LoginPage } from '../pages/LoginPage'
+import { LangRoot } from '../i18n/LangParam'
 import { onboardingRoutes } from '../onboarding/routes'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { DeleteAccountPage } from '../settings/DeleteAccountPage'
@@ -72,6 +73,8 @@ export const routes: RouteObject[] = [
   // crash screen (S16) instead of the router's English one.
   {
     ErrorBoundary: RouteCrash,
+    // ?lang=he|en on any address (W04 Task 14): the root is a layout route, the children are as they were.
+    Component: LangRoot,
     children: [
       { path: '/login', Component: LoginPage },
       // S34: linked from the login screen, so outside RequireAuth.

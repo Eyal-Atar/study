@@ -259,6 +259,11 @@ export const SCENES: readonly Scene[] = [
 
   // ---- Exams ----
   scene('exams-data', '/exams', 'data', 'onboarded', 'The exams list of an onboarded user with four exams.'),
+  // W04: an old screen stays English and left to right when the profile says Hebrew: pixel-identical to exams-data.
+  scene('exams-data-he-profile', '/exams', 'data', 'onboarded', 'The exams list of a user whose profile and device are Hebrew: still English, left to right, same as exams-data.', {
+    storage: { 'whatsnext.locale': 'he' },
+    data: ['he'],
+  }),
   scene('exams-empty', '/exams', 'empty', 'onboarded', 'The exams list with no exam.'),
   scene('exams-archive-only', '/exams', 'data', 'onboarded', 'The exams list when every exam is closed: only the archive.', { data: ['archive-only'] }),
   // S48: the form of a new exam: name, date, the optional start time with its hint, difficulty.

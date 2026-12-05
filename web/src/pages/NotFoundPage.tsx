@@ -1,11 +1,13 @@
 import { Archie } from '../archie/Archie'
 import { en } from '../i18n/en'
+import { LegacyEnglish } from '../i18n/LegacyEnglish'
 import { StandalonePage } from '../ui/PageContainer'
 import { PageHeader } from '../ui/PageHeader'
 import { TextLink } from '../ui/TextLink'
 
 export function NotFoundPage() {
   return (
+    <LegacyEnglish>
     <StandalonePage>
       <div className="space-y-section">
         <div className="mx-auto w-full max-w-xs">
@@ -21,5 +23,6 @@ export function NotFoundPage() {
         </div>
       </div>
     </StandalonePage>
+    </LegacyEnglish>
   )
 }

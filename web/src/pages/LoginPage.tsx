@@ -3,6 +3,7 @@ import { Navigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { Archie } from '../archie/Archie'
 import { en } from '../i18n/en'
+import { LegacyEnglish } from '../i18n/LegacyEnglish'
 import { InkButton } from '../ui/InkButton'
 import { TextLink } from '../ui/TextLink'
 
@@ -20,6 +21,7 @@ export function LoginPage() {
   if (auth.status === 'signed_in') return <Navigate to="/" replace />
 
   return (
+    <LegacyEnglish>
     <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-8 px-page pt-[calc(1.875rem+env(safe-area-inset-top))] pb-[calc(1.625rem+env(safe-area-inset-bottom))] lg:grid lg:grid-cols-2 lg:content-center lg:items-center lg:gap-16 lg:py-10">
       <div className="border-b border-line pb-6 lg:border-b-0 lg:pb-0">
         <div className="mx-auto w-full max-w-xs overflow-x-clip lg:max-w-md">
@@ -74,5 +76,6 @@ export function LoginPage() {
         </div>
       </div>
     </main>
+    </LegacyEnglish>
   )
 }

@@ -8,6 +8,7 @@ import { hasAnchor } from '../companion/screenOf'
 import { useArchiShownInContent } from '../companion/contentArchi'
 import { useBloomListener } from '../garden/bloomPlay'
 import { en } from '../i18n/en'
+import { LegacyEnglish } from '../i18n/LegacyEnglish'
 import { InstallHint } from '../notifications/InstallHint'
 import { PushSync } from '../notifications/PushSync'
 import { OfflineAnnouncer } from '../offline/OfflineAnnouncer'
@@ -103,7 +104,10 @@ export function AppShell() {
   }
 
   return (
-    <ReplanOfferProvider>
+    // The old screens that stay are English and LTR (W04); the new daily screens, which this shell
+    // also holds until Task 15, follow the user's language.
+    <LegacyEnglish active={!dailyRoute}>
+      <ReplanOfferProvider>
       <TimezoneSync />
       <PushSync />
       <ShellFrameRequest value={setFrame}>
@@ -219,6 +223,7 @@ export function AppShell() {
           </div>
         </ShellToolbarSlot>
       </ShellFrameRequest>
-    </ReplanOfferProvider>
+      </ReplanOfferProvider>
+    </LegacyEnglish>
   )
 }

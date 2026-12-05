@@ -4,9 +4,9 @@ import { I18nProvider } from 'react-aria-components'
 import { ApiContext } from '../api/ApiContext'
 import type { ApiClient } from '../api/client'
 import { AuthProvider } from '../auth/AuthProvider'
-import { LocaleProvider, useAppLocale } from '../i18n/LocaleProvider'
+import { LocaleProvider, useAppLocale, useLegacyLock } from '../i18n/LocaleProvider'
 import { LocaleSync } from '../i18n/LocaleSync'
-import { INTL_LOCALE } from '../i18n/locales'
+import { DEFAULT_LOCALE, INTL_LOCALE } from '../i18n/locales'
 import { StorageContext, type StorageClient } from '../auth/storage'
 import type { AuthClient } from '../auth/supabase'
 import { PushProvider } from '../notifications/PushProvider'
@@ -16,7 +16,9 @@ import { ToastProvider } from '../ui/toast'
 // React Aria's dates, times and direction follow the app's language.
 function AriaLocale({ children }: { children: ReactNode }) {
   const { locale } = useAppLocale()
-  return <I18nProvider locale={INTL_LOCALE[locale]}>{children}</I18nProvider>
+  // An old screen (LegacyEnglish) is English and LTR whatever the app's language is.
+  const { locked } = useLegacyLock()
+  return <I18nProvider locale={INTL_LOCALE[locked ? DEFAULT_LOCALE : locale]}>{children}</I18nProvider>
 }
 
 // The services are created once by the caller (main.tsx, or a test) and passed in.

@@ -18,6 +18,15 @@ export interface AppLocaleState {
   setLocale: (next: Locale) => boolean
 }
 
+// The mounted old screens (LegacyEnglish): while any is, <html> and React Aria are English and LTR,
+// and nothing in AppLocaleState changes, so LocaleSync sees no difference.
+interface LegacyLock {
+  // True while at least one old screen is mounted.
+  locked: boolean
+  // Counts one more mounted old screen; the returned function counts it out.
+  enter: () => () => void
+}
+
 // Outside the provider: English, and nothing to switch, so a test of one component needs no wrapper.
 const OUTSIDE: AppLocaleState = {
   locale: DEFAULT_LOCALE,
@@ -27,6 +36,7 @@ const OUTSIDE: AppLocaleState = {
 }
 
 const LocaleContext = createContext<AppLocaleState>(OUTSIDE)
+const LegacyContext = createContext<LegacyLock>({ locked: false, enter: () => () => undefined })
 
 function deviceStorage(): Storage | null {
   try {
@@ -52,15 +62,36 @@ export function LocaleProvider({ children, storage: storageProp }: { children: R
     [storage],
   )
 
-  // Before paint, so the first frame already has the right direction.
+  // How many old screens are mounted (LegacyEnglish).
+  const [legacy, setLegacy] = useState(0)
+  const locked = legacy > 0
+  const enter = useCallback(() => {
+    setLegacy((n) => n + 1)
+    return () => {
+      setLegacy((n) => n - 1)
+    }
+  }, [])
+  const lock = useMemo(() => ({ locked, enter }), [locked, enter])
+
+  // Before paint, so the first frame already has the right direction. Under an old screen: English, LTR.
   useLayoutEffect(() => {
     const root = document.documentElement
-    root.lang = locale
-    root.dir = dir
-  }, [locale, dir])
+    root.lang = locked ? DEFAULT_LOCALE : locale
+    root.dir = locked ? DIRECTION[DEFAULT_LOCALE] : dir
+  }, [locale, dir, locked])
 
   const value = useMemo(() => ({ locale, dir, choice, setLocale }), [locale, dir, choice, setLocale])
-  return <LocaleContext value={value}>{children}</LocaleContext>
+  return (
+    <LocaleContext value={value}>
+      <LegacyContext value={lock}>{children}</LegacyContext>
+    </LocaleContext>
+  )
+}
+
+// For LegacyEnglish and AriaLocale only.
+// eslint-disable-next-line react-refresh/only-export-components
+export function useLegacyLock(): LegacyLock {
+  return useContext(LegacyContext)
 }
 
 // Not useLocale: that is React Aria's hook, and both are used side by side.

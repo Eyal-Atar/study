@@ -1,4 +1,5 @@
 import { en } from '../i18n/en'
+import { LegacyEnglish } from '../i18n/LegacyEnglish'
 import { StandalonePage } from '../ui/PageContainer'
 import { PageHeader } from '../ui/PageHeader'
 import { TextLink } from '../ui/TextLink'
@@ -9,6 +10,7 @@ const TITLES = { terms: en.entry.legal.terms, privacy: en.entry.legal.privacy } 
 // anyone has signed in. A placeholder until the documents themselves arrive in S21.
 export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
   return (
+    <LegacyEnglish>
     <StandalonePage>
       <div className="space-y-section">
         <PageHeader title={TITLES[kind]} />
@@ -21,5 +23,6 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
         </div>
       </div>
     </StandalonePage>
+    </LegacyEnglish>
   )
 }

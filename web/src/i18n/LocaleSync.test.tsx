@@ -12,6 +12,7 @@ import { createFakeStorage } from '../test/fakeStorage'
 import { meFixture } from '../test/onboardingFixtures'
 import { LOCALE_STORAGE_KEY, type Locale } from './locales'
 import { useAppLocale } from './LocaleProvider'
+import { LegacyEnglish } from './LegacyEnglish'
 import { useChangeLocale } from './LocaleSync'
 
 const html = () => document.documentElement
@@ -353,5 +354,36 @@ describe('LocaleSync: the old screens stay as they are', () => {
     expect(html().lang).toBe('en')
     expect(html().dir).toBe('ltr')
     expect(shown()).toBe('en')
+  })
+})
+
+function Probe() {
+  return <p data-testid="locale">{useAppLocale().locale}</p>
+}
+
+describe('LocaleSync under an old screen', () => {
+  it('LegacyEnglish mounted: no PATCH /me goes out, and the language in context stays', async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'he')
+    const fake = server('he')
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    function ReadMe() {
+      useMe()
+      return null
+    }
+    render(
+      <AppProviders auth={createFakeAuth(fakeSession()).client} api={fake.api} storage={createFakeStorage().client} queryClient={client}>
+        <ReadMe />
+        <Probe />
+        <LegacyEnglish>
+          <p>old</p>
+        </LegacyEnglish>
+      </AppProviders>,
+    )
+    await loaded(fake)
+    expect(html().lang).toBe('en')
+    expect(html().dir).toBe('ltr')
+    expect(shown()).toBe('he')
+    expect(device()).toBe('he')
+    expect(fake.calls('PATCH', '/me')).toEqual([])
   })
 })

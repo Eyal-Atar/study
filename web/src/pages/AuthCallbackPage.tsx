@@ -1,6 +1,7 @@
 import { Navigate, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { en } from '../i18n/en'
+import { LegacyEnglish } from '../i18n/LegacyEnglish'
 import { ButtonLink } from '../ui/ButtonLink'
 import { StandalonePage } from '../ui/PageContainer'
 import { PageHeader } from '../ui/PageHeader'
@@ -18,6 +19,7 @@ export function AuthCallbackPage() {
 
   if (!failed && auth.status === 'signed_in') return <Navigate to="/" replace />
   return (
+    <LegacyEnglish>
     <StandalonePage>
       <div className="space-y-section">
         <PageHeader title={en.callback.title} />
@@ -34,5 +36,6 @@ export function AuthCallbackPage() {
         )}
       </div>
     </StandalonePage>
+    </LegacyEnglish>
   )
 }
