@@ -128,6 +128,25 @@ describe('the scene manifest', () => {
     expect(REQUIRED_STATES['/focus/:blockId']).toEqual(['data', 'loading', 'error', 'offline'])
   })
 
+  // W04: the main screen, at its temporary address until Task 15.
+  it('requires the states of the main screen, in both languages', () => {
+    expect(REQUIRED_STATES['/next']).toEqual(['data', 'loading', 'error', 'offline'])
+    for (const id of ['next-data-en', 'next-data-he', 'next-long-title-he', 'next-many-en', 'next-simulation-en', 'next-loading', 'next-error', 'next-offline']) {
+      expect(findScene(id), id).toMatchObject({ route: '/next', user: 'onboarded' })
+    }
+    expect(findScene('next-offline')).toMatchObject({ state: 'offline', prepare: 'snapshot' })
+  })
+
+  // LocaleSync follows the profile: a Hebrew device with an English profile is put back to English.
+  it('gives a signed-in Hebrew scene both the device language and the Hebrew profile', () => {
+    const hebrew = SCENES.filter((s) => s.user !== 'signed-out' && (s.storage?.['whatsnext.locale'] === 'he' || s.data?.includes('he') === true))
+    expect(hebrew.length).toBeGreaterThan(0)
+    for (const s of hebrew) {
+      expect(s.storage?.['whatsnext.locale'], s.id).toBe('he')
+      expect(s.data ?? [], s.id).toContain('he')
+    }
+  })
+
   it('opens a scene from the snapshot only offline', () => {
     const fromSnapshot = SCENES.filter((s) => s.prepare === 'snapshot')
     expect(fromSnapshot.length).toBeGreaterThan(0)

@@ -4,6 +4,7 @@ import { calendarRoutes } from './calendar.ts'
 import { closureRoutes } from './closure.ts'
 import { examsRoutes } from './exams.ts'
 import { MEASURED_PACE, meOf } from './me.ts'
+import { nextRoutes } from './next.ts'
 import { onboardingRoutes } from './onboarding.ts'
 import { progressRoutes } from './progress.ts'
 import { settingsRoutes } from './settings.ts'
@@ -27,12 +28,15 @@ export function createShotServer(scene: Scene): FakeApi {
   const flags = new Set(scene.data ?? [])
   const ctx: ShotContext = { fake, scene, has: (flag) => flags.has(flag), state: { planBuilt: false } }
   // `pace` (S48): the student has a measured pace, which the settings say in words.
-  fake.on('GET /me', flags.has('pace') ? { ...meOf(scene.user), pace: MEASURED_PACE } : meOf(scene.user))
+  // `he` (W04): the profile's language is Hebrew.
+  const me = meOf(scene.user, flags.has('he'))
+  fake.on('GET /me', flags.has('pace') ? { ...me, pace: MEASURED_PACE } : me)
   examsRoutes(ctx)
   onboardingRoutes(ctx)
   settingsRoutes(ctx)
   closureRoutes(ctx)
   progressRoutes(ctx)
   calendarRoutes(ctx)
+  nextRoutes(ctx)
   return fake
 }

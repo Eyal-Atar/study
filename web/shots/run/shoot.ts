@@ -135,9 +135,11 @@ async function newShotContext(browser: Browser, { scene, viewport, theme, snapsh
 
 // The snapshot that a visit to the calendar leaves on the device, in the same viewport and theme: the page is ready,
 // and then more than WRITE_DELAY_MS (1 s) passes so that the snapshot is written.
+// A scene of the daily screens (W04) starts from a visit to the main screen instead: the calendar does not ask GET /next.
 async function snapshotOf(browser: Browser, target: Scene, viewport: Viewport, theme: Theme): Promise<string> {
-  const source = findScene('calendar-data')
-  if (source === undefined) throw new Error('SNAPSHOT MISSING: no calendar-data scene to write it')
+  const sourceId = target.route === '/next' ? 'next-data-en' : 'calendar-data'
+  const source = findScene(sourceId)
+  if (source === undefined) throw new Error(`SNAPSHOT MISSING: no ${sourceId} scene to write it`)
   const context = await newShotContext(browser, { scene: { ...source, clock: target.clock }, viewport, theme })
   try {
     const page = await context.newPage()
@@ -145,7 +147,7 @@ async function snapshotOf(browser: Browser, target: Scene, viewport: Viewport, t
     await settle(page, source)
     await sleep(1500)
     const value = await page.evaluate((key) => window.localStorage.getItem(key), SNAPSHOT_KEY)
-    if (value === null) throw new Error(`SNAPSHOT MISSING: ${SNAPSHOT_KEY} was not written by calendar-data`)
+    if (value === null) throw new Error(`SNAPSHOT MISSING: ${SNAPSHOT_KEY} was not written by ${sourceId}`)
     return value
   } finally {
     await context.close().catch(() => undefined)

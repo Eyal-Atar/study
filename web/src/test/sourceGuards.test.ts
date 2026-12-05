@@ -333,6 +333,10 @@ describe('the daily screens', () => {
     ALLOWED.some((a) =>
       a.endsWith('/') ? target === a.slice(0, -1) || target.startsWith(a) : target === a || target.startsWith(`${a}.`) || target.startsWith(`${a}/`),
     )
+  // The frame alone also mounts the services every signed-in screen needs. They are services, not
+  // screens, and Task 16 does not delete them.
+  const FRAME = 'daily/DailyFrame.tsx'
+  const FRAME_SERVICES = ['app/TimezoneSync', 'app/useRouteFocus', 'notifications/PushSync']
   const IMPORT = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g
   // Icons come only through ui/icons/wn, so lucide-react itself is out; other packages are skipped.
   const violations = (fileName: string, text: string) => {
@@ -346,6 +350,7 @@ describe('the daily screens', () => {
       if (!spec.startsWith('.')) continue
       const target = relative(SRC, join(SRC, dirname(fileName), spec)).split(sep).join('/')
       if (target.startsWith('daily/')) continue
+      if (fileName === FRAME && FRAME_SERVICES.includes(target)) continue
       if (!allowed(target)) bad.push(`${fileName}: ${spec}`)
     }
     return bad
@@ -363,6 +368,15 @@ describe('the daily screens', () => {
     expect(violations('daily/X.tsx', "import { Check } from 'lucide-react'")).toHaveLength(1)
     expect(violations('daily/X.tsx', "import { Button } from '../wn'")).toEqual([])
     expect(violations('daily/X.tsx', "import { useQuery } from '@tanstack/react-query'")).toEqual([])
+  })
+
+  it('lets the frame, and only the frame, import the shell services', () => {
+    for (const service of ['../app/TimezoneSync', '../app/useRouteFocus', '../notifications/PushSync']) {
+      expect(violations('daily/DailyFrame.tsx', `import { x } from '${service}'`)).toEqual([])
+      expect(violations('daily/NextPage.tsx', `import { x } from '${service}'`)).toHaveLength(1)
+    }
+    expect(violations('daily/DailyFrame.tsx', "import { AppShell } from '../app/AppShell'")).toHaveLength(1)
+    expect(violations('daily/DailyFrame.tsx', "import { InstallHint } from '../notifications/InstallHint'")).toHaveLength(1)
   })
 
   it('the allowed list lets board/api in and board/actions out', () => {

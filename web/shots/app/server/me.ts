@@ -27,7 +27,10 @@ const BASE: Me = {
 // S48: a measured pace, for the scenes with the `pace` flag: 70%, and the evening as the best time of day.
 export const MEASURED_PACE: NonNullable<Me['pace']> = { percent: 70, preferred_window: 'evening' }
 
-// GET /me of a user in the onboarding (no plan yet), or of one who finished it.
-export function meOf(user: Exclude<User, 'signed-out'>): Me {
-  return user === 'onboarded' ? { ...BASE, onboarding_completed_at: '2026-11-16T10:00:00Z' } : BASE
+// GET /me of a user in the onboarding (no plan yet), or of one who finished it. `hebrew` (the scene flag 'he'): the
+// profile's language is Hebrew. A Hebrew scene of a signed-in user needs it beside whatsnext.locale in its storage,
+// since LocaleSync puts the app back in the profile's language.
+export function meOf(user: Exclude<User, 'signed-out'>, hebrew = false): Me {
+  const me: Me = user === 'onboarded' ? { ...BASE, onboarding_completed_at: '2026-11-16T10:00:00Z' } : BASE
+  return hebrew ? { ...me, locale: 'he' } : me
 }

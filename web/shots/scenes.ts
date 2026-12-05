@@ -90,6 +90,8 @@ export const REQUIRED_STATES: Record<string, readonly StateKind[]> = {
   '/onboarding/materials': ['data', 'empty', 'loading', 'error'],
   '/calendar': ['data', 'empty', 'loading', 'error', 'offline'],
   '/focus/:blockId': ['data', 'loading', 'error', 'offline'],
+  // W04: the main screen at its temporary address. Its empty state (the day is done) comes with Task 8.
+  '/next': ['data', 'loading', 'error', 'offline'],
 }
 
 // The closure sheets this device already opened by itself (the shape of closure/seen.ts), so that none covers what a
@@ -119,6 +121,13 @@ function cal(id: string, state: StateKind, note: string, extra: Partial<Scene> =
 // A scene of the focus screen of b7, the next block of today. It does not scroll.
 function focus(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
   return scene(id, '/focus/:blockId', state, 'onboarded', note, { path: '/focus/b7', storage: CALM, full: false, ...extra })
+}
+
+// A scene of the main screen of the daily screens (W04). It fills the window and does not scroll. With the flag 'he' the
+// profile is Hebrew, and so is the device (LocaleSync would put a Hebrew device with an English profile back in English).
+function next(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
+  const hebrew = extra.data?.includes('he') === true
+  return scene(id, '/next', state, 'onboarded', note, { storage: { ...CALM, 'whatsnext.locale': hebrew ? 'he' : 'en' }, full: false, ...extra })
 }
 
 export const SCENES: readonly Scene[] = [
@@ -411,6 +420,16 @@ export const SCENES: readonly Scene[] = [
     offlineReady: '[data-focus-offline-note]',
   }),
   focus('focus-missing', 'data', 'The focus screen of a block that does not exist.', { path: '/focus/nope', viewports: ['phone'] }),
+
+  // ---- The daily screens (W04), at temporary addresses until Task 15 (server/next.ts) ----
+  next('next-data-en', 'data', 'The main screen: the next thing on its lime card, in English.'),
+  next('next-data-he', 'data', 'The main screen in Hebrew, right to left: the circles and the arrow change sides.', { data: ['he'] }),
+  next('next-long-title-he', 'data', 'A long title, a size down: it stays inside the card and above the button.', { data: ['he', 'long-title'] }),
+  next('next-many-en', 'data', 'Ten blocks today: the count is written in words instead of dots.', { data: ['many'] }),
+  next('next-simulation-en', 'data', 'A full practice exam as the next thing: the same lime card until W07.', { data: ['simulation'] }),
+  next('next-loading', 'loading', 'The main screen while it loads: the top bar alone.'),
+  next('next-error', 'error', 'The main screen when it could not load.'),
+  next('next-offline', 'offline', 'The main screen opened with no network, from the snapshot on the device.', { prepare: 'snapshot', ready: 'h1' }),
 ]
 
 export function shotUrl(scene: Scene): string {

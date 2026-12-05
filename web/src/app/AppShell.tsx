@@ -3,6 +3,7 @@ import { useRef, useState, type MouseEvent } from 'react'
 import { NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { useCelebrationInbox } from '../celebrate/inbox'
 import { ArchiCompanion } from '../companion/ArchiCompanion'
+import { NEXT_PATH } from '../daily/paths'
 import { hasAnchor } from '../companion/screenOf'
 import { useArchiShownInContent } from '../companion/contentArchi'
 import { useBloomListener } from '../garden/bloomPlay'
@@ -83,7 +84,10 @@ export function AppShell() {
   // load draws the bar for a moment, and mounts InstallHint, which marks itself seen on mount and
   // would never show again.
   const focusRoute = useMatch(`${FOCUS_PATH}/:blockId`) !== null
-  const bare = frame.bare || focusRoute
+  // W04, until Task 15 takes the new daily screens out of this shell: they bring their own frame
+  // (daily/DailyFrame), so under their temporary address the shell is bare from the first render too.
+  const dailyRoute = pathname === NEXT_PATH || pathname.startsWith(`${NEXT_PATH}/`)
+  const bare = frame.bare || focusRoute || dailyRoute
   const archiInContent = useArchiShownInContent()
   useRouteFocus(main)
   // Every Done of the session waits here for the calendar's celebration (S33), on every screen.

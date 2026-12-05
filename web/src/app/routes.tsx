@@ -6,6 +6,9 @@ import { ExamsPage } from '../exam/ExamsPage'
 import { ProgressPage } from '../progress/ProgressPage'
 import { CalendarPage } from '../calendar/CalendarPage'
 import { CALENDAR_PATH } from '../calendar/calendarState'
+import { DailyFrame } from '../daily/DailyFrame'
+import { NextPage } from '../daily/NextPage'
+import { NEXT_PATH } from '../daily/paths'
 import { AuthCallbackPage } from '../pages/AuthCallbackPage'
 import { LegalPage } from '../pages/LegalPage'
 import { LoginPage } from '../pages/LoginPage'
@@ -97,6 +100,9 @@ export const routes: RouteObject[] = [
                   { path: SETTINGS_PATH, Component: SettingsPage },
                   { path: DELETE_ACCOUNT_PATH, Component: DeleteAccountPage },
                   ...onboardingRoutes,
+                  // W04: the new daily screens, at temporary addresses beside the old ones until Task 15
+                  // swaps them in. Their frame has no bar; AppShell goes bare for them.
+                  { Component: DailyFrame, children: [{ path: NEXT_PATH, Component: NextPage }] },
                 ],
               },
             ],
