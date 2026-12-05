@@ -1,7 +1,7 @@
 import type { ArchieMood } from './moods'
 
 // The particles of the motion layer, ported from the emitters of the prototype
-// (docs/design/prototype/archie-moods.html, the FX object): which paper shape, where it starts
+// (the old Archi prototype, deleted in W01, in git history: its FX object): which paper shape, where it starts
 // (a percent of the frame: the cut-out of its mood), how big, which keyframes of archie.css move
 // it, for how long, and the numbers of its path as CSS variables.
 //

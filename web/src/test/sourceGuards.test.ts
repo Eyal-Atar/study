@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest'
 // 3. Archi speaks in the first person: en.ts never says "Archi will", "Archi is", "Archi builds".
 
 const SRC = join(process.cwd(), 'src')
-const PROTOTYPE = join(process.cwd(), '..', 'docs', 'design', 'prototype', 'all-screens.html')
 
 function filesUnder(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -59,10 +58,6 @@ describe('the language rules of the source', () => {
   it('has no emoji, in code, text, comments or tests', () => {
     // This file names the ranges as escapes, never as characters.
     expect(offenders(EMOJI)).toEqual([])
-  })
-
-  it('has no emoji in the binding prototype', () => {
-    expect(linesWith(readFileSync(PROTOTYPE, 'utf8'), EMOJI)).toEqual([])
   })
 
   it('en.ts speaks in the first person: Archi is never the subject of a verb', () => {
@@ -261,5 +256,28 @@ describe('the layers', () => {
       linesWith(file.text, /from\s+['"]\.\.\/companion\//).map((line) => `${file.name}:${line}`),
     )
     expect(found).toEqual([])
+  })
+})
+
+// W01 deleted the old Archi prototype (the mockup and the two commands that shot and cut it). The
+// binding design is the WhatsNext canvas now (CLAUDE.md, design-language.md), so none of it comes back.
+describe('the removed prototype tools', () => {
+  const webRoot = process.cwd()
+
+  it('the prototype folder of docs/design is gone', () => {
+    expect(existsSync(join(webRoot, '..', 'docs', 'design', 'prototype'))).toBe(false)
+  })
+
+  it('the two commands that read the prototype are gone, the screenshot and icon commands stay', () => {
+    const pkg = JSON.parse(readFileSync(join(webRoot, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+    expect(pkg.scripts).not.toHaveProperty('shots:prototype')
+    expect(pkg.scripts).not.toHaveProperty('archie:art')
+    expect(pkg.scripts).toHaveProperty('shots')
+    expect(pkg.scripts).toHaveProperty('icons')
+  })
+
+  it('the scripts that read the prototype are gone from the tree', () => {
+    expect(existsSync(join(webRoot, 'shots', 'run', 'prototype.ts'))).toBe(false)
+    expect(existsSync(join(webRoot, 'scripts', 'archie-art'))).toBe(false)
   })
 })

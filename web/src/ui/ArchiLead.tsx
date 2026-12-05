@@ -18,8 +18,8 @@ export interface ArchiLeadProps {
 }
 
 // How wide each cut-out stands beside his question. The cut-outs have different proportions, so
-// each gets the width that makes him about as tall as in the binding prototype (104 to 124px in
-// docs/design/prototype/all-screens.html): he is the same character at every step, not a bigger
+// each gets the width that makes him about as tall as in the old Archi prototype (deleted in W01,
+// in git history; 104 to 124px): he is the same character at every step, not a bigger
 // one where the drawing happens to be wide.
 const WIDTHS: Record<ArchieMood, string> = {
   joy: 'w-28',

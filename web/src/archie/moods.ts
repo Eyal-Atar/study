@@ -23,8 +23,9 @@ export interface MoodArt {
   bust: { x: number; y: number; size: number }
 }
 
-// The six cut-outs, drawn as vector cut paper (scripts/archie-art writes the files; the raster
-// cuts of S39 they replace were enlarged from a 1024px sheet and blurred on every screen). Each
+// The six cut-outs, drawn as vector cut paper (the archie-art script that wrote the files is in
+// git history, deleted in W01). The raster cuts of S39 they replace were enlarged from a 1024px
+// sheet and blurred on every screen. Each
 // keeps the frame of the cut it replaces and its props where they were, so the motion layer
 // still lands on the spout, the stone, the cups and the rake. intentions, eureka, wisdom and joy
 // are cut flat at the bottom: they stand on the lower edge of their box.

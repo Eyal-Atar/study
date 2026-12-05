@@ -4,8 +4,8 @@ import type { ArchieMood } from './moods'
 
 // The motion layer over an illustration: the still pieces of each mood (they move in place, in a
 // loop) and the particles the emitters send. Everything here is decoration in cut paper, drawn
-// beside the character and never redrawing him. The look of every piece is the one of
-// docs/design/prototype/archie-moods.html; the keyframes are in archie.css.
+// beside the character and never redrawing him. The look of every piece is the one of the old
+// Archi prototype (deleted in W01, in git history); the keyframes are in archie.css.
 //
 // S39: the illustrations are transparent cut-outs with no sky, so every piece is placed on the
 // new cut of its mood (a percent of that frame), sized in units of the art (emitters.ts), and

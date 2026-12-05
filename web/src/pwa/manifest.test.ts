@@ -23,7 +23,7 @@ function pngHeader(png: Buffer): { width: number; height: number; colorType: num
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20), colorType: png.readUInt8(25) }
 }
 
-// The top left pixel [R, G, B, A] of an 8-bit RGBA PNG: the IDAT chunks joined and inflated, then
+// The top left pixel [R, G, B, A] of an 8-bit RGB or RGBA PNG: the IDAT chunks joined and inflated, then
 // the bytes after the filter byte of the first row. In the first row no filter changes the
 // first pixel (there is nothing to its left, and the row above counts as zeros), so the bytes are
 // the pixel itself whatever the filter is.
@@ -103,8 +103,9 @@ describe('manifest', () => {
     }
   })
 
-  // A full icon is filled to its edge with the canvas: the system rounds the corners itself, and a
-  // transparent corner would show as black on iOS. Chrome writes RGBA, so the corner pixel is read.
+  // A full icon is filled to its edge with the lime ground: the system rounds the corners itself, and a
+  // transparent corner would show as black on iOS. Chrome writes RGB for an opaque image, so the corner
+  // pixel is read whether the file has an alpha byte or not.
   it('the full icons are opaque to the corner', () => {
     for (const name of FULL_ICONS) {
       const png = iconFile(name)
@@ -114,13 +115,13 @@ describe('manifest', () => {
     }
   })
 
-  // Android paints the badge in one colour, so only its shape counts: a silhouette on nothing.
   it('the full icons are painted lime to the corner', () => {
     for (const name of FULL_ICONS) {
       expect(firstPixel(iconFile(name)), name).toEqual([0xc8, 0xf2, 0x50, 255])
     }
   })
 
+  // Android paints the badge in one colour, so only its shape counts: a silhouette on nothing.
   it('the badge is a shape on a transparent ground', () => {
     const png = iconFile('badge-96.png')
     expect(pngHeader(png).colorType).toBe(6)

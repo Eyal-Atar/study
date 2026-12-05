@@ -81,9 +81,7 @@
 | build | `npm run build` |
 | ה-build עם service worker (בדיקת PWA ו-Push) | `npm run build && npm run preview` (פורט 5173) |
 | צילום כל המסכים (בלי חשבון ובלי שרת) | `npm run shots` (`-- --filter <text>`, `--theme`, `--viewport`, `--no-build`, `--keys`, `--zoom`; הפלט ב-`web/.shots/app/`; `SHOTS_STRICT=1` לשער המחמיר; כל הדגלים והפירוט: `web/shots/README.md`) |
-| צילום ההדמיה להשוואה | `npm run shots:prototype` (`web/.shots/prototype/`; טוען Google Fonts מהרשת, בלי רשת חוזר לגופני מערכת) |
 | אייקוני ה-PWA, ה-favicon וה-badge (`web/public/icons/`) | `npm run icons` (מצייר את שבעת הקבצים מ-`src/assets/archie/joy.svg` על רקע `background_color` של ה-manifest; מריצים שוב אחרי שינוי באיור או בצבע ה-`canvas`; צריך Google Chrome ב-`/Applications`) |
-| ציור מחדש של Archi (ה-SVG ב-`src/assets/archie/`) | `npm run archie:art` (המקור ב-`web/scripts/archie-art/`; `-- --preview <תיקייה>` כותב גם דף השוואה מול החיתוכים הישנים) |
 
 מסך או מצב חדש מוסיפים כ-scene ב-`web/shots/scenes.ts` (הבדיקה `scenes.test.ts` דורשת scene לכל route).
 
