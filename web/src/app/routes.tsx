@@ -22,6 +22,7 @@ import { SettingsPage } from '../settings/SettingsPage'
 import { RouteCrash } from './AppErrorBoundary'
 import { AppShell } from './AppShell'
 import { TodayRedirect, WeekRedirect } from './legacyRedirects'
+import { DoneSender } from './DoneSender'
 import { OnboardingGate } from './OnboardingGate'
 
 // The first two destinations, kept as redirects to the calendar (legacyRedirects.tsx).
@@ -85,24 +86,30 @@ export const routes: RouteObject[] = [
             Component: AppShell,
             children: [
               {
-                Component: OnboardingGate,
+                // W04 Task 9b: the offline Done sender, once above the old and the new frames.
+                Component: DoneSender,
                 children: [
-                  { index: true, element: <Navigate to={CALENDAR_PATH} replace /> },
-                  { path: CALENDAR_PATH, Component: CalendarPage },
-                  // S42: the focus screen of one block, in the bare frame.
-                  { path: `${FOCUS_PATH}/:blockId`, Component: FocusPage },
-                  // Inside the gate: a user without a plan goes from /today straight to the onboarding.
-                  { path: TODAY_PATH, Component: TodayRedirect },
-                  { path: WEEK_PATH, Component: WeekRedirect },
-                  { path: EXAMS_PATH, Component: ExamsPage },
-                  { path: `${EXAMS_PATH}/:examId`, Component: ExamPage },
-                  { path: PROGRESS_PATH, Component: ProgressPage },
-                  { path: SETTINGS_PATH, Component: SettingsPage },
-                  { path: DELETE_ACCOUNT_PATH, Component: DeleteAccountPage },
-                  ...onboardingRoutes,
-                  // W04: the new daily screens, at temporary addresses beside the old ones until Task 15
-                  // swaps them in. Their frame has no bar; AppShell goes bare for them.
-                  { Component: DailyFrame, children: [{ path: NEXT_PATH, Component: NextPage }] },
+                {
+                  Component: OnboardingGate,
+                  children: [
+                    { index: true, element: <Navigate to={CALENDAR_PATH} replace /> },
+                    { path: CALENDAR_PATH, Component: CalendarPage },
+                    // S42: the focus screen of one block, in the bare frame.
+                    { path: `${FOCUS_PATH}/:blockId`, Component: FocusPage },
+                    // Inside the gate: a user without a plan goes from /today straight to the onboarding.
+                    { path: TODAY_PATH, Component: TodayRedirect },
+                    { path: WEEK_PATH, Component: WeekRedirect },
+                    { path: EXAMS_PATH, Component: ExamsPage },
+                    { path: `${EXAMS_PATH}/:examId`, Component: ExamPage },
+                    { path: PROGRESS_PATH, Component: ProgressPage },
+                    { path: SETTINGS_PATH, Component: SettingsPage },
+                    { path: DELETE_ACCOUNT_PATH, Component: DeleteAccountPage },
+                    ...onboardingRoutes,
+                    // W04: the new daily screens, at temporary addresses beside the old ones until Task 15
+                    // swaps them in. Their frame has no bar; AppShell goes bare for them.
+                    { Component: DailyFrame, children: [{ path: NEXT_PATH, Component: NextPage }] },
+                  ],
+                },
                 ],
               },
             ],

@@ -140,6 +140,11 @@ export const en = {
     today: (day: string) => `Today · ${day}`,
     rest: 'Rest. Nothing planned.',
   },
+  // Without a network (W04 Task 9b): said once the Done presses kept offline were sent.
+  offline: {
+    doneSent: (n: number) =>
+      n === 1 ? 'I sent the block you marked done while offline.' : `I sent the ${String(n)} blocks you marked done while offline.`,
+  },
   // The gallery of the kit (/dev/gallery, W03): the page of every new component, and the gate of the
   // scope. The samples are the words of the canvas, so the components are seen with real text.
   gallery: {

@@ -3,11 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApi } from '../api/ApiContext'
 import { ApiError } from '../api/client'
 import { boardKey, useBoardUserId } from '../board/api'
-import { en } from '../i18n/en'
 import { useReadOnly } from '../offline/useReadOnly'
-import { progressKey } from '../progress/api'
-import { useToast } from '../ui/useToast'
-import { applyPending, readPending, removePending, usePendingCount, type PendingDone } from '../daily/pendingDone'
+import { applyPending, readPending, removePending, usePendingCount, type PendingDone } from './pendingDone'
 
 // The body of POST /blocks/{id}/complete for one waiting press: the press time, and the minutes when
 // the press came from a session (the queue keeps only 1..600, the server's range).
@@ -25,14 +22,18 @@ function completeBody({ at, focusedMinutes }: PendingDone): { completed_at?: str
 // next time the condition holds it starts again from what is left; a failure that is not the
 // network (one 500) is also tried again when the window comes back into focus or the page is
 // visible again (S56 final round), through the same one-run guard. No celebration and no Undo after
-// it (planner's decisions 11–12): one toast says how many went.
-export function PendingDoneSync() {
+// it (planner's decisions 11–12): onSent says how many went (the caller shows it).
+export function PendingDoneSync({ onSent }: { onSent: (count: number) => void }) {
   const readOnly = useReadOnly()
   const userId = useBoardUserId()
   const count = usePendingCount()
   const api = useApi()
   const queryClient = useQueryClient()
-  const toast = useToast()
+  // The latest callback, read when a run ends, so a new function from the parent never restarts a run.
+  const onSentRef = useRef(onSent)
+  useLayoutEffect(() => {
+    onSentRef.current = onSent
+  }, [onSent])
   // One run at a time, also under StrictMode (a ref survives its second effect run).
   const running = useRef(false)
   // The network went away during a run: once it ends, look again, since the return may have come
@@ -110,15 +111,14 @@ export function PendingDoneSync() {
       // Another user's cache and screen now: nothing of this run is theirs to hear about.
       if (sent > 0 && currentUser.current === userId) {
         void queryClient.invalidateQueries({ queryKey: boardKey(userId) })
-        void queryClient.invalidateQueries({ queryKey: progressKey(userId) })
-        toast.show({ text: en.offline.doneSent(sent), tone: 'success' })
+        onSentRef.current(sent)
       }
       if (again.current) {
         again.current = false
         setTick((t) => t + 1)
       }
     })()
-  }, [readOnly, userId, count, tick, api, queryClient, toast])
+  }, [readOnly, userId, count, tick, api, queryClient])
 
   return null
 }

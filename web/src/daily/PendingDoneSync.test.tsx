@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiContext } from '../api/ApiContext'
@@ -7,13 +7,10 @@ import { ApiError } from '../api/client'
 import { AuthContext, type AuthState } from '../auth/AuthContext'
 import { boardKey, planKey, todayKey } from '../board/api'
 import type { Plan, Today } from '../board/types'
-import { en } from '../i18n/en'
-import { progressKey } from '../progress/api'
 import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
 import { fakeSession } from '../test/fakeAuth'
 import { makeBlock, makePlan, makeToday } from '../test/boardFixtures'
-import { ToastProvider, ToastRegion } from '../ui/toast'
-import { addPending, readPending } from '../daily/pendingDone'
+import { addPending, readPending } from './pendingDone'
 import { PendingDoneSync } from './PendingDoneSync'
 
 // The sender of the Done presses kept on the device without a network (S56 Task 11).
@@ -37,10 +34,7 @@ function harness(fake: FakeApi, state: AuthState = { status: 'signed_in', sessio
               signOut: () => Promise.resolve(),
             }}
           >
-            <ToastProvider>
-              <PendingDoneSync />
-              <ToastRegion />
-            </ToastProvider>
+            <PendingDoneSync onSent={onSent} />
           </AuthContext>
         </ApiContext>
       </QueryClientProvider>
@@ -61,18 +55,16 @@ function fakeServer() {
   return createFakeApi().on({ method: 'POST', path: COMPLETE }, {})
 }
 
-async function toastText(text: string) {
-  const region = within(await screen.findByRole('region', { name: en.common.notifications }))
-  return region.findByText(text)
-}
-
 function setOnline(online: boolean) {
   act(() => {
     onlineManager.setOnline(online)
   })
 }
 
+const onSent = vi.fn()
+
 beforeEach(() => {
+  onSent.mockClear()
   window.localStorage.clear()
 })
 afterEach(() => {
@@ -81,7 +73,7 @@ afterEach(() => {
 })
 
 describe('PendingDoneSync', () => {
-  it('sends a waiting Done once the network is back: one POST, the queue empty, the board fresh, one toast', async () => {
+  it('sends a waiting Done once the network is back: one POST, the queue empty, the board fresh', async () => {
     onlineManager.setOnline(false)
     addPending(UID, 'b1', 1)
     const fake = fakeServer()
@@ -89,13 +81,13 @@ describe('PendingDoneSync', () => {
     expect(fake.calls('POST')).toEqual([])
 
     setOnline(true)
-    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(1)
+    })
     expect(fake.calls('POST', '/blocks/b1/complete')).toHaveLength(1)
     expect(fake.calls('POST')).toHaveLength(1)
     expect(readPending(UID)).toEqual([])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: boardKey(UID) })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: progressKey(UID) })
-    expect(screen.queryByRole('button', { name: en.common.undo })).not.toBeInTheDocument()
   })
 
   it('sends the press time and the focused minutes; an old v 1 item sends the time only', async () => {
@@ -108,7 +100,9 @@ describe('PendingDoneSync', () => {
     const fake = fakeServer()
     harness(fake)
 
-    expect(await toastText(en.offline.doneSent(2))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(2)
+    })
     expect(fake.calls('POST', '/blocks/old/complete')[0]?.body).toEqual({ completed_at: new Date(1700000000000).toISOString() })
     expect(fake.calls('POST', '/blocks/b1/complete')[0]?.body).toEqual({ completed_at: new Date(at).toISOString(), focused_minutes: 42 })
   })
@@ -121,7 +115,9 @@ describe('PendingDoneSync', () => {
     )
     harness(fake)
 
-    expect(await toastText(en.offline.doneSent(2))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(2)
+    })
     expect(fake.calls('POST', '/blocks/b1/complete').map((c) => c.body === undefined)).toEqual([false, true])
     expect(fake.calls('POST', '/blocks/b2/complete')).toHaveLength(1)
     expect(readPending(UID)).toEqual([])
@@ -163,7 +159,9 @@ describe('PendingDoneSync', () => {
     const fake = fakeServer()
     harness(fake)
 
-    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(1)
+    })
     expect(fake.calls('POST', '/blocks/b1/complete')[0]?.body).toEqual({ focused_minutes: 5 })
     expect(readPending(UID)).toEqual([])
   })
@@ -173,7 +171,9 @@ describe('PendingDoneSync', () => {
     const fake = fakeServer()
     harness(fake)
 
-    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(1)
+    })
     expect(fake.calls('POST')).toHaveLength(1)
   })
 
@@ -187,7 +187,7 @@ describe('PendingDoneSync', () => {
     })
     expect(fake.calls('POST')).toHaveLength(1)
     expect(invalidate).not.toHaveBeenCalled()
-    expect(screen.queryByText(en.offline.doneSent(1))).not.toBeInTheDocument()
+    expect(onSent).not.toHaveBeenCalled()
   })
 
   it('a network error keeps it and stops; the next time the network is back it is sent', async () => {
@@ -209,7 +209,9 @@ describe('PendingDoneSync', () => {
     fake.on({ method: 'POST', path: COMPLETE }, {})
     setOnline(false)
     setOnline(true)
-    expect(await toastText(en.offline.doneSent(2))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(2)
+    })
     expect(fake.calls('POST').map((c) => c.path)).toEqual(['/blocks/b1/complete', '/blocks/b1/complete', '/blocks/b2/complete'])
     expect(readPending(UID)).toEqual([])
   })
@@ -263,7 +265,9 @@ describe('PendingDoneSync', () => {
       release()
       await Promise.resolve()
     })
-    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(1)
+    })
     expect(fake.calls('POST')).toHaveLength(2)
     expect(readPending(UID)).toEqual([])
   })
@@ -293,7 +297,9 @@ describe('PendingDoneSync', () => {
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
-    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(1)
+    })
     expect(fake.calls('POST')).toHaveLength(2)
     expect(readPending(UID)).toEqual([])
     visibility.mockRestore()
@@ -310,7 +316,9 @@ describe('PendingDoneSync', () => {
     expect(fake.calls('POST')).toEqual([])
 
     setAuth({ status: 'signed_in', session: fakeSession({ id: UID }) })
-    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(1)
+    })
     expect(fake.calls('POST')).toHaveLength(1)
   })
 
@@ -330,11 +338,12 @@ describe('PendingDoneSync', () => {
     harness(fake)
 
     setOnline(true)
-    expect(await toastText(en.offline.doneSent(2))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(2)
+    })
     expect(fake.calls('POST').map((c) => c.path)).toEqual(['/blocks/b1/complete', '/blocks/b2/complete'])
     expect(most).toBe(1)
-    expect(screen.getAllByText(en.offline.doneSent(2))).toHaveLength(1)
-    expect(screen.queryByText(en.offline.doneSent(1))).not.toBeInTheDocument()
+    expect(onSent).toHaveBeenCalledTimes(1)
   })
 
   it('under StrictMode, and with the network flapping during the run, each item is sent once', async () => {
@@ -362,7 +371,9 @@ describe('PendingDoneSync', () => {
       release()
       await Promise.resolve()
     })
-    expect(await toastText(en.offline.doneSent(1))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(onSent).toHaveBeenCalledWith(1)
+    })
     expect(fake.calls('POST')).toHaveLength(1)
     expect(readPending(UID)).toEqual([])
   })
@@ -395,7 +406,7 @@ describe('PendingDoneSync', () => {
     })
     expect(fake.calls('POST')).toHaveLength(1)
     expect(readPending(UID).map((i) => i.blockId)).toEqual(['b2'])
-    expect(screen.queryByText(en.offline.doneSent(1))).not.toBeInTheDocument()
+    expect(onSent).not.toHaveBeenCalled()
   })
 })
 
@@ -413,9 +424,7 @@ describe('PendingDoneSync, the board while a Done waits (fix round 1)', () => {
       <QueryClientProvider client={queryClient}>
         <ApiContext value={fake.api}>
           <AuthContext value={{ status: 'offline', userId: UID, signInWithGoogle: () => Promise.resolve(), signOut: () => Promise.resolve() }}>
-            <ToastProvider>
-              <PendingDoneSync />
-            </ToastProvider>
+            <PendingDoneSync onSent={onSent} />
           </AuthContext>
         </ApiContext>
       </QueryClientProvider>,

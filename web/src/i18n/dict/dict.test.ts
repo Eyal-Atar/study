@@ -146,6 +146,14 @@ describe('the daily screens: durations and counts', () => {
     expect([1, 11].map((n) => he.done.weekCount(n))).toEqual(['דבר אחד בוצע השבוע.', '11 דברים בוצעו השבוע.'])
   })
 
+  it('offline.doneSent: one and many, in both languages', () => {
+    expect([1, 3].map((n) => en.offline.doneSent(n))).toEqual([
+      'I sent the block you marked done while offline.',
+      'I sent the 3 blocks you marked done while offline.',
+    ])
+    expect([1, 3].map((n) => he.offline.doneSent(n))).toEqual(['שלחתי את המשימה שסימנת בלי רשת.', 'שלחתי את 3 המשימות שסימנת בלי רשת.'])
+  })
+
   it('calendar.now and week.today', () => {
     expect(en.calendar.now('15:20')).toBe('Now, 15:20')
     expect(he.calendar.now('15:20')).toBe('עכשיו, 15:20')

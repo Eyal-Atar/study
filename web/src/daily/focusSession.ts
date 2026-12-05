@@ -34,8 +34,9 @@ export function remainingMs(s: FocusSession, now: number): number {
   return s.totalMs - elapsedMs(s, now)
 }
 
+// A clock set back before the start keeps the start, the shape parse() accepts back from storage.
 export function pause(s: FocusSession, now: number): FocusSession {
-  return s.pausedAt === null ? { ...s, pausedAt: now } : s
+  return s.pausedAt === null ? { ...s, pausedAt: Math.max(now, s.startedAt) } : s
 }
 
 export function resume(s: FocusSession, now: number): FocusSession {

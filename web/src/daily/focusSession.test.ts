@@ -79,6 +79,15 @@ describe('the clock', () => {
   })
 })
 
+describe('pause with a clock set back', () => {
+  it('a pause before the start keeps the start, so the stored session reads back the same', () => {
+    const s = pause(newSession(block, T0), T0 - 5 * MIN)
+    expect(s.pausedAt).toBe(T0)
+    writeSession('u1', s)
+    expect(readSession('u1', T0 + MIN)).toEqual(s)
+  })
+})
+
 describe('clockText', () => {
   it('mm:ss under an hour, h:mm:ss from an hour, rounded up to the second', () => {
     expect(clockText(45 * MIN)).toBe('45:00')
