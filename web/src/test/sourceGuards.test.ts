@@ -81,6 +81,23 @@ describe('the language rules of the source', () => {
     }
   })
 
+  // W04 Task 18: one colour set. The evening theme, its switch and its boot script are gone, and nothing
+  // may name them again (this file builds the words in pieces so that it is not its own offender).
+  it('has no theme folder, no data-theme attribute and no dusk in src or index.html', () => {
+    const dusk = new RegExp(['du', 'sk'].join(''), 'i')
+    const attribute = new RegExp(['data', 'theme'].join('-'))
+    const bootMarker = new RegExp(['THEME', 'BOOT'].join('_'))
+    const self = (file: string) => file === 'test/sourceGuards.test.ts'
+    expect(existsSync(join(SRC, 'theme'))).toBe(false)
+    expect(offenders(dusk, self)).toEqual([])
+    expect(offenders(attribute, self)).toEqual([])
+    expect(offenders(bootMarker, self)).toEqual([])
+    const page = readFileSync(join(SRC, '..', 'index.html'), 'utf8')
+    expect(page).not.toMatch(dusk)
+    expect(page).not.toMatch(attribute)
+    expect(page).not.toMatch(bootMarker)
+  })
+
   it('the patterns catch what they are for', () => {
     expect(/\bArchie?\b/.test('Archi at a tea ceremony')).toBe(true)
     expect(/\bArchie?\b/.test('Your archive')).toBe(false)

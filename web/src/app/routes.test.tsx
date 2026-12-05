@@ -152,7 +152,7 @@ describe('routes', () => {
 
     const nav = within(await screen.findByRole('navigation', { name: en.shell.mainNav }))
     expect(nav.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', EXAMS_PATH])
-    expect(screen.getAllByRole('banner')[0]).toHaveTextContent(en.appName)
+    expect(screen.getAllByRole('banner')[0]).toHaveTextContent(en.appName.toLowerCase())
     await waitFor(() => {
       expect(document.documentElement).toHaveAttribute('lang', 'en')
     })

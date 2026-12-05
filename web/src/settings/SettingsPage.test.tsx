@@ -604,27 +604,27 @@ describe('SettingsPage pace', () => {
 })
 
 describe('SettingsPage other sections', () => {
-  it('the cards come in the order of the settings: preferences, Save, Busy time, Reminders, Appearance, account', async () => {
+  it('the cards come in the order of the settings: preferences, Save, Busy time, Reminders, account', async () => {
     open(server())
     await ready()
     // A folding section's h2 holds its title and its summary: the title comes first.
     const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    const expected = [t.title, s.busy.title, en.notifications.title, s.appearance.title, r.accountTitle]
+    const expected = [t.title, s.busy.title, en.notifications.title, r.accountTitle]
     expect(names).toHaveLength(expected.length)
     expected.forEach((title, i) => {
       expect(names[i]?.startsWith(title)).toBe(true)
     })
   })
 
-  it('Appearance sits after Reminders and before the account', async () => {
+  it('has no Appearance card: Reminders is followed by the account', async () => {
     open(server())
     await ready()
     const names = screen.getAllByRole('region').map((region) => within(region).queryAllByRole('heading', { level: 2 })[0]?.textContent ?? '')
     const at = (title: string) => names.findIndex((name) => name.startsWith(title))
     const reminders = at(en.notifications.title)
     expect(reminders).toBeGreaterThanOrEqual(0)
-    expect(at(s.appearance.title)).toBe(reminders + 1)
-    expect(at(r.accountTitle)).toBe(reminders + 2)
+    expect(names.some((name) => name.startsWith('Appearance'))).toBe(false)
+    expect(at(r.accountTitle)).toBe(reminders + 1)
   })
 
   // S58 S1: OnboardingGate waits for GET /me and shows its loading and its failure, so the page has
@@ -648,28 +648,23 @@ describe('SettingsPage other sections', () => {
     // The only loading on the page is the one inside Busy time.
     const busy = screen.getByRole('region', { name: s.busy.title })
     for (const status of screen.queryAllByRole('status')) if (status.textContent.includes(en.common.loading)) expect(busy).toContainElement(status)
-    expect(screen.getByRole('heading', { level: 2, name: new RegExp(`^${s.appearance.title}`) })).toBeInTheDocument()
   })
 
   // S58 S2: every section after the preferences folds; what is open lives in the page only.
-  it('Busy time is open, Reminders and Appearance are closed, each with its summary, and a press opens one', async () => {
+  it('Busy time is open, Reminders is closed, each with its summary, and a press opens one', async () => {
     const user = userEvent.setup()
     open(server())
     await ready()
     const trigger = (title: string) => within(screen.getByRole('heading', { level: 2, name: new RegExp(`^${title}`) })).getByRole('button')
     expect(trigger(s.busy.title)).toHaveAttribute('aria-expanded', 'true')
     expect(trigger(en.notifications.title)).toHaveAttribute('aria-expanded', 'false')
-    expect(trigger(s.appearance.title)).toHaveAttribute('aria-expanded', 'false')
     await waitFor(() => {
       expect(trigger(s.busy.title)).toHaveAccessibleName(rowName(s.busy.title, s.busy.summary(0)))
     })
     // No VAPID key in the test env: this device gets no reminders.
     expect(trigger(en.notifications.title)).toHaveAccessibleName(rowName(en.notifications.title, en.notifications.summaryUnavailable))
-    expect(trigger(s.appearance.title)).toHaveAccessibleName(rowName(s.appearance.title, s.appearance.auto))
-    expect(screen.queryByRole('radiogroup', { name: s.appearance.label })).not.toBeInTheDocument()
-    await user.click(trigger(s.appearance.title))
-    expect(trigger(s.appearance.title)).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('radiogroup', { name: s.appearance.label })).toBeInTheDocument()
+    await user.click(trigger(en.notifications.title))
+    expect(trigger(en.notifications.title)).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('the account holds two rows with a chevron, Export your data and Delete my account, each 44px', async () => {

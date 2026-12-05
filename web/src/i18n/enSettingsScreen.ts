@@ -26,18 +26,4 @@ export const enSettingsScreen = {
     tooManyBusy: 'You already have as many busy times as I can hold. Remove one, and I’ll save your me time.',
     accountTitle: 'Account',
   },
-  // The Appearance card (S43, AppearanceSection): Auto, Day or Dusk, kept on this device. Auto follows
-  // the device's dark mode.
-  appearance: {
-    title: 'Appearance',
-    intro: 'At night I can turn the page to warm wood and lantern light, so your eyes can rest. You choose when.',
-    label: 'Theme',
-    auto: 'Auto',
-    day: 'Day',
-    dusk: 'Dusk',
-    autoNote: 'I follow your device: Dusk when it’s in dark mode, Day when it’s in light mode.',
-    dayNote: 'I’ll keep Day on, even when your device is in dark mode.',
-    duskNote: 'I’ll keep Dusk on, even when your device is in light mode.',
-    device: 'I keep this choice on this device only.',
-  },
 } as const

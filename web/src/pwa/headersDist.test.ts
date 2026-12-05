@@ -1,7 +1,7 @@
 // @vitest-environment node
 /// <reference types="node" />
 // Checks the build output, after `npm run build`: dist/_headers exists, and the CSP in it allows every
-// inline script of dist/index.html by its hash, so the theme boot and the boot fallback run in production.
+// inline script of dist/index.html by its hash, so the boot fallback runs in production.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -22,8 +22,8 @@ describe.skipIf(!freshBuild)('dist/_headers', () => {
     const headers = existsSync(distHeaders) ? readFileSync(distHeaders, 'utf8') : ''
     const scriptSrc = /script-src ([^;]*);/.exec(headers)?.[1] ?? ''
     const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter((m) => !/\ssrc=/.test(m[1] ?? ''))
-    // The theme boot and the boot fallback.
-    expect(inline.length).toBeGreaterThanOrEqual(2)
+    // The boot fallback alone: the theme boot script is gone (W04 Task 18).
+    expect(inline).toHaveLength(1)
     for (const match of inline) {
       const hash = createHash('sha256')
         .update(match[2] ?? '', 'utf8')

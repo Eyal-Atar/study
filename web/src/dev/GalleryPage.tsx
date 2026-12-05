@@ -50,7 +50,7 @@ import { sample } from './sampleContent'
 // The gallery of the WhatsNext kit (W03): every new component on every surface it may sit on, with a
 // language switch. It is the gate of the scope: the screenshot machine opens it in English and in
 // Hebrew (shots/scenes.ts, gallery-*), and its strict checks run on the real colours. The page has a
-// background of its own, so it shows the new kit alone, in the day theme and in dusk alike.
+// background of its own, so it shows the new kit alone.
 // Every word comes from the dictionary (gallery.*); the course names are user content (sampleContent.ts).
 
 const TONES: readonly SurfaceTone[] = ['bg', 'surface', 'white', 'lime', 'lilac', 'coral', 'blue', 'ink']

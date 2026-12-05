@@ -35,9 +35,8 @@ describe('colours', () => {
   it.each(Object.entries(COLORS))('--color-wn-%s is %s', (name, hex) => {
     expect(value(`--color-wn-${name}`)?.toLowerCase()).toBe(hex.toLowerCase())
   })
-  it('lives only in wn.css, with no dusk values', () => {
+  it('lives only in wn.css', () => {
     expect(index).not.toContain('--color-wn-')
-    expect(wn).not.toContain('data-theme')
   })
 })
 

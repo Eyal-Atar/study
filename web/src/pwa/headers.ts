@@ -4,9 +4,9 @@
 // APIs browsers have too (URL, crypto.subtle): the app's tsconfig has no Node types.
 //
 // Decisions:
-// - script-src has no 'unsafe-inline': each inline script of index.html (the theme boot and the boot
-//   fallback) is allowed by the sha256 of its exact text, computed from the built file. Any change to
-//   either script changes its hash at the next build.
+// - script-src has no 'unsafe-inline': each inline script of index.html (the boot fallback) is allowed
+//   by the sha256 of its exact text, computed from the built file. Any change to a script changes its
+//   hash at the next build.
 // - style-src 'unsafe-inline': the boot fallback in index.html uses setAttribute('style', ...), and
 //   React writes style attributes. The risk is small, since there is no HTML injection
 //   (dangerouslySetInnerHTML is forbidden).

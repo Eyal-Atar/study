@@ -266,7 +266,7 @@ describe('formatZoomReport and zoomExitCode (S29 Task 5)', () => {
   })
 
   it('names the theme in the table when it is not day only', () => {
-    expect(formatZoomReport([zoomRow({ theme: 'dusk' })], { ...meta, theme: 'dusk' })).toContain('| dusk/exams-data | phone-200 |')
+    expect(formatZoomReport([zoomRow({ theme: 'night' })], { ...meta, theme: 'night' })).toContain('| night/exams-data | phone-200 |')
   })
 
   it('fails a strict run on overflow or a sheet outside without allowZoom', () => {

@@ -10,7 +10,6 @@ import { CollapsibleSection } from '../ui/CollapsibleSection'
 import { ChevronRight, Download, Trash2 } from '../ui/icons'
 import { PageHeader } from '../ui/PageHeader'
 import { cx, FOCUS_RING, ICON_STROKE } from '../ui/styles'
-import { AppearanceSection } from './AppearanceSection'
 import { CommitmentsSection } from './CommitmentsSection'
 import { ExportSection } from './ExportSection'
 import { PreferencesForm } from './PreferencesForm'
@@ -35,9 +34,9 @@ function preferencesKey(me: Me): string {
 }
 
 // /settings (spec 7.9, S34 decision 15): the study preferences with their Save, then Busy time,
-// Reminders (S16), Appearance (S43), and the account card with the export and the deletion.
+// Reminders (S16), and the account card with the export and the deletion.
 // S58: every section after the preferences folds, with a summary in its heading row; Busy time is
-// open at first (it holds "Add"), Reminders and Appearance are closed. What is open lives in the page
+// open at first (it holds "Add"), Reminders is closed. What is open lives in the page
 // only. The page has no loading or error of its own for GET /me: OnboardingGate waits for it and
 // shows both, so the profile is always here (the sections that load something show it inside).
 export function SettingsPage() {
@@ -54,9 +53,6 @@ export function SettingsPage() {
       <CommitmentsSection />
 
       <RemindersSection />
-
-      {/* S43: the theme on this device, like Reminders; it applies at once, so after the Save. */}
-      <AppearanceSection />
 
       <AccountCard />
     </div>

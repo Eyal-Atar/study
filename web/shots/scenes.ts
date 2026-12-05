@@ -4,7 +4,7 @@ import { EVENING_ISO, NOW_ISO } from './clock.ts'
 // viewport. Data only (no DOM, no Node): the browser harness (shots/app) and the runner (shots/run) both read it.
 
 export type Viewport = 'phone' | 'desktop'
-export type Theme = 'day' | 'dusk'
+export type Theme = 'day'
 export type StateKind = 'data' | 'empty' | 'loading' | 'error' | 'offline'
 export type User = 'signed-out' | 'onboarding' | 'onboarded'
 
@@ -23,7 +23,7 @@ export interface Scene {
   viewports?: Viewport[]
   // ISO; default NOW_ISO.
   clock?: string
-  // More localStorage, set before any script (besides archi.theme).
+  // More localStorage, set before any script.
   storage?: Record<string, string>
   // prefers-reduced-motion: reduce.
   reduced?: boolean
@@ -59,7 +59,7 @@ export const VIEWPORTS = {
   desktop: { width: 1280, height: 800, mobile: false },
 } as const
 
-export const THEMES: readonly Theme[] = ['day', 'dusk']
+export const THEMES: readonly Theme[] = ['day']
 
 // The URL parameter that names the scene; the app itself reads view, date, from, job, code and error.
 export const SHOT_PARAM = '__shot'
@@ -255,12 +255,12 @@ export const SCENES: readonly Scene[] = [
   scene('exam-offline', '/exams/:examId', 'offline', 'onboarded', 'One exam after the browser went offline.', { path: '/exams/e4' }),
 
   // ---- Settings ----
-  // S58: Study preferences is a card; Busy time, Reminders and Appearance fold (Busy time open at
+  // S58: Study preferences is a card; Busy time and Reminders fold (Busy time open at
   // first), and the account is two rows with a chevron. The page has no loading or error of its own
   // for GET /me (OnboardingGate holds them), so the loading and error scenes show the state inside
   // the Busy time section, and in its summary ("Loading…", "Couldn’t load").
-  scene('settings-data', '/settings', 'data', 'onboarded', 'The settings: the preferences, Busy time open, Reminders and Appearance folded with their summaries, and the account rows.'),
-  scene('settings-open', '/settings', 'data', 'onboarded', 'The settings with Reminders, Appearance and the export row opened.', { act: 'openSettings' }),
+  scene('settings-data', '/settings', 'data', 'onboarded', 'The settings: the preferences, Busy time open, Reminders folded with its summary, and the account rows.'),
+  scene('settings-open', '/settings', 'data', 'onboarded', 'The settings with Reminders and the export row opened.', { act: 'openSettings' }),
   scene('settings-hours-open', '/settings', 'data', 'onboarded', 'The settings with the "Hours a day" preference row opened: the Stepper inside the card.', { act: 'openHours' }),
   // S48: the last preference row, "How much you finish", opened: with a measured pace, and before one.
   scene('settings-pace-measured', '/settings', 'data', 'onboarded', 'The settings with the pace row opened: a measured pace of 70% and the evening as the best time of day.', {

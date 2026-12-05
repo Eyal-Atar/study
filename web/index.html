@@ -4,11 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>%PRODUCT_NAME%</title>
-    <!-- Equal to --color-wn-lime and to theme_color in src/pwa/manifest.ts. The theme boot below still overwrites it with the old theme's colour until W04. -->
+    <!-- Equal to --color-wn-lime and to theme_color in src/pwa/manifest.ts. -->
     <meta name="theme-color" content="#C8F250" />
-    <!-- Sets the theme (data-theme on <html>, and the theme-color above) before the first paint, so
-         the page never flashes light at night. The source is src/theme/themeBoot.ts. -->
-    <script>%THEME_BOOT%</script>
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png" />

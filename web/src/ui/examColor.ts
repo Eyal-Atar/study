@@ -17,7 +17,7 @@ export interface ExamColorClasses {
   borderStrong: string
   /** The strong colour as an SVG fill. */
   fill: string
-  /** The planned bar of the exam timeline: the soft fill by day, a brighter one in Dusk. */
+  /** The planned bar of the exam timeline: the soft fill. */
   bar: string
 }
 

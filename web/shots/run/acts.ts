@@ -80,11 +80,10 @@ export const ACTS: Record<string, Act> = {
     await element.click()
     await sleep(600)
   },
-  // S58: the settings' folded sections and the export row, opened for the shot: Reminders, Appearance
+  // S58: the settings' folded sections and the export row, opened for the shot: Reminders
   // and "Export your data" (the page scrolls back up before the full-page shot).
   openSettings: async (page) => {
     await clickText(page, 'main h2 button', 'Reminders')
-    await clickText(page, 'main h2 button', 'Appearance')
     await clickText(page, 'main button', 'Export your data')
     await page.evaluate(() => {
       window.scrollTo(0, 0)

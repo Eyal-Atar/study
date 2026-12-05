@@ -11,7 +11,6 @@ import { execFileSync } from 'node:child_process'
 import type { Browser, BrowserContext, Page } from 'playwright-core'
 import { build, preview, type PreviewServer } from 'vite'
 import { NOW_ISO, ZONE } from '../clock.ts'
-import { THEME_STORAGE_KEY } from '../../src/theme/theme.ts'
 import { SNAPSHOT_KEY } from '../../src/offline/snapshot.ts'
 import { SHOTS_PORT, shotsPort } from '../port.ts'
 import { SCENES, THEMES, VIEWPORTS, findScene, shotUrl, snapshotSourceId, type Scene, type Theme, type Viewport } from '../scenes.ts'
@@ -49,10 +48,9 @@ interface Job {
 }
 
 function jobsOf(args: ShotArgs): Job[] {
-  const themes = args.theme === 'both' ? THEMES : [args.theme]
   const viewports: readonly Viewport[] = args.viewport === 'both' ? ['phone', 'desktop'] : [args.viewport]
   const jobs: Job[] = []
-  for (const theme of themes) {
+  for (const theme of THEMES) {
     for (const scene of SCENES) {
       if (!scene.id.includes(args.match)) continue
       for (const viewport of scene.viewports ?? ['phone', 'desktop']) {
@@ -101,9 +99,9 @@ interface ContextOptions {
   window?: { width: number; height: number; scale: number; mobile: boolean }
 }
 
-// A browser context of one scene: the viewport, the frozen clock and zone, the theme and the scene's storage, all
+// A browser context of one scene: the viewport, the frozen clock and zone and the scene's storage, all
 // set before any script of the page runs.
-async function newShotContext(browser: Browser, { scene, viewport, theme, snapshot, window: own }: ContextOptions): Promise<BrowserContext> {
+async function newShotContext(browser: Browser, { scene, viewport, snapshot, window: own }: ContextOptions): Promise<BrowserContext> {
   const size = own ?? { ...VIEWPORTS[viewport], scale: 1 }
   const context = await browser.newContext({
     viewport: { width: size.width, height: size.height },
@@ -118,17 +116,16 @@ async function newShotContext(browser: Browser, { scene, viewport, theme, snapsh
   await context.clock.setFixedTime(new Date(scene.clock ?? NOW_ISO))
   const storage = snapshot === undefined ? (scene.storage ?? {}) : { ...scene.storage, [SNAPSHOT_KEY]: snapshot }
   await context.addInitScript(
-    ({ key, theme: choice, storage: entries, offline }) => {
+    ({ storage: entries, offline }) => {
       try {
-        window.localStorage.setItem(key, choice)
         for (const [name, value] of Object.entries(entries)) window.localStorage.setItem(name, value)
       } catch {
-        // No storage: the boot script falls back to Auto, and the theme check below fails the shot.
+        // No storage: the scene runs without its entries, and its own checks fail the shot.
       }
       // The app starts with no network, as on a phone without reception, while the harness's own files still load.
       if (offline) Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false })
     },
-    { key: THEME_STORAGE_KEY, theme, storage, offline: snapshot !== undefined },
+    { storage, offline: snapshot !== undefined },
   )
   return context
 }
@@ -222,7 +219,7 @@ function listen(page: Page): { errors: string[]; warnings: string[] } {
 async function openScene(
   page: Page,
   context: BrowserContext,
-  { scene, viewport, theme }: Job,
+  { scene, viewport }: Job,
   { beforeSettle, onActError }: { beforeSettle?: (page: Page) => Promise<void>; onActError?: (error: unknown) => void } = {},
 ): Promise<{ scrollHeight: number; clientHeight: number }> {
   await page.goto(BASE + shotUrl(scene), { waitUntil: 'load' })
@@ -244,12 +241,10 @@ async function openScene(
   if (scene.state === 'offline') await goOffline(page, context, scene)
   await animationsDone(page)
   const facts = await page.evaluate(() => ({
-    theme: document.documentElement.dataset.theme ?? '',
     background: getComputedStyle(document.body).backgroundColor,
     scrollHeight: document.documentElement.scrollHeight,
     clientHeight: document.documentElement.clientHeight,
   }))
-  if (facts.theme !== theme) throw new Error(`THEME MISMATCH: <html data-theme> is "${facts.theme}", expected ${theme}`)
   if (facts.background === 'rgba(0, 0, 0, 0)') throw new Error('STYLES MISSING: <body> has no background')
   return facts
 }
@@ -316,7 +311,7 @@ async function shoot(browser: Browser, job: Job, grey: boolean): Promise<ShotRow
   }
 }
 
-// ---- --zoom: each scene at 200% (zoom.ts), into <OUT_DIR>/app/zoom/<scene>-<mode>.png (zoom/<theme>/ for dusk).
+// ---- --zoom: each scene at 200% (zoom.ts), into <OUT_DIR>/app/zoom/<scene>-<mode>.png .
 
 interface ZoomJob extends Job {
   mode: ZoomMode
@@ -330,7 +325,7 @@ function zoomJobsOf(args: ShotArgs): ZoomJob[] {
 async function shootZoom(browser: Browser, job: ZoomJob): Promise<ZoomRow> {
   const { theme, scene, viewport, mode } = job
   const spec = ZOOM_MODES[mode]
-  const dir = path.join(APP_DIR, 'zoom', theme === 'day' ? '' : theme)
+  const dir = path.join(APP_DIR, 'zoom')
   const file = path.join(dir, `${scene.id}-${mode}.png`)
   const row: ZoomRow = { scene: scene.id, theme, mode, file: '', error: null, consoleErrors: [], overflowPx: 0, sheetOutsidePx: 0, offscreen: [], sheetsOutside: [], actError: null, allowed: null, failing: false }
   let actError: string | null = null
@@ -511,7 +506,7 @@ async function main(): Promise<number> {
       throw error
     }
     browser = await launchChrome(stop)
-    const meta = { date: new Date().toISOString(), commit: commitOf(), theme: args.theme, viewport: args.viewport, filter: args.match }
+    const meta = { date: new Date().toISOString(), commit: commitOf(), theme: 'day', viewport: args.viewport, filter: args.match }
     const strict = process.env.SHOTS_STRICT === '1'
     if (args.zoom) return await runZoom(browser, args, meta, strict)
     if (args.keys) return await runKeys(browser, args, jobs, meta, strict)

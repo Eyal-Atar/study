@@ -10,7 +10,6 @@ import { DEFAULT_LOCALE, INTL_LOCALE } from '../i18n/locales'
 import { StorageContext, type StorageClient } from '../auth/storage'
 import type { AuthClient } from '../auth/supabase'
 import { PushProvider } from '../notifications/PushProvider'
-import { ThemeProvider } from '../theme/ThemeProvider'
 import { ToastProvider } from '../ui/toast'
 
 // React Aria's dates, times and direction follow the app's language.
@@ -45,23 +44,18 @@ export function AppProviders({
     <QueryClientProvider client={queryClient}>
       <LocaleProvider>
         <AriaLocale>
-          {/* Outside everything else, so sign-in, onboarding and the screenshot harness follow the theme too.
-              Under Auto it keeps one timer armed to the next 06:00 or 19:00: a test with fake timers
-              inside AppProviders should advance time, not vi.runAllTimers(), which would loop. */}
-          <ThemeProvider>
-            <ApiContext value={api}>
-              <StorageContext value={storage}>
-                <AuthProvider auth={auth}>
-                  <ToastProvider>
-                    <PushProvider vapidPublicKey={vapidPublicKey}>
-                      <LocaleSync />
-                      {children}
-                    </PushProvider>
-                  </ToastProvider>
-                </AuthProvider>
-              </StorageContext>
-            </ApiContext>
-          </ThemeProvider>
+          <ApiContext value={api}>
+            <StorageContext value={storage}>
+              <AuthProvider auth={auth}>
+                <ToastProvider>
+                  <PushProvider vapidPublicKey={vapidPublicKey}>
+                    <LocaleSync />
+                    {children}
+                  </PushProvider>
+                </ToastProvider>
+              </AuthProvider>
+            </StorageContext>
+          </ApiContext>
         </AriaLocale>
       </LocaleProvider>
     </QueryClientProvider>

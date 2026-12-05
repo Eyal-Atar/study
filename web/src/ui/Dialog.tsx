@@ -42,8 +42,8 @@ export interface DialogProps {
 // is the same with and without onSubmit.
 const COLUMN = 'flex flex-col gap-4'
 
-// The scrim: the scrim token at --scrim-opacity (35% by day, 60% in the evening), the one sanctioned
-// opacity modifier. Not ink: in the evening ink is light, and the backdrop must stay dark. It only
+// The scrim: the scrim token at --scrim-opacity (35%), the one sanctioned
+// opacity modifier. Not ink: the backdrop is its own token. It only
 // fades (design language 7).
 // Its height is the visual viewport, which React Aria writes on this element as
 // --visual-viewport-height, and not the whole screen (inset-0): when the on-screen keyboard of a
