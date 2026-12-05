@@ -52,6 +52,7 @@ class MeResponse(BaseModel):
     hobby_start: str | None
     hobby_minutes: int | None
     pace: PaceOut
+    locale: Literal["he", "en"] | None
 
     @classmethod
     def from_row(
@@ -82,6 +83,7 @@ class MeResponse(BaseModel):
             study_start_delay_minutes=row.study_start_delay_minutes,
             hobby_start=None if hobby is None else hobby[0].strftime("%H:%M"),
             hobby_minutes=None if hobby is None else hobby[1],
+            locale=row.locale,  # type: ignore[arg-type]
             pace=PaceOut(
                 percent=percent,
                 preferred_window=(
@@ -118,6 +120,7 @@ class MePatch(BaseModel):
     # Sent together: both null turns the hobby off (checked in hobby_errors).
     hobby_start: WallTime | None = None
     hobby_minutes: Annotated[int, Field(ge=15, le=240)] | None = None
+    locale: Literal["he", "en"] | None = None
 
     @model_validator(mode="before")
     @classmethod

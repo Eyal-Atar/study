@@ -25,6 +25,7 @@ DEFAULTS = {
     "hobby_start": None,
     "hobby_minutes": None,
     "pace": {"percent": None, "preferred_window": None},
+    "locale": None,
 }
 
 
@@ -187,3 +188,34 @@ def test_patch_cannot_write_the_pace(
 ) -> None:
     user = make_api_user()
     assert api.patch("/me", json=body, headers=user.headers).status_code == 422
+
+
+def test_patch_locale_is_saved_and_does_not_affect_the_plan(
+    api: TestClient, make_api_user: MakeApiUser
+) -> None:
+    user = make_api_user()
+    response = api.patch("/me", json={"locale": "he"}, headers=user.headers)
+    assert response.status_code == 200
+    assert response.json()["locale"] == "he"
+    assert response.json()["plan_affected"] is False
+    assert api.get("/me", headers=user.headers).json()["locale"] == "he"
+    response = api.patch("/me", json={"locale": "en"}, headers=user.headers)
+    assert response.json()["locale"] == "en"
+
+
+@pytest.mark.parametrize("value", [None, "fr", "HE", "", 1])
+def test_patch_locale_rejects_other_values(
+    api: TestClient, make_api_user: MakeApiUser, value: object
+) -> None:
+    user = make_api_user()
+    response = api.patch("/me", json={"locale": value}, headers=user.headers)
+    assert response.status_code == 422
+    assert api.get("/me", headers=user.headers).json()["locale"] is None
+
+
+def test_two_users_keep_their_own_locale(api: TestClient, make_api_user: MakeApiUser) -> None:
+    first = make_api_user()
+    second = make_api_user()
+    assert api.patch("/me", json={"locale": "he"}, headers=first.headers).status_code == 200
+    assert api.get("/me", headers=second.headers).json()["locale"] is None
+    assert api.get("/me", headers=first.headers).json()["locale"] == "he"

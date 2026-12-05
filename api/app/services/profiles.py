@@ -29,6 +29,7 @@ UPDATABLE_COLUMNS: Final = frozenset(
         "rest_days_before_exam",
         "notify_lead_minutes",
         "study_start_delay_minutes",
+        "locale",
     }
 )
 PLAN_FIELDS: Final = frozenset(
@@ -71,6 +72,8 @@ class ProfileRow:
     pace_percent: int | None = None
     pace_measured_at: dt.datetime | None = None
     preferred_window: str | None = None
+    # Migration 0023 (W03); None until the user picks a language.
+    locale: str | None = None
 
 
 _ROW_FIELDS: Final = frozenset(field.name for field in fields(ProfileRow))
