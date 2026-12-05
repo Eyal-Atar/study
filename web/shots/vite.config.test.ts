@@ -50,3 +50,7 @@ it('reads no env file', () => {
   if (typeof envDir !== 'string') throw new Error('envDir is not set')
   expect(fs.readdirSync(envDir).filter((f) => f.startsWith('.env'))).toEqual([])
 })
+
+it('lets the gallery of the new kit into this build', () => {
+  expect(resolved.define).toEqual({ 'import.meta.env.VITE_GALLERY': '"1"' })
+})

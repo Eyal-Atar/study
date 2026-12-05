@@ -260,4 +260,15 @@ export const ACTS: Record<string, Act> = {
     await page.click('[data-archi-anchor]')
     await openDialog(page)
   },
+  // The gallery (W03): its language switch is pressed, from English to Hebrew. The option is named in
+  // its own language, so the Hebrew word is on it in both languages. The press is on the pill a finger
+  // meets: the radio itself is React Aria's hidden input, under the pill.
+  switchLanguage: async (page) => {
+    await page.getByRole('radiogroup', { name: 'Language' }).getByText('עברית', { exact: true }).click()
+    await page.waitForFunction(() => document.documentElement.dir === 'rtl', undefined, { timeout: 5000 })
+    await page.evaluate(() => {
+      window.scrollTo(0, 0)
+    })
+    await sleep(400)
+  },
 }

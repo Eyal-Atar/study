@@ -144,6 +144,18 @@ export const SCENES: readonly Scene[] = [
     ready: 'ul[dir=ltr] li',
     full: false,
   }),
+  // W03: the gallery of the new kit, the gate of the scope. It is in this build alone (vite.config.ts defines
+  // VITE_GALLERY), and the language is the device's: whatsnext.locale, as a visitor's choice would leave it.
+  scene('gallery-en', '/dev/gallery', 'data', 'signed-out', 'Every component of the new kit, in English, left to right.', {
+    storage: { 'whatsnext.locale': 'en' },
+  }),
+  scene('gallery-he', '/dev/gallery', 'data', 'signed-out', 'Every component of the new kit, in Hebrew, right to left.', {
+    storage: { 'whatsnext.locale': 'he' },
+  }),
+  scene('gallery-switch', '/dev/gallery', 'data', 'signed-out', 'The gallery after its language switch was pressed: opened in English, now in Hebrew.', {
+    storage: { 'whatsnext.locale': 'en' },
+    act: 'switchLanguage',
+  }),
 
   // ---- Onboarding ----
   scene('onboarding-exams-empty', '/onboarding/exams', 'empty', 'onboarding', 'Step 1 with no exam yet.'),

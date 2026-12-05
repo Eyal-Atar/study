@@ -45,6 +45,21 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
     ]
   : []
 
+// The gallery of the WhatsNext kit (W03): in the dev build, and in the build of the screenshot machine,
+// which defines VITE_GALLERY (shots/vite.config.ts). The product build has neither, so Vite replaces
+// the condition with false and the route and the page's chunk are dropped, like /dev/components.
+export const GALLERY_PATH = '/dev/gallery'
+const galleryRoutes: RouteObject[] =
+  import.meta.env.DEV || import.meta.env.VITE_GALLERY === '1'
+    ? [
+        {
+          path: GALLERY_PATH,
+          lazy: async () => ({ Component: (await import('../dev/GalleryPage')).GalleryPage }),
+          HydrateFallback: () => null,
+        },
+      ]
+    : []
+
 // main.tsx passes these to createBrowserRouter, and the tests to createMemoryRouter.
 export const routes: RouteObject[] = [
   // A pathless root route, only for its ErrorBoundary: an error thrown inside any screen shows the
@@ -89,6 +104,7 @@ export const routes: RouteObject[] = [
         ],
       },
       ...devRoutes,
+      ...galleryRoutes,
       { path: '*', Component: NotFoundPage },
     ],
   },

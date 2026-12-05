@@ -139,7 +139,7 @@ describe('the scene manifest', () => {
   })
 
   it('keeps signed-out scenes to routes outside the sign-in', () => {
-    const outside = new Set(['/login', '/terms', '/privacy', '/auth/callback', '/goodbye', '*', '(boot)'])
+    const outside = new Set(['/login', '/terms', '/privacy', '/auth/callback', '/goodbye', '/dev/gallery', '*', '(boot)'])
     for (const s of SCENES.filter((x) => x.user === 'signed-out')) expect(outside.has(s.route), s.id).toBe(true)
   })
 
