@@ -17,6 +17,8 @@ from uuid import UUID
 
 from app.domain.planner import (
     BlockStatus,
+    PlannedBlock,
+    PlanResult,
     Profile,
     TaskStatus,
     UnscheduledReason,
@@ -120,26 +122,21 @@ def _set_block_status(conn: Conn, user_id: UUID, block_id: UUID, status: BlockSt
     )
 
 
-def reschedule_block(
-    conn: Conn,
-    user_id: UUID,
-    block_id: UUID,
-    now: dt.datetime,
-    *,
-    today_only: bool,
-    tomorrow: bool = False,
-) -> RescheduleOutcome:
-    """Mark the block missed and place what its task lacks from now, with a version.
+def _added(result: PlanResult) -> list[PlannedBlock]:
+    """The blocks a placement adds (the task's live blocks it keeps carry their id)."""
+    return [placed for placed in result.blocks if placed.block_id is None]
 
-    With today_only, a new block outside today's study day fails with placement_failed
-    and reason no_time_today, and nothing is written. The version is written even when
-    the task lacks nothing (a replan already placed its minutes), so undo can bring the
-    block back to the review. With tomorrow, the placement starts at the next study day's
-    start (wake-up plus the start delay) and today_only is not checked.
+
+def _placement(
+    board: Board, task_id: UUID, now: dt.datetime, *, today_only: bool, tomorrow: bool
+) -> PlanResult:
+    """Where a reschedule puts what the task lacks, without writing.
+
+    placement_failed when it cannot be placed, with reason no_time_today when today_only
+    (and not tomorrow) and a new block falls outside today's study day. reschedule_block
+    and preview_reschedule_today both compute through it, so the time the main screen
+    offers is the time the action then takes.
     """
-    board = load_board(conn, user_id, now, lock=True)
-    block = _review_block(conn, user_id, board, block_id)
-    task_id = block.task_id
     not_before = None
     if tomorrow:
         span = awake_span(board.profile, study_date(board.profile, now) + dt.timedelta(days=1))
@@ -162,13 +159,57 @@ def reschedule_block(
             },
         )
     today = study_date(board.profile, now)
-    added = [placed for placed in result.blocks if placed.block_id is None]
     if (
         today_only
         and not tomorrow
-        and any(study_date(board.profile, placed.interval.start) != today for placed in added)
+        and any(study_date(board.profile, p.interval.start) != today for p in _added(result))
     ):
         raise ApiError("placement_failed", extra={"reason": NO_TIME_TODAY, "blocked_by": None})
+    return result
+
+
+def preview_reschedule_today(
+    conn: Conn, user_id: UUID, block_id: UUID, now: dt.datetime
+) -> dt.datetime | None:
+    """Where POST /blocks/{id}/reschedule with today_only would start the moved minutes.
+
+    The earliest start of the new blocks, from the same placement the action runs, with no
+    lock and no write. None when the block is not a review block, when the placement fails
+    or leaves today's study day, or when the task lacks nothing (no new block).
+    """
+    board = load_board(conn, user_id, now)
+    try:
+        block = _review_block(conn, user_id, board, block_id)
+        result = _placement(board, block.task_id, now, today_only=True, tomorrow=False)
+    except ApiError:
+        return None
+    added = _added(result)
+    if not added:
+        return None
+    return min(placed.interval.start for placed in added)
+
+
+def reschedule_block(
+    conn: Conn,
+    user_id: UUID,
+    block_id: UUID,
+    now: dt.datetime,
+    *,
+    today_only: bool,
+    tomorrow: bool = False,
+) -> RescheduleOutcome:
+    """Mark the block missed and place what its task lacks from now, with a version.
+
+    With today_only, a new block outside today's study day fails with placement_failed
+    and reason no_time_today, and nothing is written. The version is written even when
+    the task lacks nothing (a replan already placed its minutes), so undo can bring the
+    block back to the review. With tomorrow, the placement starts at the next study day's
+    start (wake-up plus the start delay) and today_only is not checked.
+    """
+    board = load_board(conn, user_id, now, lock=True)
+    block = _review_block(conn, user_id, board, block_id)
+    task_id = block.task_id
+    result = _placement(board, task_id, now, today_only=today_only, tomorrow=tomorrow)
     _set_block_status(conn, user_id, block_id, BlockStatus.MISSED)
     version_id = apply_result(
         conn,

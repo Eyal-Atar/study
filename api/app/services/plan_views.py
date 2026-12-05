@@ -172,7 +172,7 @@ def blocks_by_id(
     return tuple(_view(row, profile, now) for row in rows)
 
 
-def _blocks_in_days(
+def blocks_in_days(
     conn: Conn,
     user_id: UUID,
     profile: Profile,
@@ -343,7 +343,7 @@ def plan_view(
     return PlanView(
         from_date=first,
         to_date=last,
-        blocks=_blocks_in_days(conn, user_id, profile, now, first, last),
+        blocks=blocks_in_days(conn, user_id, profile, now, first, last),
         unplaced=unplaced,
         undo=latest_version(conn, user_id),
         busy=_busy_in_days(conn, user_id, profile, first, last),
@@ -356,7 +356,7 @@ def today_view(conn: Conn, user_id: UUID, now: dt.datetime) -> TodayView:
     """Today's study day in the profile's timezone, with its planned and done minutes."""
     profile = to_planner_profile(ensure_profile(conn, user_id))
     today = study_date(profile, now)
-    blocks = _blocks_in_days(conn, user_id, profile, now, today, today)
+    blocks = blocks_in_days(conn, user_id, profile, now, today, today)
 
     def minutes(status: BlockStatus) -> int:
         return sum(

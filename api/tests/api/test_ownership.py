@@ -587,6 +587,7 @@ def test_lists_show_only_own_rows(
     assert {block["task_id"] for block in plan.json()["blocks"]} == {str(ids.b_task)}
     assert_clean(api.get("/plan", headers=b.headers))
     assert_clean(api.get("/today", headers=b.headers))
+    assert_clean(api.get("/next", headers=b.headers))
     assert_clean(api.get("/me/export", headers=b.headers))
     progress = api.get("/progress", headers=b.headers)
     assert_clean(progress)
@@ -744,6 +745,8 @@ REVIEW_CASES: tuple[Case, ...] = (
 )
 CASES = (*CASES, *REVIEW_CASES)
 WITHOUT_ID = WITHOUT_ID | {("GET", "/review"), ("GET", "/closures")}
+# W04: the main screen's state; test_lists_show_only_own_rows checks it.
+WITHOUT_ID = WITHOUT_ID | {("GET", "/next")}
 
 
 @pytest.mark.parametrize("case", REVIEW_CASES, ids=[case.name for case in REVIEW_CASES])

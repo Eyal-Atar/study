@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query
 
 from app.auth import AuthenticatedUser
 from app.deps import DatabaseDep, Now
+from app.schemas.next import NextResponse
 from app.schemas.plan import (
     PlanResponse,
     ReplanRequest,
@@ -13,6 +14,7 @@ from app.schemas.plan import (
     UndoRequest,
     UndoResponse,
 )
+from app.services.next import next_view
 from app.services.plan_views import plan_view, today_view
 from app.services.plan_writes import undo_version
 from app.services.replans import apply_replan, preview_replan
@@ -38,6 +40,13 @@ def get_today(user: AuthenticatedUser, database: DatabaseDep, now: Now) -> Today
     with database.transaction(user) as conn:
         view = today_view(conn, user.id, now)
     return TodayResponse.from_view(view)
+
+
+@router.get("/next")
+def get_next(user: AuthenticatedUser, database: DatabaseDep, now: Now) -> NextResponse:
+    with database.transaction(user) as conn:
+        view = next_view(conn, user.id, now)
+    return NextResponse.from_view(view)
 
 
 @router.post("/plan/replan")
