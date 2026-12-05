@@ -1,8 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import type { ArchieEntrance, ArchieMood } from '../archie/Archie'
 import { en } from '../i18n/en'
-import { ArchiLead } from '../ui/ArchiLead'
 import { Card } from '../ui/Card'
 import { IconButton } from '../ui/IconButton'
 import { ChevronLeft } from '../ui/icons'
@@ -13,30 +11,26 @@ import { STEP_COUNT, STEP_PATHS } from './steps'
 
 export interface OnboardingLayoutProps {
   step: 1 | 2 | 3 | 4
-  // Archi at this step, and what he asks. The question is the h1 of the screen.
-  mood: ArchieMood
+  // What the step asks. The question is the h1 of the screen.
   question: string
-  // One sentence of his beside him, under the question.
+  // One sentence under the question.
   context?: string | undefined
-  // One paragraph under him, at the full width, for a longer explanation.
+  // One paragraph under it, at the full width, for a longer explanation.
   below?: string | undefined
   // The answer of an earlier step, as one quiet line ("3 exams: ..."). The user's words go in
   // `value`, as they are.
   recap?: RecapLineProps | undefined
-  // The controls that answer him.
+  // The controls that answer the question.
   children: ReactNode
   // The one button the step exists for. On phones it sits in a bar pinned to the bottom, within
   // thumb reach, and grows; from md up it sticks to the bottom of the column, over the content that scrolls under it.
   primary: ReactNode
   secondary?: ReactNode
-  // The step lays out its own controls. Without it they sit on one card, the card Archi stands
-  // behind (the .answer of the prototype).
+  // The step lays out its own controls. Without it they sit on one card (the .answer of the prototype).
   bare?: boolean | undefined
   // What "Back" does, for a step with something to finish before it is left. Without it "Back"
   // goes to the step before. null: this screen has no "Back".
   onBack?: (() => void) | null | undefined
-  // The gesture Archi makes as the step comes up (the first step waves).
-  entrance?: ArchieEntrance | undefined
 }
 
 // Where "Back" leads from each step. The first step has nowhere to go back to.
@@ -58,16 +52,14 @@ export const ACTION_BAR =
 const ENTRANCE =
   'motion-safe:transition-[opacity,translate] motion-safe:duration-180 motion-safe:ease-out motion-safe:starting:opacity-0 motion-safe:starting:translate-y-2'
 
-// The frame of every onboarding step, as a conversation that Archi leads (audit, guidelines 7 and
-// 8): one row that says where the student is and lets them go back, then Archi and his question,
-// and under him only what answers it. The bottom holds the one way forward.
+// The frame of every onboarding step: one row that says where the student is and lets them go back,
+// then the question, and under it only what answers it. The bottom holds the one way forward.
 // The width and the side margins are the shell's <main>.
 //
-// The question is on the page at once and never moves: only what is under Archi enters, and never
+// The question is on the page at once and never moves: only what is under it enters, and never
 // for someone who asked the system for less motion.
 export function OnboardingLayout({
   step,
-  mood,
   question,
   context,
   below,
@@ -77,7 +69,6 @@ export function OnboardingLayout({
   secondary,
   bare = false,
   onBack,
-  entrance,
 }: OnboardingLayoutProps) {
   const navigate = useNavigate()
   const [enters] = useState(() => !prefersReducedMotion())
@@ -123,8 +114,7 @@ export function OnboardingLayout({
       </div>
 
       <div>
-        {/* He brings no space under him: what comes next is the ground under his feet. */}
-        <ArchiLead mood={mood} question={question} context={context} below={below} entrance={entrance} />
+        <Heading question={question} context={context} below={below} />
         <div data-part="answer" data-entering={enters ? '' : undefined} className={enters ? ENTRANCE : undefined}>
           {recap === undefined ? null : (
             <div className="mb-2">
@@ -143,6 +133,22 @@ export function OnboardingLayout({
           </div>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+// The question in the display font (24px and up only), with the one sentence under it and the longer
+// paragraph under both. It brings no space under itself: what comes next sets its own.
+function Heading({ question, context, below }: { question: string; context: string | undefined; below: string | undefined }) {
+  return (
+    <div>
+      <div className="pb-3">
+        <h1 className="font-display text-[2.125rem] leading-none font-bold tracking-[0.01em] text-balance break-words text-ink">
+          {question}
+        </h1>
+        {context === undefined ? null : <p className="mt-1.5 text-small text-ink-muted">{context}</p>}
+      </div>
+      {below === undefined ? null : <p className="border-t border-line pt-2 pb-2.5 text-small text-ink-muted">{below}</p>}
     </div>
   )
 }

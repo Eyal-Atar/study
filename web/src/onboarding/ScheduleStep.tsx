@@ -115,7 +115,6 @@ export function ScheduleStep() {
   return (
     <OnboardingLayout
       step={3}
-      mood="intentions"
       question={t.hoursQuestion}
       context={t.intro}
       primary={primary}

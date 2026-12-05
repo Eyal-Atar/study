@@ -182,7 +182,7 @@ describe('ExamsStep', () => {
     expect(status).not.toHaveTextContent(f.noBusy)
   })
 
-  it('shows the step and Archi’s question, and with no exam only the form under it', async () => {
+  it('shows the step and the question, and with no exam only the form under it', async () => {
     renderExams(examsApi())
     expect(screen.getByRole('heading', { level: 1, name: t.title })).toBeInTheDocument()
     expect(screen.getByText(en.onboarding.stepOf(1, 4))).toBeInTheDocument()
@@ -192,13 +192,7 @@ describe('ExamsStep', () => {
     expect(screen.getByRole('textbox', { name: t.name })).toBeInTheDocument()
   })
 
-  it('Archi waves at the first step: "Hi, I’m Archi" comes with the greeting', async () => {
-    renderExams(examsApi([]))
-    const archi = await screen.findByRole('img', { name: en.archie.alt.joy })
-    expect(archi.closest('.archie-frame')).toHaveClass('archie-wave')
-  })
-
-  it('Archi leads the real screen: he stands before his question, which is its only h1', async () => {
+  it('the question leads the real screen: it is its only h1, and nothing is drawn', async () => {
     const exam: Exam = { id: 'e1', name: 'שפת C', exam_date: daysFromToday(20).iso, difficulty: 3, created_at: '2026-11-16T08:00:00Z', color_index: 0 }
     renderExams(examsApi([exam]))
     await screen.findByRole('list', { name: t.listTitle })
@@ -208,9 +202,8 @@ describe('ExamsStep', () => {
     const [heading] = headings
     if (heading === undefined) throw new Error('no heading')
     expect(heading).toHaveTextContent(t.title)
-    const archi = screen.getByRole('img', { name: en.archie.alt.joy })
-    expect(archi.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // Everything that answers him comes after the question, on one card.
+    expect(document.querySelector('img, [data-mood]')).toBeNull()
+    // Everything that answers it comes after the question, on one card.
     const name = screen.getByRole('textbox', { name: t.name })
     expect(heading.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const card = name.closest('.rounded-card')

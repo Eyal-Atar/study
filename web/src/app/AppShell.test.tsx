@@ -130,16 +130,11 @@ describe('AppShell', () => {
 
     const banner = within(await screen.findByRole('banner'))
     expect(screen.getAllByRole('banner')).toHaveLength(1)
-    expect(banner.getByText(en.appName)).toBeInTheDocument()
-    // The logo of the mockup (S31 decision 29): Archie's joy as a 34px avatar, decoration beside
-    // the name, and the name in the display font.
+    // The logo is the lower-case wordmark and nothing beside it: no drawing.
     // In the banner: while GET /me loads, the gate's own h1 for screen readers is the name too (S29 Task 3).
-    const logo = banner.getByText(en.appName).parentElement
-    const archie = logo?.querySelector('[data-size="avatar"]')
-    expect(archie).toHaveAttribute('data-mood', 'joy')
-    expect(archie).toHaveClass('size-[34px]')
-    expect(archie?.querySelector('img')).toHaveAttribute('alt', '')
-    expect(banner.getByText(en.appName)).toHaveClass('font-display', 'font-bold')
+    expect(banner.getByText('whatsnext')).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByRole('banner').querySelector('img, [data-mood]')).toBeNull()
+    expect(banner.getByText('whatsnext').parentElement?.querySelector('[data-mood]')).toBeNull()
     expect(await banner.findByRole('button', { name: en.shell.profile })).toBeInTheDocument()
     // W04 Task 16: no progress chip, and the shell never asks for the progress.
     expect(banner.queryByRole('link', { name: /streak|level/i })).not.toBeInTheDocument()
@@ -255,7 +250,7 @@ describe('AppShell', () => {
 
   it('the exams have the banner with the logo', async () => {
     open('/exams')
-    expect(within(await screen.findByRole('banner')).getByText(en.appName)).toBeInTheDocument()
+    expect(within(await screen.findByRole('banner')).getByText('whatsnext')).toBeInTheDocument()
   })
 
   it('during the onboarding there is no navigation, no progress chip and no profile menu', async () => {

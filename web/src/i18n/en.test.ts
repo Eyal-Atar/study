@@ -374,7 +374,6 @@ describe('en: no dead key', () => {
   // Keys read by a dynamic index (en.board.kinds[kind]), which no text search can see: the whole
   // section is allowed, and the line says where it is read. A new entry needs a place that reads it.
   const DYNAMIC: [string, string][] = [
-    ['archie.alt', 'archie/Archie.tsx: en.archie.alt[mood]'],
     ['codes', 'i18n/codes.ts: en.codes[code] for every error code of the API'],
     ['board.kinds', 'TodayTasks, NextCard, CalendarBlock, BlockCard, FocusPage: en.board.kinds[block.task_kind]'],
     ['building.stages', 'BuildingStep, AnalysisSection: en.building.stages[stage]'],

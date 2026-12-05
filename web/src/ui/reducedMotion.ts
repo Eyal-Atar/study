@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
 
-// The one reduced-motion check of the product's screens. An entrance (ArchiLead, the onboarding
-// steps, the ready card, the XP burst of the calendar) reads it once, when it happens:
+// The one reduced-motion check of the product's screens. An entrance (the onboarding
+// steps) reads it once, when it happens:
 // prefersReducedMotion(). Motion that lasts (the blocks of the calendar sliding back) follows the
-// setting live: useReducedMotion(). Archie's own animation keeps its own subscription.
+// setting live: useReducedMotion().
 export const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
 export function prefersReducedMotion(): boolean {

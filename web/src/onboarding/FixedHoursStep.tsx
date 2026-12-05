@@ -212,7 +212,6 @@ export function FixedHoursStep() {
   return (
     <OnboardingLayout
       step={4}
-      mood="flow"
       question={t.question}
       below={t.below}
       bare

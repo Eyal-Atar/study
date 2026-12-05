@@ -19,7 +19,7 @@ export async function launchChrome(cleanup?: () => Promise<void>): Promise<Brows
   }
 }
 
-// Waits until no finite animation is running (an infinite one, like Archi breathing, never ends), up to 3 s.
+// Waits until no finite animation is running (an infinite one never ends), up to 3 s.
 export async function animationsDone(page: Page): Promise<void> {
   for (let waited = 0; waited < 3000; waited += 100) {
     const running = await page.evaluate(

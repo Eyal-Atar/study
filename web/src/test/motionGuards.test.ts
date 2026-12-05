@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { MOOD_ART } from '../archie/moods'
 
 // S41 (motion): the rules every task of the scope must keep, checked on the source itself so a
 // later change cannot bring back what the scope ruled out. Product code means files under src
@@ -77,13 +76,10 @@ function insideSafe(css: string): string {
 
 const KEYFRAMES = /@keyframes\b/
 const ANIMATION = /(^|[\s;{])animation(-name)?\s*:/
-const NEW_NAMES = ['archie-wave', 'archie-nod', 'archie-sip', 'archie-thought', 'archie-breathe-bust']
 const RAW_TIME = /(?<![\w.-])\d+(\.\d+)?m?s\b/
 const LOOP = /\binfinite\b/
 
-const linesWith = (text: string, pattern: RegExp) => text.split('\n').filter((line) => pattern.test(line))
-
-describe('S41 guards: no new dependency and no new picture', () => {
+describe('S41 guards: no new dependency', () => {
   // S21 added @sentry/react (error reports), the one dependency since S41.
   it('the dependencies of the web app are exactly the ten it has, and none is a motion library', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
@@ -106,27 +102,6 @@ describe('S41 guards: no new dependency and no new picture', () => {
     expect(all.filter((key) => /motion|lottie|rive|gsap|spring|anime|popmotion/.test(key))).toEqual([])
   })
 
-  it('the illustration folder holds six files: one vector drawing of each mood', () => {
-    const moods = ['intentions', 'eureka', 'wisdom', 'flow', 'rest', 'joy']
-    const expected = moods.map((mood) => `${mood}.svg`).sort()
-    expect(readdirSync(join(SRC, 'assets/archie')).sort()).toEqual(expected)
-  })
-
-  // WebKit draws the filtered parts of an <img> at one pixel per point, which blurs them on a
-  // phone, and a bitmap inside the file would bring back the blur these drawings replaced.
-  it('the drawings are pure vector: no filter, no bitmap, no script', () => {
-    for (const file of readdirSync(join(SRC, 'assets/archie'))) {
-      const svg = readFileSync(join(SRC, 'assets/archie', file), 'utf8')
-      expect(svg, file).not.toMatch(/<filter|<image|<script|<foreignObject|data:/)
-    }
-  })
-
-  it('each drawing has the size moods.ts says it has', () => {
-    for (const [mood, art] of Object.entries(MOOD_ART)) {
-      const svg = readFileSync(join(SRC, 'assets/archie', `${mood}.svg`), 'utf8')
-      expect(svg, mood).toContain(`viewBox="0 0 ${String(art.width)} ${String(art.height)}"`)
-    }
-  })
 })
 
 describe('S41 guards: motion for whoever did not ask for less', () => {
@@ -149,7 +124,6 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     // garden.css, calendar.css and progress.css went with their screens in W04 Task 16.
     expect(names).toContain('ui/motion.css')
     expect(names).toContain('wn/motion.css')
-    expect(names).toContain('archie/archie.css')
     expect(names).toContain('index.css')
   })
 
@@ -160,48 +134,16 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(ANIMATION.test(outsideSafe('.x { animation-name: spin }'))).toBe(true)
     expect(ANIMATION.test(outsideSafe(`${SAFE} { .x { animation: spin 1s } }`))).toBe(false)
 
-    const offenders = CSS.filter((file) => file.name !== 'index.css' && file.name !== 'archie/archie.css')
+    const offenders = CSS.filter((file) => file.name !== 'index.css')
       .filter((file) => KEYFRAMES.test(outsideSafe(file.css)) || ANIMATION.test(outsideSafe(file.css)))
       .map((file) => file.name)
     expect(offenders).toEqual([])
   })
 
-  it('archie.css keeps the new gestures inside the no-preference block and has no data-pace', () => {
-    const archie = CSS.find((file) => file.name === 'archie/archie.css')?.css ?? ''
-    expect(archie).not.toBe('')
-    const violates = (css: string) => {
-      const out = outsideSafe(css)
-      const names = NEW_NAMES.join('|')
-      const keyframes = new RegExp(`@keyframes\\s+(${names})\\b`).test(out)
-      const used = linesWith(out, /animation/).some((line) => NEW_NAMES.some((n) => line.includes(n)))
-      return keyframes || used || out.includes('data-pace')
-    }
-    expect(violates('@keyframes archie-wave { to { rotate: 1deg } }')).toBe(true)
-    expect(violates('.a { animation: archie-sip 1s }')).toBe(true)
-    expect(violates('.a { animation-name: archie-thought }')).toBe(true)
-    expect(violates('.a[data-pace] { color: red }')).toBe(true)
-    expect(violates(`${SAFE} { @keyframes archie-wave { to { rotate: 1deg } } .a { animation: archie-sip 1s } }`)).toBe(false)
-    expect(violates('.a { --archie-wave: 1; } .archie-wave { color: red }')).toBe(false)
-    expect(violates(archie)).toBe(false)
-  })
-
-  // The animations that already stood in archie.css before S41, each with the one duration
-  // literal it has today and why. A declaration is exempt only when it names the animation as a
-  // whole token and its literal is exactly the pinned one; a new animation may not join this list.
-  const LEGACY_RAW_DURATION: [string, string, string][] = [
-    ['archie-sprout', '5.2s', 'the sprout of the flow mood'],
-    ['archie-turn', '40s', 'the slow turn of the wisdom mood'],
-    ['archie-glow-stone', '2.6s', 'the glow of the stone'],
-    ['archie-glow-hand', '2.4s', 'the glow of the hand'],
-    ['archie-ink', '6s', 'the ink of the flow mood'],
-  ]
   // A whole name: not part of a longer one (archie-breathe is not inside archie-breathe-bust).
   const token = (word: string) => new RegExp(`(?<![\\w-])${word}(?![\\w-])`)
   const RAW_TIME_G = new RegExp(RAW_TIME.source, 'g')
 
-  // archie.css has no no-preference block today (its animations stand outside, and the global
-  // reduce rule shortens them), so the whole file is scanned, not only the safe blocks: new code
-  // inside a safe block and the pinned old code outside it both fall under the rule.
   // The animations of one declaration's list: its value split on the commas that stand outside
   // parentheses (a calc() or a cubic-bezier() keeps its own).
   const segments = (decl: string) => {
@@ -241,50 +183,24 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(rawDeclarations(inside('animation:\n    archie-wave\n    400ms\n    ease-in-out;'))).toHaveLength(1)
     expect(rawDeclarations(`${SAFE} { .a { animation: archie-wave 400ms } }`)).toHaveLength(1)
 
-    // the pinned exceptions: exact name token and exact literal, nothing else. Shown on a list of
-    // its own (the hop and the breath as they were pinned before Task 2 gave them tokens), so the
-    // samples do not depend on what is still pinned.
+    // the pinned exceptions: exact name token and exact literal, nothing else. Nothing is pinned
+    // today; the samples show how a pin would behave.
     const sample: [string, string, string][] = [
-      ['archie-breathe', '7s', 'sample'],
-      ['archie-hop', '400ms', 'sample'],
+      ['wn-breathe', '7s', 'sample'],
+      ['wn-hop', '400ms', 'sample'],
     ]
-    expect(rawDeclarations(inside('animation: archie-hop 400ms var(--ease-standard) 1'), sample)).toHaveLength(0)
-    expect(rawDeclarations(inside('animation: archie-hop 900ms'), sample)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation: archie-breathe-bust 7s'), sample)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation: archie-breathe 7s ease-in-out infinite'), sample)).toHaveLength(0)
-    expect(rawDeclarations(inside('animation: archie-hop 400ms, archie-wave 400ms'), sample)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation:\n    archie-hop\n    900ms;'), sample)).toHaveLength(1)
-    // The pin is tied to its name within each animation of a list: a pinned name in one segment
-    // does not cover a literal in another, and the commas inside a calc() do not split.
-    expect(rawDeclarations(inside('animation: archie-hop var(--d), archie-wave 400ms'), sample)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation: archie-wave 400ms, archie-hop var(--d)'), sample)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation: archie-breathe 7s, archie-hop 400ms'), sample)).toHaveLength(0)
-    expect(rawDeclarations(inside('animation: archie-hop 400ms, archie-sip max(var(--d), 1s)'), sample)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation: archie-hop 400ms cubic-bezier(0.2, 0, 0, 1)'), sample)).toHaveLength(0)
+    expect(rawDeclarations(inside('animation: wn-hop 400ms var(--ease-standard) 1'), sample)).toHaveLength(0)
+    expect(rawDeclarations(inside('animation: wn-hop 900ms'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: wn-breathe-bust 7s'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: wn-hop 400ms, wn-wave 400ms'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: wn-hop var(--d), wn-wave 400ms'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: wn-hop 400ms, wn-sip max(var(--d), 1s)'), sample)).toHaveLength(1)
+    expect(rawDeclarations(inside('animation: wn-hop 400ms cubic-bezier(0.2, 0, 0, 1)'), sample)).toHaveLength(0)
 
-    // Since Task 2 the hop and the breath take their time from tokens: no longer exceptions.
-    const pinned = LEGACY_RAW_DURATION
-    expect(pinned.map(([n]) => n)).not.toContain('archie-hop')
-    expect(pinned.map(([n]) => n)).not.toContain('archie-breathe')
-    expect(rawDeclarations(inside('animation: archie-hop 400ms var(--ease-standard) 1'), pinned)).toHaveLength(1)
-    expect(rawDeclarations(inside('animation: archie-breathe 7s ease-in-out infinite'), pinned)).toHaveLength(1)
-
-    const files = CSS.filter((file) => ['archie/archie.css', 'ui/motion.css'].includes(file.name))
-    expect(files.map((file) => file.name)).toEqual(['archie/archie.css', 'ui/motion.css'])
-    for (const file of files) expect(rawDeclarations(file.css, pinned)).toEqual([])
-  })
-
-  it('every exception to the duration rule still exists, so the list does not outlive the code', () => {
-    const archie = CSS.find((file) => file.name === 'archie/archie.css')?.css ?? ''
-    const declarations = archie.match(/animation(?:-duration|-delay)?\s*:[^;{}]*/g) ?? []
-    for (const [animation, time] of LEGACY_RAW_DURATION) {
-      expect(declarations.some((decl) => token(animation).test(decl) && decl.includes(time))).toBe(true)
-    }
-  })
-
-  it('the gestures of Archi are the first to use --duration-ceremony', () => {
-    const archie = CSS.find((file) => file.name === 'archie/archie.css')?.css ?? ''
-    expect(archie).toContain('var(--duration-ceremony)')
+    // wn/motion.css is left out: its durations are the canvas's own values, written as they are there.
+    const files = CSS.filter((file) => file.name === 'ui/motion.css')
+    expect(files.map((file) => file.name)).toEqual(['ui/motion.css'])
+    for (const file of files) expect(rawDeclarations(file.css)).toEqual([])
   })
 
   // The two files that used it (the XP burst of the calendar and the celebration sheet) went in W04 Task 16.
@@ -296,10 +212,10 @@ describe('S41 guards: motion for whoever did not ask for less', () => {
     expect(users).toEqual([])
   })
 
-  it('a loop belongs to Archi alone', () => {
+  it('nothing loops', () => {
     expect(LOOP.test('.a { animation: x 1s infinite }')).toBe(true)
     const loopers = CSS.filter((file) => LOOP.test(file.css)).map((file) => file.name)
-    expect(loopers).toEqual(['archie/archie.css'])
+    expect(loopers).toEqual([])
     expect(TSX.filter((file) => /animate-(bounce|ping)\b/.test(file.text)).map((file) => file.name)).toEqual([])
     expect(/animate-(bounce|ping)\b/.test('className="animate-ping"')).toBe(true)
   })
@@ -387,7 +303,6 @@ describe('S29 guards: a Tailwind motion class carries motion-safe:', () => {
 // filter) is caught unless its name is listed with the reason.
 const KEYFRAME_OK = /^(opacity|transform|translate|scale|rotate)$/
 const KEYFRAME_ALLOWED: [string, string][] = [
-  ['archie-ink', 'the ink of the flow mood draws an SVG stroke, and stroke-dashoffset is the only property that does'],
   ['wn-draw', 'the check of "done" is drawn into its circle (wn/motion.css, W04), and stroke-dashoffset is the only property that draws a stroke'],
 ]
 
@@ -437,25 +352,5 @@ describe('S29 guards: keyframes touch opacity and transform only', () => {
     const names = CSS.flatMap((file) => keyframeProperties(file.css).map(({ name }) => name))
     expect(names.length).toBeGreaterThan(10)
     for (const [allowed] of KEYFRAME_ALLOWED) expect(names, allowed).toContain(allowed)
-  })
-})
-
-// The hop waits inside a sheet only for whoever did not ask for less motion: its rule must stand in
-// the no-preference block. archieCss.test.ts checks the rule is there; this checks where.
-describe('S29 guards: the hop delay of the sheet stays inside the no-preference block', () => {
-  const HOP_DELAY = /\[data-sheet\] \.archie-frame\.archie-hop \{\s*animation-delay: var\(--duration-slow\);\s*\}/
-  const archie = CSS.find((file) => file.name === 'archie/archie.css')?.css ?? ''
-
-  it('the check tells a rule inside the block from one outside it', () => {
-    const rule = '[data-sheet] .archie-frame.archie-hop { animation-delay: var(--duration-slow); }'
-    expect(HOP_DELAY.test(insideSafe(`.a{} ${SAFE} { ${rule} }`))).toBe(true)
-    expect(HOP_DELAY.test(outsideSafe(`.a{} ${SAFE} { ${rule} }`))).toBe(false)
-    expect(HOP_DELAY.test(insideSafe(`${SAFE} { .b{} } ${rule}`))).toBe(false)
-    expect(HOP_DELAY.test(outsideSafe(`${SAFE} { .b{} } ${rule}`))).toBe(true)
-  })
-
-  it('archie.css holds the rule inside the block and not outside it', () => {
-    expect(HOP_DELAY.test(insideSafe(archie))).toBe(true)
-    expect(HOP_DELAY.test(outsideSafe(archie))).toBe(false)
   })
 })

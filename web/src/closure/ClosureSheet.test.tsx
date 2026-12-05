@@ -148,16 +148,15 @@ describe('ClosureSheet: the question', () => {
     expect(nailed).toHaveClass('flex-col', 'h-auto')
   })
 
-  it('the question has his eureka hop, and the sheet that says what happened has none', async () => {
+  it('draws no figure on the question or on the sheet that says what happened', async () => {
     setup()
     const u = user()
     const sheet = await dialog(s.title('הסתברות'))
-    expect(document.querySelector('[data-mood="eureka"]')).toHaveClass('archie-hop')
+    expect(document.querySelector('[data-mood]')).toBeNull()
     await u.click(within(sheet).getByRole('button', { name: s.delete }))
     await dialog(s.deleted('הסתברות'))
-    const frame = document.querySelector('[data-mood]')
-    expect(frame).not.toBeNull()
-    expect(frame).not.toHaveAttribute('data-entrance')
+    expect(document.querySelector('[data-mood]')).toBeNull()
+    expect(document.querySelector('img')).toBeNull()
   })
 
   it('offers Keep it as a memory and Delete it in a retake, not another retake', async () => {
@@ -202,8 +201,7 @@ describe('ClosureSheet: the decision', () => {
     const after = await dialog(s.bloomed('הסתברות'))
     expect(document.querySelector('[data-slot="bloom"]')).toBeNull()
     expect(document.querySelector('.garden-petal')).toBeNull()
-    const modal = after.parentElement?.parentElement
-    expect(modal?.querySelector('[data-mood="eureka"]')).not.toBeNull()
+    expect(after.closest('[role="dialog"]')?.querySelector('[data-mood], img')).toBeNull()
   })
 
   it('Keep it as a memory closes done; the sheet holds while it waits, then blooms', async () => {

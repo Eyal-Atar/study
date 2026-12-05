@@ -57,7 +57,6 @@ export function MaterialsStep() {
   return (
     <OnboardingLayout
       step={2}
-      mood="wisdom"
       question={t.title}
       below={t.intro}
       recap={recap}

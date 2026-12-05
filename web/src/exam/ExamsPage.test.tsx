@@ -270,12 +270,12 @@ describe('ExamsPage', () => {
     expect(await within(list).findByRole('meter')).toHaveAttribute('aria-valuetext', x.list.progress(100))
   })
 
-  it('shows Archi with the one heading, the hint and the button without exams', async () => {
+  it('shows the one heading, the hint and the button without exams, and no drawing', async () => {
     const { container } = openRoute(examServer({ exams: [] }), '/exams')
     expect(await screen.findByRole('heading', { level: 1, name: t.list.empty })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText(t.list.emptyHint)).toBeInTheDocument()
-    expect(container.querySelector('[data-mood="intentions"]')).not.toBeNull()
+    expect(container.querySelector('[data-mood], img')).toBeNull()
   })
 
   it('adds an exam: POST /exams, then opens the new exam screen', async () => {

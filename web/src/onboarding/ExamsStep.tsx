@@ -68,8 +68,8 @@ interface FieldErrors {
   time?: string
 }
 
-// Onboarding step 1: Archi greets and asks for the exams, and everything that answers him is on
-// the one card he stands behind: the exams added so far, what he makes of them, and the form for
+// Onboarding step 1: the question about the exams, and everything that answers it is on
+// the one card under it: the exams added so far, what he makes of them, and the form for
 // the next one. Each exam is saved on the server as it is added, so the step keeps no local state
 // that a refresh would lose.
 export function ExamsStep() {
@@ -254,7 +254,7 @@ export function ExamsStep() {
   )
 
   return (
-    <OnboardingLayout step={1} mood="joy" entrance="wave" question={t.title} primary={primary}>
+    <OnboardingLayout step={1} question={t.title} primary={primary}>
       {/* As in the prototype, his sentence of context opens the card: beside him there is room
           for the greeting and the question only. */}
       <p className="text-small text-ink-muted">{t.intro}</p>

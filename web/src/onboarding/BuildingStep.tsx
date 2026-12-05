@@ -2,7 +2,6 @@ import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { CheckMarkIcon } from '../ui/icons'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Archie } from '../archie/Archie'
 import { useApi } from '../api/ApiContext'
 import { errorMessage, type ApiError } from '../api/client'
 import { meKey, useMe, useUserId } from '../api/me'
@@ -14,7 +13,6 @@ import { ReplanOffer } from '../plan/ReplanOffer'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { ProgressBar } from '../ui/ProgressBar'
-import { prefersReducedMotion } from '../ui/reducedMotion'
 import { cx } from '../ui/styles'
 import { forgetJob, rememberJob } from './activeJob'
 import { materialsKey, POLL_INTERVAL_MS, useExams, useGenerate, useJob } from './api'
@@ -22,7 +20,7 @@ import { buildTime } from './buildTime'
 import { clearMarkedCells } from './markedHours'
 import { ACTION_BAR } from './OnboardingLayout'
 import { planSentence } from './planResult'
-import { PlanChips, PlanSummary } from './PlanSummary'
+import { PlanSummary } from './PlanSummary'
 import { STEP_PATHS } from './steps'
 import type { Exam, GenerateResult, Job, Material } from './types'
 
@@ -175,7 +173,7 @@ export function BuildingStep() {
 
   const ready = job.data?.status === 'done' && !job.isError ? job.data.result : null
   let body
-  // Only while the job is queued or running: the ink is written at the pace of work.
+  // Only while the job is queued or running: the reminders offer shows, and the time range is said.
   let working = false
   // The time range and "I'll keep working" are said only while waiting or working, not over a failure,
   // and only once every list of files answered.
@@ -253,7 +251,7 @@ export function BuildingStep() {
   const intro = waiting && loaded ? timeIntro : undefined
 
   return (
-    <Frame title={en.building.title} intro={intro} working={working}>
+    <Frame title={en.building.title} intro={intro}>
       {body}
       {/* Only while the job runs: not on a failure, and the ready plan has its own screen. */}
       {working ? <RemindersOffer /> : null}
@@ -272,30 +270,23 @@ function useDocumentTitle(title: string) {
   }, [title])
 }
 
-// The building screen of the prototype: Archi at his scroll, a line he stands on, then what he says
-// (the time range, only while waiting or working: never over a failure).
+// The building screen: the title, then what it says (the time range, only while waiting or working:
+// never over a failure).
 // No steps bar and no "Back": it is not a step.
 function Frame({
   title,
   intro,
   children,
-  working = false,
 }: {
   title: string
   intro?: string | undefined
   children: ReactNode
-  working?: boolean
 }) {
   useDocumentTitle(title)
   return (
     <div className="flex flex-col gap-3 pt-2">
       <div className="flex flex-col pb-4">
-        <div className="flex justify-center border-b border-line">
-          <div className="w-[330px] max-w-full">
-            <Archie mood="wisdom" size="scene" eager working={working} />
-          </div>
-        </div>
-        <h1 className="mt-5 font-display text-[2.5rem] leading-none font-bold tracking-[0.01em] text-balance break-words text-ink">{title}</h1>
+        <h1 className="font-display text-[2.5rem] leading-none font-bold tracking-[0.01em] text-balance break-words text-ink">{title}</h1>
         {intro === undefined ? null : <p className="mt-2 text-body text-ink-muted">{intro}</p>}
       </div>
       {children}
@@ -303,13 +294,7 @@ function Frame({
   )
 }
 
-// Eureka comes in with a small hop: it rises into place with a slight overshoot, in 300ms, from the
-// first frame it is on the page (starting:). A browser without @starting-style shows it at once.
-const HOP =
-  'motion-safe:transition-[translate] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-safe:starting:translate-y-3'
-
-
-// Archi sits on the card that holds his news (the sentence, the summary and the chips are PlanSummary.tsx's).
+// The card that holds the news (the sentence, the summary and the chips are PlanSummary.tsx's).
 function Ready({
   result,
   exams,
@@ -322,20 +307,13 @@ function Ready({
   onContinue: () => void
 }) {
   useDocumentTitle(en.building.doneTitle)
-  const [enters] = useState(() => !prefersReducedMotion())
   return (
     <div className="flex flex-col gap-3 pt-2">
-      <div data-part="hop" data-entering={enters ? '' : undefined} className={cx('flex justify-center', enters && HOP)}>
-        <div className="w-[270px] max-w-full">
-          <Archie mood="eureka" size="scene" eager />
-        </div>
-      </div>
       <Card>
         <h1 className="font-display text-[3.125rem] leading-[0.95] font-bold text-balance break-words text-ink">{en.building.doneTitle}</h1>
         <p className="mt-1.5 mb-3 text-body text-ink tabular-nums">{planSentence(result, exams, timezone)}</p>
         <PlanSummary result={result} exams={exams} />
       </Card>
-      <PlanChips result={result} />
       <div className={ACTION_BAR}>
         <div className="flex items-center gap-2">
           <Button className="flex-1 md:flex-none" onPress={onContinue}>

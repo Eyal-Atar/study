@@ -105,13 +105,11 @@ afterEach(() => {
 })
 
 describe('MaterialsStep: the conversation', () => {
-  it('Archi makes no gesture here: the wave belongs to the first step', async () => {
+  it('draws nothing: no figure beside the question', async () => {
     const { fake } = server()
     setup({ fake })
-    const archi = await screen.findByRole('img', { name: en.archie.alt.wisdom })
-    expect(archi.closest('.archie-frame')).not.toBeNull()
-    expect(archi.closest('.archie-frame')).not.toHaveClass('archie-wave')
-    expect(archi.closest('.archie-frame')).not.toHaveAttribute('data-entrance')
+    await screen.findByRole('heading', { level: 1 })
+    expect(document.querySelector('img, [data-mood]')).toBeNull()
   })
 
   it('keeps the earlier answer as one line with the names of the exams', async () => {

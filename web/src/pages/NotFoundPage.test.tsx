@@ -11,7 +11,7 @@ it('shows the title as the h1, one sentence, and the way home', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: en.notFound.title })).toBeInTheDocument()
   expect(screen.getByText(en.notFound.body)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: en.notFound.backHome })).toHaveAttribute('href', '/')
-  expect(screen.getByRole('img', { name: en.archie.alt.flow })).toBeInTheDocument()
+  expect(document.querySelector('img, [data-mood]')).toBeNull()
   expect(document.title).toBe(`${en.notFound.title} – ${en.appName}`)
   await expectNoAxeViolations()
 })

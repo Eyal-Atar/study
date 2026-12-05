@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // checked on the source itself, so a later scope cannot bring back what S39 removed:
 // 1. the product speaks English: no Hebrew letter outside tests and sample user content;
 // 2. no emoji anywhere: an icon is a component of ui/icons;
-// 3. Archi speaks in the first person: en.ts never says "Archi will", "Archi is", "Archi builds".
+// 3. the character is gone (W04 Task 17): no dictionary string names Archi.
 
 const SRC = join(process.cwd(), 'src')
 
@@ -34,11 +34,6 @@ const HEBREW = /[֐-׿יִ-ﭏ]/
 // Every pictograph, the dingbats (the check mark and the cross among them), the miscellaneous
 // symbols, and the selector that turns a plain character into an emoji.
 const EMOJI = /[\p{Extended_Pictographic}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1FAFF}]|\u{FE0F}/u
-// "Archi" as the subject of a finite verb. A description of a picture ("Archi watering a pot")
-// and an introduction ("I'm Archi") are not.
-const THIRD_PERSON =
-  /\bArchie?\s+(will|would|can|could|is|was|has|had|does|did|may|might|should|must|shall|[a-z]+s)\b/
-
 function linesWith(text: string, pattern: RegExp): string[] {
   return text
     .split('\n')
@@ -70,36 +65,25 @@ describe('the language rules of the source', () => {
     expect(offenders(EMOJI)).toEqual([])
   })
 
-  it('en.ts speaks in the first person: Archi is never the subject of a verb', () => {
-    const texts = FILES.filter((file) => /^i18n\/en[A-Za-z]*\.ts$/.test(file.name))
-    expect(texts.map((file) => file.name)).toEqual(
-      expect.arrayContaining(['i18n/en.ts', 'i18n/enCrash.ts', 'i18n/enPwa.ts', 'i18n/enControls.ts', 'i18n/enEntry.ts']),
-    )
-    for (const file of texts) {
-      // The texts alone: a comment may quote what not to write.
-      const strings = file.text.replace(/^\s*\/\/.*$/gm, '')
-      expect(linesWith(strings, THIRD_PERSON)).toEqual([])
-      // The name is Archi: not the old spelling, and not "the app will" or "the system has": Archi speaks.
-      expect(linesWith(strings, /\bArchie\b|\bthe (app|system) (will|has|can)\b/)).toEqual([])
-    }
-  })
-
   it('no source file names the product StudyFlow', () => {
     expect(offenders(/StudyFlow/, (file) => file === 'test/sourceGuards.test.ts')).toEqual([])
   })
 
-  it('the dictionary never introduces the product as a character', () => {
-    for (const file of DICTIONARY) {
+  it('no string of an English dictionary names Archi: the character is gone', () => {
+    const texts = FILES.filter((file) => /^i18n\/(dict\/)?en[A-Za-z]*\.ts$/.test(file.name))
+    expect(texts.map((file) => file.name)).toEqual(
+      expect.arrayContaining(['i18n/en.ts', 'i18n/enCrash.ts', 'i18n/enPwa.ts', 'i18n/enControls.ts', 'i18n/enEntry.ts', 'i18n/dict/en.ts']),
+    )
+    for (const file of texts) {
+      // The texts alone: a comment may tell the history.
       const strings = file.text.replace(/^\s*\/\/.*$/gm, '')
-      expect(linesWith(strings, /I['’]m Archi/)).toEqual([])
+      expect(linesWith(strings, /\bArchie?\b/), file.name).toEqual([])
     }
   })
 
   it('the patterns catch what they are for', () => {
-    expect(THIRD_PERSON.test('Archi will build your plan')).toBe(true)
-    expect(THIRD_PERSON.test('Archi builds your path')).toBe(true)
-    expect(THIRD_PERSON.test("I'm Archi. I keep the plan.")).toBe(false)
-    expect(THIRD_PERSON.test('Archi watering a pot')).toBe(false)
+    expect(/\bArchie?\b/.test('Archi at a tea ceremony')).toBe(true)
+    expect(/\bArchie?\b/.test('Your archive')).toBe(false)
     expect(EMOJI.test(String.fromCodePoint(0x1f33f))).toBe(true)
     expect(EMOJI.test(String.fromCodePoint(0x2713))).toBe(true)
     expect(EMOJI.test(String.fromCodePoint(0x2b50))).toBe(true)
@@ -287,15 +271,15 @@ describe('the layers', () => {
 // W04 Task 16 deleted the old daily screens, the gamification, the garden and the companion. No
 // folder of them comes back, and nothing imports from one.
 describe('the deleted old daily screens', () => {
-  const GONE = ['calendar', 'today', 'session', 'celebrate', 'garden', 'companion', 'progress']
+  const GONE = ['calendar', 'today', 'session', 'celebrate', 'garden', 'companion', 'progress', 'archie', 'assets/archie']
   const IMPORT = /(?:from|import|vi\.mock)\s*\(?\s*['"]([^'"]+)['"]/g
   const importsOfGone = (fileName: string, text: string) =>
     [...text.matchAll(IMPORT)]
       .map((match) => match[1] ?? '')
       .filter((spec) => spec.startsWith('.'))
       .filter((spec) => {
-        const top = relative(SRC, join(SRC, dirname(fileName), spec)).split(sep)[0] ?? ''
-        return GONE.includes(top)
+        const path = relative(SRC, join(SRC, dirname(fileName), spec)).split(sep).join('/')
+        return GONE.some((gone) => path === gone || path.startsWith(`${gone}/`))
       })
       .map((spec) => `${fileName}: ${spec}`)
 
@@ -314,6 +298,8 @@ describe('the deleted old daily screens', () => {
     expect(importsOfGone('app/X.tsx', "import { a } from '../progress/api'")).toHaveLength(1)
     expect(importsOfGone('app/deep/X.tsx', "const m = await import('../../garden/BloomSlot')")).toHaveLength(1)
     expect(importsOfGone('exam/X.test.tsx', "vi.mock('../companion/lead', () => ({}))")).toHaveLength(1)
+    expect(importsOfGone('app/X.tsx', "import { Archie } from '../archie/Archie'")).toHaveLength(1)
+    expect(importsOfGone('app/X.tsx', "import joy from '../assets/archie/joy.svg'")).toHaveLength(1)
     expect(importsOfGone('app/X.tsx', "import { a } from '../daily/api'")).toEqual([])
     expect(importsOfGone('board/X.ts', "import { a } from './progressText'")).toEqual([])
   })

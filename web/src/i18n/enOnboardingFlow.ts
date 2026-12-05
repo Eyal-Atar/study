@@ -84,9 +84,5 @@ export const enOnboardingFlow = {
       const when = daysToFirstExam === 0 ? 'today' : daysToFirstExam === 1 ? 'tomorrow' : `in ${String(daysToFirstExam)} days`
       return `${placed} Your first exam is ${when}.`
     },
-    // The gold chip. Shown only when the server really gave the XP; the number comes from the job.
-    xpChip: (xp: number) => `+${String(xp)} XP`,
-    xpChipLabel: (xp: number) => `I gave you ${String(xp)} XP for your first plan`,
-    seedChip: 'The first seed in your garden',
   },
 } as const

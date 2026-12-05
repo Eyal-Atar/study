@@ -957,16 +957,4 @@ export const en = {
       unknown: { name: 'Badge' },
     },
   },
-  // S31: Archi, the cut-paper character. The accessible name of each mood's illustration: a
-  // description of the picture, so here (and only here) the name is the subject.
-  archie: {
-    alt: {
-      intentions: 'Archi watering a pot with books sprouting from it',
-      eureka: 'Archi meditating, with a golden stone',
-      wisdom: 'Archi writing calligraphy on a scroll',
-      flow: 'Archi raking spirals in the sand of a zen garden',
-      rest: 'Archi at a tea ceremony',
-      joy: 'Archi smiling, with a golden stone in hand',
-    },
-  },
 } as const

@@ -95,8 +95,8 @@ export default defineConfig(({ mode }) => {
           sourcemap: false,
           // One classic script: every browser runs it, including those without module workers.
           rollupFormat: 'iife',
-          // The fonts and Archi's drawings (about 372KB) are needed so the calendar looks right without a network (S38).
-          globPatterns: ['**/*.{js,css,html,woff2,svg,png,webmanifest}'],
+          // The fonts are needed so the screens look right without a network (S38).
+          globPatterns: ['**/*.{js,css,html,woff2,png,webmanifest}'],
         },
         devOptions: { enabled: false },
       }),

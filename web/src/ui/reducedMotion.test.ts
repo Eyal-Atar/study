@@ -59,10 +59,9 @@ describe('useReducedMotion', () => {
   })
 })
 
-// One source for the query: a component asks this file, it does not write its own. Archie keeps
-// his own subscription (archie/Archie.tsx is not touched by the screens' scopes).
+// One source for the query: a component asks this file, it does not write its own.
 describe('the reduced-motion query', () => {
-  it('is written only here and in Archie', () => {
+  it('is written only here', () => {
     const src = join(process.cwd(), 'src')
     const walk = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -74,6 +73,6 @@ describe('the reduced-motion query', () => {
     const writers = walk(src)
       .filter((path) => readFileSync(path, 'utf8').includes("'(prefers-reduced-motion: reduce)'"))
       .map((path) => relative(src, path).split(sep).join('/'))
-    expect(writers.sort()).toEqual(['archie/Archie.tsx', 'ui/reducedMotion.ts'])
+    expect(writers.sort()).toEqual(['ui/reducedMotion.ts'])
   })
 })

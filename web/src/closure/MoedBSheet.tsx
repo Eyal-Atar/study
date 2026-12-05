@@ -1,7 +1,6 @@
 import { parseDate } from '@internationalized/date'
 import { useEffect, useRef, useState } from 'react'
 import { Form } from 'react-aria-components'
-import { Archie, type ArchieEntrance } from '../archie/Archie'
 import { useToday } from '../exam/api'
 import { addDays } from '../exam/dates'
 import { dateError, isoOf } from '../exam/examForm'
@@ -45,7 +44,7 @@ export interface MoedBFormProps {
   autoFocus?: boolean
 }
 
-// No ArchiLead: inside a dialog the title is already Archi's question ("When is Moed B?").
+// Inside a dialog the title is already the question ("When is Moed B?").
 export function MoedBForm({ item, onDone, onPendingChange, onStale, autoFocus = false }: MoedBFormProps) {
   const actions = useClosureActions()
   const { today } = useToday()
@@ -251,23 +250,6 @@ export function StatusLine({ text, shown }: { text: string; shown: boolean }) {
   )
 }
 
-// Archi standing on the top edge of the sheet, about 110px of him as in FreeTimeSheet.
-export function SheetFigure({
-  mood,
-  entrance,
-}: {
-  mood: 'eureka' | 'rest' | 'wisdom' | 'intentions'
-  // S41: the gesture he arrives with.
-  entrance?: ArchieEntrance | undefined
-}) {
-  return (
-    <div className="w-[118px]">
-      {/* A new mood is a new arrival: the question's hop does not stay on the state after it. */}
-      <Archie key={mood} mood={mood} decorative entrance={entrance} />
-    </div>
-  )
-}
-
 type MoedBSheetState = { step: 'form'; notice: string | null; round: number } | { step: 'done'; answer: MoedBAnswer; round: number }
 
 // The Moed B form of the exam screen (Task 6): an exam that waits for Moed B.
@@ -291,7 +273,6 @@ export function MoedBSheet({ item, onClose }: { item: ClosureItem; onClose: () =
       onOpenChange={(open) => {
         if (!open && !busy) onClose()
       }}
-      figure={<SheetFigure mood={state.step === 'form' ? 'wisdom' : 'intentions'} />}
     >
       <StatusLine text={status} shown={state.step === 'form'} />
       {state.step === 'form' ? (

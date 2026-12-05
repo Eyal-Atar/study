@@ -16,7 +16,6 @@ import { ErrorState, LoadingState } from '../ui/states'
 import { ICON_STROKE } from '../ui/styles'
 import { ExamChip, ExamInitial, ExamProgressBar } from '../ui/ExamMark'
 import { UserText } from '../ui/UserText'
-import { Archie } from '../archie/Archie'
 import { examState } from '../closure/types'
 import { SectionHeading } from '../ui/SectionHeading'
 import type { Exam } from '../onboarding/types'
@@ -154,7 +153,7 @@ function ArchivedRow({ exam, timeZone, tasks }: { exam: Exam; timeZone: string; 
   )
 }
 
-// What a student with no exam sees: Archi, the one h1 in his words, one line, and the button.
+// What a student with no exam sees: the one h1, one line, and the button.
 function EmptyExams({ onAdd }: { onAdd: (() => void) | null }) {
   // The tab is named like the list's PageHeader names it, and the plain name comes back on leaving.
   useEffect(() => {
@@ -165,15 +164,10 @@ function EmptyExams({ onAdd }: { onAdd: (() => void) | null }) {
   }, [])
   return (
     <div className="flex flex-col items-start">
-      <div className="w-full border-b border-line ps-2">
-        <div className="w-[233px]">
-          <Archie mood="intentions" size="card" eager />
-        </div>
-      </div>
       <h1
         tabIndex={-1}
         // no ring: the heading takes the focus after a navigation (tabIndex -1), it is not a control.
-        className="mt-4.5 text-display font-bold text-ink outline-none"
+        className="text-display font-bold text-ink outline-none"
       >
         {t.list.empty}
       </h1>

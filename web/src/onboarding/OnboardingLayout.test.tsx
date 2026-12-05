@@ -39,7 +39,7 @@ function renderAt(path: string, element: ReactElement) {
   return { router, ...view }
 }
 
-// The part under Archi (the earlier answer and the controls), which carries the step's entrance.
+// The part under the question (the earlier answer and the controls), which carries the step's entrance.
 function answerPart(container: HTMLElement): HTMLElement {
   const part = container.querySelector('[data-part="answer"]')
   if (!(part instanceof HTMLElement)) throw new Error('no answer part')
@@ -54,10 +54,10 @@ afterEach(() => {
 })
 
 describe('OnboardingLayout', () => {
-  it('Archi asks: his question is the only h1, and he comes before it', () => {
+  it('the question is the only h1, the context follows it, and nothing is drawn', () => {
     renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} context="Context" primary={<Button>Next</Button>}>
+      <OnboardingLayout step={1} question={QUESTION} context="Context" primary={<Button>Next</Button>}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -66,7 +66,8 @@ describe('OnboardingLayout', () => {
     const [heading] = headings
     if (heading === undefined) throw new Error('no heading')
     expect(heading).toHaveTextContent(QUESTION)
-    expect(follows(screen.getByRole('img', { name: en.archie.alt.joy }), heading)).toBe(true)
+    expect(document.querySelector('img, [data-mood]')).toBeNull()
+    expect(follows(heading, screen.getByText('Context'))).toBe(true)
     expect(screen.getByText('Context')).toBeInTheDocument()
     expect(screen.getByText(en.onboarding.stepOf(1, 4))).toBeInTheDocument()
     // The controls answer him: they come after the question.
@@ -76,7 +77,7 @@ describe('OnboardingLayout', () => {
   it('marks the current step in the list of four', () => {
     renderAt(
       STEP_PATHS.schedule,
-      <OnboardingLayout step={3} mood="intentions" question={QUESTION} primary={null}>
+      <OnboardingLayout step={3} question={QUESTION} primary={null}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -92,7 +93,7 @@ describe('OnboardingLayout', () => {
   it('names the browser tab after the question, and gives the name back when it leaves', () => {
     const { unmount } = renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={null}>
+      <OnboardingLayout step={1} question={QUESTION} primary={null}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -104,7 +105,7 @@ describe('OnboardingLayout', () => {
   it('step 1 has no way back', () => {
     renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={<Button>Next</Button>}>
+      <OnboardingLayout step={1} question={QUESTION} primary={<Button>Next</Button>}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -119,7 +120,7 @@ describe('OnboardingLayout', () => {
     const user = userEvent.setup()
     const { router } = renderAt(
       path,
-      <OnboardingLayout step={step} mood="wisdom" question={QUESTION} primary={<Button>Next</Button>}>
+      <OnboardingLayout step={step} question={QUESTION} primary={<Button>Next</Button>}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -135,7 +136,7 @@ describe('OnboardingLayout', () => {
     const onBack = vi.fn()
     const { router } = renderAt(
       STEP_PATHS.materials,
-      <OnboardingLayout step={2} mood="wisdom" question={QUESTION} primary={null} onBack={onBack}>
+      <OnboardingLayout step={2} question={QUESTION} primary={null} onBack={onBack}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -147,7 +148,7 @@ describe('OnboardingLayout', () => {
   it('a screen that is not a place to go back from shows no "Back"', () => {
     renderAt(
       STEP_PATHS.building,
-      <OnboardingLayout step={4} mood="wisdom" question={QUESTION} primary={null} onBack={null}>
+      <OnboardingLayout step={4} question={QUESTION} primary={null} onBack={null}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -159,7 +160,6 @@ describe('OnboardingLayout', () => {
       STEP_PATHS.materials,
       <OnboardingLayout
         step={2}
-        mood="wisdom"
         question={QUESTION}
         primary={<Button>Continue</Button>}
         secondary={<Button variant="secondary">Skip</Button>}
@@ -178,12 +178,11 @@ describe('OnboardingLayout', () => {
     ])
   })
 
-  it('an earlier answer is one quiet line between Archi and the controls, with the user’s words in their own direction', () => {
+  it('an earlier answer is one quiet line between the question and the controls, with the user’s words in their own direction', () => {
     const { container } = renderAt(
       STEP_PATHS.materials,
       <OnboardingLayout
         step={2}
-        mood="wisdom"
         question={QUESTION}
         below="Below"
         recap={{ label: '2 exams:', value: 'אלגוריתמים, הסתברות' }}
@@ -202,7 +201,7 @@ describe('OnboardingLayout', () => {
   it('the controls sit on one card, and a step that lays out its own gets none', () => {
     const { container, unmount } = renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={null}>
+      <OnboardingLayout step={1} question={QUESTION} primary={null}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -212,7 +211,7 @@ describe('OnboardingLayout', () => {
 
     const bare = renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={null} bare>
+      <OnboardingLayout step={1} question={QUESTION} primary={null} bare>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -222,7 +221,7 @@ describe('OnboardingLayout', () => {
   it('the answer card is padded at 14px (p-3.5), the density of the prototype', () => {
     const { container } = renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={null}>
+      <OnboardingLayout step={1} question={QUESTION} primary={null}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -235,7 +234,7 @@ describe('OnboardingLayout', () => {
     mockReducedMotion(false)
     const { container } = renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={<Button>Next</Button>}>
+      <OnboardingLayout step={1} question={QUESTION} primary={<Button>Next</Button>}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -256,30 +255,11 @@ describe('OnboardingLayout', () => {
     expect(heading.className).not.toMatch(/transition|starting|animate/)
   })
 
-  it('passes his entrance on to Archi: a wave when asked, none by default', () => {
-    mockReducedMotion(false)
-    const waving = renderAt(
-      STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} entrance="wave" primary={null}>
-        <p>Content</p>
-      </OnboardingLayout>,
-    )
-    expect(waving.container.querySelector('.archie-frame')).toHaveClass('archie-wave')
-    waving.unmount()
-    const still = renderAt(
-      STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={null}>
-        <p>Content</p>
-      </OnboardingLayout>,
-    )
-    expect(still.container.querySelector('.archie-frame')).not.toHaveClass('archie-wave')
-  })
-
   it('with reduced motion the step is simply there: no transition and no entrance', () => {
     mockReducedMotion(true)
     const { container } = renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={<Button>Next</Button>}>
+      <OnboardingLayout step={1} question={QUESTION} primary={<Button>Next</Button>}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -292,7 +272,7 @@ describe('OnboardingLayout', () => {
   it('does not narrow itself: the width is the column of the shell', () => {
     const { container } = renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={<Button>Continue</Button>}>
+      <OnboardingLayout step={1} question={QUESTION} primary={<Button>Continue</Button>}>
         <p>Content</p>
       </OnboardingLayout>,
     )
@@ -302,7 +282,7 @@ describe('OnboardingLayout', () => {
   it('the bar of the actions is pinned to the bottom of the screen at every width, not only on a phone (S58, O7)', () => {
     renderAt(
       STEP_PATHS.exams,
-      <OnboardingLayout step={1} mood="joy" question={QUESTION} primary={<Button>Next</Button>}>
+      <OnboardingLayout step={1} question={QUESTION} primary={<Button>Next</Button>}>
         <p>Body</p>
       </OnboardingLayout>,
     )

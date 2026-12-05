@@ -5,7 +5,7 @@ import { Dialog } from '../ui/Dialog'
 import { Note } from '../ui/Note'
 import { useToast } from '../ui/useToast'
 import { useClosureActions, type CloseFailure } from './closureActions'
-import { MoedBDone, MoedBForm, SheetFigure, StatusLine } from './MoedBSheet'
+import { MoedBDone, MoedBForm, StatusLine } from './MoedBSheet'
 import { MEMORY_BUTTON, moedBDoneStatus, moedBDoneText, statsText, useMounted, type MoedBAnswer } from './sheetParts'
 import type { ClosureItem, Outcome } from './types'
 
@@ -175,7 +175,6 @@ export function ClosureSheet({ examId, pending, onClose, onShown, onDelete }: Cl
   let title: string
   let status: string
   let notice = false
-  let figure
   let body
   switch (state.step) {
     case 'question': {
@@ -184,7 +183,6 @@ export function ClosureSheet({ examId, pending, onClose, onShown, onDelete }: Cl
       // first one is the dialog's name as it opens.
       status = state.notice ?? (state.focus ? title : '')
       notice = state.notice !== null
-      figure = <SheetFigure mood="eureka" entrance="hop" />
       const stats = statsText(item)
       const offersMoedB = item.options.includes('moed_b')
       body = (
@@ -241,8 +239,6 @@ export function ClosureSheet({ examId, pending, onClose, onShown, onDelete }: Cl
       const { outcome, versionId, undoError } = state
       title = outcome === 'done' ? s.bloomed(name) : outcome === 'moed_b' ? s.kept(name) : s.deleted(name)
       status = title
-      // "Keep it as a memory" is the glad one. Its flower was the garden's, gone in W04 Task 16.
-      figure = <SheetFigure mood={outcome === 'done' ? 'eureka' : 'rest'} />
       const next = pending.find((i) => i.exam_id !== item.exam_id && !decided.includes(i.exam_id))
       const undoing = versionId !== null && actions.undoing(versionId)
       body = (
@@ -318,7 +314,6 @@ export function ClosureSheet({ examId, pending, onClose, onShown, onDelete }: Cl
       title = m.title
       status = state.notice ?? title
       notice = state.notice !== null
-      figure = <SheetFigure mood="wisdom" />
       body = (
         <MoedBForm
           key={round}
@@ -337,7 +332,6 @@ export function ClosureSheet({ examId, pending, onClose, onShown, onDelete }: Cl
       const { answer, round } = state
       title = moedBDoneText(answer)
       status = moedBDoneStatus(answer)
-      figure = <SheetFigure mood="intentions" />
       body = (
         <MoedBDone
           answer={answer}
@@ -361,7 +355,6 @@ export function ClosureSheet({ examId, pending, onClose, onShown, onDelete }: Cl
       onOpenChange={(open) => {
         if (!open && !busy) close()
       }}
-      figure={figure}
     >
       <StatusLine text={status} shown={notice} />
       {body}

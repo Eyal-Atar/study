@@ -24,7 +24,6 @@ const isProductCode = (file: string) =>
 // Files that may hold a colour literal, each with its reason. A directory entry ends in '/'.
 const ALLOW: { path: string; reason: string }[] = [
   { path: 'index.css', reason: 'the source of the colour tokens themselves' },
-  { path: 'archie/', reason: 'the paper colours of the Archi illustration, drawn as art' },
   { path: 'pwa/manifest.ts', reason: 'the web app manifest is not CSS and needs literal colours' },
   { path: 'theme/theme.ts', reason: 'THEME_COLOR, the browser theme-color per theme: a meta tag cannot read CSS variables' },
   { path: 'wn/wn.css', reason: 'the source of the WhatsNext colour tokens' },
@@ -82,8 +81,7 @@ describe('the colour rules of the source', () => {
   it('the allow list lets in its files and folders, and nothing beside them', () => {
     expect(isAllowed('theme/theme.ts')).toBe(true)
     expect(isAllowed('theme/ThemeProvider.tsx')).toBe(false)
-    expect(isAllowed('archie/x.tsx')).toBe(true)
-    expect(isAllowed('archiesque.ts')).toBe(false)
+    expect(isAllowed('archie/x.tsx')).toBe(false)
     expect(isAllowed('pwa/manifest.ts')).toBe(true)
     expect(isAllowed('pwa/manifest.test.ts')).toBe(false)
     expect(isAllowed('wn/wn.css')).toBe(true)

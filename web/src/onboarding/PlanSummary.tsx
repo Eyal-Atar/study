@@ -1,38 +1,19 @@
 import { codeText, shortfallText } from '../i18n/codes'
 import { en } from '../i18n/en'
 import { Card } from '../ui/Card'
-import { Chip } from '../ui/Chip'
 import { Disclosure } from '../ui/Disclosure'
 import { examColor } from '../ui/examColor'
-import { CircleAlert, SproutIcon, XpSparkIcon } from '../ui/icons'
+import { CircleAlert } from '../ui/icons'
 import { List, ListRow } from '../ui/List'
 import { Note } from '../ui/Note'
 import { cx, ICON_STROKE } from '../ui/styles'
 import { UserText } from '../ui/UserText'
 import { byExamDate } from './api'
-import { givenXp } from './planResult'
 import type { Exam, GenerateResult } from './types'
 
 // What a done generate_plan job built, for the "Your plan is ready" screen of the onboarding and for the
 // sheet the calendar opens when the plan was finished under the student's eyes (S59): the sentence, the
-// exams with their warnings, what did not fit, and the chips.
-
-// The gold chip is the XP the server really gave in this job; the green one is always there.
-export function PlanChips({ result }: { result: GenerateResult }) {
-  const xp = givenXp(result.first_plan_xp)
-  return (
-    <div className="flex flex-wrap gap-2">
-      {xp > 0 ? (
-        <Chip tone="gold" icon={XpSparkIcon} label={en.onboardingFlow.ready.xpChipLabel(xp)}>
-          {en.onboardingFlow.ready.xpChip(xp)}
-        </Chip>
-      ) : null}
-      <Chip tone="leaf" icon={SproutIcon}>
-        {en.onboardingFlow.ready.seedChip}
-      </Chip>
-    </div>
-  )
-}
+// exams with their warnings, and what did not fit.
 
 export function PlanSummary({ result, exams }: { result: GenerateResult; exams: Exam[] }) {
   const byId = new Map(exams.map((exam) => [exam.id, exam]))

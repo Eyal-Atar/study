@@ -1,31 +1,10 @@
 import { screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { en } from '../i18n/en'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
 import { expectNoAxeViolations } from '../test/axe'
-
-// prefers-reduced-motion as the system answers it; every other query is false.
-function mockReducedMotion(reduce: boolean) {
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn((query: string) => ({
-      matches: reduce && query.includes('prefers-reduced-motion'),
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  )
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
 
 describe('LoginPage', () => {
   it('starts Google sign-in, with the account chooser and a redirect to the callback route', async () => {
@@ -66,10 +45,11 @@ describe('LoginPage', () => {
     await expectNoAxeViolations()
   })
 
-  it('shows Archi, and the agreement line with the two documents as links', async () => {
+  it('draws nothing, and shows the agreement line with the two documents as links', async () => {
     renderRoute('/login', { auth: createFakeAuth(null) })
 
-    expect(await screen.findByRole('img', { name: en.archie.alt.joy })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: en.entry.login.terms })).toBeInTheDocument()
+    expect(document.querySelector('img, [data-mood]')).toBeNull()
     expect(screen.getByRole('link', { name: en.entry.login.terms })).toHaveAttribute('href', '/terms')
     expect(screen.getByRole('link', { name: en.entry.login.privacy })).toHaveAttribute('href', '/privacy')
     const line = screen.getByRole('link', { name: en.entry.login.terms }).parentElement
@@ -90,13 +70,6 @@ describe('LoginPage', () => {
     expect(group).toHaveClass('mt-auto', 'lg:mt-0')
     const terms = screen.getByRole('link', { name: en.entry.login.terms }).parentElement
     expect(terms).toHaveClass('text-center', 'lg:text-start')
-  })
-
-  it('keeps the glow of Archi inside the screen width (S58 L1): the container clips the x axis', async () => {
-    renderRoute('/login', { auth: createFakeAuth(null) })
-
-    const art = (await screen.findByRole('img', { name: en.archie.alt.joy })).closest('.archie-frame')
-    expect(art?.parentElement).toHaveClass('overflow-x-clip')
   })
 
   it('is pending while the request is on its way, sends it once, and comes back when it fails', async () => {
@@ -131,19 +104,5 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/')
     })
-  })
-
-  it('Archi waves as the screen comes up, and stands still for someone who asked for less motion', async () => {
-    mockReducedMotion(false)
-    const { unmount } = renderRoute('/login', { auth: createFakeAuth(null) })
-    const frame = (await screen.findByRole('img', { name: en.archie.alt.joy })).closest('.archie-frame')
-    expect(frame).toHaveClass('archie-wave')
-    unmount()
-
-    mockReducedMotion(true)
-    renderRoute('/login', { auth: createFakeAuth(null) })
-    const calm = (await screen.findByRole('img', { name: en.archie.alt.joy })).closest('.archie-frame')
-    expect(calm).not.toBeNull()
-    expect(calm).not.toHaveClass('archie-wave')
   })
 })

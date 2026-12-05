@@ -85,23 +85,6 @@ const generateCalls = (fake: FakeApi) => fake.calls('POST', '/plans/generate')
 
 const JOB_KEY = 'studyflow:onboarding-job:user-a'
 
-// prefers-reduced-motion as the system answers it; every other query is false.
-function mockReducedMotion(reduce: boolean) {
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn((query: string) => ({
-      matches: reduce && query.includes('prefers-reduced-motion'),
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  )
-}
-
 // YYYY-MM-DD of the local day `days` from today.
 function dayFromToday(days: number): string {
   const d = new Date()
@@ -619,7 +602,7 @@ describe('BuildingStep', () => {
     const doneJob = (extra: Partial<GenerateResult> = {}, plan: Partial<GenerateResult['plan']> = { blocks: 46 }) =>
       jobFixture({ status: 'done', percent: 100, result: { ...resultFixture(plan), ...extra } })
 
-    it('while building: no steps bar and no count, Archi at his scroll, the five stages as a list', async () => {
+    it('while building: no steps bar and no count, no drawing, the five stages as a list', async () => {
       const { fake } = server({ jobs: [jobFixture({ stage: 'validating', percent: 55 })] })
       open(fake, '/onboarding/building?job=j1')
 
@@ -627,7 +610,7 @@ describe('BuildingStep', () => {
       expect(screen.queryByRole('navigation', { name: en.onboarding.stepsLabel })).not.toBeInTheDocument()
       expect(screen.queryByText(/Step \d of/)).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: en.common.back })).not.toBeInTheDocument()
-      expect(screen.getByAltText(en.archie.alt.wisdom)).toBeInTheDocument()
+      expect(document.querySelector('img, [data-mood]')).toBeNull()
       // Said once the lists of files answered (S58 follow-up).
       expect(await screen.findByText(en.building.introUnderMinute)).toBeInTheDocument()
       const stages = screen.getByRole('list', { name: en.onboardingFlow.build.stagesLabel })
@@ -637,21 +620,7 @@ describe('BuildingStep', () => {
       })
     })
 
-    it('while the job runs the ink is written at the pace of work, and not once it failed', async () => {
-      const running = server({ jobs: [jobFixture({ stage: 'validating', percent: 55 })] })
-      const first = open(running.fake, '/onboarding/building?job=j1')
-      await screen.findByRole('heading', { level: 1, name: en.building.title })
-      expect(first.container.querySelector('[data-part="motion"]')).toHaveAttribute('data-pace', 'work')
-      first.unmount()
-
-      const failed = server({ jobs: [jobFixture({ status: 'failed', error: 'analysis_invalid' })] })
-      const second = open(failed.fake, '/onboarding/building?job=j1')
-      await screen.findByRole('alert', { name: en.building.failedTitle })
-      expect(second.container.querySelector('[data-part="motion"]')).not.toBeNull()
-      expect(second.container.querySelector('[data-part="motion"]')).not.toHaveAttribute('data-pace')
-    })
-
-    it('ready: eureka, one h1, no steps bar, the blocks and the days to the nearest exam', async () => {
+    it('ready: no drawing, one h1, no steps bar, the blocks and the days to the nearest exam', async () => {
       const { fake } = server({ jobs: [doneJob()] })
       fake.on('GET /exams', [
         examFixture({ id: 'e1', exam_date: dayFromToday(40) }),
@@ -662,7 +631,7 @@ describe('BuildingStep', () => {
 
       expect(await screen.findByRole('heading', { level: 1, name: en.building.doneTitle })).toBeInTheDocument()
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-      expect(screen.getByAltText(en.archie.alt.eureka)).toBeInTheDocument()
+      expect(document.querySelector('img, [data-mood]')).toBeNull()
       expect(screen.queryByRole('navigation', { name: en.onboarding.stepsLabel })).not.toBeInTheDocument()
       expect(screen.queryByText(/Step \d of/)).not.toBeInTheDocument()
       expect(screen.getByText(en.onboardingFlow.ready.summary(46, 22))).toBeInTheDocument()
@@ -675,39 +644,17 @@ describe('BuildingStep', () => {
       expect(t.summary(46, null)).toBe('I placed 46 study blocks on your calendar.')
     })
 
-    it('first_plan_xp 50: the gold chip with its accessible text comes first, then the green one', async () => {
-      const { fake } = server({ jobs: [doneJob({ first_plan_xp: 50 })] })
-      open(fake, '/onboarding/building?job=j1')
-
-      const gold = await screen.findByText(en.onboardingFlow.ready.xpChip(50), undefined, POLL)
-      expect(gold).toHaveAttribute('aria-hidden', 'true')
-      const label = screen.getByText(en.onboardingFlow.ready.xpChipLabel(50))
-      expect(label).toHaveClass('sr-only')
-      const seed = screen.getByText(en.onboardingFlow.ready.seedChip)
-      const chips = gold.closest('span.rounded-full')
-      expect(chips).toHaveClass('bg-gold-soft', 'text-gold-ink')
-      expect(chips?.parentElement).toBe(seed.closest('span.rounded-full')?.parentElement)
-      expect(chips?.compareDocumentPosition(seed) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    })
-
-    it('the number on the chip is the number from the job, not a constant', async () => {
-      const { fake } = server({ jobs: [doneJob({ first_plan_xp: 75 })] })
-      open(fake, '/onboarding/building?job=j1')
-
-      expect(await screen.findByText(en.onboardingFlow.ready.xpChip(75), undefined, POLL)).toBeInTheDocument()
-      expect(screen.getByText(en.onboardingFlow.ready.xpChipLabel(75))).toBeInTheDocument()
-    })
-
+    // The gamification is gone: a job that gave XP shows no XP chip, and no chip about a garden.
     it.each([
-      ['first_plan_xp 0', { first_plan_xp: 0 }],
-      ['no first_plan_xp (a job from before the XP)', {}],
-    ])('%s: no gold chip and no "XP" anywhere, the green one stays', async (_name, extra) => {
+      ['a job that gave XP', { first_plan_xp: 50 }],
+      ['a job with no XP', {}],
+    ])('%s: no chips under the plan', async (_name, extra) => {
       const { fake } = server({ jobs: [doneJob(extra)] })
       open(fake, '/onboarding/building?job=j1')
 
-      expect(await screen.findByText(en.onboardingFlow.ready.seedChip, undefined, POLL)).toBeInTheDocument()
-      expect(screen.queryByText(/XP/)).not.toBeInTheDocument()
-      expect(document.querySelector('.bg-gold-soft')).toBeNull()
+      await screen.findByRole('heading', { level: 1, name: en.building.doneTitle }, POLL)
+      expect(screen.queryByText(/XP|seed|garden/i)).not.toBeInTheDocument()
+      expect(document.querySelector('.bg-gold-soft, .bg-leaf-soft')).toBeNull()
     })
 
     // W04 Task 16: the web no longer reads GET /progress, so a job that gave XP refreshes nothing more than one that did not.
@@ -717,7 +664,7 @@ describe('BuildingStep', () => {
         const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
         const { fake } = server({ jobs: [doneJob(extra)] })
         const view = renderRoute('/onboarding/building?job=j1', { auth: createFakeAuth(fakeSession()), api: fake.api, queryClient })
-        await screen.findByText(en.onboardingFlow.ready.seedChip, undefined, POLL)
+        await screen.findByRole('heading', { level: 1, name: en.building.doneTitle }, POLL)
         await waitFor(() => {
           expect(invalidate.mock.calls.some(([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(['me', 'user-a']))).toBe(true)
         })
@@ -744,21 +691,6 @@ describe('BuildingStep', () => {
       })
     })
 
-    // The chip reads the job's answer at run time: anything but a positive whole number shows nothing.
-    it.each([
-      ['absent', {}, false],
-      ['null', { first_plan_xp: null }, false],
-      ['0', { first_plan_xp: 0 }, false],
-      ['the string "50"', { first_plan_xp: '50' }, false],
-      ['50', { first_plan_xp: 50 }, true],
-    ])('first_plan_xp %s: gold chip %s', async (_name, extra, shown) => {
-      const { fake } = server({ jobs: [doneJob(extra as Partial<GenerateResult>)] })
-      open(fake, '/onboarding/building?job=j1')
-      expect(await screen.findByText(en.onboardingFlow.ready.seedChip, undefined, POLL)).toBeInTheDocument()
-      expect(document.querySelector('.bg-gold-soft') !== null).toBe(shown)
-      expect(screen.queryAllByText(/XP/).length > 0).toBe(shown)
-    })
-
     it('counts the days to the exam from today in the profile’s zone, not the device’s', async () => {
       // At 21:30 UTC on 30 November it is already 1 December in Tokyo and still 30 November in
       // Honolulu. The profile takes the zone whose day is not the device's, so the device's day would
@@ -776,24 +708,6 @@ describe('BuildingStep', () => {
       } finally {
         vi.useRealTimers()
       }
-    })
-
-    it('the ready card enters with a small hop, and with reduced motion Archi is simply there', async () => {
-      mockReducedMotion(false)
-      const { fake } = server({ jobs: [doneJob()] })
-      const first = open(fake, '/onboarding/building?job=j1')
-      await screen.findByRole('heading', { level: 1, name: en.building.doneTitle })
-      const hop = first.container.querySelector('[data-part="hop"]')
-      expect(hop).toHaveAttribute('data-entering')
-      expect(hop?.className).toContain('motion-safe:starting:')
-      first.unmount()
-
-      mockReducedMotion(true)
-      const second = open(fake, '/onboarding/building?job=j1')
-      await screen.findByRole('heading', { level: 1, name: en.building.doneTitle })
-      const still = second.container.querySelector('[data-part="hop"]')
-      expect(still).not.toHaveAttribute('data-entering')
-      expect(still?.className ?? '').not.toMatch(/starting|transition|animate/)
     })
   })
 })

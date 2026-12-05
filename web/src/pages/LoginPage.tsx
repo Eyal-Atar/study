@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
-import { Archie } from '../archie/Archie'
 import { en } from '../i18n/en'
 import { LegacyEnglish } from '../i18n/LegacyEnglish'
 import { InkButton } from '../ui/InkButton'
@@ -9,10 +8,8 @@ import { TextLink } from '../ui/TextLink'
 
 const t = en.entry.login
 
-// The first impression of the product (prototype s1, "Sign-in"; decisions 3, 14 and 20): Archi
-// himself on the page, a line under him, the name in his handwriting, one sentence, and the dark
-// Google button. On a phone it is one column; from lg, Archi is on one side and the rest on the
-// other. The name is the h1, and nothing else here is a heading.
+// The first impression of the product: the name, one sentence, and the dark Google button, in one
+// column. The name is the h1, and nothing else here is a heading.
 export function LoginPage() {
   const auth = useAuth()
   const [failed, setFailed] = useState(false)
@@ -22,12 +19,7 @@ export function LoginPage() {
 
   return (
     <LegacyEnglish>
-    <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-8 px-page pt-[calc(1.875rem+env(safe-area-inset-top))] pb-[calc(1.625rem+env(safe-area-inset-bottom))] lg:grid lg:grid-cols-2 lg:content-center lg:items-center lg:gap-16 lg:py-10">
-      <div className="border-b border-line pb-6 lg:border-b-0 lg:pb-0">
-        <div className="mx-auto w-full max-w-xs overflow-x-clip lg:max-w-md">
-          <Archie mood="joy" size="scene" eager entrance="wave" />
-        </div>
-      </div>
+    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-8 px-page pt-[calc(1.875rem+env(safe-area-inset-top))] pb-[calc(1.625rem+env(safe-area-inset-bottom))] lg:justify-center lg:py-10">
       <div className="flex flex-1 flex-col gap-6 lg:flex-none">
         <div>
           <h1 className="font-display text-[3.5rem] leading-none font-bold tracking-[0.01em] break-words text-ink">{en.appName}</h1>
