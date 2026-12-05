@@ -10,7 +10,7 @@ CLOSURE_BODY: Final = "Tell me what to do with it, and I'll sort out what comes 
 
 
 def closure_text(exam_name: str) -> ReminderText:
-    """Archi's evening line. The name is as stored (Hebrew stays Hebrew), cut at 80, isolated."""
+    """The evening line. The name is as stored (Hebrew stays Hebrew), cut at 80, isolated."""
     return ReminderText(
         title=f"You made it through {isolated_exam_name(exam_name)}.",
         body=CLOSURE_BODY,

@@ -1,4 +1,4 @@
-"""Putting a task off again and again, and the split Archi offers for it (S44, audit 15).
+"""Putting a task off again and again, and the split the app offers for it (S44, audit 15).
 
 The count is not stored: it is read from what the deferrals already write. Every deferral the
 user asks for writes a plan version that names its task (`defer`, `defer_at`, and the morning

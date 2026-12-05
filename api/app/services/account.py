@@ -206,9 +206,9 @@ def export_account(
 
 
 def export_filename(profile: ProfileRow, now: dt.datetime) -> str:
-    """studyflow-export-YYYY-MM-DD.json, by the user's local day."""
+    """whatsnext-export-YYYY-MM-DD.json, by the user's local day."""
     day = local_date(now, parse_timezone(profile.timezone))
-    return f"studyflow-export-{day.isoformat()}.json"
+    return f"whatsnext-export-{day.isoformat()}.json"
 
 
 def delete_account(conn: Conn, user_id: UUID) -> UUID:

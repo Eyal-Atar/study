@@ -476,7 +476,7 @@ def test_export_is_an_attachment_named_by_the_local_day(
     assert response.headers["content-type"].startswith("application/json")
     assert (
         response.headers["content-disposition"]
-        == 'attachment; filename="studyflow-export-2026-11-17.json"'
+        == 'attachment; filename="whatsnext-export-2026-11-17.json"'
     )
     assert response.json()["exported_at"] == "2026-11-16T23:30:00Z"
 

@@ -73,7 +73,7 @@ def create_app(
             owned.close()
 
     app = FastAPI(
-        title="StudyFlow API",
+        title="WhatsNext API",
         lifespan=lifespan,
         docs_url="/docs" if settings.api_docs else None,
         redoc_url="/redoc" if settings.api_docs else None,

@@ -1,6 +1,7 @@
 import time
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg_pool import PoolTimeout
 
@@ -12,6 +13,11 @@ def test_health_returns_ok(client: TestClient) -> None:
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_api_title_is_the_product_name(client: TestClient) -> None:
+    assert isinstance(client.app, FastAPI)
+    assert client.app.title == "WhatsNext API"
 
 
 class _FakeDatabase:

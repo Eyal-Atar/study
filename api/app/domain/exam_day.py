@@ -32,7 +32,7 @@ def exam_day_window(
 
 
 def exam_day_text(exam_name: str, start_time: dt.time) -> ReminderText:
-    """Archi's morning line. The name is as stored (Hebrew stays Hebrew), cut at 80, isolated."""
+    """The morning line. The name is as stored (Hebrew stays Hebrew), cut at 80, isolated."""
     return ReminderText(
         title=f"{isolated_exam_name(exam_name)} starts at {start_time.strftime('%H:%M')}.",
         body=EXAM_DAY_BODY,

@@ -720,7 +720,7 @@ describe('SettingsPage other sections', () => {
     expect(card.querySelectorAll('.rounded-card')).toHaveLength(0)
   })
 
-  it('export downloads the JSON as studyflow-export-<local date>.json', async () => {
+  it('export downloads the JSON as whatsnext-export-<local date>.json', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 10, 16, 23, 30))
     const user = userEvent.setup()
@@ -751,7 +751,7 @@ describe('SettingsPage other sections', () => {
     })
     expect(fake.calls('GET', '/me/export')).toHaveLength(1)
     expect(clicked[0]).toEqual({
-      download: 'studyflow-export-2026-11-16.json',
+      download: 'whatsnext-export-2026-11-16.json',
       href: 'blob:export',
     })
     expect(blobs[0]?.type).toBe('application/json')

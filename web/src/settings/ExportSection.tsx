@@ -8,7 +8,7 @@ import { downloadJson, localDate, useExportData } from './api'
 
 const t = en.settings.export
 
-// GET /me/export → studyflow-export-YYYY-MM-DD.json (S15 decision 10). S58: what the account's
+// GET /me/export → whatsnext-export-YYYY-MM-DD.json (S15 decision 10). S58: what the account's
 // "Export your data" row opens, under it, so the row is its title.
 export function ExportSection() {
   const exportData = useExportData()
@@ -22,7 +22,7 @@ export function ExportSection() {
         onPress={() => {
           exportData.mutate(undefined, {
             onSuccess: (data) => {
-              downloadJson(data, `studyflow-export-${localDate()}.json`)
+              downloadJson(data, `whatsnext-export-${localDate()}.json`)
             },
             onError: (error) => {
               toast.show({ text: errorMessage(error), tone: 'error' })
