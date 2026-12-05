@@ -20,6 +20,8 @@ const BASE: Me = {
   onboarding_completed_at: null,
   // S48: not measured yet; the `pace` flag (server/index.ts) gives a measured one.
   pace: { percent: null, preferred_window: null },
+  // W03: a user from before the migration, whose profile was given English.
+  locale: 'en',
 }
 
 // S48: a measured pace, for the scenes with the `pace` flag: 70%, and the evening as the best time of day.

@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthContext'
 import { useApi } from './ApiContext'
 import type { ApiError } from './client'
+import type { Locale } from '../i18n/locales'
 
 export type StudyWindow = 'morning' | 'afternoon' | 'evening' | 'night'
 
@@ -29,6 +30,9 @@ export interface Me {
   // S48: how much of the planned time the student marks done. The API only measures it: the plan
   // keeps the full hours. Absent from a device snapshot older than S48, read as not measured.
   pace?: Pace
+  // W03: the language of the app, null until one is chosen. Absent from a device snapshot older than
+  // W03 and from an older server: then the device decides alone (i18n/LocaleSync).
+  locale?: Locale | null
 }
 
 // percent: 50 to 100 in steps of 5, null until there are enough study days (and again when the
@@ -53,6 +57,7 @@ export type MePatch = Partial<
     | 'study_start_delay_minutes'
     | 'hobby_start'
     | 'hobby_minutes'
+    | 'locale'
   >
 >
 
