@@ -23,38 +23,44 @@ function Line({ block, next }: { block: Block; next: boolean }) {
   return (
     <li className="flex min-h-11 items-center gap-3.5">
       <ListMark current={next} />
+      {next ? <span className="sr-only">{t.calendar.state.next}</span> : null}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="text-wn-lead-sm font-semibold wrap-anywhere">
           <UserText>{block.task_title}</UserText>
         </div>
-        <MutedText className="block text-wn-small wrap-anywhere">
-          <UserText>{block.exam_name}</UserText>
-        </MutedText>
+        {block.exam_name === '' ? null : (
+          <MutedText className="block text-wn-small wrap-anywhere">
+            <UserText>{block.exam_name}</UserText>
+          </MutedText>
+        )}
       </div>
       <MutedText className="text-wn-small font-medium whitespace-nowrap">{t.common.duration(minutesOf(block))}</MutedText>
-      {next ? <span className="sr-only">{t.calendar.state.next}</span> : null}
     </li>
   )
 }
 
-// What is planned in the seven days from today (Week.dc.html), grouped by day: the plan with no range is
-// today and the six after it. Only blocks that are still ahead are listed (a done, missed or skipped block
+// What is planned in the seven days from today (Week.dc.html), grouped by day. The plan is asked for exactly
+// those seven dates (today by the user's calendar): with no range the server starts at its study day, which
+// stays yesterday from midnight to the wake-up hour. Only blocks that are still ahead are listed (a done, missed or skipped block
 // is not "planned"), by their day and then their hour. A day with nothing is one line of rest. The next
-// block, the one the main screen shows, has the lime mark. Nothing on the list can be pressed (decision 14).
+// block, the one the main screen shows, has the lime mark; a missed block is not "next", it has the ordinary ring. Nothing on the list can be pressed (decision 14).
 export function WeekList({ today }: { today: string }) {
   const t = useT()
   const { locale } = useAppLocale()
   const readOnly = useReadOnly()
-  const plan = usePlan()
-  const nextId = useNext().data?.block?.id
+  const days = sevenDays(today)
+  const plan = usePlan(days[0], days[6])
+  const next = useNext().data
+  // The block ahead of the user. In the missed state the block is the one that was missed, which is behind.
+  const nextId = next?.state === 'missed' ? undefined : next?.block?.id
 
   return (
     <>
       <h1 className="px-1 font-wn-display text-wn-title-sm font-semibold tracking-wn-title">{t.week.title}</h1>
-      {readOnly ? <StatusLine offline>{t.common.offline}</StatusLine> : null}
+      {readOnly ? <StatusLine offline>{plan.data === undefined ? t.calendar.offlineUnsaved : t.common.offline}</StatusLine> : null}
       {plan.data !== undefined ? (
         <div className="flex flex-col gap-5.5 px-1">
-          {sevenDays(today).map((date) => {
+          {days.map((date) => {
             const blocks = plan.data.blocks
               .filter((block) => block.status === 'planned' && block.study_date === date)
               .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
@@ -66,14 +72,14 @@ export function WeekList({ today }: { today: string }) {
                     <MutedText>{date === today ? t.week.today(label) : label}</MutedText>
                   </Label>
                 </h2>
-                <ul className="flex flex-col">
+                <ul className="flex flex-col gap-2.5">
                   {blocks.length === 0 ? (
                     <li className="flex min-h-11 items-center gap-3.5">
                       <ListMark />
                       <span className="text-wn-lead-sm font-semibold">{t.week.rest}</span>
                     </li>
                   ) : (
-                    blocks.map((block) => <Line key={block.id} block={block} next={block.id === nextId} />)
+                    blocks.map((block) => <Line key={block.id} block={block} next={block.id === nextId && block.state !== 'overdue'} />)
                   )}
                 </ul>
               </section>
@@ -92,7 +98,7 @@ export function WeekList({ today }: { today: string }) {
             {t.common.retry}
           </SecondaryButton>
         </div>
-      ) : (
+      ) : readOnly ? null : (
         <p className="sr-only">{t.common.loading}</p>
       )}
     </>

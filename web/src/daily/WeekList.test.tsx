@@ -8,7 +8,7 @@ import { he } from '../i18n/dict/he'
 import { LOCALE_STORAGE_KEY } from '../i18n/locales'
 import { expectNoAxeViolations } from '../test/axe'
 import { makeBlock, makeMe, makePlan, USER_ID } from '../test/boardFixtures'
-import { createFakeApi, problem, type FakeApi } from '../test/fakeApi'
+import { createFakeApi, problem, type ApiCall, type FakeApi } from '../test/fakeApi'
 import { createFakeAuth, fakeSession } from '../test/fakeAuth'
 import { renderRoute } from '../test/renderRoute'
 import { calendarPath } from './paths'
@@ -73,10 +73,12 @@ afterEach(() => {
 })
 
 describe('WeekList', () => {
-  it('asks the plan with no range, and shows the title at 44', async () => {
+  it('asks the plan for the seven days drawn, and shows the title at 44', async () => {
     const { fake } = open()
     await loaded()
-    expect(fake.calls('GET', '/plan')).not.toHaveLength(0)
+    const calls = fake.calls('GET', /^\/plan/)
+    expect(calls).not.toHaveLength(0)
+    expect(calls.every((call) => call.path === '/plan?from=2026-11-16&to=2026-11-22')).toBe(true)
     const title = screen.getByRole('heading', { level: 1, name: en.week.title })
     expect(title).toHaveClass('font-wn-display', 'text-wn-title-sm', 'font-semibold', 'tracking-wn-title', 'px-1')
   })
@@ -92,6 +94,7 @@ describe('WeekList', () => {
     expect(heads[1]?.querySelector('.text-wn-muted')).not.toBeNull()
     expect(heads[0]?.closest('section')?.parentElement).toHaveClass('flex', 'flex-col', 'gap-5.5', 'px-1')
     expect(heads[0]?.closest('section')).toHaveClass('flex', 'flex-col', 'gap-2.5')
+    expect(heads[0]?.closest('section')?.querySelector('ul')).toHaveClass('flex', 'flex-col', 'gap-2.5')
   })
 
   it('lists the planned blocks of a day by their hours, not the done, replaced or distant ones', async () => {
@@ -147,6 +150,42 @@ describe('WeekList', () => {
     expect(screen.getAllByText(en.calendar.state.next, { selector: '.sr-only' })).toHaveLength(1)
   })
 
+  it('a missed block is not "Next": no lime and no word, the ordinary ring', async () => {
+    // The overdue block of today, which the main screen (state missed) names as its block.
+    open((fake) => fake.on('GET /next', { ...nextOf(EARLIER), state: 'missed' }))
+    await screen.findByText('לעבור על תרגול 7')
+    const missed = screen.getByText('לעבור על תרגול 7').closest('li') as HTMLElement
+    expect(missed.firstElementChild).toHaveClass('text-wn-faint')
+    expect(missed.firstElementChild).not.toHaveClass('bg-wn-lime')
+    expect(screen.queryByText(en.calendar.state.next, { selector: '.sr-only' })).not.toBeInTheDocument()
+  })
+
+  it('an overdue block is not "Next" even when /next names it in the task state', async () => {
+    open((fake) => fake.on('GET /next', nextOf(EARLIER)))
+    await screen.findByText('לעבור על תרגול 7')
+    const missed = screen.getByText('לעבור על תרגול 7').closest('li') as HTMLElement
+    expect(missed.firstElementChild).not.toHaveClass('bg-wn-lime')
+    expect(within(missed).queryByText(en.calendar.state.next)).not.toBeInTheDocument()
+  })
+
+  it('the word "Next" is read before the title, after the mark', async () => {
+    open()
+    await loaded()
+    const next = screen.getByText('לתרגל מסלולים קצרים').closest('li') as HTMLElement
+    const children = Array.from(next.children)
+    expect(children[1]).toHaveClass('sr-only')
+    expect(children[1]).toHaveTextContent(en.calendar.state.next)
+    expect(children[2]).toHaveClass('min-w-0')
+  })
+
+  it('a block with no exam name has no exam line', async () => {
+    const bare = makeBlock({ id: 'b-bare', task_title: 'בלי מבחן', exam_name: '', starts_at: at(20), ends_at: at(20, 30) })
+    open((fake) => fake.on({ method: 'GET', path: /^\/plan/ }, makePlan([...BLOCKS, bare], { from: TODAY, to: '2026-11-22' })))
+    await screen.findByText('בלי מבחן')
+    const column = screen.getByText('בלי מבחן').closest('.min-w-0') as HTMLElement
+    expect(column.children).toHaveLength(1)
+  })
+
   it('a day with nothing planned is one line of rest, with an ordinary mark', async () => {
     open()
     await loaded()
@@ -190,6 +229,23 @@ describe('WeekList, in Hebrew', () => {
   })
 })
 
+describe('WeekList after local midnight', () => {
+  it('draws the blocks of the seventh day: the range follows the date on the user\'s calendar, not the server\'s study day', async () => {
+    // 00:30 in Jerusalem on Wednesday 18 November: the server's study day is still Tuesday 17.
+    vi.setSystemTime(new Date('2026-11-17T22:30:00Z'))
+    const last = makeBlock({ id: 'b-last', task_title: 'הבלוק של היום השביעי', starts_at: at(9, 0, '2026-11-24'), ends_at: at(9, 30, '2026-11-24'), study_date: '2026-11-24' })
+    const { fake } = open((f) =>
+      f.on({ method: 'GET', path: /^\/plan/ }, (call: ApiCall) =>
+        call.path.includes('from=') ? makePlan([last], { from: '2026-11-18', to: '2026-11-24' }) : makePlan([], { from: '2026-11-17', to: '2026-11-23' }),
+      ),
+    )
+    expect(await screen.findByText('הבלוק של היום השביעי')).toBeInTheDocument()
+    expect(fake.calls('GET', /^\/plan/).every((call) => call.path === '/plan?from=2026-11-18&to=2026-11-24')).toBe(true)
+    expect(sections().at(-1)).toHaveTextContent('הבלוק של היום השביעי')
+    expect(screen.getAllByRole('heading', { level: 2 })[0]?.textContent).toBe('Today · Wed 18')
+  })
+})
+
 describe('WeekList, loading, error and no network', () => {
   it('while it loads: the title, and "Loading" for a screen reader', async () => {
     open((fake) => fake.on({ method: 'GET', path: /^\/plan/ }, () => new Promise(() => undefined)))
@@ -208,6 +264,22 @@ describe('WeekList, loading, error and no network', () => {
     await user.click(screen.getByRole('button', { name: en.common.retry }))
     expect(await loaded()).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('with no network and no saved plan: the one line of the day view, and no "Loading"', async () => {
+    open((fake) => fake.on({ method: 'GET', path: /^\/plan/ }, () => new Promise(() => undefined)))
+    await screen.findByRole('heading', { level: 1, name: en.week.title })
+    act(() => {
+      onlineManager.setOnline(false)
+    })
+    const notice = await waitFor(() => {
+      const found = document.querySelector('[data-offline-notice]')
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(notice).toHaveTextContent(en.calendar.offlineUnsaved)
+    expect(screen.queryByText(en.common.loading)).not.toBeInTheDocument()
+    await expectNoAxeViolations()
   })
 
   it('with no network: the saved list, and a line that says so', async () => {

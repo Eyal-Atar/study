@@ -731,9 +731,9 @@ SESSION_MAX_AGE_MS = 43_200_000                 // סשן ישן מזה נקרא
 
 **מטרה:** `Week.dc.html`: מה מתוכנן בשבעת הימים הקרובים, מקובץ לפי יום.
 
-**קבצים:** חדשים: `web/src/daily/WeekList.tsx`, `WeekList.test.tsx`. שינוי: `CalendarPage.tsx`, `CalendarPage.test.tsx`, `web/shots/scenes.ts`, `web/shots/app/server/next.ts` (‏`GET /plan` בלי טווח).
+**קבצים:** חדשים: `web/src/daily/WeekList.tsx`, `WeekList.test.tsx`. שינוי: `CalendarPage.tsx`, `CalendarPage.test.tsx`, `web/shots/scenes.ts`, `web/shots/app/server/next.ts` (‏`GET /plan` עם טווח).
 
-**נתונים:** `usePlan()` בלי טווח (השרת מחזיר היום ועוד שישה ימים). מוצגים בלוקים `planned` בלבד, לפי `study_date` ואז `starts_at`.
+**נתונים:** `usePlan(days[0], days[6])`: טווח של 7 ימים מהיום לפי אזור הזמן של הפרופיל, אותו `sevenDays(today)` שהרשימה מציירת (בלי טווח השרת מתחיל ב-`study_date`, שנשאר "אתמול" מחצות עד שעת ההשכמה). מוצגים בלוקים `planned` בלבד, לפי `study_date` ואז `starts_at`.
 
 **מבנה** (בתוך `CalendarPage` כש-`?view=list`; רווח המסך 24)
 - `h1`: ‏`font-wn-display text-wn-title-sm font-semibold tracking-wn-title px-1` ‏(44), ‏`t.week.title`.
