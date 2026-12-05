@@ -1,6 +1,6 @@
-# ייצור: ה-runbook של StudyFlow
+# ייצור: ה-runbook של WhatsNext
 
-> **5.12.2026:** המוצר הפך ל-WhatsNext. השמות והכתובות כאן הם עדיין של StudyFlow והם נכונים למה שרץ היום. הם יוחלפו ב-W02 (דומיין, פרויקטים חדשים ב-Cloudflare וב-Fly, שם תצוגה ב-Supabase וב-Sentry), והמסמך יתעדכן אז.
+> **מ-W02** הייצור רץ בפרויקטים בשם WhatsNext על הכתובות החינמיות. הדומיין, דפי הפרטיות והתנאים ואימות Google הם W10. שמות פנימיים נשארו: `studyflow_api`, ‏`STUDYFLOW_ENV`, שמות החבילות.
 
 מה רץ בענן, איפה כל סוד יושב, איך פורסים, מה מתריע ואיך משחזרים. המסמך מתאר את מה שנבנה ב-S21 (תוכנית: `docs/archive/plans/2026-12-01-s21-production.md`). **במסמך אין אף ערך סודי, ואסור שיהיה: רק שמות.** כל הקלדה של סוד, סיסמה או token היא של אייל, בטרמינל שלו או בדף של השירות. סוכן לא מקליד סוד.
 
@@ -8,12 +8,12 @@
 
 ```
                        הדפדפן / האפליקציה המותקנת באייפון
-                         │ https://studyflow-app-3qx.pages.dev  (Cloudflare Pages: dist/ + _headers עם CSP)
+                         │ https://<WEB_URL>  (Cloudflare Pages: dist/ + _headers עם CSP)
         ┌────────────────┼─────────────────────────────┬───────────────────────────┐
         │ Google sign-in │ Bearer JWT                   │ upload ישיר של PDF          │ Sentry (web)
         ▼                ▼                              ▼                             ▼
   Supabase Auth ◄── https://<api>  Fly.io app (FLY_APP_API, lhr)       Supabase Storage    sentry.io (EU)
-  (studyflow-prod,   uvicorn, תהליך אחד, ‏512MB                          (bucket materials)
+  (whatsnext-prod,    uvicorn, תהליך אחד, ‏512MB                          (bucket materials)
    eu-west-1)        rate limit בזיכרון, headers, /health/ready ──► Better Stack (כל כמה דקות)
         │            DATABASE_URL = studyflow_api (סיסמה משלו)
         ▼
@@ -28,7 +28,7 @@
 
 מה שנקבע בפועל, ושונה מהתוכנית המקורית:
 
-- **אזורים.** ‏Supabase production הוא הפרויקט `studyflow-prod` ב-eu-west-1 (אירלנד; בחינם אין בחירת עיר). ‏Fly: ‏`primary_region = "lhr"` בשתי האפליקציות, כדי לשבת ליד המסד. (התוכנית אמרה פרנקפורט.)
+- **אזורים.** ‏Supabase production הוא הפרויקט `whatsnext-prod` ב-eu-west-1 (אירלנד; בחינם אין בחירת עיר). ‏Fly: ‏`primary_region = "lhr"` בשתי האפליקציות, כדי לשבת ליד המסד. (התוכנית אמרה פרנקפורט.)
 - **שתי אפליקציות Fly ולא אחת עם שני תהליכים.** ב-Fly הסודות שייכים לאפליקציה כולה. באפליקציה אחת ה-API היה מקבל גם את `SUPABASE_SECRET_KEY` ואת חיבור ה-owner. אותו image, שני קובצי `api/fly.api.toml` ו-`api/fly.worker.toml`, וסודות נפרדים. ה-API וה-worker לא חולקים סודות.
 - **API במכונה אחת בתהליך אחד.** הגבלת הקצב בזיכרון, לכן מכונה נוספת מחייבת להעביר את המונה למסד או ל-Redis. אם בכל זאת נוצרו שתי מכונות: ‏`fly scale count app=1 -a <FLY_APP_API>`, ו-`fly scale count worker=1 -a <FLY_APP_WORKER>` ל-worker. שם ה-process group חובה: ‏`fly scale count 0` או `1` בלי שם נכשל ב-`unknown process groups [app]` באפליקציית ה-worker.
 - **אין מיגרציה ב-S21.** ה-production הוא מסד ריק שמקבל את כל המיגרציות הקיימות בפריסה הראשונה.
@@ -37,14 +37,16 @@
 
 | שירות | מה פתוח |
 |---|---|
-| Supabase | פרויקט `studyflow-prod` (ref ‏`welolpmeasambuexgnxv`), ‏eu-west-1, מסלול Free |
-| Fly.io | חשבון personal עם כרטיס; שתי אפליקציות (שמותיהן במשתנים `FLY_APP_API` ו-`FLY_APP_WORKER`) |
-| Cloudflare Pages | פרויקט `studyflow-app`, הכתובת https://studyflow-app-3qx.pages.dev |
-| Sentry | ארגון `studyflow-gs` באזור EU, פרויקטים `studyflow-api` ו-`studyflow-web` |
+| Supabase | פרויקט `whatsnext-prod` (שם תצוגה; עד 5.12.2026 `studyflow-prod`), ref ‏`welolpmeasambuexgnxv`, ‏eu-west-1, מסלול Free |
+| Fly.io | חשבון personal עם כרטיס; שתי אפליקציות, `<FLY_APP_API>` ו-`<FLY_APP_WORKER>` |
+| Cloudflare Pages | פרויקט `<CF_PAGES_PROJECT>`, הכתובת `<WEB_URL>` |
+| Sentry | ארגון `<SENTRY_ORG>` באזור EU, פרויקטים `<API project>` ו-`<SENTRY_PROJECT_WEB>` |
 | Better Stack | team ‏`t645613` |
 | Anthropic | קרדיט שנטען מראש, **בלי תקרת הוצאה ובלי auto-reload** (ההתראה היא שלנו, סעיף 7) |
 
-מייל ההתראות והקשר: `eyal3934` (החלטה 6א). אנליטיקה נדחתה לבטא (החלטה 7א). ה-Custom Domain נדחה לאחרי S22 (Task 15 בתוכנית).
+הערכים בפועל: `gh variable list`.
+
+מייל ההתראות והקשר: `eyal3934` (החלטה 6א). אנליטיקה נדחתה לבטא (החלטה 7א). הדומיין: W10.
 
 ## 2. טבלת המשתנים
 
@@ -57,7 +59,7 @@
 | `DATABASE_URL` | סודי | התפקיד `studyflow_api`, דרך ה-session pooler, עם הסיסמה שלו |
 | `SUPABASE_URL` | ציבורי | כתובת הפרויקט, בלי path |
 | `CORS_ORIGINS` | ציבורי | רשימת JSON עם ה-origin של האתר, בדיוק כמו שהדפדפן שולח |
-| `SENTRY_DSN` | ציבורי לפי תכנון, מטופל כמו סוד | ה-DSN של `studyflow-api`. ה-DSN מאפשר רק לשלוח אירועים ולכן ציבורי מטבעו (ב-web הוא variable שנכנס ל-bundle); ב-Fly הוא בכל זאת ב-secrets כי אין סיבה לחשוף אותו בקובץ ב-git, ומי שמחזיק אותו יכול להציף את המכסה של Sentry |
+| `SENTRY_DSN` | ציבורי לפי תכנון, מטופל כמו סוד | ה-DSN של פרויקט ה-API ב-Sentry. ה-DSN מאפשר רק לשלוח אירועים ולכן ציבורי מטבעו (ב-web הוא variable שנכנס ל-bundle); ב-Fly הוא בכל זאת ב-secrets כי אין סיבה לחשוף אותו בקובץ ב-git, ומי שמחזיק אותו יכול להציף את המכסה של Sentry |
 | `CLIENT_IP_HEADER` | ציבורי | מוגדר ב-`fly.api.toml` (`Fly-Client-IP`), לא צריך להקליד. **חייב להיות מוגדר**: בלעדיו כל הבקשות נספרות על כתובת ה-proxy, כלומר 600 בקשות בדקה לכל האפליקציה |
 | `SENTRY_ENVIRONMENT` | ציבורי | `production`, מוגדר ב-`fly.api.toml` |
 | `API_DOCS` | | **לא מוגדר** (ברירת המחדל false): `/docs` ו-`/openapi.json` כבויים |
@@ -78,7 +80,7 @@
 | `AI_MONTHLY_ALERT_USD` | ציבורי, רשות | קו ההתראה בדולרים לחודש (UTC). מגדירים מתחת לקרדיט שנטען |
 | `AI_PARALLEL_ANALYSES` | ציבורי, רשות | ברירת מחדל 3, טווח 1–5 (ב-`app/config.py`). כמה ניתוחי מבחנים רצים יחד ב-`generate_plan`; 1 = בטור. עד 7 חיבורים קבועים לכל worker (ראשי, עד 5 ניתוחים, התזכורות), ועוד אחד רגעי לבדיקת ההוצאה כש-`AI_MONTHLY_ALERT_USD` מוגדר. לפני העלאה מעל 3, לבדוק שמגבלת החיבורים של ה-session pooler שב-`WORKER_DATABASE_URL` מכילה אותם. זיכרון: כל ניתוח מחזיק עד כ-20 MiB של סריקות, ועוד base64 וגוף הבקשה; ב-5 במקביל זה מאות MB על מכונה של 1GB (`api/fly.worker.toml`), ולכן לא מעלים את הערך מעל 3 בלי להגדיל את המכונה |
 | `SUPABASE_URL` | ציבורי | |
-| `SENTRY_DSN` | ציבורי לפי תכנון, מטופל כמו סוד | אותו DSN של `studyflow-api` כמו ב-API (אין פרויקט נפרד ל-worker; ה-tag `component` מבדיל בין השניים) |
+| `SENTRY_DSN` | ציבורי לפי תכנון, מטופל כמו סוד | אותו DSN של פרויקט ה-API ב-Sentry כמו ב-API (אין פרויקט נפרד ל-worker; ה-tag `component` מבדיל בין השניים) |
 | `SENTRY_ENVIRONMENT` | ציבורי | `production`, מוגדר ב-`fly.worker.toml` |
 | `AI_MODEL_ANALYSIS`, ‏`AI_MODEL_LIGHT`, ‏`AI_MODEL_TIMETABLE` | ציבורי | מוגדרים ב-`[env]` של `fly.worker.toml` (`claude-sonnet-5-5`, ‏`claude-haiku-5-5`, ‏`claude-sonnet-5-5`), לא צריך להקליד. אין להם ברירת מחדל בקוד: בלעדיהם כל עבודת AI נכשלת ב-`ai_not_configured`. רק ה-worker קורא אותם, ולכן הם לא ב-`fly.api.toml` |
 
@@ -130,7 +132,7 @@ gh run watch
 
 1. ה-workflow ירוק. הצעדים האחרונים שלו בודקים `GET <VITE_API_URL>/health/ready` ושהאתר שולח `content-security-policy`.
 2. ‏`fly status --app <FLY_APP_API>`: מכונה אחת בדיוק (`--ha=false` ב-`deploy.yml` מונע את המכונה השנייה ש-`flyctl` יוצר כברירת מחדל; מגבלות הקצב בזיכרון נספרות לכל מכונה בנפרד). ‏`fly status --app <FLY_APP_WORKER>`: מכונה אחת ב-`started`, ו-`fly logs` של ה-worker בלי שגיאות. אחרי כמה דקות ה-heartbeat ב-Better Stack ירוק.
-3. **בפריסה הראשונה בלבד:** ש-source maps הגיעו ל-Sentry (פרויקט `studyflow-web`, ‏Source Maps). כשל בהעלאה לא מכשיל את ה-build, ולכן בלי בדיקה ידנית אפשר לגלות שהם חסרים רק כששגיאה אמיתית מגיעה בלי stack קריא.
+3. **בפריסה הראשונה בלבד:** ש-source maps הגיעו ל-Sentry (פרויקט ה-web ב-Sentry, `SENTRY_PROJECT_WEB`, ‏Source Maps). כשל בהעלאה לא מכשיל את ה-build, ולכן בלי בדיקה ידנית אפשר לגלות שהם חסרים רק כששגיאה אמיתית מגיעה בלי stack קריא.
 4. כניסה עם Google בדפדפן, והאתר לא מציג שגיאת CSP בקונסול.
 
 כשל בשלב `web` אחרי ש-`api` הצליח משאיר API חדש מול אתר ישן: מריצים שוב `target=all` אחרי התיקון (פריסה חוזרת של אותו קוד בטוחה).
@@ -153,7 +155,7 @@ gh workflow run deploy.yml -f target=migrate-only
 
 **הסקריפטים שהזינו את הסודות בפריסה הראשונה** נמצאים ב-`ops/prod/`, ורצים **רק בטרמינל של אייל** (סוכן לא מריץ אותם; הם קוראים ערכים בהסתרה ושולחים ישר ל-`fly secrets import --stage` או ל-`gh secret set`, כך שאף ערך לא מגיע למסך, להיסטוריה או לשורת פקודה). אפשר להריץ שוב: תשובה ריקה מדלגת על הפריט ומשאירה את מה שכבר שמור.
 
-- `VAPID_CONTACT="mailto:<כתובת>" ops/prod/prod-secrets.sh`: מסד הנתונים, VAPID, מפתח age, tokens של Fly, והמפתחות מהדפים של Supabase, ‏Anthropic, ‏Sentry ו-Cloudflare. ‏`VAPID_CONTACT` חובה והופך ל-`VAPID_SUBJECT`. הסקריפט בודק את סיסמת ה-owner (`postgres`) מול המסד לפני שהוא שומר אותה, ומגדיר בעצמו סיסמה חדשה ל-`studyflow_api` דרך `ALTER ROLE` בחיבור ה-owner (ובודק שהיא מתחברת). ל-`psql` לא עוברת סיסמה בשורת הפקודה: הכתובת בלי סיסמה, והסיסמה ב-`PGPASSWORD` של אותה פקודה בלבד; הכתובות שנשמרות ב-Fly כוללות סיסמה ועוברות רק ב-stdin. ‏`ALTER ROLE` מקבל את הסיסמה החדשה כטקסט ב-stdin (Supabase לא רושם statements כברירת מחדל). הערכים שבראש הסקריפט (ref של Supabase, ה-pooler, שמות האפליקציות והאתר) הם של הפריסה הראשונה: משנים אותם אם הפרויקט נבנה מחדש. הערה: הסקריפט מציב `--stage`, כלומר הסודות נכנסים בפריסה או בהפעלה הבאה.
+- `VAPID_CONTACT="mailto:<כתובת>" ops/prod/prod-secrets.sh`: מסד הנתונים, VAPID, מפתח age, tokens של Fly, והמפתחות מהדפים של Supabase, ‏Anthropic, ‏Sentry ו-Cloudflare. ‏`VAPID_CONTACT` חובה והופך ל-`VAPID_SUBJECT`. הסקריפט בודק את סיסמת ה-owner (`postgres`) מול המסד לפני שהוא שומר אותה, ומגדיר בעצמו סיסמה חדשה ל-`studyflow_api` דרך `ALTER ROLE` בחיבור ה-owner (ובודק שהיא מתחברת). ל-`psql` לא עוברת סיסמה בשורת הפקודה: הכתובת בלי סיסמה, והסיסמה ב-`PGPASSWORD` של אותה פקודה בלבד; הכתובות שנשמרות ב-Fly כוללות סיסמה ועוברות רק ב-stdin. ‏`ALTER ROLE` מקבל את הסיסמה החדשה כטקסט ב-stdin (Supabase לא רושם statements כברירת מחדל). שמות האפליקציות, האתר וארגון Sentry נקראים ממשתני GitHub (`FLY_APP_API`, ‏`FLY_APP_WORKER`, ‏`WEB_URL`, ‏`SENTRY_ORG`), והסקריפט עוצר לפני כל צעד אם אחד מהם ריק. ה-ref של Supabase וה-pooler בראש הסקריפט הם של הפרויקט: משנים אותם רק אם הוא נבנה מחדש. **אזהרה:** צעד המסד מגדיר סיסמה חדשה ל-`studyflow_api`, וכל API אחר שעדיין רץ עם הסיסמה הישנה מתנתק מיד. לכן לא מריצים אותו כשיש שני API (למשל בזמן מעבר). `ops/prod/heartbeats.sh` קורא את שם ה-worker מ-`FLY_APP_WORKER` באותו אופן. הערה: הסקריפט מציב `--stage`, כלומר הסודות נכנסים בפריסה או בהפעלה הבאה.
 - `ops/prod/heartbeats.sh`: שני ה-heartbeat URLs של Better Stack, של ה-worker ל-Fly (מפעיל מחדש את ה-worker) ושל הגיבוי ל-GitHub.
 
 - **VAPID.** יוצרים זוג חדש (הפקודה ב-`api/.env.example`, רצה בטרמינל של אייל בלבד, כי היא מדפיסה את המפתח הפרטי). מעדכנים `VAPID_PRIVATE_KEY` ו-`VAPID_PUBLIC_KEY` ב-worker, ואת המשתנה `VITE_VAPID_PUBLIC_KEY` ב-GitHub, ופורסים `target=all`. **מנויי ה-Push הקיימים שייכים למפתח הישן ויפסיקו לעבוד**: כל משתמש צריך להפעיל תזכורות מחדש. לכן מחליפים רק כשהמפתח הפרטי דלף.
@@ -206,7 +208,7 @@ gh workflow run deploy.yml -f target=migrate-only
 | האתר | Better Stack, ‏HTTP monitor | בודק את כתובת האתר |
 | ה-worker | Better Stack, ‏heartbeat (`WORKER_HEARTBEAT_URL`) | ה-worker שולח GET כל `WORKER_HEARTBEAT_SECONDS` שניות **רק כשהוא באמת עובד**: סבב של לולאת העבודות התחיל, או חודש ה-lock של עבודה ארוכה (keepalive), ב-5 הדקות האחרונות (`last_progress_at`), וכשתזכורות Push מוגדרות, גם ה-thread שלהן חי. ‏worker תקוע או בלי thread התזכורות מפסיק לשלוח, וההיעדר הוא ההתראה. עבודה ארוכה, כמו PDF סרוק, לא נחשבת תקועה כל עוד ה-keepalive מצליח |
 | הגיבוי | Better Stack, ‏heartbeat (`BACKUP_HEARTBEAT_URL`) | נשלח בסוף ריצה מוצלחת של `backup.yml`; כשל או היעדר ריצה מתריעים |
-| שגיאות | Sentry (`studyflow-api` ו-`studyflow-web`) | חריגות ב-API, ב-worker ובמסך (‏`RouteCrash` מדווח קריסת מסך). בלי מידע אישי (ראו להלן) |
+| שגיאות | Sentry (פרויקט ה-API ופרויקט ה-web) | חריגות ב-API, ב-worker ובמסך (‏`RouteCrash` מדווח קריסת מסך). בלי מידע אישי (ראו להלן) |
 | אין קרדיט ב-Anthropic | Sentry | ‏ERROR של "no credit" מגיע כמו כל שגיאה |
 | התראת הוצאה | Sentry | ה-worker מעריך כל שעה את ההוצאה החודשית (UTC) מ-`app.ai_usage` לפי המחירון ב-`api/app/domain/ai_cost.py`, ורושם ERROR פעם ביום כשהיא ≥ `AI_MONTHLY_ALERT_USD`. ההערכה נמוכה מהאמת אחרי מחיקת חשבון. ב-Anthropic אין תקרה, אז זו ההגנה היחידה: מעדכנים את `AI_MONTHLY_ALERT_USD` כשמטעינים קרדיט |
 
@@ -231,7 +233,7 @@ gh workflow run deploy.yml -f target=migrate-only
 
 - **הגבלת קצב לפי IP.** סטודנטים מאחורי NAT של קמפוס חולקים 600 בקשות בדקה לפי IP. ההגנה האמיתית היא לפי משתמש (300, וכתיבה 60).
 - **CI.** ‏`web.yml` אדום גם ב-`main` מ-S38 (`calendar/offline.test.tsx`): באג קיים, לא של S21 ולא חוסם פריסה (הפריסה ידנית). ה-chunk הראשי של web גדול מ-500kB מלפני S21.
-- **מסך ההסכמה של Google** נשאר ב-Testing עד S22: משתמשי בדיקה בלבד, והוא מציג את `<ref>.supabase.co`.
+- **מסך ההסכמה של Google** נשאר ב-Testing עד W10: משתמשי בדיקה בלבד, והוא מציג את `<ref>.supabase.co`.
 - **המסד ב-Free** עלול להיות מושהה בלי פעילות: בדיקת ה-API של Better Stack פונה למסד (`/health/ready`) וכנראה מונעת זאת, אבל לא מובטח.
 
 ## 10. מה נלמד בפריסה הראשונה (2–3.12.2026)
@@ -240,5 +242,56 @@ gh workflow run deploy.yml -f target=migrate-only
 - **ה-pooler של production:** ‏`aws-1-eu-west-1.pooler.supabase.com:5432` (session mode), לשני חיבורי ה-Fly ול-`PROD_MIGRATION_DATABASE_URL`.
 - **GitHub Actions מוגבל ל-"selected".** הריפו מתיר רק actions ברשימה, וההיתר כולל `astral-sh/setup-uv@*`, ‏`superfly/flyctl-actions/setup-flyctl@*` ו-`cloudflare/wrangler-action@*` (חוץ מ-actions של GitHub עצמה). action חדש ב-workflow דורש להוסיף אותו להיתר (Settings ← Actions ← General), אחרת כל ה-workflow נכשל ב-`startup_failure`, גם jobs שלא משתמשים בו.
 - **Better Stack.** ‏monitors ל-`/health/ready` ולאתר (keyword `<div id="root">`), כל 3 דקות (המינימום בחינם). ‏heartbeats: ‏worker (כל 5 דקות + 5 דקות grace) וגיבוי (יום + 6 שעות grace). בדיקת התראה עברה ב-3.12 (`worker=0` ← מייל תוך כ-10 דקות). ‏Better Stack מגביל ל-3 sessions פתוחים בו-זמנית.
-- **Sentry.** כלל "מייל על כל issue חדש" (All Projects), וכלל "every event" ל-`studyflow-api` כשההודעה מכילה `claude account has no credit` או `ai spend alert`, כדי שהתראת קרדיט או הוצאה לא תיבלע כ-issue קיים.
+- **Sentry.** כלל "מייל על כל issue חדש" (All Projects), וכלל "every event" לפרויקט ה-API כשההודעה מכילה `claude account has no credit` או `ai spend alert`, כדי שהתראת קרדיט או הוצאה לא תיבלע כ-issue קיים.
 - **תרגיל השחזור גילה באג** ב-`restore_check.sh` (`pg_attver`): סעיף 6.
+
+## 11. המעבר ל-WhatsNext (W02, <תאריך>)
+
+תוכנית: `docs/plans/2026-12-05-w02-cloud-rename.md` (אחרי המיזוג: `docs/archive/plans/`).
+
+### למה פרויקטים חדשים
+
+ב-Fly שם האפליקציה הוא גם הכתובת שלה (`<name>.fly.dev`), וב-Cloudflare Pages שם הפרויקט קובע את הכתובת (`<name>.pages.dev`). לשניהם אין שינוי שם, ולכן נפתחו פרויקטים חדשים לצד הישנים, על אותו Supabase. ב-Supabase השם הוא תווית בלבד (הכתובת נקבעת לפי ה-ref), ולכן שונה רק שם התצוגה, והמסד, המשתמשים והנתונים לא זזו. ב-Sentry ה-DSN בנוי ממספרים ולא משמות, ולכן שונו שם ו-slug (הארגון והפרויקטים) והשגיאות המשיכו להישלח. כל אתר מכיר רק את ה-API שלו (`VITE_API_URL` נאפה ל-bundle בבנייה), ולכן האתר הישן עבד בלי שינוי עד המחיקה.
+
+### הסקריפט `ops/prod/w02-move.sh`
+
+רץ רק בטרמינל של אייל. אף פקודה בו לא מדפיסה ערך סודי, ואף פקודה לא מוחקת דבר (מחיקת הישנים היא צעד ידני אחרון). המשתנה `NEW_SITE` (הכתובת בפועל של פרויקט ה-Pages החדש, `https://<name>.pages.dev`) חובה ב-`prepare`, ב-`cutover` וב-`verify`; ‏`NEW_API_APP`, ‏`NEW_WORKER_APP` ו-`NEW_PAGES_PROJECT` הם ברירות מחדל (`whatsnext-api`, ‏`whatsnext-worker`, ‏`whatsnext`), ואם שם של אפליקציה תפוס מריצים שוב עם `-2` ומעבירים אותם ערכים לכל הפקודות.
+
+| פקודה | מה היא עושה | מה היא לא עושה |
+| --- | --- | --- |
+| `prepare` | יוצרת את שתי האפליקציות החדשות ב-Fly אם אינן קיימות. קוראת את הסביבה של המכונות הישנות (`fly ssh console -C printenv`), מסננת לפי הרשימה למטה, ומעבירה בצינור ל-`fly secrets import --stage` של החדשות; ל-API מוסיפה `CORS_ORIGINS` עם האתר החדש בלבד. מסרבת אם חסר שם חובה או אם ערך מכיל `"` או `\`, ומדפיסה רק את השם. דורשת שה-worker הישן רץ | לא נוגעת באפליקציות הישנות ולא ב-GitHub. הפלט של `fly` בשמירה מוסתר (שגיאה עלולה לצטט ערך) |
+| `sentry` | אחרי שינוי השם ב-Sentry: פותחת את דף ה-tokens של הארגון החדש, קוראת Organization Token חדש (שמוסתר מהמקלדת, Enter מדלג, חייב להתחיל ב-`sntrys_`) ושומרת ב-`SENTRY_AUTH_TOKEN`, ומעדכנת `SENTRY_ORG` ו-`SENTRY_PROJECT_WEB`. דורשת `NEW_SENTRY_ORG` ו-`NEW_SENTRY_PROJECT_WEB`. token חדש כי אחרי שינוי slug token ישן עלול להחזיק את הישן, וההעלאה של source maps נכשלת בשקט | לא נוגעת ב-Fly. ה-DSN לא משתנה |
+| `cutover` | בודקת שכל שמות החובה קיימים בשתי החדשות; מציגה מה יקרה ומבקשת `yes`; יוצרת deploy tokens חדשים (`-x 8760h`) ומעבירה בצינור ל-`FLY_API_TOKEN_API` ו-`FLY_API_TOKEN_WORKER`; מחליפה חמישה משתנים (`FLY_APP_API`, ‏`FLY_APP_WORKER`, ‏`CF_PAGES_PROJECT`, ‏`VITE_API_URL`, ‏`WEB_URL`); עוצרת את ה-worker הישן ומחכה עד שאין מכונה ב-`started` (עד כ-24 סבבים; אם לא נעצר, לא פורסת); מדפיסה `cutover-at` (UTC); מפעילה `deploy.yml` על `main` ומחכה לריצה **החדשה** (לפי ה-id של הריצה האחרונה לפני ההפעלה) | לא מוחקת דבר. האתר הישן וה-API הישן ממשיכים לרוץ |
+| `verify` | בודקת: `/health/ready` של ה-API החדש; ‏CSP של האתר החדש כולל אותו ב-`connect-src`; ‏preflight של CORS מחזיר בדיוק את `NEW_SITE`; מכונה אחת ב-`started` בכל אחת מהחדשות ואף אחת ב-worker הישן; ה-API הישן עדיין חי. מדפיסה מידע (לא מכשיל) על digest של הסודות, ומפרטת את הבדיקות הידניות שנשארו. קוד יציאה שאינו 0 אם בדיקה נכשלה | לא משנה דבר |
+| `rollback` | מסרבת כשיש ריצת פריסה פעילה (אחרת יישארו שני workers). אחרי `yes`: עוצרת את ה-worker החדש, **ואז** מפעילה את הישן ומחכה שיעלה, מנפיקה tokens חדשים לאפליקציות הישנות, ומחזירה את חמשת המשתנים לערכים הישנים | לא מפעילה פריסה: האתר הישן וה-API הישן לא נעצרו. הצד החדש נשאר בלי worker, ואפשר לתקן ולהריץ `cutover` שוב |
+
+**הסודות שמועתקים (allowlist, בדיוק אלה).** ‏API: `DATABASE_URL`, ‏`SUPABASE_URL`, ‏`SENTRY_DSN`, ‏`RATE_LIMIT_IP_PER_MINUTE`, ‏`RATE_LIMIT_USER_PER_MINUTE`, ‏`RATE_LIMIT_USER_WRITES_PER_MINUTE` (חובה: `DATABASE_URL`, ‏`SUPABASE_URL`), ובנוסף `CORS_ORIGINS` שנכתב מחדש. ‏worker: `WORKER_DATABASE_URL`, ‏`SUPABASE_URL`, ‏`SUPABASE_SECRET_KEY`, ‏`ANTHROPIC_API_KEY`, ‏`VAPID_PRIVATE_KEY`, ‏`VAPID_PUBLIC_KEY`, ‏`VAPID_SUBJECT`, ‏`WORKER_HEARTBEAT_URL`, ‏`WORKER_HEARTBEAT_SECONDS`, ‏`AI_MONTHLY_ALERT_USD`, ‏`AI_PARALLEL_ANALYSES`, ‏`SENTRY_DSN` (חובה: `WORKER_DATABASE_URL`, ‏`SUPABASE_URL`, ‏`SUPABASE_SECRET_KEY`, ‏`ANTHROPIC_API_KEY`, ‏`VAPID_PRIVATE_KEY`, ‏`VAPID_PUBLIC_KEY`, ‏`VAPID_SUBJECT`). לא מועתק: מה שבא מ-`[env]` של `api/fly.*.toml` (‏`SENTRY_ENVIRONMENT`, ‏`CLIENT_IP_HEADER`, ‏`AI_MODEL_*`), ‏`SENTRY_RELEASE`, וכל `FLY_*`.
+
+**למה מעתיקים ולא מקלידים.** סיסמת `studyflow_api` ומפתח ה-VAPID לא ידועים לאף אחד: הם נוצרו על ידי `prod-secrets.sh` ונשמרו רק ב-Fly. ובכל מקרה, החלק של המסד ב-`prod-secrets.sh` מגדיר סיסמה חדשה ל-`studyflow_api`, והיה מנתק את ה-API הישן שאנשים עדיין משתמשים בו. לכן לא מריצים אותו במהלך מעבר.
+
+### ה-worker
+
+הסדר: ה-worker הישן נעצר (ומאושר שנעצר) **לפני** הפריסה, כדי שלעולם לא ירוצו שניים. הסיבה: התראת ההוצאה החודשית וה-heartbeat אינם מוגנים מכפילות. התזכורות והעבודות כן מוגנות במסד. המחיר: עבודות מחכות בתור בזמן החלון, ותזכורות מגיעות עד 10 דקות באיחור.
+
+### Push
+
+מנויי Push קשורים למפתח ה-VAPID ולא לאתר. המפתח הועתק, ולכן המנויים הישנים המשיכו לעבוד בזמן החפיפה. מי שהשתמש באתר הישן נכנס לחדש, מתחבר שוב, מתקין מחדש ומפעיל תזכורות. אחרי תקופת ההמתנה (48 שעות אחרי `verify` ירוק ותזכורת אחת שהגיעה מהאתר החדש), ולפני מחיקת האתר הישן: באפליקציה הישנה בטלפון מכבים תזכורות ומוחקים אותה ממסך הבית, ואז ב-Supabase ← SQL Editor, עם `cutover-at`:
+
+```sql
+SELECT count(*) FROM app.push_subscriptions WHERE created_at < timestamptz '<cutover-at>';
+DELETE FROM app.push_subscriptions WHERE created_at < timestamptz '<cutover-at>';
+```
+
+הראשון מראה כמה יימחקו, השני מוחק. מנוי שנוצר באתר החדש נוצר אחרי `cutover-at` ונשאר.
+
+### rollback
+
+עד המחיקה האתר הישן וה-API הישן לא נעצרים, ולכן `rollback` הוא בטוח: הוא מחזיר את ה-worker ואת משתני הפריסה לישן, ולא פורס. אחרי המחיקה אין חזרה.
+
+### הכתובות הישנות
+
+לתיעוד; אחרי המחיקה לא קיימות: `https://studyflow-app-3qx.pages.dev`, ‏`https://studyflow-api.fly.dev`, ‏`studyflow-worker`, ארגון Sentry `studyflow-gs`. (פרויקט Pages הישן: `studyflow-app`.)
+
+### מה נלמד במעבר
+
+<למלא>
