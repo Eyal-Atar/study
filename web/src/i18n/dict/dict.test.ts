@@ -116,8 +116,8 @@ describe('the daily screens: durations and counts', () => {
   })
 
   it('dayDone.count: nothing, one, many', () => {
-    expect([0, 1, 3].map((n) => en.dayDone.count(n))).toEqual(['Nothing planned today.', '1 thing done today.', '3 things done today.'])
-    expect([0, 1, 3].map((n) => he.dayDone.count(n))).toEqual(['אין שום דבר מתוכנן להיום.', 'דבר אחד בוצע היום.', '3 דברים בוצעו היום.'])
+    expect([0, 1, 3].map((n) => en.dayDone.count(n))).toEqual(['Nothing left for today.', '1 thing done today.', '3 things done today.'])
+    expect([0, 1, 3].map((n) => he.dayDone.count(n))).toEqual(['לא נשאר דבר להיום.', 'דבר אחד בוצע היום.', '3 דברים בוצעו היום.'])
   })
 
   it('focus.left: one minute and many', () => {

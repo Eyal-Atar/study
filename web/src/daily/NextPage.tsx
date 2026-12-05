@@ -118,11 +118,12 @@ function MissedScreen({ next, block }: { next: Next; block: NextBlock }) {
 // under it, at the far side where it sits on the other states.
 function DayDoneScreen({ next }: { next: Next }) {
   const t = useT()
+  const readOnly = useReadOnly()
   return (
     <Screen>
       <TopBar />
       <DayDoneCard next={next} />
-      {useReadOnly() ? <StatusLine offline>{t.common.offline}</StatusLine> : null}
+      {readOnly ? <StatusLine offline>{t.common.offline}</StatusLine> : null}
       <div className="flex items-center justify-end px-1">
         <TextButton to={calendarPath()}>{t.common.calendar}</TextButton>
       </div>

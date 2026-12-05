@@ -143,6 +143,7 @@ export const CHIP_QUIET: Partial<Record<SurfaceTone, { bg: Token; text: Token }>
   The dots of a day (DayDots). The current one is the text colour of its surface, so it is seen on ink
   too. The others are decoration: faint on the light surfaces, and elsewhere a colour that stands 3:1
   apart from the current one. muted on ink is a dot here, never a text (contrast.test.ts).
+  The colours on lime, lilac, coral, blue and ink are not from the canvas (chosen by the contrast rule): look again when a first screen uses them.
 */
 export const DOTS: Record<SurfaceTone, { current: Token; rest: Token }> = {
   bg: { current: 'ink', rest: 'faint' },

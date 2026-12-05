@@ -41,7 +41,7 @@ describe('DayDoneCard', () => {
 
   it('says a day with nothing in it had nothing planned', () => {
     render(<DayDoneCard next={dayDone(0)} />)
-    expect(screen.getByText('Nothing planned today.')).toBeInTheDocument()
+    expect(screen.getByText('Nothing left for today.')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'This week: done on Sunday.' })).toBeInTheDocument()
   })
 

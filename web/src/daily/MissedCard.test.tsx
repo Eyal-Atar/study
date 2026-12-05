@@ -120,10 +120,11 @@ describe('the missed card', () => {
     })
   })
 
-  it('with no room left today has no move button and says the day is full', async () => {
+  it('with no room left today has no move button and says what can be done', async () => {
     open(missed({ move_to: null }))
     await title()
-    expect(screen.getByText(en.missed.noRoomToday)).toBeInTheDocument()
+    expect(screen.getByText('It happens. Do it now, or leave it for tomorrow.')).toBeInTheDocument()
+    expect(he.missed.noRoomToday).toBe('זה קורה. אפשר לעשות עכשיו, או מחר.')
     expect(screen.queryByText(en.missed.fitsToday)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Move it to/ })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.missed.doNow })).toBeInTheDocument()
@@ -183,6 +184,23 @@ describe('the missed card', () => {
     code = 'internal_error'
     await user.click(screen.getByRole('button', { name: 'Move it to 18:00' }))
     expect(await screen.findByText(en.common.actionError)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['en', en, undefined],
+    ['he', he, 'he'],
+  ] as const)('keeps Tomorrow on when Move fails with no time today (%s)', async (_name, dict, locale) => {
+    if (locale) window.localStorage.setItem(LOCALE_STORAGE_KEY, locale)
+    open(missed(), (f) => {
+      if (locale) f.on('GET /me', { ...makeMe(), locale })
+      f.on(RESCHEDULE, (call: { body: unknown }) =>
+        JSON.stringify(call.body).includes('tomorrow') ? moved : problem(409, 'placement_failed', { reason: 'no_time_today' }),
+      )
+    })
+    await screen.findByRole('heading', { level: 1, name: dict.missed.title(TITLE) })
+    await user.click(screen.getByRole('button', { name: dict.missed.moveTo('18:00') }))
+    expect(await screen.findByText(dict.next.noRoom)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: dict.missed.tomorrow })).toBeEnabled()
   })
 
   it('without a network the two moves are off and "Do it now" is on', async () => {

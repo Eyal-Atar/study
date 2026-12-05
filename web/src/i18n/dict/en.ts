@@ -70,7 +70,7 @@ export const en = {
     label: 'Missed one',
     title: (name: string) => `${isolate(name)} slipped.`,
     fitsToday: 'It happens. It still fits today.',
-    noRoomToday: 'It happens. Today is full.',
+    noRoomToday: 'It happens. Do it now, or leave it for tomorrow.',
     planned: (time: string) => `Planned for ${time}`,
     plannedOn: (day: string, time: string) => `Planned for ${day}, ${time}`,
     doNow: 'Do it now',
@@ -81,7 +81,7 @@ export const en = {
     label: 'Today',
     title: 'That’s it for today.',
     count: (done: number) => {
-      if (done === 0) return 'Nothing planned today.'
+      if (done === 0) return 'Nothing left for today.'
       return done === 1 ? '1 thing done today.' : `${String(done)} things done today.`
     },
   },

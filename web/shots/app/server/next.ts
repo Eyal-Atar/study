@@ -1,4 +1,4 @@
-import type { DeferResult } from '../../../src/board/types'
+import type { DeferResult, RescheduleResult } from '../../../src/board/types'
 import type { Next, NextBlock } from '../../../src/daily/types'
 import { TODAY } from '../../clock.ts'
 import type { ShotContext } from './index.ts'
@@ -79,4 +79,6 @@ export function nextRoutes(ctx: ShotContext): void {
     .on({ method: 'POST', path: /^\/blocks\/[^/]+\/complete$/ }, () => ({}))
     // "Not now": the block moved; the screen asks again what is next.
     .on({ method: 'POST', path: /^\/blocks\/[^/]+\/defer$/ }, (): DeferResult => ({ blocks: [], version_id: 'v-defer-1' }))
+    // "Move it" and "Tomorrow" on the missed card: the same answer shape as a defer.
+    .on({ method: 'POST', path: /^\/blocks\/[^/]+\/reschedule$/ }, (): RescheduleResult => ({ blocks: [], version_id: 'v-reschedule-1' }))
 }

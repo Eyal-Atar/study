@@ -71,7 +71,7 @@ export const he: Dictionary = {
     label: 'פספוס אחד',
     title: (name: string) => `התפספס: ${isolate(name)}`,
     fitsToday: 'זה קורה. זה עדיין נכנס היום.',
-    noRoomToday: 'זה קורה. היום כבר מלא.',
+    noRoomToday: 'זה קורה. אפשר לעשות עכשיו, או מחר.',
     planned: (time: string) => `תוכנן ל-${time}`,
     plannedOn: (day: string, time: string) => `תוכנן: ${day}, ${time}`,
     doNow: 'לעשות עכשיו',
@@ -82,7 +82,7 @@ export const he: Dictionary = {
     label: 'היום',
     title: 'זהו להיום.',
     count: (done: number) => {
-      if (done === 0) return 'אין שום דבר מתוכנן להיום.'
+      if (done === 0) return 'לא נשאר דבר להיום.'
       return done === 1 ? 'דבר אחד בוצע היום.' : `${String(done)} דברים בוצעו היום.`
     },
   },
