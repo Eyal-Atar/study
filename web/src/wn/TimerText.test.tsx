@@ -22,6 +22,17 @@ describe('TimerText', () => {
     expect(clock(container)).toHaveClass('tracking-[-0.04em]')
   })
 
+  // The two sizes are held under a share of this box's width (cqi, wn.css), so with the text at 200% the clock
+  // shrinks to the column instead of widening the page. A size container has no width of its own: w-full gives it one.
+  it.each(['45:00', '1:30:00'])('%s sits in a container as wide as its place, which its size is measured against', (time) => {
+    const { container } = render(
+      <Surface tone="ink">
+        <TimerText>{time}</TimerText>
+      </Surface>,
+    )
+    expect(clock(container).parentElement).toHaveClass('@container', 'w-full')
+  })
+
   it('keeps its digits left to right, and out of a screen reader that would hear them every second', () => {
     const { container } = render(
       <div dir="rtl">

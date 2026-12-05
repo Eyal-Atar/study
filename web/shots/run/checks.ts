@@ -67,8 +67,8 @@ export function smallTargets(
 }
 
 // The old five sizes, and beside them the sixteen of the WhatsNext kit (src/wn/wn.css: thirteen of W03, and
-// 28, 36 and 88 of W04), so the report names real misses alone. W04 removes the old screens, and with them
-// 26 and the Amatic SC exceptions below.
+// 28, 36 and 88 of W04), so the report names real misses alone. The old sizes go with the old screens that
+// still use them (W05, W07 and W08), and with them 26 and the Amatic SC exceptions below.
 const OLD_SCALE = [12, 14, 16, 20, 26]
 const WN_SCALE = [12, 13, 14, 15, 16, 17, 18, 19, 20, 28, 36, 44, 52, 64, 88, 112]
 const SCALE = [...new Set([...OLD_SCALE, ...WN_SCALE])]

@@ -46,7 +46,8 @@ function DayCalendar({ week, today, selected, now }: { week: string[]; today: st
   return (
     <Screen compact>
       <CalendarHeader view="day" {...(selected === today ? {} : { date: selected })} />
-      <h1 className="px-1 font-wn-display text-wn-title-xs font-semibold tracking-wn-title">{formatDayLong(noon(selected), locale, 'UTC')}</h1>
+      {/* wrap-anywhere: with the text at 200% one word ("Wednesday") is wider than a phone, and breaks instead of widening the page. */}
+      <h1 className="px-1 font-wn-display text-wn-title-xs font-semibold tracking-wn-title wrap-anywhere">{formatDayLong(noon(selected), locale, 'UTC')}</h1>
       <DayStrip
         days={days}
         today={today}

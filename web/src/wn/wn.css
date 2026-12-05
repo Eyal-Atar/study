@@ -91,9 +91,14 @@
   --text-wn-title--line-height: 1.04;
   --text-wn-title-lg: 4rem;
   --text-wn-title-lg--line-height: 1;
-  --text-wn-timer-sm: 5.5rem;
+  /* The two clocks (TimerText): the size of the canvas, and never more than a share of the width of the
+     clock's own container (cqi), so with the text at 200% the clock shrinks to its column instead of
+     widening the page. 'mm:ss' is 2.59em wide and 'h:mm:ss' 3.39em, so 36% and 28% keep every digit
+     inside; in the 342px column of the canvas both shares are above the rem size, which is then the one
+     drawn (tokens.test.ts holds the three). */
+  --text-wn-timer-sm: min(5.5rem, 28cqi);
   --text-wn-timer-sm--line-height: 1;
-  --text-wn-timer: 7rem;
+  --text-wn-timer: min(7rem, 36cqi);
   --text-wn-timer--line-height: 1;
 
   --tracking-wn-title: -0.03em;

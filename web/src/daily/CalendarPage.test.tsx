@@ -95,6 +95,8 @@ describe('CalendarPage, the day', () => {
     const { fake } = open()
     const title = await heading('Monday, 16 November')
     expect(title).toHaveClass('font-wn-display', 'text-wn-title-xs', 'font-semibold', 'tracking-wn-title', 'px-1')
+    // With the text at 200% "Wednesday" alone is wider than a phone: it breaks instead of widening the page.
+    expect(title).toHaveClass('wrap-anywhere')
     await loaded()
     expect(fake.calls('GET', WEEK_PATH)).not.toHaveLength(0)
     expect(fake.calls('GET', /^\/plan/).every((call) => call.path === WEEK_PATH)).toBe(true)
@@ -498,6 +500,8 @@ describe('CalendarPage, the switch of views', () => {
     expect(router.state.historyAction).toBe('REPLACE')
     expect(screen.getByRole('radio', { name: en.calendar.list })).toBeChecked()
     expect(screen.getByRole('link', { name: en.calendar.back })).toBeInTheDocument()
+    // With the text at 200% the way back and the switch are wider than a phone together: the switch goes under it.
+    expect(screen.getByRole('link', { name: en.calendar.back }).parentElement).toHaveClass('flex', 'flex-wrap', 'gap-2')
     expect(days()).toHaveLength(0)
     expect(document.querySelector('[data-day-view]')).toBeNull()
   })
