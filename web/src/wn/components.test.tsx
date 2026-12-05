@@ -439,6 +439,17 @@ describe('NotificationCard', () => {
     )
   })
 
+  // Text enlarged to 200% on a phone leaves the text column narrower than the wordmark. So the column
+  // has a base width, under which it drops below the tile and takes the whole card; and the time drops
+  // under the wordmark when the two no longer fit on one line. At 100% nothing wraps.
+  it('wraps instead of spilling out of the card when the text is enlarged', () => {
+    const { container } = notification()
+    expect(container.firstElementChild).toHaveClass('flex-wrap')
+    const column = screen.getByText('Exam in 3 days.').parentElement
+    expect(column).toHaveClass('min-w-0', 'flex-1', 'basis-32')
+    expect(screen.getByText('08:30').parentElement).toHaveClass('flex-wrap', 'gap-x-2')
+  })
+
   it('shows the wordmark and the time in one small muted line, the time left to right in even digits', () => {
     notification()
     const wordmark = screen.getByText('whatsnext')
@@ -449,7 +460,7 @@ describe('NotificationCard', () => {
     expect(time).toHaveAttribute('dir', 'ltr')
     expect(time).toHaveClass('tabular-nums')
     expect(wordmark.parentElement).toBe(time.parentElement)
-    expect(time.parentElement).toHaveClass('flex', 'justify-between', 'gap-2', 'text-wn-caption', 'text-wn-muted')
+    expect(time.parentElement).toHaveClass('flex', 'justify-between', 'gap-x-2', 'text-wn-caption', 'text-wn-muted')
   })
 
   it('the wordmark is in the size of its line, not of the logo', () => {

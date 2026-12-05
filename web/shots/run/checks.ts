@@ -70,7 +70,11 @@ export function smallTargets(
   return { small, inline, documented }
 }
 
-const SCALE = [12, 14, 16, 20, 26]
+// The old five sizes, and beside them the thirteen of the WhatsNext kit (src/wn/wn.css, W03), so the report
+// names real misses alone. W04 removes the old screens, and with them 26 and the Amatic SC exceptions below.
+const OLD_SCALE = [12, 14, 16, 20, 26]
+const WN_SCALE = [12, 13, 14, 15, 16, 17, 18, 19, 20, 44, 52, 64, 112]
+const SCALE = [...new Set([...OLD_SCALE, ...WN_SCALE])]
 
 // The documented exceptions (design-language section 12): the name an element carries in data-scale-exception, and the one size it may have.
 export const DOCUMENTED: Record<string, number> = { timer: 44, stepper: 36 }

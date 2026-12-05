@@ -99,7 +99,7 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
       const block = section.querySelector<HTMLElement>(`[data-tone="${tone}"]`)
       expect(block?.querySelector('button, a'), tone).not.toBeNull()
     }
-    // The arrow is the one icon of the kit that flips in Hebrew.
+    // The arrow is one of the two icons of the kit that flip in Hebrew (the other is the back arrow).
     expect(within(section).getAllByRole('button', { name: en.gallery.sample.start })[0]?.querySelector('svg.rtl\\:-scale-x-100')).not.toBeNull()
     expect(within(section).getByRole('button', { name: en.gallery.sample.done }).querySelector('svg')).not.toBeNull()
     expect(within(section).getByRole('button', { name: en.gallery.sample.next })).toBeDisabled()
@@ -209,7 +209,8 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
   it('icons: every icon of the registry, with the name of its component', () => {
     const section = region(en.gallery.sections.icons)
     const names = Object.keys(WN_ICONS)
-    expect(names.length).toBe(13)
+    expect(names.length).toBeGreaterThan(0)
+    expect(section.querySelectorAll('li')).toHaveLength(names.length)
     for (const name of names) {
       const item = within(section).getByText(name).closest('li')
       expect(item?.querySelector('svg'), name).not.toBeNull()

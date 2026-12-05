@@ -52,7 +52,7 @@ export const he: Dictionary = {
       list: 'רשימה',
       screenshot: 'הצילום שלך',
       notificationTitle: 'הגיע הזמן למסלולים קצרים.',
-      notificationBody: '45 דק׳. השארתי את זה קטן.',
+      notificationBody: '45 דק׳. דאגתי שיהיה קצר.',
       notificationTime: '16:00',
     },
   },

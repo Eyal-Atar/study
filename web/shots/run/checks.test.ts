@@ -66,10 +66,19 @@ describe('offScaleText', () => {
     expect(offScaleText([text(30)]).map((r) => r.size)).toEqual([30])
   })
 
+  // W03: the thirteen sizes of the new kit (wn.css) are on the scale beside the old five, until W04 removes the old.
+  it('accepts the thirteen sizes of the WhatsNext kit', () => {
+    expect(offScaleText([12, 13, 14, 15, 16, 17, 18, 19, 20, 44, 52, 64, 112].map((s) => text(s, 'Inter')))).toEqual([])
+  })
+
+  it('still flags a size between the steps of the kit', () => {
+    expect(offScaleText([11, 21, 24, 48].map((s) => text(s, 'Inter'))).map((r) => r.size)).toEqual([11, 21, 24, 48])
+  })
+
   it('groups by size and keeps three examples', () => {
-    const rows = offScaleText([1, 2, 3, 4, 5].map(() => text(13)))
+    const rows = offScaleText([1, 2, 3, 4, 5].map(() => text(11)))
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ size: 13, count: 5 })
+    expect(rows[0]).toMatchObject({ size: 11, count: 5 })
     expect(rows[0]?.examples).toHaveLength(3)
   })
 })
@@ -100,8 +109,10 @@ describe('documented exceptions (S58)', () => {
     expect(offScaleText([timer()])).toEqual([])
   })
 
-  it('the same size without the mark is still off the scale', () => {
-    expect(offScaleText([text(44, 'Rubik', 600)]).map((r) => r.size)).toEqual([44])
+  // Since W03 44px is also a size of the new kit (title-sm), so without the mark it is on the scale. The
+  // stepper's 36px below still shows that an unmarked exception is flagged.
+  it('the timer size without the mark is the title-sm of the new kit', () => {
+    expect(offScaleText([text(44, 'Rubik', 600)])).toEqual([])
   })
 
   it('documentedExceptions groups the marked texts by size', () => {
@@ -123,8 +134,8 @@ describe('documented exceptions (S58)', () => {
   })
 
   it('a marked element with an unknown name is off-scale, and not documented', () => {
-    const unknown: TextFact = { ...text(44, 'Rubik', 600), exception: 'banner' }
-    expect(offScaleText([unknown]).map((r) => r.size)).toEqual([44])
+    const unknown: TextFact = { ...text(36, 'Rubik', 600), exception: 'banner' }
+    expect(offScaleText([unknown]).map((r) => r.size)).toEqual([36])
     expect(documentedExceptions([unknown])).toEqual([])
   })
 })
