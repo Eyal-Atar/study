@@ -1,6 +1,6 @@
 # ייצור: ה-runbook של WhatsNext
 
-> **מ-W02** הייצור רץ בפרויקטים בשם WhatsNext על הכתובות החינמיות. הדומיין, דפי הפרטיות והתנאים ואימות Google הם W10. שמות פנימיים נשארו: `studyflow_api`, ‏`STUDYFLOW_ENV`, שמות החבילות.
+> **מ-W02** הייצור עובר לפרויקטים בשם WhatsNext (המעבר: סעיף 11). הדומיין, דפי הפרטיות והתנאים ואימות Google הם W10. שמות פנימיים נשארו: `studyflow_api`, ‏`STUDYFLOW_ENV`, שמות החבילות.
 
 מה רץ בענן, איפה כל סוד יושב, איך פורסים, מה מתריע ואיך משחזרים. המסמך מתאר את מה שנבנה ב-S21 (תוכנית: `docs/archive/plans/2026-12-01-s21-production.md`). **במסמך אין אף ערך סודי, ואסור שיהיה: רק שמות.** כל הקלדה של סוד, סיסמה או token היא של אייל, בטרמינל שלו או בדף של השירות. סוכן לא מקליד סוד.
 
@@ -155,11 +155,11 @@ gh workflow run deploy.yml -f target=migrate-only
 
 **הסקריפטים שהזינו את הסודות בפריסה הראשונה** נמצאים ב-`ops/prod/`, ורצים **רק בטרמינל של אייל** (סוכן לא מריץ אותם; הם קוראים ערכים בהסתרה ושולחים ישר ל-`fly secrets import --stage` או ל-`gh secret set`, כך שאף ערך לא מגיע למסך, להיסטוריה או לשורת פקודה). אפשר להריץ שוב: תשובה ריקה מדלגת על הפריט ומשאירה את מה שכבר שמור.
 
-- `VAPID_CONTACT="mailto:<כתובת>" ops/prod/prod-secrets.sh`: מסד הנתונים, VAPID, מפתח age, tokens של Fly, והמפתחות מהדפים של Supabase, ‏Anthropic, ‏Sentry ו-Cloudflare. ‏`VAPID_CONTACT` חובה והופך ל-`VAPID_SUBJECT`. הסקריפט בודק את סיסמת ה-owner (`postgres`) מול המסד לפני שהוא שומר אותה, ומגדיר בעצמו סיסמה חדשה ל-`studyflow_api` דרך `ALTER ROLE` בחיבור ה-owner (ובודק שהיא מתחברת). ל-`psql` לא עוברת סיסמה בשורת הפקודה: הכתובת בלי סיסמה, והסיסמה ב-`PGPASSWORD` של אותה פקודה בלבד; הכתובות שנשמרות ב-Fly כוללות סיסמה ועוברות רק ב-stdin. ‏`ALTER ROLE` מקבל את הסיסמה החדשה כטקסט ב-stdin (Supabase לא רושם statements כברירת מחדל). שמות האפליקציות, האתר וארגון Sentry נקראים ממשתני GitHub (`FLY_APP_API`, ‏`FLY_APP_WORKER`, ‏`WEB_URL`, ‏`SENTRY_ORG`), והסקריפט עוצר לפני כל צעד אם אחד מהם ריק. ה-ref של Supabase וה-pooler בראש הסקריפט הם של הפרויקט: משנים אותם רק אם הוא נבנה מחדש. **אזהרה:** צעד המסד מגדיר סיסמה חדשה ל-`studyflow_api`, וכל API אחר שעדיין רץ עם הסיסמה הישנה מתנתק מיד. לכן לא מריצים אותו כשיש שני API (למשל בזמן מעבר). `ops/prod/heartbeats.sh` קורא את שם ה-worker מ-`FLY_APP_WORKER` באותו אופן. הערה: הסקריפט מציב `--stage`, כלומר הסודות נכנסים בפריסה או בהפעלה הבאה.
-- `ops/prod/heartbeats.sh`: שני ה-heartbeat URLs של Better Stack, של ה-worker ל-Fly (מפעיל מחדש את ה-worker) ושל הגיבוי ל-GitHub.
+- `VAPID_CONTACT="mailto:<כתובת>" ops/prod/prod-secrets.sh`: מסד הנתונים, VAPID, מפתח age, tokens של Fly, והמפתחות מהדפים של Supabase, ‏Anthropic, ‏Sentry ו-Cloudflare. ‏`VAPID_CONTACT` חובה והופך ל-`VAPID_SUBJECT`. הסקריפט בודק את סיסמת ה-owner (`postgres`) מול המסד לפני שהוא שומר אותה, ומגדיר בעצמו סיסמה חדשה ל-`studyflow_api` דרך `ALTER ROLE` בחיבור ה-owner (ובודק שהיא מתחברת). ל-`psql` לא עוברת סיסמה בשורת הפקודה: הכתובת בלי סיסמה, והסיסמה ב-`PGPASSWORD` של אותה פקודה בלבד; הכתובות שנשמרות ב-Fly כוללות סיסמה ועוברות רק ב-stdin. ‏`ALTER ROLE` מקבל את הסיסמה החדשה כטקסט ב-stdin (Supabase לא רושם statements כברירת מחדל). שמות האפליקציות, האתר וארגון Sentry נקראים ממשתני GitHub (`FLY_APP_API`, ‏`FLY_APP_WORKER`, ‏`WEB_URL`, ‏`SENTRY_ORG`), והסקריפט עוצר לפני כל צעד אם אחד מהם ריק. ה-ref של Supabase וה-pooler בראש הסקריפט הם של הפרויקט: משנים אותם רק אם הוא נבנה מחדש. **אזהרה:** צעד המסד מגדיר סיסמה חדשה ל-`studyflow_api`, וכל API אחר שעדיין רץ עם הסיסמה הישנה מתנתק מיד. לכן לא מריצים אותו כשיש שני API (למשל בזמן מעבר). הערה: הסקריפט מציב `--stage`, כלומר הסודות נכנסים בפריסה או בהפעלה הבאה.
+- `ops/prod/heartbeats.sh`: שני ה-heartbeat URLs של Better Stack, של ה-worker ל-Fly (מפעיל מחדש את ה-worker) ושל הגיבוי ל-GitHub. `ops/prod/heartbeats.sh` קורא את שם ה-worker מ-`FLY_APP_WORKER` באותו אופן.
 
 - **VAPID.** יוצרים זוג חדש (הפקודה ב-`api/.env.example`, רצה בטרמינל של אייל בלבד, כי היא מדפיסה את המפתח הפרטי). מעדכנים `VAPID_PRIVATE_KEY` ו-`VAPID_PUBLIC_KEY` ב-worker, ואת המשתנה `VITE_VAPID_PUBLIC_KEY` ב-GitHub, ופורסים `target=all`. **מנויי ה-Push הקיימים שייכים למפתח הישן ויפסיקו לעבוד**: כל משתמש צריך להפעיל תזכורות מחדש. לכן מחליפים רק כשהמפתח הפרטי דלף.
-- **סיסמת `studyflow_api`.** ‏`ALTER ROLE studyflow_api PASSWORD ...` מהטרמינל של אייל על ה-production, ואז `fly secrets set DATABASE_URL=... --app <FLY_APP_API>` (ה-secrets מפעיל מחדש את המכונה). הסיסמה של `studyflow_api` אינה הסיסמה של `postgres`.
+- **סיסמת `studyflow_api`.** ‏`ALTER ROLE studyflow_api PASSWORD ...` מהטרמינל של אייל על ה-production, ואז `fly secrets set DATABASE_URL=... --app <FLY_APP_API>` (ה-secrets מפעיל מחדש את המכונה). **אזהרה:** סיסמה חדשה מנתקת מיד כל API שעדיין רץ עם הסיסמה הישנה, לכן לא עושים זאת כשיש שני API (בזמן מעבר). הסיסמה של `studyflow_api` אינה הסיסמה של `postgres`.
 - **סיסמת ה-owner (`postgres`).** מחליפים בדשבורד של Supabase, ואז מעדכנים בשלושה מקומות: `WORKER_DATABASE_URL` ב-worker, ‏`PROD_MIGRATION_DATABASE_URL` ב-GitHub, ובמנהל הסיסמאות של אייל.
 - **מפתח Anthropic.** יוצרים מפתח חדש ב-Console, ‏`fly secrets set ANTHROPIC_API_KEY=... --app <FLY_APP_WORKER>`, ומוחקים את הישן ב-Console רק אחרי שניתוח אחד עבר.
 - **Deploy tokens של Fly.** ‏`fly tokens create deploy --app <שם>` לכל אפליקציה בנפרד, ואז `gh secret set FLY_API_TOKEN_API` / `FLY_API_TOKEN_WORKER`. מבטלים את הישן (`fly tokens revoke`).
@@ -286,7 +286,7 @@ DELETE FROM app.push_subscriptions WHERE created_at < timestamptz '<cutover-at>'
 
 ### rollback
 
-עד המחיקה האתר הישן וה-API הישן לא נעצרים, ולכן `rollback` הוא בטוח: הוא מחזיר את ה-worker ואת משתני הפריסה לישן, ולא פורס. אחרי המחיקה אין חזרה.
+עד המחיקה האתר הישן וה-API הישן לא נעצרים, ולכן `rollback` הוא בטוח: הוא מחזיר את ה-worker ואת משתני הפריסה לישן, ולא פורס. הוא גם מנפיק deploy tokens חדשים לאפליקציות הישנות, כמו בטבלה למעלה. אחרי המחיקה אין חזרה.
 
 ### הכתובות הישנות
 
