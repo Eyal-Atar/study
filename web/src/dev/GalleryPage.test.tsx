@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -17,6 +19,8 @@ import { sample } from './sampleContent'
 // section is there, the language switch turns the whole page, and user content stays as written.
 
 const PATH = '/dev/gallery'
+// Read from disk: Vitest does not load CSS content into tests.
+const WN_CSS = readFileSync(join(process.cwd(), 'src/wn/wn.css'), 'utf8')
 const SURFACES = ['bg', 'surface', 'white', 'lime', 'lilac', 'coral', 'blue', 'ink'] as const
 const SECTION_KEYS = Object.keys(en.gallery.sections) as (keyof typeof en.gallery.sections)[]
 const COURSES = sample.exams.slice(0, 4)
@@ -222,11 +226,28 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     for (const part of ['Sun, 17 January', 'Sunday, 17 January', '17 January 2027', '09:00', '09:00–09:45']) expect(text, part).toContain(part)
   })
 
-  it('type: a line for each of the thirteen sizes, the titles in the display face', () => {
+  it('type: a line for each size of wn.css, the titles and the timers in the display face', () => {
     const section = region(en.gallery.sections.type)
-    const sizes = ['caption', 'label', 'small', 'body', 'action', 'lead-sm', 'button-sm', 'lead', 'button', 'title-sm', 'title', 'title-lg', 'timer']
+    // The list is the scale itself: a size added to wn.css without a line here fails.
+    const sizes = [...WN_CSS.matchAll(/--text-wn-([a-z]+(?:-[a-z]+)*):/g)].map((match) => match[1] ?? '')
+    expect(sizes).toHaveLength(16)
+    expect(sizes).toEqual(expect.arrayContaining(['heading', 'title-xs', 'timer-sm']))
     for (const size of sizes) expect(section.querySelector(`.text-wn-${size}`), size).not.toBeNull()
-    expect(section.querySelector('.text-wn-title')).toHaveClass('font-wn-display')
+    for (const size of ['heading', 'title-xs', 'title', 'timer-sm', 'timer']) {
+      expect(section.querySelector(`.text-wn-${size}`), size).toHaveClass('font-wn-display')
+    }
+    for (const size of ['timer-sm', 'timer']) expect(section.querySelector(`.text-wn-${size} [dir=ltr]`), size).not.toBeNull()
+  })
+
+  // What the screenshot of each language shows: a name cut to one line and to two, on the start edge of the screen.
+  it('type: a short name, a long name cut to one line and a long name cut to two, through UserText', () => {
+    const section = region(en.gallery.sections.type)
+    expect(within(section).getAllByText(sample.exams[0]).at(-1)).toHaveClass('user-text-truncate')
+    const long = within(section).getAllByText(sample.longExamName)
+    expect(long).toHaveLength(2)
+    expect(long[0]).toHaveClass('user-text-truncate')
+    expect(long[1]).toHaveClass('line-clamp-2', 'user-text-clamp')
+    for (const el of long) expect(el).toHaveAttribute('data-user-text')
   })
 
   it('the course names are the user’s content, drawn through UserText', () => {

@@ -1,0 +1,44 @@
+/*
+  The one motion of the WhatsNext kit (W04): what happens when a block is marked done, in the values
+  of the canvas (Done.dc.html). A screen puts these classes on its own elements; nothing else in the
+  kit moves (noMotion.test.ts). Each plays once and holds its last frame ("both").
+    .wn-pop   the circle of the check grows past its size and settles
+    .wn-draw  the check is drawn into it: for a path whose length is 30 or less
+    .wn-fly   a shape flies out from the middle to (--x, --y) and fades; --d is its time, --delay its wait
+    .wn-rise  the text under it comes up into place; --delay is its wait
+  Everything that moves is inside prefers-reduced-motion: no-preference, so a student who asked for
+  less motion sees the last frame at once: the circle whole, the check drawn, the text in place.
+*/
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes wn-pop {
+    0% { transform: scale(0); }
+    60% { transform: scale(1.18); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes wn-draw {
+    from { stroke-dashoffset: 30; }
+    to { stroke-dashoffset: 0; }
+  }
+
+  @keyframes wn-fly {
+    0% { transform: translate(0, 0) scale(0.4); opacity: 1; }
+    70% { opacity: 1; }
+    100% { transform: translate(var(--x), var(--y)) scale(1); opacity: 0; }
+  }
+
+  @keyframes wn-rise {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .wn-pop { animation: wn-pop 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+  .wn-draw { stroke-dasharray: 30; animation: wn-draw 0.35s 0.3s ease-out both; }
+  .wn-fly { animation: wn-fly var(--d, 0.7s) var(--delay, 0.15s) cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+  .wn-rise { animation: wn-rise 0.45s var(--delay, 0.25s) ease-out both; }
+}
+
+/* The flying shapes end invisible. Without the motion they would stay where they were put, so they are not shown. */
+@media (prefers-reduced-motion: reduce) {
+  .wn-fly { opacity: 0; }
+}

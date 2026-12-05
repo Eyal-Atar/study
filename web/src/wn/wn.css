@@ -1,6 +1,6 @@
 /*
-  The WhatsNext design kit (W03): fonts, tokens and focus rules. Imported by index.css; the old
-  tokens in index.css are frozen (legacyTokens.test.ts) and this kit has no dusk values.
+  The WhatsNext design kit (W03): fonts, tokens and focus rules. Imported by index.css, beside the old
+  tokens there, which W04 removes with the old screens; this kit has no dusk values.
   Font files are SIL Open Font License 1.1 (assets/fonts/OFL-*.txt), downloaded on 2026-12-05 from
   the Google Fonts css2 API, query family=Inter:wght@400..700&family=Inter+Tight:wght@400..700&family=Heebo:wght@400..700
   and served by us (the CSP keeps font-src 'self'):
@@ -11,6 +11,9 @@
     heebo-hebrew.woff2       Google Fonts static path /s/heebo/v28/NGS6v5_NC0k9P9H0TbFhsqMA6aw.woff2
                              sha256 5272f40edeb1940202dd278d9121649047819a24b1cf0c8d8773f670f95f2596
 */
+
+/* The one thing in the kit that moves, the mark of "done" (W04), is in a file of its own. */
+@import "./motion.css";
 
 /* Part 1: fonts. Latin and Hebrew use the same unicode-ranges as Rubik, so one chain serves both languages. */
 @font-face {
@@ -54,6 +57,8 @@
   --color-wn-white: #FFFFFF;
   --color-wn-on-ink-muted: #A9A9AE;
   --color-wn-ink-raised: #1F1F22;
+  /* Decoration alone (a dot, a ring), never text: it is 1.6:1 on the page (contrast.test.ts). */
+  --color-wn-faint: #C9C9C4;
 
   --font-wn-sans: 'Inter', 'Heebo', system-ui, sans-serif;
   --font-wn-display: 'Inter Tight', 'Heebo', 'Inter', system-ui, sans-serif;
@@ -76,12 +81,18 @@
   --text-wn-lead--line-height: 1.35;
   --text-wn-button: 1.25rem;
   --text-wn-button--line-height: 1.2;
+  --text-wn-heading: 1.75rem;
+  --text-wn-heading--line-height: 1.15;
+  --text-wn-title-xs: 2.25rem;
+  --text-wn-title-xs--line-height: 1;
   --text-wn-title-sm: 2.75rem;
   --text-wn-title-sm--line-height: 1;
   --text-wn-title: 3.25rem;
   --text-wn-title--line-height: 1.04;
   --text-wn-title-lg: 4rem;
   --text-wn-title-lg--line-height: 1;
+  --text-wn-timer-sm: 5.5rem;
+  --text-wn-timer-sm--line-height: 1;
   --text-wn-timer: 7rem;
   --text-wn-timer--line-height: 1;
 

@@ -8,6 +8,7 @@ import {
   CARD_CIRCLES,
   CHIP,
   CHIP_QUIET,
+  FOCUS_VAR,
   ROW_CHECK,
   SURFACES,
   TEXT,
@@ -270,8 +271,51 @@ describe('the notification card', () => {
   })
 })
 
+// W04: #C9C9C4 marks a dot or a ring. On the page it is 1.6:1, so no table may hand it to a text, an
+// icon or a focus ring, and none may put a text on it.
+describe('the faint decoration colour', () => {
+  const pairs: { name: string; bg: Token; fg: Token }[] = [
+    ...TONES.flatMap((tone) => {
+      const s = SURFACES[tone]
+      return [
+        { name: `text on ${tone}`, bg: s.bg, fg: s.text },
+        { name: `muted on ${tone}`, bg: s.bg, fg: s.muted },
+        { name: `text button on ${tone}`, bg: s.bg, fg: s.textButton },
+        { name: `focus on ${tone}`, bg: s.bg, fg: s.focus },
+        { name: `primary on ${tone}`, bg: s.primary.bg, fg: s.primary.text },
+        { name: `secondary on ${tone}`, bg: s.secondary.bg, fg: s.secondary.text },
+        { name: `round button on ${tone}`, bg: s.iconButton.bg, fg: s.iconButton.icon },
+        { name: `chip on ${tone}`, bg: CHIP[tone].bg, fg: CHIP[tone].text },
+      ]
+    }),
+    { name: 'attention', bg: ATTENTION.bg, fg: ATTENTION.text },
+    ...Object.entries(CHIP_QUIET).map(([tone, chip]) => ({ name: `quiet chip on ${tone}`, bg: chip.bg, fg: chip.text })),
+    { name: 'toggle, chosen', bg: TOGGLE.selected.bg, fg: TOGGLE.selected.text },
+    { name: 'toggle, rest', bg: TOGGLE.track, fg: TOGGLE.rest },
+    { name: 'row check', bg: ROW_CHECK.bg, fg: ROW_CHECK.icon },
+    ...Object.entries(TILE_TONES).map(([tile, colors]) => ({ name: `${tile} tile`, bg: colors.bg, fg: colors.icon })),
+  ]
+  const usesFaint = (pair: { bg: Token; fg: Token }) => pair.fg === 'faint' || pair.bg === 'faint'
+
+  it('is in no pair of a text, an icon or a focus ring with its background', () => {
+    expect(pairs.length).toBeGreaterThan(70)
+    expect(pairs.filter(usesFaint).map((pair) => pair.name)).toEqual([])
+    // The check can fail.
+    expect(usesFaint({ bg: 'bg', fg: 'faint' })).toBe(true)
+    expect(usesFaint({ bg: 'faint', fg: 'ink' })).toBe(true)
+  })
+
+  it('could not be text: it fails 3:1 on every light surface', () => {
+    for (const tone of ['bg', 'surface', 'white'] as const) expect(ratio('faint', tone), tone).toBeLessThan(3)
+  })
+
+  it('is no circle of the next card, which text crosses', () => {
+    for (const circles of Object.values(CARD_CIRCLES)) for (const circle of circles) expect(circle.color).not.toBe('faint')
+  })
+})
+
 describe('the class maps', () => {
-  const TOKENS: Token[] = ['bg', 'ink', 'muted', 'surface', 'lime', 'lilac', 'coral', 'blue', 'white', 'on-ink-muted', 'ink-raised']
+  const TOKENS: Token[] = ['bg', 'ink', 'muted', 'surface', 'lime', 'lilac', 'coral', 'blue', 'white', 'on-ink-muted', 'ink-raised', 'faint']
 
   it.each(TOKENS)('%s has a whole background and text class, and a hex in wn.css', (token) => {
     expect(BG[token]).toBe(`bg-wn-${token}`)
@@ -285,5 +329,9 @@ describe('the class maps', () => {
       expect(source).toContain(`'bg-wn-${token}'`)
       expect(source).toContain(`'text-wn-${token}'`)
     }
+  })
+
+  it.each(TOKENS)('%s has its --wn-focus value', (token) => {
+    expect(FOCUS_VAR[token]).toBe(`var(--color-wn-${token})`)
   })
 })

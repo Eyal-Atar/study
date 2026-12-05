@@ -386,6 +386,7 @@ describe('S29 guards: a Tailwind motion class carries motion-safe:', () => {
 const KEYFRAME_OK = /^(opacity|transform|translate|scale|rotate)$/
 const KEYFRAME_ALLOWED: [string, string][] = [
   ['archie-ink', 'the ink of the flow mood draws an SVG stroke, and stroke-dashoffset is the only property that does'],
+  ['wn-draw', 'the check of "done" is drawn into its circle (wn/motion.css, W04), and stroke-dashoffset is the only property that draws a stroke'],
 ]
 
 function keyframeProperties(css: string): { name: string; property: string }[] {

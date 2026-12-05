@@ -503,16 +503,19 @@ body {
 }
 
 /* A long title of the user's content (ui/UserText, truncate): the element takes the direction of
-   its text (dir="auto"), so the ellipsis cuts the END of a Hebrew title, and it still sits on the
-   start edge of the interface, which is the left: the product is LTR only. Physical on purpose:
-   inside an RTL element "start" would be the right. */
+   its text (dir="auto"), so the ellipsis cuts the END of a Hebrew title. It still sits on the start
+   edge of the SCREEN, which since W03 is the left in English and the right in Hebrew. "start" alone
+   does not say that: on a dir="auto" element it is the start of the TEXT, so a Hebrew name would go
+   to the right of an English screen. The side of the screen is the direction around the name, and
+   the rules under the clamp below read it from the dir attribute. "start" here is only what a name
+   gets with no dir attribute above it, which <html> always has. */
 .user-text-truncate {
   display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: left;
+  text-align: start;
 }
 
 /* A cut name (UserText truncate, S29) is cut on its characters in JS, so an English word in a Hebrew
@@ -539,11 +542,32 @@ body {
 }
 
 /* The two-line form of the same (UserText clamp, S58): line-clamp-2 cuts the second line with an
-   ellipsis at the end of the text, in the text's own direction; this keeps the block on the
-   interface's left edge, physical for the same reason as above. */
+   ellipsis at the end of the text, in the text's own direction; the block sits on the start edge of
+   the screen, for the same reason as above. */
 .user-text-clamp {
   min-width: 0;
+  text-align: start;
+}
+
+/* The start edge of the screen for both forms: the direction set around the name (on <html>, or on
+   an island of the other direction inside the page), not the direction of the name. Physical on
+   purpose, each under the direction it belongs to. The name's own dir="auto" matches neither.
+   Why not :dir(): the build (Lightning CSS) rewrites it to a list of :lang(), which is the language
+   of the page and not its direction, so an English island of a Hebrew page would be read as Hebrew.
+   The order is the rule: the page comes first, and an island inside it wins by coming later. */
+[dir='rtl'] .user-text-truncate,
+[dir='rtl'] .user-text-clamp {
+  text-align: right;
+}
+
+[dir='ltr'] .user-text-truncate,
+[dir='ltr'] .user-text-clamp {
   text-align: left;
+}
+
+[dir='ltr'] [dir='rtl'] .user-text-truncate,
+[dir='ltr'] [dir='rtl'] .user-text-clamp {
+  text-align: right;
 }
 
 /* The timeline of an exam fades out at its end edge while there are more days past it (S58, X4;

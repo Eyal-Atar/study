@@ -66,13 +66,14 @@ describe('offScaleText', () => {
     expect(offScaleText([text(30)]).map((r) => r.size)).toEqual([30])
   })
 
-  // W03: the thirteen sizes of the new kit (wn.css) are on the scale beside the old five, until W04 removes the old.
-  it('accepts the thirteen sizes of the WhatsNext kit', () => {
-    expect(offScaleText([12, 13, 14, 15, 16, 17, 18, 19, 20, 44, 52, 64, 112].map((s) => text(s, 'Inter')))).toEqual([])
+  // The sizes of the new kit (wn.css) are on the scale beside the old five, until W04 removes the old:
+  // the thirteen of W03, and the three W04 added (28 heading, 36 title-xs, 88 timer-sm).
+  it('accepts the sixteen sizes of the WhatsNext kit', () => {
+    expect(offScaleText([12, 13, 14, 15, 16, 17, 18, 19, 20, 28, 36, 44, 52, 64, 88, 112].map((s) => text(s, 'Inter')))).toEqual([])
   })
 
   it('still flags a size between the steps of the kit', () => {
-    expect(offScaleText([11, 21, 24, 48].map((s) => text(s, 'Inter'))).map((r) => r.size)).toEqual([11, 21, 24, 48])
+    expect(offScaleText([11, 21, 24, 32, 48, 96].map((s) => text(s, 'Inter'))).map((r) => r.size)).toEqual([11, 21, 24, 32, 48, 96])
   })
 
   it('groups by size and keeps three examples', () => {
@@ -109,8 +110,9 @@ describe('documented exceptions (S58)', () => {
     expect(offScaleText([timer()])).toEqual([])
   })
 
-  // Since W03 44px is also a size of the new kit (title-sm), so without the mark it is on the scale. The
-  // stepper's 36px below still shows that an unmarked exception is flagged.
+  // Since W03 44px is also a size of the new kit (title-sm), and since W04 so is the stepper's 36px
+  // (title-xs): without the mark both are on the scale. The wrong size and the unknown name below
+  // still show that a mark alone does not excuse a size.
   it('the timer size without the mark is the title-sm of the new kit', () => {
     expect(offScaleText([text(44, 'Rubik', 600)])).toEqual([])
   })
@@ -120,11 +122,11 @@ describe('documented exceptions (S58)', () => {
     expect(documentedExceptions([text(13.5)])).toEqual([])
   })
 
-  it('the stepper number (36px) is a documented exception, and 36px without the mark is off the scale', () => {
+  it('the stepper number (36px) is a documented exception, and 36px without the mark is the title-xs of the new kit', () => {
     const stepper: TextFact = { ...text(36, 'Rubik', 700), exception: 'stepper' }
     expect(offScaleText([stepper])).toEqual([])
     expect(documentedExceptions([stepper])).toEqual([{ size: 36, count: 1, examples: ['p "t36"'], name: 'stepper' }])
-    expect(offScaleText([text(36, 'Rubik', 700)]).map((r) => r.size)).toEqual([36])
+    expect(offScaleText([text(36, 'Rubik', 700)])).toEqual([])
   })
 
   it('a marked element whose size is not the documented one is off-scale, and not documented', () => {
@@ -134,8 +136,8 @@ describe('documented exceptions (S58)', () => {
   })
 
   it('a marked element with an unknown name is off-scale, and not documented', () => {
-    const unknown: TextFact = { ...text(36, 'Rubik', 600), exception: 'banner' }
-    expect(offScaleText([unknown]).map((r) => r.size)).toEqual([36])
+    const unknown: TextFact = { ...text(30, 'Rubik', 600), exception: 'banner' }
+    expect(offScaleText([unknown]).map((r) => r.size)).toEqual([30])
     expect(documentedExceptions([unknown])).toEqual([])
   })
 })

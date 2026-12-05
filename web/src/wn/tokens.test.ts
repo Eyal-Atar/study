@@ -15,11 +15,15 @@ const COLORS: Record<string, string> = {
   bg: '#FAFAF8', ink: '#0B0B0C', muted: '#5E5E63', surface: '#EFEFEB', line: '#E6E6E2',
   lime: '#C8F250', lilac: '#CDBDFF', coral: '#FF8A65', blue: '#3D5AFE', white: '#FFFFFF',
   'on-ink-muted': '#A9A9AE', 'ink-raised': '#1F1F22',
+  // W04: decoration alone (a dot, a ring), never text: contrast.test.ts holds that.
+  faint: '#C9C9C4',
 }
 const SIZES: Record<string, [string, string]> = {
   caption: ['0.75', '1.3'], label: ['0.8125', '1.2'], small: ['0.875', '1.3'], body: ['0.9375', '1.4'],
   action: ['1', '1.25'], 'lead-sm': ['1.0625', '1.35'], 'button-sm': ['1.125', '1.2'], lead: ['1.1875', '1.35'],
   button: ['1.25', '1.2'], 'title-sm': ['2.75', '1'], title: ['3.25', '1.04'], 'title-lg': ['4', '1'], timer: ['7', '1'],
+  // W04: the task title of the focus screen (28px), the date of the day calendar (36px), a timer of an hour or more (88px).
+  heading: ['1.75', '1.15'], 'title-xs': ['2.25', '1'], 'timer-sm': ['5.5', '1'],
 }
 
 const rubikRange = (script: 'latin' | 'hebrew') =>
@@ -93,10 +97,18 @@ describe('fonts', () => {
 })
 
 describe('focus and motion', () => {
-  it('has the focus rules and no motion', () => {
+  it('has the focus rules and no motion of its own', () => {
     expect(wn).toContain('.wn-focus { outline: none; }')
     expect(wn).toContain('.wn-focus[data-focus-visible],')
     expect(wn).toContain('a.wn-focus:focus-visible { outline: 3px solid var(--wn-focus, var(--color-wn-ink)); outline-offset: 2px; }')
     expect(wn).not.toMatch(/@keyframes|animation|transition/)
+  })
+
+  // The one motion of the kit lives in motion.css (noMotion.test.ts). An @import counts only before every other rule.
+  it('imports motion.css once, before any rule', () => {
+    const rules = wn.replace(/\/\*[\s\S]*?\*\//g, '').trim()
+    expect(rules.startsWith('@import "./motion.css";')).toBe(true)
+    expect(rules.match(/@import/g)).toHaveLength(1)
+    expect(existsSync(join(SRC, 'wn/motion.css'))).toBe(true)
   })
 })

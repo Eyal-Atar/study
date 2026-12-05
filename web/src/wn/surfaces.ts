@@ -17,6 +17,8 @@ export type Token =
   | 'white'
   | 'on-ink-muted'
   | 'ink-raised'
+  /** Decoration alone (a dot, a ring). Never a text, an icon or a focus ring: contrast.test.ts refuses it in every table. */
+  | 'faint'
 
 export interface SurfaceColors {
   bg: Token
@@ -172,6 +174,7 @@ export const BG: Record<Token, string> = {
   white: 'bg-wn-white',
   'on-ink-muted': 'bg-wn-on-ink-muted',
   'ink-raised': 'bg-wn-ink-raised',
+  faint: 'bg-wn-faint',
 }
 
 export const TEXT: Record<Token, string> = {
@@ -186,6 +189,8 @@ export const TEXT: Record<Token, string> = {
   white: 'text-wn-white',
   'on-ink-muted': 'text-wn-on-ink-muted',
   'ink-raised': 'text-wn-ink-raised',
+  // For the stroke of a ring drawn with currentColor, never for words.
+  faint: 'text-wn-faint',
 }
 
 // The value of --wn-focus, also written whole so a search for a token finds every use of it.
@@ -201,6 +206,7 @@ export const FOCUS_VAR: Record<Token, string> = {
   white: 'var(--color-wn-white)',
   'on-ink-muted': 'var(--color-wn-on-ink-muted)',
   'ink-raised': 'var(--color-wn-ink-raised)',
+  faint: 'var(--color-wn-faint)',
 }
 
 /** Joins class names, dropping the empty ones. */

@@ -96,7 +96,8 @@ const TILES: readonly { tone: TileTone; icon: IconType }[] = [
   { tone: 'ink', icon: WnCheckIcon },
 ]
 
-// The thirteen sizes of the scale, each class written whole (Tailwind reads the source).
+// The sixteen sizes of the scale (thirteen of W03; 28, 36 and 88 of W04), each class written whole
+// (Tailwind reads the source).
 const TEXT_SIZES: readonly { px: number; size: string }[] = [
   { px: 12, size: 'text-wn-caption' },
   { px: 13, size: 'text-wn-label' },
@@ -109,11 +110,17 @@ const TEXT_SIZES: readonly { px: number; size: string }[] = [
   { px: 20, size: 'text-wn-button' },
 ]
 const TITLE_SIZES: readonly { px: number; size: string }[] = [
+  { px: 28, size: 'text-wn-heading' },
+  { px: 36, size: 'text-wn-title-xs' },
   { px: 44, size: 'text-wn-title-sm' },
   { px: 52, size: 'text-wn-title' },
   { px: 64, size: 'text-wn-title-lg' },
 ]
-const TIMER_SIZE = { px: 112, size: 'text-wn-timer' }
+// The clock of the focus screen: the smaller one is for an hour or more, which is three characters longer.
+const TIMER_SIZES: readonly { px: number; size: string }[] = [
+  { px: 88, size: 'text-wn-timer-sm' },
+  { px: 112, size: 'text-wn-timer' },
+]
 // wrap-anywhere: at 200% one word of a title is wider than a phone, and breaks instead of widening the page.
 const DISPLAY = 'font-wn-display font-semibold tracking-wn-title wrap-anywhere'
 
@@ -369,11 +376,20 @@ export function GalleryPage() {
                 <p className={cx(size, DISPLAY)}>{words.next}</p>
               </TypeLine>
             ))}
-            <TypeLine px={TIMER_SIZE.px}>
-              <p className={cx(TIMER_SIZE.size, DISPLAY, 'tabular-nums')}>
-                <span dir="ltr">{formatTime(AT, locale, ZONE)}</span>
-              </p>
-            </TypeLine>
+            {TIMER_SIZES.map(({ px, size }) => (
+              <TypeLine key={size} px={px}>
+                <p className={cx(size, DISPLAY, 'tabular-nums')}>
+                  <span dir="ltr">{formatTime(AT, locale, ZONE)}</span>
+                </p>
+              </TypeLine>
+            ))}
+            {/* The user's content cut to its place: a name that fits, a long one on one line and on
+                two. Each sits on the start edge of the screen, whatever the language of the name. */}
+            <div className="flex min-w-0 flex-col gap-2 text-wn-lead font-semibold">
+              <UserText truncate>{first}</UserText>
+              <UserText truncate>{sample.longExamName}</UserText>
+              <UserText clamp>{sample.longExamName}</UserText>
+            </div>
           </div>
         </Section>
       </div>
