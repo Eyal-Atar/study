@@ -3,10 +3,9 @@ import { PRODUCT_NAME } from '../product.ts'
 
 // The web app manifest (decision 16). vite.config.ts hands it to VitePWA, which writes
 // dist/manifest.webmanifest and links it from index.html. A manifest cannot read CSS variables, so
-// the colours repeat --color-brand and --color-canvas (the page) of index.css; manifest.test.ts keeps
-// them equal. The icons are the WhatsNext mark on lime, written to public/icons by
-// `npm run icons` (shots/run/icons.ts), together with the favicons and the badge. The colours here
-// are still those of the old palette until W03.
+// the colours repeat --color-wn-lime of wn/wn.css; manifest.test.ts keeps them equal. The icons are
+// the WhatsNext mark on lime, written to public/icons by `npm run icons` (shots/run/icons.ts),
+// together with the favicons and the badge.
 export const manifest: Partial<ManifestOptions> = {
   name: PRODUCT_NAME,
   short_name: PRODUCT_NAME,
@@ -17,8 +16,8 @@ export const manifest: Partial<ManifestOptions> = {
   // start_url without an id would make the installed app a different app (decision 13).
   start_url: '/today',
   scope: '/',
-  theme_color: '#4f7a3a',
-  background_color: '#eef0e4',
+  theme_color: '#C8F250',
+  background_color: '#C8F250',
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

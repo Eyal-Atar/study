@@ -8,11 +8,11 @@ import { PRODUCT_NAME } from '../product'
 import { manifest } from './manifest'
 
 // Read from disk: Vitest does not load CSS content into tests.
-const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
+const wnCss = readFileSync(new URL('../wn/wn.css', import.meta.url), 'utf8')
 
-function color(name: string): string {
-  const match = new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)
-  if (match?.[1] === undefined) throw new Error(`--color-${name} is not defined as #rrggbb`)
+function wnColor(name: string): string {
+  const match = new RegExp(`--color-wn-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(wnCss)
+  if (match?.[1] === undefined) throw new Error(`--color-wn-${name} is not defined as #rrggbb`)
   return match[1]
 }
 
@@ -62,19 +62,23 @@ describe('manifest', () => {
   })
 
   // The manifest cannot read CSS variables, so the hex values are repeated; this keeps them in step.
-  it('takes its colours from the theme', () => {
-    expect(manifest.theme_color?.toLowerCase()).toBe(color('brand').toLowerCase())
-    expect(manifest.background_color?.toLowerCase()).toBe(color('canvas').toLowerCase())
+  it('takes its colours from the WhatsNext tokens', () => {
+    const lime = wnColor('lime').toLowerCase()
+    expect(manifest.theme_color?.toLowerCase()).toBe(lime)
+    expect(manifest.background_color?.toLowerCase()).toBe(lime)
   })
 
-  // index.html repeats the brand twice: the theme-color of the browser bar, and the reload button of
-  // the boot fallback, which runs when the CSS may not have loaded.
-  it('index.html takes the same brand colour', () => {
+  // index.html repeats the colours: the theme-color of the browser bar (lime), and the reload button of
+  // the boot fallback, which runs when the CSS may not have loaded (ink, with white text).
+  it('index.html takes the WhatsNext colours', () => {
     // Read by path: Vite rewrites new URL('…html', import.meta.url) into an asset URL.
     const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8')
-    const brand = color('brand').toLowerCase()
-    expect(/<meta name="theme-color" content="(#[0-9a-fA-F]{6})"/.exec(html)?.[1]?.toLowerCase()).toBe(brand)
-    expect(/background:(#[0-9a-fA-F]{6});color:#fff/.exec(html)?.[1]?.toLowerCase()).toBe(brand)
+    expect(/<meta name="theme-color" content="(#[0-9a-fA-F]{6})"/.exec(html)?.[1]?.toLowerCase()).toBe(
+      wnColor('lime').toLowerCase(),
+    )
+    expect(/background:(#[0-9a-fA-F]{6});color:#fff/.exec(html)?.[1]?.toLowerCase()).toBe(
+      wnColor('ink').toLowerCase(),
+    )
   })
 
   it('has a 192 and a 512 icon, and a maskable 512', () => {
