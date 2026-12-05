@@ -85,3 +85,90 @@ describe('the two dictionaries', () => {
     expect(dictionaryOf('en')).toBe(en)
   })
 })
+
+// W04: the words of the daily screens. Every function leaf is checked at the values of the plan's
+// table: 0, 1, 2 and many, in both languages.
+describe('the daily screens: durations and counts', () => {
+  it('common.duration: minutes under an hour, hours for a whole number of them, both otherwise', () => {
+    expect([45, 180, 90, 60, 59].map((m) => en.common.duration(m))).toEqual(['45 min', '3 h', '1 h 30 min', '1 h', '59 min'])
+    expect([45, 180, 90, 60, 59].map((m) => he.common.duration(m))).toEqual(['45 דק׳', '3 שע׳', '1 שע׳ 30 דק׳', '1 שע׳', '59 דק׳'])
+  })
+
+  it('next.count and next.part', () => {
+    expect(en.next.count(1, 3)).toBe('1 of 3 today')
+    expect(he.next.count(1, 3)).toBe('1 מתוך 3 היום')
+    expect(en.next.part(2, 3)).toBe('Part 2 of 3')
+    expect(he.next.part(2, 3)).toBe('חלק 2 מתוך 3')
+  })
+
+  it('next.examIn: today, tomorrow, the Hebrew dual, and many', () => {
+    expect([0, 1, 2, 51].map((d) => en.next.examIn(d))).toEqual(['Exam today.', 'Exam tomorrow.', 'Exam in 2 days.', 'Exam in 51 days.'])
+    expect([0, 1, 2, 51].map((d) => he.next.examIn(d))).toEqual(['המבחן היום.', 'המבחן מחר.', 'המבחן בעוד יומיים.', 'המבחן בעוד 51 ימים.'])
+  })
+
+  it('missed: the planned time, the planned day, and the move', () => {
+    expect(en.missed.planned('16:00')).toBe('Planned for 16:00')
+    expect(he.missed.planned('16:00')).toBe('תוכנן ל-16:00')
+    expect(en.missed.plannedOn('Thu 3 Dec', '16:00')).toBe('Planned for Thu 3 Dec, 16:00')
+    expect(he.missed.plannedOn('יום ה׳ 3 בדצמ׳', '16:00')).toBe('תוכנן: יום ה׳ 3 בדצמ׳, 16:00')
+    expect(en.missed.moveTo('18:00')).toBe('Move it to 18:00')
+    expect(he.missed.moveTo('18:00')).toBe('להזיז ל-18:00')
+  })
+
+  it('dayDone.count: nothing, one, many', () => {
+    expect([0, 1, 3].map((n) => en.dayDone.count(n))).toEqual(['Nothing planned today.', '1 thing done today.', '3 things done today.'])
+    expect([0, 1, 3].map((n) => he.dayDone.count(n))).toEqual(['אין שום דבר מתוכנן להיום.', 'דבר אחד בוצע היום.', '3 דברים בוצעו היום.'])
+  })
+
+  it('focus.left: one minute and many', () => {
+    expect([1, 45].map((n) => en.focus.left(n))).toEqual(['1 minute left', '45 minutes left'])
+    expect([1, 45].map((n) => he.focus.left(n))).toEqual(['נשארה דקה', 'נשארו 45 דקות'])
+  })
+
+  it('done.left: nothing, one, many', () => {
+    expect([0, 1, 2].map((n) => en.done.left(n))).toEqual(['Nothing left today.', 'One left today.', '2 left today.'])
+    expect([0, 1, 2].map((n) => he.done.left(n))).toEqual(['לא נשאר כלום להיום.', 'נשאר עוד אחד להיום.', 'נשארו עוד 2 להיום.'])
+  })
+
+  it('done.weekAria joins the day names it is given, in the way of the language', () => {
+    expect(en.done.weekAria([])).toBe('This week: nothing done yet.')
+    expect(en.done.weekAria(['Sunday'])).toBe('This week: done on Sunday.')
+    expect(en.done.weekAria(['Sunday', 'Monday', 'today'])).toBe('This week: done on Sunday, Monday and today.')
+    expect(he.done.weekAria([])).toBe('השבוע: עוד לא בוצע כלום.')
+    expect(he.done.weekAria(['ראשון', 'שני', 'היום'])).toBe('השבוע: בוצע בימים ראשון, שני והיום.')
+  })
+
+  it('done.weekCount: one and many', () => {
+    expect([1, 11].map((n) => en.done.weekCount(n))).toEqual(['1 thing done this week.', '11 things done this week.'])
+    expect([1, 11].map((n) => he.done.weekCount(n))).toEqual(['דבר אחד בוצע השבוע.', '11 דברים בוצעו השבוע.'])
+  })
+
+  it('calendar.now and week.today', () => {
+    expect(en.calendar.now('15:20')).toBe('Now, 15:20')
+    expect(he.calendar.now('15:20')).toBe('עכשיו, 15:20')
+    expect(en.week.today('Fri 4')).toBe('Today · Fri 4')
+    expect(he.week.today('יום ו׳ 4')).toBe('היום · יום ו׳ 4')
+  })
+
+  it('a name of the student is isolated inside the sentence', () => {
+    const name = 'אלגוריתמים'
+    const isolated = `\u2068${name}\u2069`
+    expect(en.missed.title(name)).toBe(`${isolated} slipped.`)
+    expect(he.missed.title(name)).toBe(`התפספס: ${isolated}`)
+    expect(en.done.name(name)).toBe(`${isolated}, done.`)
+    expect(he.done.name(name)).toBe(`${isolated}: בוצע.`)
+  })
+
+  it('the plain words of the table', () => {
+    expect(en.next.kind.simulation).toBe('Practice exam')
+    expect(he.next.kind.simulation).toBe('מבחן מלא')
+    expect(en.common.loadError).toBe('That didn’t load.')
+    expect(he.done.keepGoing).toBe('להמשיך')
+    expect(he.calendar.state.missed).toBe('התפספס')
+  })
+
+  it('the owner’s two changes to the gallery samples', () => {
+    expect(he.gallery.sample.start).toBe('להתחיל')
+    expect(he.gallery.sample.google).toBe('כניסה עם Google')
+  })
+})

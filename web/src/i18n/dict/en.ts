@@ -1,11 +1,136 @@
 // The dictionary of WhatsNext, in English. he.ts holds the same keys in Hebrew; a test checks it.
 // The voice follows docs/design/design-language.md, section 8. Variable names and keys are English.
 // languageName is the language named in itself, so the switch shows it without leaving its language.
+import { isolate } from '../bidi'
+import { INTL_LOCALE } from '../locales'
+
+// The day names arrive ready (the caller builds them from Intl); the language joins them its own way.
+const listed = new Intl.ListFormat(INTL_LOCALE.en, { type: 'conjunction' })
+
 export const en = {
   languageName: 'English',
   common: {
     back: 'Back',
     add: 'Add something',
+    calendar: 'Calendar',
+    loading: 'Loading',
+    loadError: 'That didn’t load.',
+    retry: 'Try again',
+    offline: 'No connection. This is the last plan I saved.',
+    actionError: 'That didn’t go through. Try again.',
+    // Under an hour, minutes. A whole number of hours, hours. Otherwise both.
+    duration: (minutes: number) => {
+      if (minutes < 60) return `${String(minutes)} min`
+      const hours = Math.floor(minutes / 60)
+      const rest = minutes % 60
+      return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`
+    },
+  },
+  // The main screen (W04): the one next thing. A label is written in plain letters; Label enlarges it.
+  next: {
+    label: 'Next',
+    start: 'Start',
+    notNow: 'Not now',
+    count: (index: number, total: number) => `${String(index)} of ${String(total)} today`,
+    noRoom: 'I found no other time for it.',
+    part: (index: number, count: number) => `Part ${String(index)} of ${String(count)}`,
+    // By the task_kind of the server.
+    kind: {
+      learn: 'Learn',
+      practice: 'Practice',
+      review: 'Review',
+      simulation: 'Practice exam',
+      simulation_review: 'Exam review',
+      custom: 'Task',
+      recall: 'Recall',
+      final_review: 'Final review',
+    },
+    examIn: (days: number) => {
+      if (days === 0) return 'Exam today.'
+      if (days === 1) return 'Exam tomorrow.'
+      return `Exam in ${String(days)} days.`
+    },
+    // By why.code of the server. The reason is put together here, with no call to the AI.
+    why: {
+      phase_learn: 'The material first, so there is time to practise.',
+      phase_practice: 'Practice, while there is still time to fix things.',
+      phase_final: 'A last pass, so it is fresh on the day.',
+      recall_round: 'A short return to something already learned.',
+      simulation_spread: 'A full exam, after going through the material.',
+      after_simulation: 'Soon after the practice exam, while the answers are fresh.',
+      catch_up: 'This one slipped earlier. I found it a new spot.',
+      optional_layer: 'Extra. I had room for it here.',
+    },
+  },
+  // A block that ended with no mark: it takes the place of the main screen.
+  missed: {
+    label: 'Missed one',
+    title: (name: string) => `${isolate(name)} slipped.`,
+    fitsToday: 'It happens. It still fits today.',
+    noRoomToday: 'It happens. Today is full.',
+    planned: (time: string) => `Planned for ${time}`,
+    plannedOn: (day: string, time: string) => `Planned for ${day}, ${time}`,
+    doNow: 'Do it now',
+    moveTo: (time: string) => `Move it to ${time}`,
+    tomorrow: 'Tomorrow',
+  },
+  dayDone: {
+    label: 'Today',
+    title: 'That’s it for today.',
+    count: (done: number) => {
+      if (done === 0) return 'Nothing planned today.'
+      return done === 1 ? '1 thing done today.' : `${String(done)} things done today.`
+    },
+  },
+  // Doing the task, with the clock.
+  focus: {
+    now: 'Now',
+    stop: 'Stop',
+    done: 'Done',
+    pause: 'Pause',
+    resume: 'Continue',
+    left: (minutes: number) => (minutes === 1 ? '1 minute left' : `${String(minutes)} minutes left`),
+  },
+  // The screen after Done.
+  done: {
+    title: 'Done.',
+    name: (name: string) => `${isolate(name)}, done.`,
+    left: (count: number) => {
+      if (count === 0) return 'Nothing left today.'
+      return count === 1 ? 'One left today.' : `${String(count)} left today.`
+    },
+    weekAria: (days: string[]) =>
+      days.length === 0 ? 'This week: nothing done yet.' : `This week: done on ${listed.format(days)}.`,
+    weekCount: (count: number) =>
+      count === 1 ? '1 thing done this week.' : `${String(count)} things done this week.`,
+    // The name of today inside weekAria, so it is lower case.
+    today: 'today',
+    then: 'Then',
+    keepGoing: 'Keep going',
+    enough: 'Enough for today',
+    finish: 'That’s it for today',
+  },
+  calendar: {
+    back: 'Back to Next',
+    view: 'View',
+    day: 'Day',
+    list: 'List',
+    today: 'Today',
+    allDone: 'all done',
+    now: (time: string) => `Now, ${time}`,
+    busy: 'Busy',
+    empty: 'Nothing planned.',
+    state: {
+      next: 'Next',
+      done: 'Done',
+      missed: 'Missed',
+    },
+  },
+  // The list of the week (/calendar?view=list).
+  week: {
+    title: 'This week',
+    today: (day: string) => `Today · ${day}`,
+    rest: 'Rest. Nothing planned.',
   },
   // The gallery of the kit (/dev/gallery, W03): the page of every new component, and the gate of the
   // scope. The samples are the words of the canvas, so the components are seen with real text.
