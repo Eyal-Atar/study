@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayOf, timeOf, todayIn, weekdayLong, weekdayNarrow } from './time'
+import { dayOf, dayShort, timeOf, todayIn, weekdayLong, weekdayNarrow } from './time'
 
 describe('daily time', () => {
   it('gives the narrow weekday letters of a Sunday to Saturday week in each language', () => {
@@ -30,5 +30,13 @@ describe('daily time', () => {
     const now = new Date('2026-12-06T22:30:00Z')
     expect(todayIn('Asia/Jerusalem', now)).toBe('2026-12-07')
     expect(todayIn('UTC', now)).toBe('2026-12-06')
+  })
+})
+
+describe('dayShort', () => {
+  it('is the short weekday and the number, in the language and with no timezone moving it', () => {
+    expect(dayShort('2026-11-16', 'en')).toBe('Mon 16')
+    expect(dayShort('2026-11-16', 'he')).toBe('יום ב׳ 16')
+    expect(dayShort('2026-11-16', 'he')).not.toBe(dayShort('2026-11-17', 'he'))
   })
 })

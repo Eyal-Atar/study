@@ -13,6 +13,7 @@ import { Screen } from './Screen'
 import { StatusLine } from './StatusLine'
 import { todayIn, useTimezone } from './time'
 import { useMinute } from './useMinute'
+import { WeekList } from './WeekList'
 
 const DAY_MS = 86_400_000
 // A calendar date 'YYYY-MM-DD' at noon UTC, so no timezone moves its day.
@@ -79,10 +80,9 @@ function DayCalendar({ week, today, selected, now }: { week: string[]; today: st
 
 // The calendar (W04): one address with two views, chosen by ?view (decision 12). The day view shows
 // this week alone, Sunday to Saturday, with no way to another week (decision 13); ?date names the
-// chosen day when it is in this week, and anything else is today. The list is built in Task 13:
-// until then ?view=list draws the top row and the title.
+// chosen day when it is in this week, and anything else is today. ?view=list is the list of the
+// next seven days (WeekList), with the chosen day kept in the address for the way back.
 export function CalendarPage() {
-  const t = useT()
   const [params] = useSearchParams()
   const tz = useTimezone()
   const now = useMinute()
@@ -93,9 +93,9 @@ export function CalendarPage() {
 
   if (params.get('view') === 'list') {
     return (
-      <Screen compact>
+      <Screen wide>
         <CalendarHeader view="list" {...(selected === today ? {} : { date: selected })} />
-        <h1 className="px-1 font-wn-display text-wn-title-sm font-semibold tracking-wn-title">{t.week.title}</h1>
+        <WeekList today={today} />
       </Screen>
     )
   }

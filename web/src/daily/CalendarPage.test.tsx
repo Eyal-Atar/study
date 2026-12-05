@@ -336,6 +336,17 @@ describe('CalendarPage, the switch of views', () => {
     expect(document.querySelector('[data-day-view]')).toBeNull()
   })
 
+  it('"Day" goes back from the list to the day, in place, and keeps the chosen day', async () => {
+    const { router } = open(calendarPath({ view: 'list', date: '2026-11-18' }))
+    await heading(en.week.title)
+    await user.click(screen.getByRole('radio', { name: en.calendar.day }))
+    expect(await heading('Wednesday, 18 November')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?date=2026-11-18')
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(screen.getByRole('radio', { name: en.calendar.day })).toBeChecked()
+    expect(days()).toHaveLength(7)
+  })
+
   it('keeps the chosen day in the address when the view changes', async () => {
     const { router } = open(calendarPath({ date: '2026-11-18' }))
     await heading('Wednesday, 18 November')

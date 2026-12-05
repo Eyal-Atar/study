@@ -191,6 +191,15 @@ export const DAY_BUTTON: {
 }
 
 /**
+  The mark in front of a line of the week list (ListMark), on the page: the next block is lime in a ring of
+  ink, the others a ring of the faint decoration colour with no fill (the ring is drawn with currentColor).
+*/
+export const LIST_MARK: { current: { ring: Token; fill: Token }; rest: { ring: Token; fill?: Token } } = {
+  current: { ring: 'ink', fill: 'lime' },
+  rest: { ring: 'faint' },
+}
+
+/**
   The six shapes that fly out of the mark of "done" (Burst), in the values of the canvas (Done.dc.html):
   the colour, the size, where it flies to (--x, --y), how long (--d) and after what wait (--delay).
   In a right-to-left language --x changes its sign, so each shape flies to the far side there too.

@@ -33,6 +33,13 @@ export function dayOf(date: string, locale: Locale): string {
   return formatDay(noon(date), locale, 'UTC')
 }
 
+// "Mon 16": the short weekday and the number of a calendar date, for the title of a day in the week list.
+export function dayShort(date: string, locale: Locale): string {
+  // Two parts, not one Intl pattern: Hebrew would put a "he" prefix with a hyphen before the number.
+  const weekday = new Intl.DateTimeFormat(INTL_LOCALE[locale], { weekday: 'short', timeZone: 'UTC' }).format(noon(date))
+  return `${weekday} ${String(Number(date.slice(8)))}`
+}
+
 export function weekdayNarrow(date: string, locale: Locale): string {
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], { weekday: 'narrow', timeZone: 'UTC' }).format(noon(date))
 }

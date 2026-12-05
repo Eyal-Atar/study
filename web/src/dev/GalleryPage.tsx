@@ -25,6 +25,7 @@ import {
   DayDots,
   DayMark,
   Label,
+  ListMark,
   ListRow,
   MutedText,
   NextCard,
@@ -387,6 +388,15 @@ export function GalleryPage() {
               ))}
             </div>
             <Rule />
+          </Swatch>
+        </Section>
+
+        {/* The two marks in front of a line of the week list, on the page where the list draws them:
+            the next block, and every other one. */}
+        <Section title={t.gallery.sections.listMark}>
+          <Swatch tone="bg" className="flex items-center gap-6">
+            <ListMark current />
+            <ListMark />
           </Swatch>
         </Section>
 

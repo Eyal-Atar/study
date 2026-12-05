@@ -178,6 +178,16 @@ describe('the scene manifest', () => {
     expect(findScene('next-calendar-offline')?.prepare).toBeUndefined()
   })
 
+  it('has the three scenes of the week list, on the calendar route with ?view=list', () => {
+    for (const id of ['next-week-en', 'next-week-he', 'next-week-offline']) {
+      expect(findScene(id), id).toMatchObject({ route: '/next/calendar', path: '/next/calendar?view=list', user: 'onboarded' })
+    }
+    expect(findScene('next-week-he')?.data).toContain('he')
+    expect(findScene('next-week-he')?.storage).toMatchObject({ 'whatsnext.locale': 'he' })
+    expect(findScene('next-week-offline')).toMatchObject({ state: 'offline' })
+    expect(findScene('next-week-offline')?.prepare).toBeUndefined()
+  })
+
   // LocaleSync follows the profile: a Hebrew device with an English profile is put back to English.
   it('gives a signed-in Hebrew scene both the device language and the Hebrew profile', () => {
     const hebrew = SCENES.filter((s) => s.user !== 'signed-out' && (s.storage?.['whatsnext.locale'] === 'he' || s.data?.includes('he') === true))

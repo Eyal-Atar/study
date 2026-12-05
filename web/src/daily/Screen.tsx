@@ -17,10 +17,23 @@ const ROOMY = 'gap-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))]'
 // 20px under them: its day runs to the bottom of the screen.
 const COMPACT = 'gap-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
 
-export function Screen({ tone = 'bg', compact = false, children }: { tone?: 'bg' | 'ink' | 'lilac'; compact?: boolean; children: ReactNode }) {
+// The week list of the canvas (Week.dc.html) has 24px between its parts, and the padding under them of the others.
+const WIDE = 'gap-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))]'
+
+export function Screen({
+  tone = 'bg',
+  compact = false,
+  wide = false,
+  children,
+}: {
+  tone?: 'bg' | 'ink' | 'lilac'
+  compact?: boolean
+  wide?: boolean
+  children: ReactNode
+}) {
   return (
     <Surface tone={tone} className="min-h-dvh">
-      <div className={cx(COLUMN, compact ? COMPACT : ROOMY)}>{children}</div>
+      <div className={cx(COLUMN, compact ? COMPACT : wide ? WIDE : ROOMY)}>{children}</div>
     </Surface>
   )
 }

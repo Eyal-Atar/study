@@ -163,6 +163,7 @@ export const he: Dictionary = {
       chip: 'תגית',
       dayMark: 'ימי השבוע',
       dayButton: 'ימי היומן',
+      listMark: 'סימני רשימת השבוע',
       burst: 'הסימן של בוצע',
       icons: 'אייקונים',
       dates: 'תאריך ושעה',

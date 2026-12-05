@@ -97,6 +97,14 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     expect(section.querySelector('[data-tone="bg"] [aria-hidden="true"].h-px')).toHaveClass('bg-wn-line')
   })
 
+  it('shows the two marks of the week list on the page: the next one lime in ink, the others a faint ring', () => {
+    const section = region(en.gallery.sections.listMark)
+    const marks = section.querySelectorAll('[data-tone="bg"] [aria-hidden="true"].size-3')
+    expect(marks).toHaveLength(2)
+    expect(marks[0]).toHaveClass('bg-wn-lime', 'text-wn-ink', 'border-2')
+    expect(marks[1]).toHaveClass('text-wn-faint', 'border-2')
+  })
+
   it('shows the mark of "done" on lilac, where the done screen draws it: six shapes and the check', () => {
     const section = region(en.gallery.sections.burst)
     const burst = section.querySelector('[data-tone="lilac"] [aria-hidden="true"].size-22')
@@ -111,8 +119,8 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     expect(document.documentElement.dir).toBe('ltr')
   })
 
-  it('has sixteen sections, each a named region with an h2', () => {
-    expect(SECTION_KEYS).toHaveLength(16)
+  it('has seventeen sections, each a named region with an h2', () => {
+    expect(SECTION_KEYS).toHaveLength(17)
     for (const key of SECTION_KEYS) {
       const title = en.gallery.sections[key]
       expect(within(region(title)).getByRole('heading', { level: 2, name: title }), key).toBeInTheDocument()

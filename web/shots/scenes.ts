@@ -143,8 +143,10 @@ function nextFocus(id: string, state: StateKind, note: string, extra: Partial<Sc
 // A scene of the day calendar (W04 Task 12): Tuesday 24 Nov on its hours (server/next.ts). The day is longer than the
 // window, so it also gets a shot of its whole height.
 function nextCalendar(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
-  return { ...next(id, state, note, extra), route: '/next/calendar', path: '/next/calendar', full: true }
+  return { ...next(id, state, note, extra), route: '/next/calendar', path: extra.path ?? '/next/calendar', full: true }
 }
+
+const WEEK_PATH = '/next/calendar?view=list'
 
 export const SCENES: readonly Scene[] = [
   // ---- Signed out ----
@@ -490,6 +492,12 @@ export const SCENES: readonly Scene[] = [
   nextCalendar('next-calendar-error', 'error', 'The day calendar when the week could not load.'),
   // No snapshot: the visit that writes it (the main screen) never asks for the week. The page loads, then loses the network.
   nextCalendar('next-calendar-offline', 'offline', 'The day calendar after the browser went offline: the saved week, and a line that says so.'),
+
+  // The week list (W04 Task 13): ?view=list of the same route, the seven days from today.
+  nextCalendar('next-week-en', 'data', 'The week list: today and six more days, the next block with the lime mark, a day of rest, a long title that wraps.', { path: WEEK_PATH }),
+  nextCalendar('next-week-he', 'data', 'The week list in Hebrew, right to left: the lines start on the right, the length is at the left end.', { path: WEEK_PATH, data: ['he'] }),
+  // No snapshot, as with the day calendar: the page loads, then loses the network.
+  nextCalendar('next-week-offline', 'offline', 'The week list after the browser went offline: the saved list, and a line that says so.', { path: WEEK_PATH }),
 ]
 
 export function shotUrl(scene: Scene): string {
