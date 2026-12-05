@@ -9,6 +9,7 @@ import {
   CARD_CIRCLES,
   CHIP,
   CHIP_QUIET,
+  DAY_BUTTON,
   DAY_MARK_SURFACES,
   DOTS,
   FOCUS_VAR,
@@ -375,6 +376,36 @@ describe('the day marks', () => {
     const rest = TONES.filter((tone) => !DAY_MARK_SURFACES.includes(tone))
     expect(rest).toEqual(['lime', 'ink'])
     for (const tone of rest) expect(colours(tone).size, tone).toBeLessThan(3)
+  })
+})
+
+// W04 Task 12: one day of the calendar's strip (DayButton), in the colours of the canvas
+// (Calendar.dc.html). The strip sits on the page alone.
+describe('the day button', () => {
+  it('is white on ink when chosen and the text colour of the page otherwise', () => {
+    expect(DAY_BUTTON).toEqual({
+      selected: { bg: 'ink', text: 'white', done: 'white' },
+      rest: { text: 'ink', done: 'ink' },
+      today: 'lime',
+    })
+    expect(DAY_BUTTON.rest.text).toBe(SURFACES.bg.text)
+  })
+
+  it('its letter and number pass 4.5:1, chosen and not', () => {
+    expect(ratio(DAY_BUTTON.selected.text, DAY_BUTTON.selected.bg)).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(DAY_BUTTON.rest.text, SURFACES.bg.bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('the dot of a day that is all done passes 3:1 on its button, chosen and not', () => {
+    expect(ratio(DAY_BUTTON.selected.done, DAY_BUTTON.selected.bg)).toBeGreaterThanOrEqual(3)
+    expect(ratio(DAY_BUTTON.rest.done, SURFACES.bg.bg)).toBeGreaterThanOrEqual(3)
+  })
+
+  // The canvas draws today chosen, lime on ink. On the page itself lime is a faint mark (the canvas
+  // has no such state): there the name of the button is what says "Today".
+  it('the lime dot of today passes 3:1 on the chosen day, and is decoration on the page', () => {
+    expect(ratio(DAY_BUTTON.today, DAY_BUTTON.selected.bg)).toBeGreaterThanOrEqual(3)
+    expect(ratio(DAY_BUTTON.today, SURFACES.bg.bg)).toBeLessThan(3)
   })
 })
 

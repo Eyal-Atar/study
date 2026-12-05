@@ -164,6 +164,7 @@ export const en = {
       notification: 'Notification',
       chip: 'Chip',
       dayMark: 'Days of the week',
+      dayButton: 'Days of the calendar',
       burst: 'The mark of done',
       icons: 'Icons',
       dates: 'Dates and times',

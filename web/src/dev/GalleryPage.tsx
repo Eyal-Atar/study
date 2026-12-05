@@ -4,7 +4,7 @@ import { dictionaries } from '../i18n/dict'
 import { formatDate, formatDay, formatDayLong, formatTime, formatTimeRange } from '../i18n/format'
 import { useAppLocale, useT } from '../i18n/LocaleProvider'
 import { useChangeLocale } from '../i18n/LocaleSync'
-import type { Locale } from '../i18n/locales'
+import { INTL_LOCALE, type Locale } from '../i18n/locales'
 import {
   WN_ICONS,
   WnArrowIcon,
@@ -21,6 +21,7 @@ import {
   Burst,
   IconButton,
   cx,
+  DayButton,
   DayDots,
   DayMark,
   Label,
@@ -29,6 +30,7 @@ import {
   NextCard,
   NotificationCard,
   PrimaryButton,
+  Rule,
   SecondaryButton,
   SegmentedToggle,
   StatusChip,
@@ -84,6 +86,15 @@ const GRID = 'grid grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-
 const ZONE = 'Asia/Jerusalem'
 const AT = new Date('2027-01-17T07:00:00Z')
 const UNTIL = new Date('2027-01-17T07:45:00Z')
+
+// The looks of a day of the calendar's strip (December 2026).
+const DAY_BUTTONS: readonly { day: number; selected: boolean; dot?: 'done' | 'today'; today: boolean; done: boolean }[] = [
+  { day: 3, selected: false, dot: 'done', today: false, done: true },
+  { day: 4, selected: true, dot: 'today', today: true, done: false },
+  { day: 4, selected: false, dot: 'today', today: true, done: false },
+  { day: 5, selected: false, today: false, done: false },
+  { day: 1, selected: true, dot: 'done', today: false, done: true },
+]
 
 const TILES: readonly { tone: TileTone; icon: IconType }[] = [
   { tone: 'lime', icon: WnArrowIcon },
@@ -354,6 +365,28 @@ export function GalleryPage() {
               </Swatch>
             ))}
           </div>
+        </Section>
+
+        {/* The days of the calendar's strip, on the page where the calendar draws them: a day all done,
+            the chosen day (today, not done yet), today when another day is chosen, a plain day, and a
+            chosen day that is all done. Under them, the line of an hour. */}
+        <Section title={t.gallery.sections.dayButton}>
+          <Swatch tone="bg" className="flex flex-col gap-4">
+            <div className="grid grid-cols-5 gap-1">
+              {DAY_BUTTONS.map(({ day, selected, dot, today, done }) => (
+                <DayButton
+                  key={`${String(day)}-${String(selected)}`}
+                  letter={new Intl.DateTimeFormat(INTL_LOCALE[locale], { weekday: 'narrow', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 11, day, 12)))}
+                  day={day}
+                  selected={selected}
+                  {...(dot === undefined ? {} : { dot })}
+                  name={[today ? t.calendar.today : null, String(day), done ? t.calendar.allDone : null].filter((part) => part !== null).join(', ')}
+                  onPress={() => undefined}
+                />
+              ))}
+            </div>
+            <Rule />
+          </Swatch>
         </Section>
 
         {/* The mark of "done", on the lilac of the screen that draws it. It plays once, when the page opens. */}

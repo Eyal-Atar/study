@@ -161,6 +161,23 @@ describe('the scene manifest', () => {
     expect(findScene('next-done-en')?.reduced).not.toBe(true)
   })
 
+  // W04 Task 12: the day calendar, at its temporary address until Task 15.
+  it('requires the states of the day calendar, in both languages, and a day with a missed block', () => {
+    const route = '/next/calendar'
+    expect(REQUIRED_STATES[route]).toEqual(['data', 'empty', 'loading', 'error', 'offline'])
+    for (const id of ['next-calendar-en', 'next-calendar-he', 'next-calendar-missed-en', 'next-calendar-empty-en', 'next-calendar-loading', 'next-calendar-error', 'next-calendar-offline']) {
+      expect(findScene(id), id).toMatchObject({ route, path: route, user: 'onboarded', full: true })
+    }
+    expect(findScene('next-calendar-he')?.data).toContain('he')
+    expect(findScene('next-calendar-he')?.storage).toMatchObject({ 'whatsnext.locale': 'he' })
+    expect(findScene('next-calendar-missed-en')?.data).toContain('missed')
+    expect(findScene('next-calendar-empty-en')).toMatchObject({ state: 'empty' })
+    // The visit that writes the snapshot (the main screen) never asks for the week, so this scene loads
+    // with a network and loses it afterwards.
+    expect(findScene('next-calendar-offline')).toMatchObject({ state: 'offline' })
+    expect(findScene('next-calendar-offline')?.prepare).toBeUndefined()
+  })
+
   // LocaleSync follows the profile: a Hebrew device with an English profile is put back to English.
   it('gives a signed-in Hebrew scene both the device language and the Hebrew profile', () => {
     const hebrew = SCENES.filter((s) => s.user !== 'signed-out' && (s.storage?.['whatsnext.locale'] === 'he' || s.data?.includes('he') === true))

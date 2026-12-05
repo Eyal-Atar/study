@@ -94,6 +94,8 @@ export const REQUIRED_STATES: Record<string, readonly StateKind[]> = {
   '/next': ['data', 'loading', 'error', 'offline'],
   // W04 Task 10: the focus screen with its clock, at its temporary address.
   '/next/focus/:blockId': ['data', 'loading', 'error', 'offline'],
+  // W04 Task 12: the day calendar, at its temporary address. Empty is a day with nothing on it.
+  '/next/calendar': ['data', 'empty', 'loading', 'error', 'offline'],
 }
 
 // The closure sheets this device already opened by itself (the shape of closure/seen.ts), so that none covers what a
@@ -136,6 +138,12 @@ function next(id: string, state: StateKind, note: string, extra: Partial<Scene> 
 // stands still, so the screen shows the whole time of the block.
 function nextFocus(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
   return { ...next(id, state, note, extra), route: '/next/focus/:blockId', path: '/next/focus/n1' }
+}
+
+// A scene of the day calendar (W04 Task 12): Tuesday 24 Nov on its hours (server/next.ts). The day is longer than the
+// window, so it also gets a shot of its whole height.
+function nextCalendar(id: string, state: StateKind, note: string, extra: Partial<Scene> = {}): Scene {
+  return { ...next(id, state, note, extra), route: '/next/calendar', path: '/next/calendar', full: true }
 }
 
 export const SCENES: readonly Scene[] = [
@@ -470,6 +478,16 @@ export const SCENES: readonly Scene[] = [
   nextFocus('next-done-he', 'data', 'The done view in Hebrew, right to left: Sunday is on the right.', { data: ['he'], act: 'pressDone' }),
   nextFocus('next-done-last-en', 'data', 'After the last block of the day: nothing left, and one button.', { data: ['last-block'], act: 'pressDone' }),
   nextFocus('next-done-reduced-en', 'data', 'The done view with reduced motion: the same last frame, at once.', { act: 'pressDone', reduced: true }),
+
+  // The day calendar (W04 Task 12): one day on its hours, under the days of the week.
+  nextCalendar('next-calendar-en', 'data', 'The day calendar: today chosen in the week, a done block, busy time, the next block in lime, two planned in lilac, and the line of now.'),
+  nextCalendar('next-calendar-he', 'data', 'The day calendar in Hebrew, right to left: Sunday and the hours are on the right, the hours read left to right.', { data: ['he'] }),
+  nextCalendar('next-calendar-missed-en', 'data', 'A day with a block that ended with no mark: coral, with the return mark.', { data: ['missed'] }),
+  nextCalendar('next-calendar-empty-en', 'empty', 'A day with nothing on it: the days of the week, and one grey line.'),
+  nextCalendar('next-calendar-loading', 'loading', 'The day calendar while the week loads: the top row, the date and the days.'),
+  nextCalendar('next-calendar-error', 'error', 'The day calendar when the week could not load.'),
+  // No snapshot: the visit that writes it (the main screen) never asks for the week. The page loads, then loses the network.
+  nextCalendar('next-calendar-offline', 'offline', 'The day calendar after the browser went offline: the saved week, and a line that says so.'),
 ]
 
 export function shotUrl(scene: Scene): string {

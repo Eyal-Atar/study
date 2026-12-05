@@ -174,6 +174,23 @@ export const ROW_CHECK: { bg: Token; icon: Token } = { bg: 'lime', icon: 'ink' }
 export const DAY_MARK_SURFACES: readonly SurfaceTone[] = ['bg', 'surface', 'white', 'lilac', 'coral', 'blue']
 
 /**
+  One day of the calendar's strip (DayButton), in the values of the canvas (Calendar.dc.html): the
+  chosen day is white on ink, the others are the text colour on the page. `done` is the dot of a day
+  whose blocks are all done (the canvas draws it ink; on the chosen day that would be ink on ink, so
+  there it is white). `today` is the dot of today while it is not done: lime, which the canvas draws
+  on the chosen day. On the page itself lime is a faint mark, so the name of the button says "Today".
+*/
+export const DAY_BUTTON: {
+  selected: { bg: Token; text: Token; done: Token }
+  rest: { text: Token; done: Token }
+  today: Token
+} = {
+  selected: { bg: 'ink', text: 'white', done: 'white' },
+  rest: { text: 'ink', done: 'ink' },
+  today: 'lime',
+}
+
+/**
   The six shapes that fly out of the mark of "done" (Burst), in the values of the canvas (Done.dc.html):
   the colour, the size, where it flies to (--x, --y), how long (--d) and after what wait (--delay).
   In a right-to-left language --x changes its sign, so each shape flies to the far side there too.

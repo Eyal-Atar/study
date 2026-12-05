@@ -6,11 +6,13 @@ import { ExamsPage } from '../exam/ExamsPage'
 import { ProgressPage } from '../progress/ProgressPage'
 import { CalendarPage } from '../calendar/CalendarPage'
 import { CALENDAR_PATH } from '../calendar/calendarState'
+// The old calendar keeps the plain names until Task 15 takes it out.
+import { CalendarPage as DailyCalendarPage } from '../daily/CalendarPage'
 import { DailyFrame } from '../daily/DailyFrame'
 // The old focus screen keeps the plain names until Task 15 takes it out.
 import { FocusPage as DailyFocusPage } from '../daily/FocusPage'
 import { NextPage } from '../daily/NextPage'
-import { FOCUS_PATH as DAILY_FOCUS_PATH, NEXT_PATH } from '../daily/paths'
+import { CALENDAR_PATH as DAILY_CALENDAR_PATH, FOCUS_PATH as DAILY_FOCUS_PATH, NEXT_PATH } from '../daily/paths'
 import { AuthCallbackPage } from '../pages/AuthCallbackPage'
 import { LegalPage } from '../pages/LegalPage'
 import { LoginPage } from '../pages/LoginPage'
@@ -117,6 +119,7 @@ export const routes: RouteObject[] = [
                       children: [
                         { path: NEXT_PATH, Component: NextPage },
                         { path: `${DAILY_FOCUS_PATH}/:blockId`, Component: DailyFocusPage },
+                        { path: DAILY_CALENDAR_PATH, Component: DailyCalendarPage },
                       ],
                     },
                   ],

@@ -84,6 +84,19 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     }
   })
 
+  it('shows the days of the calendar on the page: a day all done, the chosen day, today not chosen, a plain day, over an hour line', () => {
+    const section = region(en.gallery.sections.dayButton)
+    const days = within(section).getAllByRole('button')
+    expect(days.map((day) => day.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false', 'true'])
+    expect(days[0]?.querySelector('.size-1\\.5')).toHaveClass('bg-wn-ink')
+    expect(days[1]).toHaveClass('bg-wn-ink', 'text-wn-white')
+    expect(days[1]?.querySelector('.size-1\\.5')).toHaveClass('bg-wn-lime')
+    expect(days[2]?.querySelector('.size-1\\.5')).toHaveClass('bg-wn-lime')
+    expect(days[3]?.querySelector('.size-1\\.5')?.className).not.toMatch(/bg-wn-/)
+    expect(days[4]?.querySelector('.size-1\\.5')).toHaveClass('bg-wn-white')
+    expect(section.querySelector('[data-tone="bg"] [aria-hidden="true"].h-px')).toHaveClass('bg-wn-line')
+  })
+
   it('shows the mark of "done" on lilac, where the done screen draws it: six shapes and the check', () => {
     const section = region(en.gallery.sections.burst)
     const burst = section.querySelector('[data-tone="lilac"] [aria-hidden="true"].size-22')
@@ -98,8 +111,8 @@ describe('the gallery in English', { timeout: 20_000 }, () => {
     expect(document.documentElement.dir).toBe('ltr')
   })
 
-  it('has fifteen sections, each a named region with an h2', () => {
-    expect(SECTION_KEYS).toHaveLength(15)
+  it('has sixteen sections, each a named region with an h2', () => {
+    expect(SECTION_KEYS).toHaveLength(16)
     for (const key of SECTION_KEYS) {
       const title = en.gallery.sections[key]
       expect(within(region(title)).getByRole('heading', { level: 2, name: title }), key).toBeInTheDocument()

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Surface } from '../wn'
+import { cx, Surface } from '../wn'
 
 // The frame of one daily screen: the colour of the whole window, and inside it the column of the
 // canvas: 390px wide at most (centred on a computer), 28px above and below, 20px at the sides, 20px
@@ -9,14 +9,18 @@ import { Surface } from '../wn'
 // them, so this is a div: a second <main> inside it fails axe (landmark-no-duplicate-main). Task 15
 // takes the screens out of the shell and makes this the <main>.
 const COLUMN =
-  'mx-auto flex min-h-dvh w-full max-w-97.5 flex-col gap-5 ' +
+  'mx-auto flex min-h-dvh w-full max-w-97.5 flex-col ' +
   'px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] ' +
-  'pt-[calc(1.75rem+env(safe-area-inset-top))] pb-[calc(1.75rem+env(safe-area-inset-bottom))]'
+  'pt-[calc(1.75rem+env(safe-area-inset-top))]'
+const ROOMY = 'gap-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))]'
+// The calendar of the canvas (Calendar.dc.html) is the one screen with 16px between its parts and
+// 20px under them: its day runs to the bottom of the screen.
+const COMPACT = 'gap-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
 
-export function Screen({ tone = 'bg', children }: { tone?: 'bg' | 'ink' | 'lilac'; children: ReactNode }) {
+export function Screen({ tone = 'bg', compact = false, children }: { tone?: 'bg' | 'ink' | 'lilac'; compact?: boolean; children: ReactNode }) {
   return (
     <Surface tone={tone} className="min-h-dvh">
-      <div className={COLUMN}>{children}</div>
+      <div className={cx(COLUMN, compact ? COMPACT : ROOMY)}>{children}</div>
     </Surface>
   )
 }
