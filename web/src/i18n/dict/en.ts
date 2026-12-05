@@ -7,6 +7,9 @@ import { INTL_LOCALE } from '../locales'
 // The day names arrive ready (the caller builds them from Intl); the language joins them its own way.
 const listed = new Intl.ListFormat(INTL_LOCALE.en, { type: 'conjunction' })
 
+// The name of today inside done.weekAria, so it is lower case.
+const doneToday = 'today'
+
 export const en = {
   languageName: 'English',
   common: {
@@ -99,12 +102,17 @@ export const en = {
       if (count === 0) return 'Nothing left today.'
       return count === 1 ? 'One left today.' : `${String(count)} left today.`
     },
-    weekAria: (days: string[]) =>
-      days.length === 0 ? 'This week: nothing done yet.' : `This week: done on ${listed.format(days)}.`,
+    weekAria: (days: string[]) => {
+      if (days.length === 0) return 'This week: nothing done yet.'
+      if (days.length === 1) {
+        const [day = ''] = days
+        return day === doneToday ? `This week: done ${doneToday}.` : `This week: done on ${day}.`
+      }
+      return `This week: done on ${listed.format(days)}.`
+    },
     weekCount: (count: number) =>
       count === 1 ? '1 thing done this week.' : `${String(count)} things done this week.`,
-    // The name of today inside weekAria, so it is lower case.
-    today: 'today',
+    today: doneToday,
     then: 'Then',
     keepGoing: 'Keep going',
     enough: 'Enough for today',

@@ -7,6 +7,9 @@ import type { Dictionary } from './index'
 // שמות הימים מגיעים מוכנים (מי שקורא בונה אותם מ-Intl); השפה מחברת אותם בדרך שלה.
 const listed = new Intl.ListFormat(INTL_LOCALE.he, { type: 'conjunction' })
 
+// השם של היום בתוך done.weekAria.
+const doneToday = 'היום'
+
 export const he: Dictionary = {
   languageName: 'עברית',
   common: {
@@ -58,7 +61,7 @@ export const he: Dictionary = {
       phase_final: 'מעבר אחרון, כדי שיהיה טרי במבחן.',
       recall_round: 'חזרה קצרה על משהו שכבר נלמד.',
       simulation_spread: 'מבחן מלא, אחרי שעוברים על החומר.',
-      after_simulation: 'קרוב למבחן התרגול, כשהתשובות עוד טריות.',
+      after_simulation: 'קרוב למבחן המלא, כשהתשובות עוד טריות.',
       catch_up: 'זה התפספס קודם. מצאתי לו מקום חדש.',
       optional_layer: 'תוספת. היה לי מקום בשבילה כאן.',
     },
@@ -100,11 +103,16 @@ export const he: Dictionary = {
       if (count === 0) return 'לא נשאר כלום להיום.'
       return count === 1 ? 'נשאר עוד אחד להיום.' : `נשארו עוד ${String(count)} להיום.`
     },
-    weekAria: (days: string[]) =>
-      days.length === 0 ? 'השבוע: עוד לא בוצע כלום.' : `השבוע: בוצע בימים ${listed.format(days)}.`,
+    weekAria: (days: string[]) => {
+      if (days.length === 0) return 'השבוע: עוד לא בוצע כלום.'
+      if (days.length === 1) {
+        const [day = ''] = days
+        return day === doneToday ? `השבוע: בוצע ${doneToday}.` : `השבוע: בוצע ביום ${day}.`
+      }
+      return `השבוע: בוצע בימים ${listed.format(days)}.`
+    },
     weekCount: (count: number) => (count === 1 ? 'דבר אחד בוצע השבוע.' : `${String(count)} דברים בוצעו השבוע.`),
-    // השם של היום בתוך weekAria.
-    today: 'היום',
+    today: doneToday,
     then: 'אחר כך',
     keepGoing: 'להמשיך',
     enough: 'מספיק להיום',

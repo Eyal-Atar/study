@@ -132,9 +132,12 @@ describe('the daily screens: durations and counts', () => {
 
   it('done.weekAria joins the day names it is given, in the way of the language', () => {
     expect(en.done.weekAria([])).toBe('This week: nothing done yet.')
+    expect(en.done.weekAria(['today'])).toBe('This week: done today.')
     expect(en.done.weekAria(['Sunday'])).toBe('This week: done on Sunday.')
     expect(en.done.weekAria(['Sunday', 'Monday', 'today'])).toBe('This week: done on Sunday, Monday and today.')
     expect(he.done.weekAria([])).toBe('השבוע: עוד לא בוצע כלום.')
+    expect(he.done.weekAria(['היום'])).toBe('השבוע: בוצע היום.')
+    expect(he.done.weekAria(['ראשון'])).toBe('השבוע: בוצע ביום ראשון.')
     expect(he.done.weekAria(['ראשון', 'שני', 'היום'])).toBe('השבוע: בוצע בימים ראשון, שני והיום.')
   })
 
