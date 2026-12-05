@@ -14,4 +14,6 @@
 - צריך Google Chrome ב-`/Applications`
 - `npm test` מריץ גם את בדיקות הכלי ב-`web/shots/`
 
+הגלריה של ערכת wn מצולמת ב-`npm run shots -- --filter gallery` (שלושה scenes, `gallery-en`, `gallery-he` ו-`gallery-switch`, בשתי השפות). ה-route שלה, `/dev/gallery`, קיים רק ב-build של הצילומים (`VITE_GALLERY`) וב-dev, לא ב-build של המוצר. `SCALE` ב-`run/checks.ts` כולל 13 גדלי הכתב של wn לצד הסולם הישן (איחוד; W04 מסיר את הישן).
+
 מסך או מצב חדש מוסיפים כ-scene ב-`scenes.ts` (הבדיקה `scenes.test.ts` דורשת scene לכל route).
