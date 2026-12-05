@@ -26,6 +26,9 @@
 #   NEW_API_APP        default whatsnext-api (if the name is taken: whatsnext-api-2)
 #   NEW_WORKER_APP     default whatsnext-worker (if the name is taken: whatsnext-worker-2)
 #   NEW_PAGES_PROJECT  default whatsnext
+#   NEW_SENTRY_ORG, NEW_SENTRY_PROJECT_WEB
+#                      required for sentry: the new slugs (whatsnext, whatsnext-web)
+# The same NEW_* values go to every command of one move.
 #
 # Usage: NEW_SITE=https://whatsnext.pages.dev ops/prod/w02-move.sh prepare
 #
@@ -40,18 +43,13 @@ cd "$ROOT"
 # Identifiers of the old deployment (not secrets).
 OLD_API_APP=studyflow-api
 OLD_WORKER_APP=studyflow-worker
-# The SC2034 directives below (unused variable) are for names that the commands of Task 2 use.
-# shellcheck disable=SC2034
 OLD_SITE=https://studyflow-app-3qx.pages.dev
-# shellcheck disable=SC2034
 OLD_PAGES_PROJECT=studyflow-app
 
 NEW_SITE="${NEW_SITE:-}"
 NEW_API_APP="${NEW_API_APP:-whatsnext-api}"
 NEW_WORKER_APP="${NEW_WORKER_APP:-whatsnext-worker}"
-# shellcheck disable=SC2034
 NEW_PAGES_PROJECT="${NEW_PAGES_PROJECT:-whatsnext}"
-# shellcheck disable=SC2034
 SLEEP="${W02_SLEEP:-5}"
 
 # The secrets that are copied: exactly these names (space separated, bash 3.2 has no maps).
@@ -200,10 +198,272 @@ CORS_ORIGINS='[\"$NEW_SITE\"]'"
   ok "הצד החדש מוכן. השלב הבא: ops/prod/w02-move.sh cutover"
 }
 
-not_yet() { bad "הפקודה $1 לא ממומשת עדיין"; exit 2; }
+require_auth() {
+  fly auth whoami > /dev/null 2>&1 || die "fly לא מחובר: להריץ fly auth login"
+  gh auth status > /dev/null 2>&1 || die "gh לא מחובר: להריץ gh auth login"
+}
+
+# confirm: true only if the answer on stdin is exactly yes.
+confirm() {
+  local answer=""
+  printf 'להמשיך? להקליד yes: '
+  read -r answer || true
+  [ "$answer" = yes ]
+}
+
+# secrets_json <app>: `fly secrets list --json` of the app (names and digests, never values).
+secrets_json() { fly secrets list -a "$1" --json; }
+
+# secret_names <json>: the names, space separated.
+secret_names() {
+  printf '%s' "$1" | python3 -c '
+import json, sys
+print(" ".join((s.get("Name") or s.get("name") or "") for s in (json.load(sys.stdin) or [])))'
+}
+
+# secret_digests <json>: one "NAME DIGEST" line per secret.
+secret_digests() {
+  printf '%s' "$1" | python3 -c '
+import json, sys
+for s in json.load(sys.stdin) or []:
+    print(s.get("Name") or s.get("name") or "", s.get("Digest") or s.get("digest") or "-")'
+}
+
+# require_names <app> <names>: stops (before anything changes) if one of the names is not a
+# secret of the app.
+require_names() {
+  local json have name missing=""
+  json="$(secrets_json "$1")" || die "לא הצלחתי לקרוא את רשימת הסודות של $1 (fly secrets list)"
+  have=" $(secret_names "$json") " || die "לא הצלחתי לקרוא את רשימת הסודות של $1"
+  for name in $2; do
+    case "$have" in *" $name "*) ;; *) missing="$missing $name" ;; esac
+  done
+  [ -z "$missing" ] || die "חסרים ב-$1:$missing. להריץ קודם את prepare"
+  ok "כל סודות החובה קיימים ב-$1"
+}
+
+# set_token <app> <github-secret>: a new deploy token of the app, piped straight into GitHub.
+set_token() {
+  fly tokens create deploy -a "$1" -n "github-actions-$1" -x 8760h | gh secret set "$2" > /dev/null \
+    || die "יצירת $2 נכשלה"
+  ok "$2 עודכן (token של $1)"
+}
+
+# set_vars <api-app> <worker-app> <pages-project> <api-url> <site>: the five deploy variables.
+set_vars() {
+  gh variable set FLY_APP_API -b "$1" > /dev/null || die "עדכון FLY_APP_API נכשל"
+  gh variable set FLY_APP_WORKER -b "$2" > /dev/null || die "עדכון FLY_APP_WORKER נכשל"
+  gh variable set CF_PAGES_PROJECT -b "$3" > /dev/null || die "עדכון CF_PAGES_PROJECT נכשל"
+  gh variable set VITE_API_URL -b "$4" > /dev/null || die "עדכון VITE_API_URL נכשל"
+  gh variable set WEB_URL -b "$5" > /dev/null || die "עדכון WEB_URL נכשל"
+  ok "משתני הפריסה ב-GitHub מצביעים על $1, $2, $3"
+}
+
+# stop_worker <app>: scales the worker group to 0 and waits (up to 24 rounds) until no machine
+# is started. A failed fly scale is not trusted either way: only fly status decides, so a worker
+# app without machines counts as stopped and a worker that kept running does not.
+stop_worker() {
+  local i=0 n
+  fly scale count worker=0 --app "$1" --yes > /dev/null || bad "fly scale על $1 החזיר שגיאה; בודק את המצב בפועל"
+  while [ "$i" -lt 24 ]; do
+    if n="$(started_count "$1")" && [ "$n" = 0 ]; then return 0; fi
+    sleep "$SLEEP"
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# latest_run: the id of the newest deploy.yml run (may be empty).
+latest_run() { gh run list --workflow deploy.yml -L 1 --json databaseId -q '.[0].databaseId'; }
+
+cmd_sentry() {
+  local v="" org="${NEW_SENTRY_ORG:-}" project="${NEW_SENTRY_PROJECT_WEB:-}"
+  [[ "$org" =~ ^[a-z0-9-]+$ ]] || { bad "חסר NEW_SENTRY_ORG (ה-slug החדש של הארגון, כמו whatsnext)"; exit 2; }
+  [[ "$project" =~ ^[a-z0-9-]+$ ]] || { bad "חסר NEW_SENTRY_PROJECT_WEB (ה-slug החדש של פרויקט האתר, כמו whatsnext-web)"; exit 2; }
+  gh auth status > /dev/null 2>&1 || die "gh לא מחובר: להריץ gh auth login"
+
+  # After the organization slug changes, the old auth token may still carry the old slug, and the
+  # source map upload then fails quietly (it does not fail the build). Hence a new token.
+  step "1. token חדש ל-Sentry"
+  open "https://$org.sentry.io/settings/auth-tokens/" || true
+  printf 'Sentry: Organization Token חדש בשם github-actions (Enter = לדלג): '
+  read -rs v || true
+  echo
+  if [ -z "$v" ]; then
+    echo "דילגתי על ה-token"
+  elif [[ "$v" == sntrys_* ]]; then
+    printf '%s' "$v" | gh secret set SENTRY_AUTH_TOKEN > /dev/null || { unset v; die "שמירת SENTRY_AUTH_TOKEN נכשלה"; }
+    ok "SENTRY_AUTH_TOKEN נשמר"
+  else
+    bad "ה-token לא מתחיל ב-sntrys_, דילגתי"
+  fi
+  unset v
+
+  step "2. המשתנים ב-GitHub"
+  gh variable set SENTRY_ORG -b "$org" > /dev/null || die "עדכון SENTRY_ORG נכשל"
+  gh variable set SENTRY_PROJECT_WEB -b "$project" > /dev/null || die "עדכון SENTRY_PROJECT_WEB נכשל"
+  ok "SENTRY_ORG=$org, SENTRY_PROJECT_WEB=$project"
+  echo "ה-DSN לא משתנה, ולכן אין עוד מה לעדכן."
+}
+
+cmd_cutover() {
+  local prev id i=0
+  require_site
+  require_auth
+
+  step "1. הסודות באפליקציות החדשות"
+  require_names "$NEW_API_APP" "$API_REQUIRED CORS_ORIGINS"
+  require_names "$NEW_WORKER_APP" "$WORKER_REQUIRED"
+
+  step "2. מה יקרה"
+  echo "  - ב-GitHub: tokens חדשים FLY_API_TOKEN_API ו-FLY_API_TOKEN_WORKER, והמשתנים"
+  echo "    FLY_APP_API=$NEW_API_APP, FLY_APP_WORKER=$NEW_WORKER_APP, CF_PAGES_PROJECT=$NEW_PAGES_PROJECT,"
+  echo "    VITE_API_URL=https://$NEW_API_APP.fly.dev, WEB_URL=$NEW_SITE"
+  echo "  - עצירת $OLD_WORKER_APP (האתר הישן וה-API הישן ממשיכים לרוץ)"
+  echo "  - פריסה של main לצד החדש"
+  confirm || die "בוטל. לא שיניתי כלום."
+
+  step "3. GitHub"
+  set_token "$NEW_API_APP" FLY_API_TOKEN_API
+  set_token "$NEW_WORKER_APP" FLY_API_TOKEN_WORKER
+  set_vars "$NEW_API_APP" "$NEW_WORKER_APP" "$NEW_PAGES_PROJECT" "https://$NEW_API_APP.fly.dev" "$NEW_SITE"
+
+  # Never two workers: the old one is stopped, and confirmed stopped, before the new one deploys.
+  step "4. עצירת ה-worker הישן"
+  stop_worker "$OLD_WORKER_APP" \
+    || die "$OLD_WORKER_APP לא נעצר, ולכן לא פרסתי. לבדוק fly status -a $OLD_WORKER_APP; לחזור: ops/prod/w02-move.sh rollback"
+  ok "$OLD_WORKER_APP נעצר"
+  echo "cutover-at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "שמור את הזמן הזה: הוא נדרש לניקוי המנויים הישנים (צעד 14)"
+
+  step "5. פריסה"
+  # The id of the newest run before the dispatch, so the run watched is the new one.
+  prev="$(latest_run)" || prev=""
+  gh workflow run deploy.yml --ref main -f target=all > /dev/null || die "הפעלת הפריסה נכשלה. לחזור: ops/prod/w02-move.sh rollback"
+  id=""
+  while [ "$i" -lt 24 ]; do
+    sleep "$SLEEP"
+    id="$(latest_run)" || id=""
+    if [ -n "$id" ] && [ "$id" != "$prev" ]; then break; fi
+    id=""
+    i=$((i + 1))
+  done
+  [ -n "$id" ] || die "לא מצאתי את ריצת הפריסה החדשה. לבדוק gh run list --workflow deploy.yml; אם נכשלה: ops/prod/w02-move.sh rollback"
+  gh run watch "$id" --exit-status > /dev/null \
+    || die "הפריסה נכשלה (ריצה $id). לחזור לצד הישן: ops/prod/w02-move.sh rollback"
+  ok "הפריסה הצליחה"
+  echo "השלב הבא: NEW_SITE=$NEW_SITE ops/prod/w02-move.sh verify"
+}
+
+VERIFY_FAILED=0
+pass() { ok "$1"; }
+miss() { printf '\033[31m✗\033[0m %s\n' "$1"; VERIFY_FAILED=1; }
+
+# machines_check <app> <expected started count> <text>
+machines_check() {
+  local n
+  if n="$(started_count "$1")" && [ "$n" = "$2" ]; then pass "$3"; else miss "$3 (נמצאו: ${n:-?})"; fi
+}
+
+# digest_report <old-app> <new-app> <keys>: information only, never fails.
+digest_report() {
+  local old new name o d
+  if ! old="$(secrets_json "$1")" || ! new="$(secrets_json "$2")"; then
+    echo "  $2: לא הצלחתי להשוות (fly secrets list)"
+    return 0
+  fi
+  old="$(secret_digests "$old")" || old=""
+  new="$(secret_digests "$new")" || new=""
+  for name in $3; do
+    d="$(printf '%s\n' "$new" | awk -v k="$name" '$1 == k { print $2 }')"
+    [ -n "$d" ] || continue
+    o="$(printf '%s\n' "$old" | awk -v k="$name" '$1 == k { print $2 }')"
+    if [ "$o" = "$d" ]; then echo "  $2 $name: זהה"; else echo "  $2 $name: שונה"; fi
+  done
+}
+
+cmd_verify() {
+  local api="https://$NEW_API_APP.fly.dev" headers csp connect acao
+  require_site
+  VERIFY_FAILED=0
+
+  step "בדיקות"
+  if curl -fsS --retry 3 "$api/health/ready" > /dev/null 2>&1; then
+    pass "ה-API החדש עונה ב-/health/ready"
+  else
+    miss "ה-API החדש לא עונה ב-$api/health/ready"
+  fi
+
+  headers="$(curl -fsSI "$NEW_SITE" 2> /dev/null | tr -d '\r')" || headers=""
+  csp="$(printf '%s\n' "$headers" | grep -i '^content-security-policy:' | head -n 1 | cut -d: -f2- || true)"
+  connect="$(printf '%s' "$csp" | tr ';' '\n' | grep -E '^[[:space:]]*connect-src([[:space:]]|$)' || true)"
+  connect=" $(printf '%s' "$connect" | tr -s '[:space:]' ' ') "
+  case "$connect" in
+    *" $api "*) pass "CSP: ה-connect-src של האתר החדש כולל את $api" ;;
+    *) miss "CSP: ה-connect-src של האתר החדש לא כולל את $api" ;;
+  esac
+
+  acao="$(curl -sS -o /dev/null -D - -X OPTIONS -H "Origin: $NEW_SITE" -H "Access-Control-Request-Method: GET" "$api/me" 2> /dev/null \
+    | tr -d '\r' | grep -i '^access-control-allow-origin:' | head -n 1 | cut -d: -f2- \
+    | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' || true)"
+  if [ "$acao" = "$NEW_SITE" ]; then
+    pass "CORS: ה-API החדש מתיר את $NEW_SITE"
+  else
+    miss "CORS: access-control-allow-origin הוא '${acao}' ולא $NEW_SITE"
+  fi
+
+  machines_check "$NEW_API_APP" 1 "ל-$NEW_API_APP מכונה אחת שרצה"
+  machines_check "$NEW_WORKER_APP" 1 "ל-$NEW_WORKER_APP מכונה אחת שרצה"
+  machines_check "$OLD_WORKER_APP" 0 "ל-$OLD_WORKER_APP אין מכונה שרצה"
+
+  if curl -fsS "https://$OLD_API_APP.fly.dev/health/ready" > /dev/null 2>&1; then
+    pass "ה-API הישן עדיין חי (עד המחיקה)"
+  else
+    miss "ה-API הישן לא עונה, והאתר הישן תלוי בו"
+  fi
+
+  step "מידע: האם הסודות זהים בין הישנה לחדשה (לפי digest)"
+  digest_report "$OLD_API_APP" "$NEW_API_APP" "$API_KEYS"
+  digest_report "$OLD_WORKER_APP" "$NEW_WORKER_APP" "$WORKER_KEYS"
+  echo "אם כולם \"שונה\", כנראה Fly מחשב digest לכל אפליקציה בנפרד, והבדיקות של /health/ready והמכונות הן הקובעות."
+
+  step "בדיקות ידניות שנשארו"
+  echo "  - כניסה עם Google באתר החדש ($NEW_SITE)"
+  echo "  - בקונסול של הדפדפן אין שגיאת CSP"
+  echo "  - התקנה בטלפון (הוסף למסך הבית)"
+  echo "  - הפעלת תזכורות וקבלת תזכורת אחת"
+
+  if [ "$VERIFY_FAILED" -ne 0 ]; then die "יש בדיקות שנכשלו"; fi
+  ok "כל הבדיקות האוטומטיות עברו"
+}
+
+cmd_rollback() {
+  require_auth
+  step "חזרה לצד הישן"
+  echo "  - עצירת $NEW_WORKER_APP, ורק אחרי שנעצר הפעלת $OLD_WORKER_APP"
+  echo "  - ב-GitHub: tokens חדשים ל-$OLD_API_APP ול-$OLD_WORKER_APP, והמשתנים חוזרים ל-$OLD_API_APP,"
+  echo "    $OLD_WORKER_APP, $OLD_PAGES_PROJECT, https://$OLD_API_APP.fly.dev, $OLD_SITE"
+  echo "  - בלי פריסה: האתר הישן וה-API הישן לא נעצרו"
+  confirm || die "בוטל. לא שיניתי כלום."
+
+  # In this order, so two workers never run.
+  stop_worker "$NEW_WORKER_APP" \
+    || die "$NEW_WORKER_APP לא נעצר, ולכן לא הפעלתי את $OLD_WORKER_APP. לבדוק fly status -a $NEW_WORKER_APP ולהריץ שוב"
+  ok "$NEW_WORKER_APP נעצר"
+  fly scale count worker=1 --app "$OLD_WORKER_APP" --yes > /dev/null || die "הפעלת $OLD_WORKER_APP נכשלה"
+  ok "$OLD_WORKER_APP פועל שוב"
+
+  set_token "$OLD_API_APP" FLY_API_TOKEN_API
+  set_token "$OLD_WORKER_APP" FLY_API_TOKEN_WORKER
+  set_vars "$OLD_API_APP" "$OLD_WORKER_APP" "$OLD_PAGES_PROJECT" "https://$OLD_API_APP.fly.dev" "$OLD_SITE"
+  ok "האתר הישן לא הושפע. הצד החדש נשאר בלי worker, ואפשר לתקן ולהריץ cutover שוב"
+}
 
 case "${1:-}" in
   prepare) cmd_prepare ;;
-  sentry | cutover | verify | rollback) not_yet "$1" ;;
+  sentry) cmd_sentry ;;
+  cutover) cmd_cutover ;;
+  verify) cmd_verify ;;
+  rollback) cmd_rollback ;;
   *) usage; exit 2 ;;
 esac

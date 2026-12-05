@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests for ops/prod/w02-move.sh (the W02 move to the WhatsNext apps). Nothing here reaches the
 # cloud: fly, gh, curl and open are stubs in a temporary directory at the front of PATH, which log
-# their argv to calls.log and their stdin to stdin.<n>.log (n = the line of that call in
-# calls.log). Every secret value in the stubs is fake and marked FAKE-..., so a leak is a grep.
+# their argv to calls.log and their stdin to stdin.<key>.log (key = the call's argv with every
+# other character than a letter or digit turned into _; the two sides of a pipe run at the same
+# time, so a line number would race). Every secret value in the stubs is fake and marked FAKE-..., so a leak is a grep.
 # The script runs under /bin/bash (3.2 on macOS) on purpose, to keep it compatible.
 # Usage: ops/prod/test_w02_move.sh
 set -euo pipefail
@@ -25,7 +26,13 @@ cat > "$stubs/_log" <<'EOF'
 # sourced by the stubs: $1 = tool name, rest = argv
 tool="$1"; shift
 printf '%s %s\n' "$tool" "$*" >> "$STUB_DIR/calls.log"
-n=$(wc -l < "$STUB_DIR/calls.log" | tr -d ' ')
+key=$(printf '%s %s' "$tool" "$*" | tr -c 'A-Za-z0-9' '_')
+# app = the value after -a or --app
+app=""; prev=""
+for a in "$@"; do
+  if [ "$prev" = -a ] || [ "$prev" = --app ]; then app="$a"; fi
+  prev="$a"
+done
 EOF
 
 cat > "$stubs/fly" <<'EOF'
@@ -80,16 +87,35 @@ case "$args" in
     done ;;
   *" status "*)
     [ "${STUB_STATUS_FAIL:-0}" = 1 ] && { echo "Error: unavailable" >&2; exit 1; }
-    if [ "${STUB_WORKER_STARTED:-1}" = 1 ]; then
-      echo '{"Name":"studyflow-worker","Machines":[{"id":"m1","state":"started"}]}'
+    # Per app; fly scale (below) writes stopped.<app>, so a stop shows up in the next status.
+    if [ -f "$STUB_DIR/stopped.$app" ] || { [ "$app" = studyflow-worker ] && [ "${STUB_WORKER_STARTED:-1}" = 0 ]; }; then
+      printf '{"Name":"%s","Machines":[{"id":"m1","state":"stopped"}]}\n' "$app"
+    elif [ "$app" = whatsnext-api ] && [ "${STUB_NEW_API_MACHINES:-1}" = 2 ]; then
+      printf '{"Name":"%s","Machines":[{"id":"m1","state":"started"},{"id":"m2","state":"started"}]}\n' "$app"
     else
-      echo '{"Name":"studyflow-worker","Machines":[{"id":"m1","state":"stopped"}]}'
+      printf '{"Name":"%s","Machines":[{"id":"m1","state":"started"}]}\n' "$app"
     fi ;;
+  *" scale count worker=0 "*) [ "${STUB_SCALE_NOOP:-0}" = 1 ] || touch "$STUB_DIR/stopped.$app" ;;
+  *" scale count worker=1 "*) rm -f "$STUB_DIR/stopped.$app" ;;
+  *" tokens create "*) echo "FAKE-TOKEN" ;;
+  *" secrets list "*)
+    case "$app" in
+      *-api) names="DATABASE_URL SUPABASE_URL SENTRY_DSN CORS_ORIGINS" ;;
+      *) names="WORKER_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY ANTHROPIC_API_KEY VAPID_PRIVATE_KEY VAPID_PUBLIC_KEY VAPID_SUBJECT WORKER_HEARTBEAT_URL" ;;
+    esac
+    sep=""; printf '['
+    for name in $names; do
+      case "$app" in whatsnext-*) [ "$name" = "${STUB_SECRETS_DROP:-}" ] && continue ;; esac
+      digest="d-$name"
+      if [ "$app" = whatsnext-api ] && [ "$name" = CORS_ORIGINS ]; then digest="d-new"; fi
+      printf '%s{"Name":"%s","Digest":"%s"}' "$sep" "$name" "$digest"; sep=","
+    done
+    echo ']' ;;
   *" secrets import "*)
     # Like a careless error message, this stub echoes what it got to stderr: the script must
     # not let that reach the screen.
-    cat > "$STUB_DIR/stdin.$n.log"
-    cat "$STUB_DIR/stdin.$n.log" >&2
+    cat > "$STUB_DIR/stdin.$key.log"
+    cat "$STUB_DIR/stdin.$key.log" >&2
     [ "${STUB_IMPORT_FAIL:-0}" = 1 ] && exit 1 ;;
 esac
 exit 0
@@ -99,34 +125,70 @@ cat > "$stubs/gh" <<'EOF'
 #!/bin/bash
 . "$(dirname "$0")/_log" gh "$@"
 case " $* " in
-  *" secret set "*) cat > "$STUB_DIR/stdin.$n.log" ;;
+  *" secret set "*) cat > "$STUB_DIR/stdin.$key.log" ;;
+  *" run list "*)
+    # A new id on every call, so the script can tell its own run from the previous one.
+    id=$((100 + $(grep -c '^gh run list' "$STUB_DIR/calls.log")))
+    case " $* " in *" -q "*) echo "$id" ;; *) printf '[{"databaseId":%s}]\n' "$id" ;; esac ;;
+  *" run watch "*) [ "${STUB_RUN_FAIL:-0}" = 1 ] && exit 1 ;;
 esac
 exit 0
 EOF
 
-for t in curl open; do
-  # shellcheck disable=SC2016 # the $ expressions belong to the stub, not to this shell
-  printf '#!/bin/bash\n. "$(dirname "$0")/_log" %s "$@"\nexit 0\n' "$t" > "$stubs/$t"
-done
+cat > "$stubs/curl" <<'EOF'
+#!/bin/bash
+. "$(dirname "$0")/_log" curl "$@"
+case " $* " in
+  *" -X OPTIONS "*)
+    printf 'HTTP/2 200\r\naccess-control-allow-origin: %s\r\nvary: Origin\r\n\r\n' "${STUB_ACAO:-https://whatsnext-x1.pages.dev}" ;;
+  *"/health/ready "*)
+    [ "${STUB_READY_FAIL:-0}" = 1 ] && exit 22
+    echo '{"status":"ok"}' ;;
+  *" -fsSI "*)
+    printf 'HTTP/2 200\r\ncontent-type: text/html\r\n'
+    if [ "${STUB_CSP:-}" != none ]; then
+      printf "Content-Security-Policy: default-src 'self'; connect-src 'self' https://ref.supabase.co %s; img-src 'self' data:\r\n" "${STUB_CSP_API:-https://whatsnext-api.fly.dev}"
+    fi
+    printf '\r\n' ;;
+esac
+exit 0
+EOF
+
+cat > "$stubs/open" <<'EOF'
+#!/bin/bash
+. "$(dirname "$0")/_log" open "$@"
+exit 0
+EOF
 chmod +x "$stubs"/fly "$stubs"/gh "$stubs"/curl "$stubs"/open
 
 # run <command> [VAR=value ...]: runs the script with the stubs; sets rc, out (stdout) and err.
+# The script's stdin is the global input (for one run; reset after). Every run's calls are also
+# appended to all.log, for the checks that span all the commands.
+input=""
 run() {
   local cmd="$1"; shift
-  rm -f "$tmp"/calls.log "$tmp"/stdin.*.log
+  rm -f "$tmp"/calls.log "$tmp"/stdin.*.log "$tmp"/stopped.*
   : > "$log"
+  printf '%s' "$input" > "$tmp/in"
+  input=""
   rc=0
   env STUB_DIR="$tmp" W02_SLEEP=0 PATH="$stubs:$PATH" "$@" /bin/bash "$script" "$cmd" \
-    > "$tmp/out" 2> "$tmp/err" < /dev/null || rc=$?
+    > "$tmp/out" 2> "$tmp/err" < "$tmp/in" || rc=$?
   out="$(cat "$tmp/out")"
   err="$(cat "$tmp/err")"
+  cat "$log" >> "$tmp/all.log"
 }
+# relevant_calls <regex>: the calls matching an extended regex, in order.
+relevant_calls() { grep -E -- "$1" "$log" || true; }
+# line_of <fixed string>: the line number of the first matching call (0 if none).
+line_of() { local n; n="$(grep -n -F -- "$1" "$log" | head -n 1 | cut -d: -f1 || true)"; echo "${n:-0}"; }
+has() { printf '%s\n' "$out$err" | grep -c -E -- "$1" || true; } # count of output lines matching
 calls() { cat "$log"; }
 called() { grep -c -- "$1" "$log" || true; } # count of calls matching a pattern
-stdin_of() { # stdin of the first call matching the pattern (fixed string)
-  local n
-  n="$(grep -n -F -- "$1" "$log" | head -n 1 | cut -d: -f1)"
-  if [ -n "$n" ] && [ -f "$tmp/stdin.$n.log" ]; then cat "$tmp/stdin.$n.log"; fi
+stdin_of() { # stdin of the call with exactly this argv ("tool args...")
+  local key
+  key="$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '_')"
+  if [ -f "$tmp/stdin.$key.log" ]; then cat "$tmp/stdin.$key.log"; fi
 }
 nonzero() { if [ "$1" -ne 0 ]; then echo yes; else echo "no (rc=$1)"; fi; }
 
@@ -261,11 +323,162 @@ check "bash -x prints no fake value" 0 "$(cat "$tmp/out" "$tmp/err" | grep -c FA
 check "prepare never sets a gh secret, gh variable, scales or deploys" 0 \
   "$(printf '%s\n' "$calls_all" | grep -cE '^gh (secret set|variable set|workflow run)|^fly scale' || true)"
 
-# ---------- placeholders for Task 2, and usage ----------
-for c in sentry cutover verify rollback; do
-  run "$c" NEW_SITE="$SITE"
-  check "$c is not implemented yet (exit 2)" 2 "$rc"
-done
+# ================= Task 2: sentry, cutover, verify, rollback =================
+GH_WRITES='^gh (secret set|variable set|workflow run)|^fly scale|^fly tokens'
+# For order checks: fly tokens create runs at the same time as gh secret set (one pipe), so its
+# line may land on either side; it is checked on its own.
+ORDERED='^gh (secret set|variable set|workflow run)|^fly scale'
+
+# ---------- T2.1 cutover without "yes" does nothing ----------
+input=no
+run cutover NEW_SITE="$SITE"
+check "cutover without yes exits non-zero" yes "$(nonzero "$rc")"
+check "cutover without yes changes nothing" "" "$(relevant_calls "$GH_WRITES")"
+run cutover NEW_SITE=https://evil.example.com
+check "cutover with a bad NEW_SITE exits non-zero" yes "$(nonzero "$rc")"
+check "cutover with a bad NEW_SITE calls nothing" "" "$(calls)"
+
+# ---------- T2.2 a missing secret in a new app stops before the question ----------
+input=yes
+run cutover NEW_SITE="$SITE" STUB_SECRETS_DROP=ANTHROPIC_API_KEY
+check "cutover with a missing worker secret exits non-zero" yes "$(nonzero "$rc")"
+check "cutover with a missing worker secret names it" 1 "$(has 'ANTHROPIC_API_KEY')"
+check "cutover with a missing worker secret changes nothing" "" "$(relevant_calls "$GH_WRITES")"
+check "cutover with a missing worker secret does not ask" 0 "$(has 'yes')"
+input=yes
+run cutover NEW_SITE="$SITE" STUB_SECRETS_DROP=CORS_ORIGINS
+check "cutover without CORS_ORIGINS in the new API exits non-zero" yes "$(nonzero "$rc")"
+check "cutover without CORS_ORIGINS changes nothing" "" "$(relevant_calls "$GH_WRITES")"
+
+# ---------- T2.3 cutover: GitHub first, then stop the old worker, only then deploy ----------
+input=yes
+run cutover NEW_SITE="$SITE"
+check "cutover exits 0" 0 "$rc"
+expected_cutover="$(printf '%s\n' \
+  'gh secret set FLY_API_TOKEN_API' \
+  'gh secret set FLY_API_TOKEN_WORKER' \
+  'gh variable set FLY_APP_API -b whatsnext-api' \
+  'gh variable set FLY_APP_WORKER -b whatsnext-worker' \
+  'gh variable set CF_PAGES_PROJECT -b whatsnext' \
+  'gh variable set VITE_API_URL -b https://whatsnext-api.fly.dev' \
+  "gh variable set WEB_URL -b $SITE" \
+  'fly scale count worker=0 --app studyflow-worker --yes' \
+  'gh workflow run deploy.yml --ref main -f target=all')"
+check "cutover calls, in order" "$expected_cutover" "$(relevant_calls "$ORDERED")"
+check "cutover creates a deploy token for the new API" 1 "$(called '^fly tokens create deploy -a whatsnext-api -n github-actions-whatsnext-api -x 8760h$')"
+check "cutover creates a deploy token for the new worker" 1 "$(called '^fly tokens create deploy -a whatsnext-worker -n github-actions-whatsnext-worker -x 8760h$')"
+scale_line="$(line_of 'fly scale count worker=0 --app studyflow-worker --yes')"
+stopped_line="$(grep -n "fly status -a studyflow-worker" "$log" | tail -n 1 | cut -d: -f1 || true)"
+deploy_line="$(line_of 'gh workflow run deploy.yml')"
+check "the old worker is stopped before the deploy" yes "$(if [ "$scale_line" -gt 0 ] && [ "$scale_line" -lt "$deploy_line" ]; then echo yes; else echo no; fi)"
+check "the stop is confirmed by fly status before the deploy" yes "$(if [ "${stopped_line:-0}" -gt "$scale_line" ] && [ "$stopped_line" -lt "$deploy_line" ]; then echo yes; else echo no; fi)"
+check "cutover watches its own new run" 1 "$(called '^gh run watch 102 --exit-status$')"
+check "cutover touches no old app's secrets" 0 "$(called '^fly secrets .*studyflow-')"
+
+# ---------- T2.4 tokens travel through the pipe only ----------
+check "cutover: no fake value in argv" 0 "$(called FAKE-)"
+check "cutover: no fake value printed" 0 "$(has FAKE-)"
+check "FLY_API_TOKEN_API gets the token on stdin" FAKE-TOKEN "$(stdin_of 'gh secret set FLY_API_TOKEN_API')"
+check "FLY_API_TOKEN_WORKER gets the token on stdin" FAKE-TOKEN "$(stdin_of 'gh secret set FLY_API_TOKEN_WORKER')"
+
+# ---------- T2.5 the cutover time is printed ----------
+check "cutover prints cutover-at in UTC ISO 8601" 1 "$(has '^cutover-at: [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$')"
+
+# The old worker does not stop: no deploy, no cutover-at.
+input=yes
+run cutover NEW_SITE="$SITE" STUB_SCALE_NOOP=1
+check "cutover with a worker that does not stop exits non-zero" yes "$(nonzero "$rc")"
+check "cutover with a worker that does not stop does not deploy" 0 "$(called '^gh workflow run')"
+check "cutover with a worker that does not stop prints no cutover-at" 0 "$(has '^cutover-at:')"
+# A failed deploy points to rollback.
+input=yes
+run cutover NEW_SITE="$SITE" STUB_RUN_FAIL=1
+check "cutover with a failed deploy exits non-zero" yes "$(nonzero "$rc")"
+check "cutover with a failed deploy points to rollback" 1 "$(has 'w02-move.sh rollback')"
+
+# ---------- T2.6 sentry ----------
+input='sntrys_FAKE-x'
+run sentry NEW_SENTRY_ORG=whatsnext NEW_SENTRY_PROJECT_WEB=whatsnext-web
+check "sentry exits 0" 0 "$rc"
+check "sentry opens the token page of the new org" 1 "$(called '^open https://whatsnext.sentry.io/settings/auth-tokens/$')"
+check "sentry sets SENTRY_AUTH_TOKEN from stdin only" sntrys_FAKE-x "$(stdin_of 'gh secret set SENTRY_AUTH_TOKEN')"
+check "sentry sets SENTRY_ORG" 1 "$(called '^gh variable set SENTRY_ORG -b whatsnext$')"
+check "sentry sets SENTRY_PROJECT_WEB" 1 "$(called '^gh variable set SENTRY_PROJECT_WEB -b whatsnext-web$')"
+check "sentry: no token in argv" 0 "$(called FAKE-)"
+check "sentry: no token printed" 0 "$(has FAKE-)"
+input='not-a-token'
+run sentry NEW_SENTRY_ORG=whatsnext NEW_SENTRY_PROJECT_WEB=whatsnext-web
+check "sentry with a wrong token sets no secret" 0 "$(called '^gh secret set')"
+check "sentry with a wrong token says it skipped" 1 "$(has 'sntrys_.*דילגתי')"
+check "sentry with a wrong token still sets the variables" 2 "$(called '^gh variable set SENTRY_')"
+input=''
+run sentry NEW_SENTRY_ORG=whatsnext NEW_SENTRY_PROJECT_WEB=whatsnext-web
+check "sentry with Enter sets no secret" 0 "$(called '^gh secret set')"
+run sentry NEW_SENTRY_PROJECT_WEB=whatsnext-web
+check "sentry without NEW_SENTRY_ORG exits 2" 2 "$rc"
+check "sentry without NEW_SENTRY_ORG calls nothing" "" "$(calls)"
+run sentry NEW_SENTRY_ORG=Whats.Next NEW_SENTRY_PROJECT_WEB=whatsnext-web
+check "sentry with a bad org slug exits 2" 2 "$rc"
+check "sentry with a bad org slug calls nothing" "" "$(calls)"
+
+# ---------- T2.7 verify ----------
+run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0
+check "verify on a healthy move exits 0" 0 "$rc"
+check "verify prints no failed check" 0 "$(has '✗')"
+check "verify prints at least seven passed checks" yes "$(if [ "$(has '✓')" -ge 7 ]; then echo yes; else echo no; fi)"
+check "verify reports the digest comparison" yes "$(if [ "$(has 'זהה|שונה')" -ge 1 ]; then echo yes; else echo no; fi)"
+check "verify changes nothing" "" "$(relevant_calls "$GH_WRITES")"
+run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0 STUB_CSP_API=https://studyflow-api.fly.dev
+check "verify with a CSP without the new API exits non-zero" yes "$(nonzero "$rc")"
+check "verify marks the CSP check" 1 "$(has '✗.*CSP')"
+run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0 STUB_CSP_API=https://whatsnext-api.fly.dev.evil.com
+check "verify does not accept a longer host in the CSP" yes "$(nonzero "$rc")"
+run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0 STUB_CSP=none
+check "verify without a CSP header exits non-zero" yes "$(nonzero "$rc")"
+run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0 STUB_ACAO=https://studyflow-app-3qx.pages.dev
+check "verify with a wrong allow-origin exits non-zero" yes "$(nonzero "$rc")"
+check "verify marks the CORS check" 1 "$(has '✗.*CORS')"
+run verify NEW_SITE="$SITE"
+check "verify with the old worker still running exits non-zero" yes "$(nonzero "$rc")"
+run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0 STUB_NEW_API_MACHINES=2
+check "verify with two API machines exits non-zero" yes "$(nonzero "$rc")"
+run verify NEW_SITE="$SITE" STUB_WORKER_STARTED=0 STUB_READY_FAIL=1
+check "verify with a failing /health/ready exits non-zero" yes "$(nonzero "$rc")"
+run verify
+check "verify without NEW_SITE exits non-zero" yes "$(nonzero "$rc")"
+
+# ---------- T2.8 rollback ----------
+input=yes
+run rollback
+check "rollback exits 0" 0 "$rc"
+expected_rollback="$(printf '%s\n' \
+  'fly scale count worker=0 --app whatsnext-worker --yes' \
+  'fly scale count worker=1 --app studyflow-worker --yes' \
+  'gh secret set FLY_API_TOKEN_API' \
+  'gh secret set FLY_API_TOKEN_WORKER' \
+  'gh variable set FLY_APP_API -b studyflow-api' \
+  'gh variable set FLY_APP_WORKER -b studyflow-worker' \
+  'gh variable set CF_PAGES_PROJECT -b studyflow-app' \
+  'gh variable set VITE_API_URL -b https://studyflow-api.fly.dev' \
+  'gh variable set WEB_URL -b https://studyflow-app-3qx.pages.dev')"
+check "rollback calls, in order" "$expected_rollback" "$(relevant_calls "$ORDERED")"
+check "rollback creates a deploy token for the old API" 1 "$(called '^fly tokens create deploy -a studyflow-api -n github-actions-studyflow-api -x 8760h$')"
+check "rollback creates a deploy token for the old worker" 1 "$(called '^fly tokens create deploy -a studyflow-worker -n github-actions-studyflow-worker -x 8760h$')"
+check "rollback does not deploy" 0 "$(called '^gh workflow run')"
+check "rollback: tokens on stdin only" 0 "$(called FAKE-)"
+check "rollback: the API token goes through stdin" FAKE-TOKEN "$(stdin_of 'gh secret set FLY_API_TOKEN_API')"
+input=no
+run rollback
+check "rollback without yes exits non-zero" yes "$(nonzero "$rc")"
+check "rollback without yes changes nothing" "" "$(relevant_calls "$GH_WRITES")"
+input=yes
+run rollback STUB_SCALE_NOOP=1
+check "rollback does not start the old worker while the new one runs" 0 "$(called 'worker=1')"
+
+# ---------- T2.9 nothing is ever destroyed or deleted ----------
+check "no command destroys or deletes anything" 0 "$(grep -c 'destroy\|delete' "$tmp/all.log" || true)"
+
+# ---------- usage ----------
 run ""
 check "no command prints usage and exits 2" 2 "$rc"
 check "usage lists the five commands" 5 "$(printf '%s\n' "$out$err" | grep -cE '^ +(prepare|sentry|cutover|verify|rollback)' || true)"
