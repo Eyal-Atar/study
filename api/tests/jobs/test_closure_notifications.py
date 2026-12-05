@@ -71,7 +71,7 @@ def test_nothing_before_19_then_one_send_then_never_again(
     assert call.payload == {
         "title": f"You made it through {FSI}הסתברות{PDI}.",
         "body": "Tell me what to do with it, and I'll sort out what comes next.",
-        "url": "/today",
+        "url": f"/exams/{exam_id}",
         "tag": f"exam-closure:{exam_id}",
     }
     assert call.ttl == 5 * 3600
